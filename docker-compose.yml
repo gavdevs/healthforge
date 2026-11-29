@@ -1,0 +1,28 @@
+# Self-hosting HealthForge (P0 builds from source):
+#   git clone / copy the repo, then from the repo root:
+#   docker compose up -d
+# The app (web UI + MCP endpoint) listens on port 8091 — mealforge's sibling.
+# There is NO built-in auth: run this on a private network (Tailscale/VPN) or
+# behind a reverse proxy that handles authentication.
+services:
+  healthforge:
+    # P0 is local-only: build the image from source. When an owner-approved
+    # GHCR image exists, swap `build:` for:
+    #   image: ghcr.io/gavdevs/healthforge:latest
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: healthforge
+    restart: unless-stopped
+    ports:
+      - "8091:3000"
+    environment:
+      # Public URL of this instance — returned to MCP clients so the model
+      # can link the user to the app after pushing a plan.
+      - APP_URL=${APP_URL:-http://localhost:8091}
+      # Consumed from P1 (live food search) and P5 (mealforge bridge) onward.
+      - USDA_API_KEY=${USDA_API_KEY:-}
+      - OFF_COUNTRY=${OFF_COUNTRY:-us}
+      - MEALFORGE_URL=${MEALFORGE_URL:-}
+    volumes:
+      - ./data:/app/data
