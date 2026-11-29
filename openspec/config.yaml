@@ -1,0 +1,41 @@
+schema: spec-driven
+
+context: |
+  HealthForge is Gav's self-hosted, bot-native health tracker — the mealforge sibling.
+  Chef (recipes) writes into mealforge; Coach (trainer bot) will push nutrition and
+  workout plans into HealthForge over MCP.
+
+  Locked decisions (master spec docs/healthforge-spec-2026-11-29.md, rev 4 — do not
+  re-litigate in code):
+  - Name: HealthForge. Future LP3 app id: com.loosewire.healthforge.
+  - Stack is a deliberate mirror of mealforge: Hono + tRPC v11 + @hono/mcp +
+    better-sqlite3 (WAL) + drizzle on the api; React 19 + Vite + Tailwind 4 +
+    TanStack Router/Query + Recharts + vite-plugin-pwa on the web; pnpm + nx monorepo.
+  - License: AGPL-3.0 (canonical gnu.org text, SPDX header, copyright gavdevs).
+  - Single-user v1, no built-in auth, private-network (Tailscale) security model.
+  - Single process, single SQLite file under ./data/, photos on disk later — no
+    queues, no Redis, no workers.
+  - This repo stays local: no GitHub repo creation or push without an explicit
+    owner step.
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
