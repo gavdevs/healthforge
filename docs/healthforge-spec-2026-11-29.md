@@ -16,7 +16,7 @@ Build a **self-hosted, bot-native health tracker**: a food/calorie/macro diary o
 
 **Tech stack: a deliberate mirror of mealforge.** Hono + tRPC + `@hono/mcp` + better-sqlite3 + drizzle on the API; React 19 + Vite + Tailwind 4 + TanStack Router/Query + Recharts on the web; pnpm + nx monorepo; one Docker image to GHCR; single SQLite file + a photos folder; **AGPL-3.0**, like mealforge as of today. Food search runs **API-first** — USDA FoodData Central + Open Food Facts at query time, with every food you pick cached locally and searchable instantly via SQLite FTS5 (verified working on the exact driver version mealforge pins — evidence in §11). No multi-hundred-MB seed database, no import pipeline to maintain.
 
-**Why this is worth building (rewritten in rev 3 — the lane is crowded, not empty).** The 2026 AI-fitness wave has arrived: self-hosted MCP fitness logging already exists — **Almanac** (self-hosted web app + a 77-tool MCP server covering meals/training/weight/sleep, BSD-2, actively maintained, OAuth/PAT auth) and **openGym** (AGPL, workouts + MCP) — and the cloud side has **Gauge** (sport fueling, ships its own MCP server) and **Wrought** (MCP-first logging with watch ingestion). The wave killed nineteen name candidates too: "Tare" is taken by four calorie apps, "Chalk" by five gym loggers, "Almanac Fit" is on the Play Store right now. What none of them does is the **ecosystem play** — your actual bet, checked axis by axis on 2026-11-29: **(1) Agent owns the planning** — contested but unsolved. athletedata sells a _hosted_ adaptive AI coach ($39/month, their agent, "messages you first" — proof people already pay for this loop); openGym lets an agent write routines and set the week, but has no nutrition and no engine; Almanac ships nutrition _phases_ with targets + adherence and a back-calculated TDEE, but nothing owns the loop — its built-in assistants are a meal parser and an insights summarizer, and there is no plan lifecycle, no weekly review surface, no guarded engine. **(2) Meal plans bridged into calorie tracking from a companion recipe app** — nobody, anywhere in the lane. The closest thing on earth is Almanac's chat assistant parsing a recipe you paste into conversation — exactly what you rejected in favor of mealforge plus your own mappings. **(3) A multi-app household ecosystem on one agent mesh** (Chef → mealforge, Coach → this app, LP3 clients, one gateway) — nobody; every entrant is a single-purpose app or gateway. Almanac is an agent-_readable_ log; ours is an agent-_driven_ coach that already lives in the house. Build v1 for your own loop; the product wedge is the loop plus the ecosystem, with athletedata's $39/month coach as the pricing signal that this category is already being paid for.
+**Why this is worth building (rewritten in rev 3 — the lane is crowded, not empty).** The 2026 AI-fitness wave has arrived: self-hosted MCP fitness logging already exists — **Almanac** (self-hosted web app + a 77-tool MCP server covering meals/training/weight/sleep, BSD-2, actively maintained, OAuth/PAT auth) and **openGym** (AGPL, workouts + MCP) — and the cloud side has **Gauge** (sport fueling, ships its own MCP server) and **Wrought** (MCP-first logging with watch ingestion). The wave killed nineteen name candidates too: "Tare" is taken by four calorie apps, "Chalk" by five gym loggers, "Almanac Fit" is on the Play Store right now. What none of them does is the **ecosystem play** — your actual bet, checked axis by axis on 2026-11-29: **(1) Agent owns the planning** — contested but unsolved. athletedata sells a *hosted* adaptive AI coach ($39/month, their agent, "messages you first" — proof people already pay for this loop); openGym lets an agent write routines and set the week, but has no nutrition and no engine; Almanac ships nutrition *phases* with targets + adherence and a back-calculated TDEE, but nothing owns the loop — its built-in assistants are a meal parser and an insights summarizer, and there is no plan lifecycle, no weekly review surface, no guarded engine. **(2) Meal plans bridged into calorie tracking from a companion recipe app** — nobody, anywhere in the lane. The closest thing on earth is Almanac's chat assistant parsing a recipe you paste into conversation — exactly what you rejected in favor of mealforge plus your own mappings. **(3) A multi-app household ecosystem on one agent mesh** (Chef → mealforge, Coach → this app, LP3 clients, one gateway) — nobody; every entrant is a single-purpose app or gateway. Almanac is an agent-*readable* log; ours is an agent-*driven* coach that already lives in the house. Build v1 for your own loop; the product wedge is the loop plus the ecosystem, with athletedata's $39/month coach as the pricing signal that this category is already being paid for.
 
 ---
 
@@ -65,15 +65,15 @@ Two open datasets cover "generic whole foods" and "branded products" respectivel
 
 **USDA FoodData Central** — public domain, CC0, no strings (attribution requested as a courtesy) ([API guide](https://fdc.nal.usda.gov/api-guide/)). Five data types; the ones that matter: **Foundation Foods** (analytical, updated twice a year), **SR Legacy** (the classic ~7,800-food Standard Reference), **FNDDS** (survey foods with portion weights), and **Branded** (label data with UPCs, monthly). The whole-database claim is "hundreds of thousands of foods, tens of millions of nutrient values" ([USDA ARS interview](https://www.ars.usda.gov/oc/utm/taking-a-deep-dive-into-fooddata-central/)). **API usage:** free data.gov key, 1,000 requests/hour default ([API guide](https://fdc.nal.usda.gov/api-guide/)) — orders of magnitude more than one person logging food will ever need. Food-detail responses carry the full nutrient list for Foundation/Survey/SR Legacy foods, which is where micronutrient depth comes from.
 
-**Open Food Facts** — 3.7M+ crowd-contributed packaged products (April 2025), licensed **ODbL** for the database (DbCL for contents, CC-BY-SA for images) ([data page](https://world.openfoodfacts.org/data); [reuse wiki](https://wiki.openfoodfacts.org/Reusing_Open_Food_Facts_Data)). **API usage:** no key required, v3 API (current v3.6); their own stated rule is _"use the API for live search/barcode lookups, never bulk-download through it"_ ([API docs](https://openfoodfacts.github.io/documentation/docs/Product-Opener/api)) — runtime lookups are exactly the sanctioned use case. The full database is big (nightly JSONL export: 13 GB gzipped / 81+ GB raw, Nov 2026), which is precisely why we won't host it.
+**Open Food Facts** — 3.7M+ crowd-contributed packaged products (April 2025), licensed **ODbL** for the database (DbCL for contents, CC-BY-SA for images) ([data page](https://world.openfoodfacts.org/data); [reuse wiki](https://wiki.openfoodfacts.org/Reusing_Open_Food_Facts_Data)). **API usage:** no key required, v3 API (current v3.6); their own stated rule is *"use the API for live search/barcode lookups, never bulk-download through it"* ([API docs](https://openfoodfacts.github.io/documentation/docs/Product-Opener/api)) — runtime lookups are exactly the sanctioned use case. The full database is big (nightly JSONL export: 13 GB gzipped / 81+ GB raw, Nov 2026), which is precisely why we won't host it.
 
 **Our decision — API-first with local cache-on-selection:**
 
 - Food search hits **local data first** (FTS5 over everything you've ever picked, plus custom foods and mapped recipes — instant), then merges **live USDA + OFF results** (debounced, per-source timeout). Whatever you select is written to the local `foods` table with its full nutrient vector, so the everyday stuff becomes one-tap forever.
-- **Why not self-host:** your volume is ~10–20 lookups/day; both APIs are free (USDA needs a one-time free key signup, OFF needs nothing); skipping the bundle removes a 300–500 MB seed file, an import pipeline, and a data-refresh job from the v1 build. Barcode scanning later is API-native anyway — OFF _is_ the barcode database.
-- **The honest trade:** the first time you log something new it's a web round trip (OFF occasionally runs slow, ~1–3 s, sometimes 503s); if an API is down, _new_ branded products are temporarily unavailable — your cached foods, custom foods, and recipe mappings are unaffected.
+- **Why not self-host:** your volume is ~10–20 lookups/day; both APIs are free (USDA needs a one-time free key signup, OFF needs nothing); skipping the bundle removes a 300–500 MB seed file, an import pipeline, and a data-refresh job from the v1 build. Barcode scanning later is API-native anyway — OFF *is* the barcode database.
+- **The honest trade:** the first time you log something new it's a web round trip (OFF occasionally runs slow, ~1–3 s, sometimes 503s); if an API is down, *new* branded products are temporarily unavailable — your cached foods, custom foods, and recipe mappings are unaffected.
 - **Optional later, off by default:** a "bulk offline import" power-user flag (USDA full download, ~300 MB; or an OFF filtered slice via DuckDB, their recommended slicing tool) for people who want full offline. The main path stays API-first.
-- **License note:** runtime API queries carry no obligations — no attribution duty beyond courtesy, nothing share-alike. ODbL only bites if you _redistribute_ an OFF-derived database, which this design never does. (Relevant later only if we ever ship the optional bulk import in a public build.)
+- **License note:** runtime API queries carry no obligations — no attribution duty beyond courtesy, nothing share-alike. ODbL only bites if you *redistribute* an OFF-derived database, which this design never does. (Relevant later only if we ever ship the optional bulk import in a public build.)
 
 ### 2.3 How calorie/macro logging actually works (the diary pattern)
 
@@ -93,12 +93,12 @@ This is the heart of the "each week it takes into account how much you ate and a
 
 - **Energy balance identity:** `calories in − Δ stored energy = calories out`. Rearranged: `expenditure ≈ mean intake − (Δ stored energy implied by weight change)` ([Expenditure article](https://help.macrofactor.com/en/articles/20-expenditure)).
 - **Tissue energy density:** fat stores more energy per kg than lean tissue, and the fat/lean mix of a given weight change shifts with rate (slow loss → more fat fraction). Their docs describe the qualitative model without publishing constants ([algorithms & philosophy](https://macrofactor.com/macrofactors-algorithms-and-core-philosophy)).
-- **Adherence-neutral:** next week's targets are computed from what you _actually_ ate and how your weight _actually_ moved — never as punishment/reward for following the plan. Each week is a self-contained unit; there is no "make up for last week" ([adjustments article](https://help.macrofactorapp.com/en/articles/222-how-does-macrofactor-make-adjustments-for-a-weight-gain-or-weight-loss-goal)).
+- **Adherence-neutral:** next week's targets are computed from what you *actually* ate and how your weight *actually* moved — never as punishment/reward for following the plan. Each week is a self-contained unit; there is no "make up for last week" ([adjustments article](https://help.macrofactorapp.com/en/articles/222-how-does-macrofactor-make-adjustments-for-a-weight-gain-or-weight-loss-goal)).
 - **Convergence:** estimates move after ~a week and stabilize within 14–30 days of consistent logging; V3 of their algorithm picked up durable trends 1–5 days sooner while making day-to-day updates ~35% smaller, ~10% more accurate overall ([V3 writeup](https://macrofactor.com/expenditure-v3)).
 
 **Carbon Diet Coach** (Layne Norton's app) runs the same weekly check-in loop with a different authority model — and its published guardrails are the right safety rails regardless of who computes the number: make **small** changes when progress stalls, keep a **calorie floor** (below which it recommends switching to maintenance/reverse dieting), **don't react to under-logged weeks**, and **hold protein steady** by default while calories shift ([Carbon coaching overview](https://help.joincarbon.com/en/articles/5296570-what-is-carbon-and-how-does-the-coaching-system-work); [App Store description](https://apps.apple.com/us/app/carbon-macro-coach-tracker/id1437820611)).
 
-**Our design (spec'd in §7):** the app implements the deterministic math as a _suggestion engine_ with Carbon-style guardrails; **Coach is the decision-maker** — he reads the summary, decides, and pushes. The engine is what makes the product standalone-sellable later (auto-pilot mode).
+**Our design (spec'd in §7):** the app implements the deterministic math as a *suggestion engine* with Carbon-style guardrails; **Coach is the decision-maker** — he reads the summary, decides, and pushes. The engine is what makes the product standalone-sellable later (auto-pilot mode).
 
 ### 2.6 Micronutrients
 
@@ -108,7 +108,7 @@ Cronometer's two-tier reality (§2.1) is the honest model: full micro panels exi
 
 **wger** is the OSS reference (self-hosted, AGPL, Django + Docker, 7k+ GitHub stars): routines with **automatic weight-progression rules**, guided session-by-session logging, a community exercise wiki of 930+ exercises (initial exercise/ingredient data CC-BY-SA), nutrition logging backed by OFF (3M+ foods), weight + custom measurements, and a progress photo gallery ([wger GitHub](https://github.com/wger-project/wger); [features](https://wger.de/en/software/features); [license note](https://wger.readthedocs.io/)). Commercially, Strong/Hevy define the logging UX (sets × reps × weight × RPE, rest timer, ePR tracking — Hevy documented in the [progress-photo comparison](https://fimbl.app/blog/best-progress-photo-apps), accessed 2026-11-29). And the MCP-native wave arrived in 2026: Almanac exposes training/recovery windows over its 77 tools; openGym ships an AGPL MCP path for routines and logging ([Almanac](https://almanac-fitness.com/); [opengym-mcp](https://glama.ai/mcp/servers/PatrykCzechowski/opengym-mcp)).
 
-**Lesson:** the workout half is _plan + log_. Coach's plan arrives structured (weeks → sessions → exercises with sets/reps/target RPE/progression scheme); the app renders today's session as a checklist of set-groups, you tap through logging actuals, and the progress views are volume-per-muscle-group and rep-max history. We don't need wger's community exercise wiki; we need our own exercise table (seeded with a small starter set) plus a progression-notes field Coach fills in plain language.
+**Lesson:** the workout half is *plan + log*. Coach's plan arrives structured (weeks → sessions → exercises with sets/reps/target RPE/progression scheme); the app renders today's session as a checklist of set-groups, you tap through logging actuals, and the progress views are volume-per-muscle-group and rep-max history. We don't need wger's community exercise wiki; we need our own exercise table (seeded with a small starter set) plus a progression-notes field Coach fills in plain language.
 
 ### 2.8 Progress photos
 
@@ -124,7 +124,7 @@ Zero — the most popular fasting app — is a timer with presets (16:8, 18:6, 2
 
 ### 2.10 What mealforge gives us — and what it doesn't
 
-mealforge stays exactly what it is: **the recipe base**. Chef keeps pushing recipes and meal plans there as today, untouched. What mealforge does _not_ have (read from the local repo, `~/Projects/mealforge/apps/api/src/db/schema.ts`, inspected 2026-11-29): nutrition data. Recipes carry `servings` (default 4); ingredients are grocery-shaped — name + quantity + unit + store section. So the app adds the nutrition layer on its side: **you** import a chef recipe into the app and map each ingredient line to a real food and a real gram amount (once per recipe), the app computes per-portion and per-cooked-gram nutrition, and from then on "I ate 412 g of the chili" is a complete diary entry. mealforge's lifecycle pattern (upcoming/active/completed plans with a single-active partial unique index, `source: 'agent' | 'manual'` rows) is also the model for our plan tables.
+mealforge stays exactly what it is: **the recipe base**. Chef keeps pushing recipes and meal plans there as today, untouched. What mealforge does *not* have (read from the local repo, `~/Projects/mealforge/apps/api/src/db/schema.ts`, inspected 2026-11-29): nutrition data. Recipes carry `servings` (default 4); ingredients are grocery-shaped — name + quantity + unit + store section. So the app adds the nutrition layer on its side: **you** import a chef recipe into the app and map each ingredient line to a real food and a real gram amount (once per recipe), the app computes per-portion and per-cooked-gram nutrition, and from then on "I ate 412 g of the chili" is a complete diary entry. mealforge's lifecycle pattern (upcoming/active/completed plans with a single-active partial unique index, `source: 'agent' | 'manual'` rows) is also the model for our plan tables.
 
 ---
 
@@ -135,7 +135,7 @@ mealforge stays exactly what it is: **the recipe base**. Chef keeps pushing reci
 - v1 is **single-user** (you). The schema carries a profile id from day one anyway, so a second profile later is a feature, not surgery — but nothing in v1's UI or flow assumes anyone else exists.
 - **Self-hosted on your server**, private-network security model identical to mealforge: no built-in auth, run on Tailscale, no public exposure. Progress photos make this stance more important than it was for mealforge. (Almanac chose OAuth/PAT auth for a multi-user world; we can borrow that later if this ever goes multi-user — §10.)
 - **Bot-native:** every feature a human does in the UI has an MCP surface where it makes sense for Coach; every number Coach needs for the Sunday review comes back from one tool call.
-- **License: AGPL-3.0** — your explicit correction (you meant AGPL, not GPL), and mealforge was flipped to match (commit `90ce1e2`). For a self-hosted _server_ app, AGPL's §13 means anyone interacting with a modified copy over a network must be offered the source — trivially satisfied in a Tailscale single-user deployment (you are the user and you have the source), and exactly the copyleft teeth you want for the product path. Product-path note: as sole copyright holder you can still dual-license commercially later, provided outside contributions arrive under a CLA.
+- **License: AGPL-3.0** — your explicit correction (you meant AGPL, not GPL), and mealforge was flipped to match (commit `90ce1e2`). For a self-hosted *server* app, AGPL's §13 means anyone interacting with a modified copy over a network must be offered the source — trivially satisfied in a Tailscale single-user deployment (you are the user and you have the source), and exactly the copyleft teeth you want for the product path. Product-path note: as sole copyright holder you can still dual-license commercially later, provided outside contributions arrive under a CLA.
 - **Standing rule (2026-11-29):** all new mobile app IDs follow `com.loosewire.<appname>` (applicationId / package name), for any Android or other mobile app work. Existing published apps keep their current IDs unless you explicitly ask for a migration — package renames break signing and update paths.
 
 ### 3.2 Functional requirements
@@ -176,7 +176,7 @@ mealforge stays exactly what it is: **the recipe base**. Chef keeps pushing reci
 
 ### 3.4 Explicit non-goals for v1
 
-Barcode **camera** scanning and label-photo scanning (roadmap, §9), wearables/HealthKit/GPS workout tracking, social features, recipe _authoring_ in-app (mealforge owns that), AI photo-to-calorie estimation, multi-user auth (see Almanac's OAuth/PAT pattern if multi-user ever matters), payments, bulk database hosting. Fasting/water are in v1 but deliberately tiny (§2.9).
+Barcode **camera** scanning and label-photo scanning (roadmap, §9), wearables/HealthKit/GPS workout tracking, social features, recipe *authoring* in-app (mealforge owns that), AI photo-to-calorie estimation, multi-user auth (see Almanac's OAuth/PAT pattern if multi-user ever matters), payments, bulk database hosting. Fasting/water are in v1 but deliberately tiny (§2.9).
 
 ---
 
@@ -184,25 +184,24 @@ Barcode **camera** scanning and label-photo scanning (roadmap, §9), wearables/H
 
 The decision rule: **you already run this exact stack in production for mealforge** (`~/Projects/mealforge/package.json` + `apps/api/package.json`, inspected 2026-11-29) — same deploy path, same testing tooling, same MCP wiring, same PWA approach, and the LP3 fork playbook already exists against it. Nothing below is new to your infrastructure except the food-API client layer and the engine.
 
-| Layer       | Choice                                                                                                                                   | Why                                                                                                                                                                      |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Monorepo    | pnpm + nx, `apps/{api,web}`, `packages/{shared,config,ui}`                                                                               | Identical to mealforge; muscle memory + shared tooling                                                                                                                   |
-| API         | Hono on `@hono/node-server`                                                                                                              | Same; serves web + tRPC + MCP from one process/port                                                                                                                      |
-| RPC         | tRPC v11 (typed client shared with web)                                                                                                  | Same; `@trpc/client` + `@trpc/react-query` already in mealforge web                                                                                                      |
-| MCP         | `@hono/mcp` + `@modelcontextprotocol/sdk`, streamable HTTP at `/mcp`                                                                     | Same; coach config gains one `mcp_servers` entry                                                                                                                         |
-| DB          | better-sqlite3 + drizzle-orm + drizzle-kit                                                                                               | Same; single file under `./data/`                                                                                                                                        |
-| Food data   | **USDA FDC API + OFF API, cache-on-selection** into `foods`                                                                              | §2.2; no seed DB to host, no import pipeline                                                                                                                             |
+| Layer | Choice | Why |
+|---|---|---|
+| Monorepo | pnpm + nx, `apps/{api,web}`, `packages/{shared,config,ui}` | Identical to mealforge; muscle memory + shared tooling |
+| API | Hono on `@hono/node-server` | Same; serves web + tRPC + MCP from one process/port |
+| RPC | tRPC v11 (typed client shared with web) | Same; `@trpc/client` + `@trpc/react-query` already in mealforge web |
+| MCP | `@hono/mcp` + `@modelcontextprotocol/sdk`, streamable HTTP at `/mcp` | Same; coach config gains one `mcp_servers` entry |
+| DB | better-sqlite3 + drizzle-orm + drizzle-kit | Same; single file under `./data/` |
+| Food data | **USDA FDC API + OFF API, cache-on-selection** into `foods` | §2.2; no seed DB to host, no import pipeline |
 | Food search | **SQLite FTS5** over the local cache + customs + recipes (unicode61 prefix + trigram tokenizer for typos); live API results merged after | **Verified by execution today** on `better-sqlite3@12.11.1` (mealforge's pinned major): prefix query matched; trigram virtual table created (§11). No new search service |
-| Validation  | zod v4                                                                                                                                   | Same; MCP input schemas + tRPC both                                                                                                                                      |
-| Web         | React 19 + Vite + Tailwind 4 + TanStack Router + `vite-plugin-pwa`                                                                       | Same as mealforge web; PWA gets you installable phone-web logging before any LP3 work                                                                                    |
-| Charts      | **Recharts**                                                                                                                             | Your pick in rev 2 — you like the design better; fine at this data volume                                                                                                |
-| Photos      | disk (`./data/photos/`), EXIF strip + thumbnails at upload, served via local route                                                       | Privacy NFR-3; mealforge's "back up the folder" simplicity                                                                                                               |
-| Build/CI    | tsup, vitest + fast-check, Playwright e2e, Biome                                                                                         | Same                                                                                                                                                                     |
-| License     | **AGPL-3.0**                                                                                                                             | Your explicit call (rev 3); matches mealforge as of `90ce1e2` — hosted modifications must share source                                                                   |
-| Ship        | Docker multi-arch → GHCR, `docker-compose.yml` + `.env.example`                                                                          | Same; `latest` + semver tags                                                                                                                                             |
+| Validation | zod v4 | Same; MCP input schemas + tRPC both |
+| Web | React 19 + Vite + Tailwind 4 + TanStack Router + `vite-plugin-pwa` | Same as mealforge web; PWA gets you installable phone-web logging before any LP3 work |
+| Charts | **Recharts** | Your pick in rev 2 — you like the design better; fine at this data volume |
+| Photos | disk (`./data/photos/`), EXIF strip + thumbnails at upload, served via local route | Privacy NFR-3; mealforge's "back up the folder" simplicity |
+| Build/CI | tsup, vitest + fast-check, Playwright e2e, Biome | Same |
+| License | **AGPL-3.0** | Your explicit call (rev 3); matches mealforge as of `90ce1e2` — hosted modifications must share source |
+| Ship | Docker multi-arch → GHCR, `docker-compose.yml` + `.env.example` | Same; `latest` + semver tags |
 
 **Differences from mealforge worth calling out:**
-
 1. **Food-API client layer + cache** — the one genuinely new subsystem: USDA + OFF clients (typed, zod-validated responses, per-source timeout/backoff), cache-on-selection writes, and a merge in the search tRPC route.
 2. **FTS5 index layer** — drizzle doesn't manage virtual tables; the food search index lives as raw SQL (create + triggers to keep in sync), beside the drizzle-managed schema.
 3. **Photos on disk** — mealforge has no file storage; we add a small media route + thumbnail job.
@@ -217,23 +216,23 @@ The decision rule: **you already run this exact stack in production for mealforg
 
 Auto-increment integer ids, `timestamp_ms` columns, JSON-mode text columns, status enums as text, partial unique indexes for "one active".
 
-| Table                   | Key columns                                                                                                                                                                                                                                                                                                  | Notes                                                                                                        |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| `foods`                 | `source` (`usda`/`off`/`user`/`recipe`), `sourceRef`, `barcode?`, `name`, `brand?`, `provenance` (`lab`/`label`/`user`/`recipe`), `nutrientCount`, `per100g` (core: kcal, proteinG, carbsG, fatG, fiberG, sugarG, sodiumMg), `micros` (JSON vector), `portions` (JSON: name+grams), `verified`, `searchText` | **Populated by cache-on-selection** (API hits), custom foods, and mapped recipes — not bulk import           |
-| `food_fts`              | FTS5 virtual table on (name, brand, searchText)                                                                                                                                                                                                                                                              | Raw SQL alongside drizzle                                                                                    |
-| `diary_entries`         | `date`, `mealType`, `foodId?`, `snapshot` (name + per-100g values **captured at log time**), `grams`, `kcal/macros` computed & stored, `source` (`web`/`mcp`), `recipeId?`                                                                                                                                   | **Snapshot rule:** entries store nutrition at log time, so later food-DB edits/imports never rewrite history |
-| `recipes` (imported)    | `mealforgeRecipeId`, `title`, `servings`, `cookedWeightGrams?`, `matchState` (`needs-mapping`/`mapped`), `syncedAt`                                                                                                                                                                                          | Mirror of the mealforge recipe; nutrition computed after mapping                                             |
-| `recipe_ingredient_map` | `recipeId`, `ingredientText`, `foodId`, `grams`, `parsedQuantity?`                                                                                                                                                                                                                                           | **Your manual mapping** — one row per ingredient line; the UI pre-suggests, you confirm                      |
-| `nutrition_plans`       | `name?`, `status` (`active`/`completed`), `weekStart`, `targets` (kcal/P/C/F, optional per-day), `proteinFloor?`, `rationale`, `pushedBy` (`coach`/`manual`/`auto`)                                                                                                                                          | Partial unique: one `active`                                                                                 |
-| `weight_entries`        | `date`, `kg`, `notes?`                                                                                                                                                                                                                                                                                       | Raw only; trend computed, never stored as truth                                                              |
-| `body_metrics`          | `date`, `metric`, `value`                                                                                                                                                                                                                                                                                    | Tape/% metrics, joined with photos                                                                           |
-| `progress_entries`      | `date`, `notes?` → `progress_photos` (`pose`, `path`, `thumbPath`)                                                                                                                                                                                                                                           | §2.8 pattern                                                                                                 |
-| `workout_plans`         | `name`, `status`, `weeks` (JSON: sessions → exercises → set specs), `rationale`, `pushedBy`                                                                                                                                                                                                                  | Coach's structure, verbatim                                                                                  |
-| `workout_logs`          | `date`, `planId?`, `sessionTitle`, `exercises` (JSON: actual sets {reps, kg, rpe}), `durationMin?`, `notes?`                                                                                                                                                                                                 | Actuals                                                                                                      |
-| `exercises`             | `name`, `muscleGroups`, `equipment`                                                                                                                                                                                                                                                                          | Starter set seeded; growable                                                                                 |
-| `fasts`                 | `startedAt`, `endedAt?`, `protocol`, `notes?`                                                                                                                                                                                                                                                                | Null end = running timer                                                                                     |
-| `water_entries`         | `date`, `ml`, `createdAt`                                                                                                                                                                                                                                                                                    | Pure log; daily total derived                                                                                |
-| `settings`              | key/value                                                                                                                                                                                                                                                                                                    | Units, water goal, engine config, check-in day                                                               |
+| Table | Key columns | Notes |
+|---|---|---|
+| `foods` | `source` (`usda`/`off`/`user`/`recipe`), `sourceRef`, `barcode?`, `name`, `brand?`, `provenance` (`lab`/`label`/`user`/`recipe`), `nutrientCount`, `per100g` (core: kcal, proteinG, carbsG, fatG, fiberG, sugarG, sodiumMg), `micros` (JSON vector), `portions` (JSON: name+grams), `verified`, `searchText` | **Populated by cache-on-selection** (API hits), custom foods, and mapped recipes — not bulk import |
+| `food_fts` | FTS5 virtual table on (name, brand, searchText) | Raw SQL alongside drizzle |
+| `diary_entries` | `date`, `mealType`, `foodId?`, `snapshot` (name + per-100g values **captured at log time**), `grams`, `kcal/macros` computed & stored, `source` (`web`/`mcp`), `recipeId?` | **Snapshot rule:** entries store nutrition at log time, so later food-DB edits/imports never rewrite history |
+| `recipes` (imported) | `mealforgeRecipeId`, `title`, `servings`, `cookedWeightGrams?`, `matchState` (`needs-mapping`/`mapped`), `syncedAt` | Mirror of the mealforge recipe; nutrition computed after mapping |
+| `recipe_ingredient_map` | `recipeId`, `ingredientText`, `foodId`, `grams`, `parsedQuantity?` | **Your manual mapping** — one row per ingredient line; the UI pre-suggests, you confirm |
+| `nutrition_plans` | `name?`, `status` (`active`/`completed`), `weekStart`, `targets` (kcal/P/C/F, optional per-day), `proteinFloor?`, `rationale`, `pushedBy` (`coach`/`manual`/`auto`) | Partial unique: one `active` |
+| `weight_entries` | `date`, `kg`, `notes?` | Raw only; trend computed, never stored as truth |
+| `body_metrics` | `date`, `metric`, `value` | Tape/% metrics, joined with photos |
+| `progress_entries` | `date`, `notes?` → `progress_photos` (`pose`, `path`, `thumbPath`) | §2.8 pattern |
+| `workout_plans` | `name`, `status`, `weeks` (JSON: sessions → exercises → set specs), `rationale`, `pushedBy` | Coach's structure, verbatim |
+| `workout_logs` | `date`, `planId?`, `sessionTitle`, `exercises` (JSON: actual sets {reps, kg, rpe}), `durationMin?`, `notes?` | Actuals |
+| `exercises` | `name`, `muscleGroups`, `equipment` | Starter set seeded; growable |
+| `fasts` | `startedAt`, `endedAt?`, `protocol`, `notes?` | Null end = running timer |
+| `water_entries` | `date`, `ml`, `createdAt` | Pure log; daily total derived |
+| `settings` | key/value | Units, water goal, engine config, check-in day |
 
 (All tables carry a nullable `profileId` defaulting to 1 — single-user v1, future-proofed per §3.1.)
 
@@ -241,22 +240,22 @@ Auto-increment integer ids, `timestamp_ms` columns, JSON-mode text columns, stat
 
 ## 6. MCP tool surface (naming follows mealforge's `push_*`/`get_*`/`log_*` conventions)
 
-| Tool                                                | Purpose                                                                                                                                                              | Primary caller      |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| `push_nutrition_plan`                               | Weekly kcal + macro targets (+ rationale, protein floor, per-day overrides)                                                                                          | Coach               |
-| `get_active_nutrition_plan` / `get_nutrition_plans` | Current / history                                                                                                                                                    | Coach               |
-| `complete_nutrition_plan`                           | Close out a plan week                                                                                                                                                | Coach/user          |
-| `push_workout_plan`                                 | Structured weeks/sessions/exercises + rationale                                                                                                                      | Coach               |
-| `get_active_workout_plan`                           | Current plan                                                                                                                                                         | Coach               |
-| `complete_workout_plan`                             | Archive                                                                                                                                                              | Coach/user          |
-| `get_weekly_summary`                                | **The review tool**: adherence table, weight trend + rate, expenditure estimate + confidence + flags, suggested targets, workout completion %, fasting/water roll-up | Coach (Sunday cron) |
-| `get_weight_trend`                                  | Trend + rate for arbitrary window                                                                                                                                    | Coach               |
-| `log_weight`                                        | Log a weigh-in from chat                                                                                                                                             | Coach/user          |
-| `search_foods` / `get_food`                         | Look up foods (cache first, live APIs merged; provenance included)                                                                                                   | Coach               |
-| `log_food`                                          | Log a food/quick-add from chat (grams default)                                                                                                                       | Coach/user          |
-| `log_mealforge_recipe`                              | Log grams or portions of a mapped recipe to a meal occasion                                                                                                          | Coach/user          |
-| `import_mealforge_recipe`                           | Pull recipe from `MEALFORGE_URL`; returns it `needs-mapping` — **mapping happens in the web UI, by you**                                                             | Coach               |
-| `log_water` / `log_fast`                            | Quick logging from chat                                                                                                                                              | Coach/user          |
+| Tool | Purpose | Primary caller |
+|---|---|---|
+| `push_nutrition_plan` | Weekly kcal + macro targets (+ rationale, protein floor, per-day overrides) | Coach |
+| `get_active_nutrition_plan` / `get_nutrition_plans` | Current / history | Coach |
+| `complete_nutrition_plan` | Close out a plan week | Coach/user |
+| `push_workout_plan` | Structured weeks/sessions/exercises + rationale | Coach |
+| `get_active_workout_plan` | Current plan | Coach |
+| `complete_workout_plan` | Archive | Coach/user |
+| `get_weekly_summary` | **The review tool**: adherence table, weight trend + rate, expenditure estimate + confidence + flags, suggested targets, workout completion %, fasting/water roll-up | Coach (Sunday cron) |
+| `get_weight_trend` | Trend + rate for arbitrary window | Coach |
+| `log_weight` | Log a weigh-in from chat | Coach/user |
+| `search_foods` / `get_food` | Look up foods (cache first, live APIs merged; provenance included) | Coach |
+| `log_food` | Log a food/quick-add from chat (grams default) | Coach/user |
+| `log_mealforge_recipe` | Log grams or portions of a mapped recipe to a meal occasion | Coach/user |
+| `import_mealforge_recipe` | Pull recipe from `MEALFORGE_URL`; returns it `needs-mapping` — **mapping happens in the web UI, by you** | Coach |
+| `log_water` / `log_fast` | Quick logging from chat | Coach/user |
 
 Deliberately absent: anything returning progress **photos** (§2.8), and any automated ingredient-matching tools — mapping is a human-in-the-loop UI job (§8). (Almanac's 77 tools are the maximalist take; this surface stays deliberately small and review-shaped — every tool maps to a step in the weekly loop.)
 
@@ -269,7 +268,6 @@ Pure functions in `packages/shared`, property-tested (NFR-6). All constants live
 **Trend weight** (per §2.4): fill missing weigh-ins by linear interpolation; trend = exponentially-weighted moving average over the interpolated series (half-life default 7 days); rate = slope of trend over trailing 14 days (kg/week).
 
 **Expenditure estimate** over a trailing window (default 14 days):
-
 ```
 expenditure ≈ meanDailyIntake − (ΔtrendWeight × tissueEnergyDensity) / windowDays
 ```
@@ -278,7 +276,6 @@ where `tissueEnergyDensity` blends fat (default 7,700 kcal/kg — the classic �
 **Suggested targets:** `suggestedKcal = expenditure + rateGoal × tissueEnergyDensity` (rateGoal in kg/week, signed; maintenance = 0). Protein held at the current plan's value by default (Carbon's hold-protein rule); remaining kcal split across carbs/fat by the plan's stated preference.
 
 **Guardrails (Carbon-derived, all configurable):**
-
 - Per-week target change capped (default ±300 kcal/day) — small changes, never big cuts.
 - Hard calorie floor (configurable; hitting it produces a "switch to maintenance / reverse diet" flag for Coach, not a silent cut).
 - **Completeness gate:** <80% of window days with logged intake (or an implausible intake pattern) → no automatic suggestion; the summary says "insufficient data" instead of inventing a number.
@@ -286,7 +283,7 @@ where `tissueEnergyDensity` blends fat (default 7,700 kcal/kg — the classic �
 - Rate ceiling (default 1.0% bodyweight/week) with an explanatory flag when exceeded.
 - **Adherence-neutral by construction:** the math sees actual intake and actual weight, never plan compliance. No make-up penalties.
 
-**Confidence/flags output:** days of data, logging completeness, recent trend volatility, guardrail hits — so Coach (and the UI) can see _why_ a suggestion is what it is.
+**Confidence/flags output:** days of data, logging completeness, recent trend volatility, guardrail hits — so Coach (and the UI) can see *why* a suggestion is what it is.
 
 **Authority split:** the engine **suggests**; Coach **decides** (his pushed rationale is stored with the plan); in a future standalone/auto-pilot mode the app promotes its own suggestion at check-in time, visibly tagged `auto` — that's the productizable path, and the engine being deterministic is what makes it safe.
 
@@ -308,12 +305,12 @@ No fuzzy-matching engine, no confidence thresholds, no alias tables to maintain 
 
 ## 9. Build phases (web-first, per your ask)
 
-- **P0 — Scaffold.** Clone the mealforge monorepo shape (api/web/shared/config/ui), Dockerfile + compose, verify script, CI. _Done when:_ `docker compose up` serves an empty dashboard and `/mcp` answers `initialize`.
-- **P1 — The tracker stands alone.** USDA + OFF API clients with cache-on-selection + FTS5 local search + diary + custom foods + weight logging with trend chart. _Done when:_ a full day of real eating logs correctly (new foods via live search, repeat foods from cache) and the trend line matches a hand calculation on synthetic data.
-- **P2 — Coach enters.** MCP server v1 (`push_nutrition_plan`, `get_weekly_summary`, `log_weight`, `log_food`), engine module + property tests, coach profile wiring + health-coaching skill. _Done when:_ the Sunday review runs end-to-end off real data — summary read, plan pushed, dashboard shows it.
-- **P3 — Workouts.** `push_workout_plan` + plan rendering + session logging + volume/PR views. _Done when:_ a full session logs from the PWA and completion % lands in the next weekly summary.
-- **P4 — Photos.** Progress entries + compare view + disk storage/EXIF strip. _Done when:_ §3.2 FR-5 checks pass and no MCP tool can touch a photo.
-- **P5 — mealforge bridge.** Import + manual mapping UI + cooked-weight + grams logging (§8). _Done when:_ FR-11 acceptance holds on a real 10-ingredient chef recipe.
+- **P0 — Scaffold.** Clone the mealforge monorepo shape (api/web/shared/config/ui), Dockerfile + compose, verify script, CI. *Done when:* `docker compose up` serves an empty dashboard and `/mcp` answers `initialize`.
+- **P1 — The tracker stands alone.** USDA + OFF API clients with cache-on-selection + FTS5 local search + diary + custom foods + weight logging with trend chart. *Done when:* a full day of real eating logs correctly (new foods via live search, repeat foods from cache) and the trend line matches a hand calculation on synthetic data.
+- **P2 — Coach enters.** MCP server v1 (`push_nutrition_plan`, `get_weekly_summary`, `log_weight`, `log_food`), engine module + property tests, coach profile wiring + health-coaching skill. *Done when:* the Sunday review runs end-to-end off real data — summary read, plan pushed, dashboard shows it.
+- **P3 — Workouts.** `push_workout_plan` + plan rendering + session logging + volume/PR views. *Done when:* a full session logs from the PWA and completion % lands in the next weekly summary.
+- **P4 — Photos.** Progress entries + compare view + disk storage/EXIF strip. *Done when:* §3.2 FR-5 checks pass and no MCP tool can touch a photo.
+- **P5 — mealforge bridge.** Import + manual mapping UI + cooked-weight + grams logging (§8). *Done when:* FR-11 acceptance holds on a real 10-ingredient chef recipe.
 - **P6 — Small trackers + polish.** Fasting, water, micronutrient coverage view, export/import.
 
 **Future roadmap (post-v1, in rough order):**
@@ -331,7 +328,6 @@ Reordering is cheap — P4 (photos) is independent of P3/P5 if you want it earli
 ## 10. Decisions (resolved, and what's still open)
 
 **Resolved by you:**
-
 - **License:** **AGPL-3.0**, both apps. mealforge went MIT → GPL-3.0 (`06eaf13`) → **AGPL-3.0 (`90ce1e2`)** today, canonical text from gnu.org, copyright line `gavdevs` (was "LooseWire Dev" under MIT). §13 is trivially satisfied on a Tailscale household deployment; it becomes load-bearing exactly when a hosted product appears — which is the point.
 - **App IDs:** standing rule saved to memory — all new mobile app IDs are `com.loosewire.<appname>`. Existing published apps keep their IDs unless you ask for a migration (renames break signing/update paths).
 - **Food data:** API-first (USDA + OFF), cache-on-selection, no hosted databases.
@@ -342,11 +338,10 @@ Reordering is cheap — P4 (photos) is independent of P3/P5 if you want it earli
 - **Name (rev 4):** **HealthForge** — locked 2026-11-29 after a 24-name collision hunt. Collisions exist (healthforge.com, a pre-launch longevity company; BunnyBoss/HealthForge OSS; legacy healthforge.io) and are **knowingly accepted**: this is built for Gav first, and if it ever becomes a product, renaming at that moment is cheap. The real identity is the pairing — Chef writes into mealforge, Coach writes into HealthForge.
 
 **Still open:**
-
 1. ~~Name~~ → **resolved in rev 4: HealthForge.** The full 2026-11-29 collision hunt (24 candidates, all live somewhere) is preserved in §11 in case a rename ever matters: Caliper, Gauge, MacroForge, Trendline, Wrought, Tare, Caliber, Ingot, Bellwether, Datum, BodyForge, TrainForge, Kilolog, Quench, Waterline, Chalk, Edda, Almanac, Logbook, VitalForge, PlateForge, LifeForge, GramForge, KiloForge.
 2. **Body-metric breadth in v1** — weight only + optional body-fat/waist, or the fuller openScale-style suite from day one?
 3. **Engine tunables** — §7's defaults (half-life 7 d, ±300 kcal/day cap, 80% completeness gate, 1%/week rate ceiling) get finalized when P2's property tests run against your first real weeks of data.
-4. **Pre-P0 homework (recommended):** ~30 minutes with Almanac's repo — it's the closest existing thing to this app (self-hosted, 77-tool MCP, BSD-2, meal assistant, "measured TDEE"). Knowing exactly what its engine does _not_ do will sharpen §0/§7 before we build.
+4. **Pre-P0 homework (recommended):** ~30 minutes with Almanac's repo — it's the closest existing thing to this app (self-hosted, 77-tool MCP, BSD-2, meal assistant, "measured TDEE"). Knowing exactly what its engine does *not* do will sharpen §0/§7 before we build.
 5. **mealforge README stale links** — the Build badge still points at `github.com/LooseWireDev/mealforge/...` workflows. Trivial fix, say the word.
 
 ---
@@ -362,4 +357,4 @@ Reordering is cheap — P4 (photos) is independent of P3/P5 if you want it earli
 - FTS5 verification (executed 2026-11-29, ephemeral scratch `~/.hermes/cache/scratch/fts5-test/`): `better-sqlite3@12.11.1` (mealforge's pinned major) — FTS5 prefix query `chick*` matched `chicken breast boneless`; `CREATE VIRTUAL TABLE … USING fts5(…, tokenize='trigram')` succeeded (typo-tolerant token available).
 - Web sources: all inline in §2, accessed 2026-11-29 — MyFitnessPal blog + PubMed/PMC validation studies; Cronometer data-sources/accuracy pages; USDA FDC API guide, data-type docs, ARS interview; Open Food Facts data page, reuse wiki, API docs; MacroFactor help articles 20/21/222 + algorithms page + V3 writeup; Carbon coaching article + App Store listing; Zero Play listing + launch article + r/fasting (Jan 2026); openScale repo; Waistline README/FAQ; wger GitHub + feature pages + docs; MacroFactor progress-photo articles 346/349 + two 2026 comparison reviews (fimbl, nutriscan).
 
-_Spec authored by Hermes; rev 2 incorporated Gav's same-day feedback, rev 3 his corrections (AGPL, app-ID rule) plus competitive findings. Engine constants and guardrail defaults are tunables, not medical claims. Nothing in this document has been built._
+*Spec authored by Hermes; rev 2 incorporated Gav's same-day feedback, rev 3 his corrections (AGPL, app-ID rule) plus competitive findings. Engine constants and guardrail defaults are tunables, not medical claims. Nothing in this document has been built.*

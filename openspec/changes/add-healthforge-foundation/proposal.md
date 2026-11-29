@@ -5,8 +5,8 @@
 HealthForge (name locked by the owner 2026-11-29, "yes lets do it! Factory it is.") needs a
 runnable monorepo skeleton before any feature phase can start. The master spec
 (`docs/healthforge-spec-2026-11-29.md`, rev 4) fixes the product and the stack; §9 defines P0 as
-*"Clone the mealforge monorepo shape (api/web/shared/config/ui), Dockerfile + compose, verify
-script, CI. Done when: docker compose up serves an empty dashboard and /mcp answers initialize."*
+_"Clone the mealforge monorepo shape (api/web/shared/config/ui), Dockerfile + compose, verify
+script, CI. Done when: docker compose up serves an empty dashboard and /mcp answers initialize."_
 This change distills that P0 scope into repo-native requirements so every later phase (P1 diary,
 P2 Coach tools + engine, P3 workouts, …) appends against a verified foundation.
 
