@@ -1,0 +1,21 @@
+{
+  "name": "healthforge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nx run-many --target=dev",
+    "build": "nx run-many --target=build",
+    "test": "nx run-many --target=test",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "spec:validate": "openspec validate --all --strict"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.5.2",
+    "@fission-ai/openspec": "^2.2.0",
+    "nx": "^23.0.1",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.9"
+  }
+}

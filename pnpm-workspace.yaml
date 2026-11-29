@@ -1,0 +1,19 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "tools/*"
+allowBuilds:
+  "@swc/core": true
+  better-sqlite3: true
+  esbuild: true
+  nx: true
+  unrs-resolver: true
+minimumReleaseAgeExclude:
+  - tsx@4.23.0
+# tRPC's client/server/react-query packages pin each other as exact peers —
+# keep all three on one version so the lockfile stays aligned (mealforge's
+# lockfile is aligned the same way, at its lock-time 11.18.0).
+overrides:
+  "@trpc/client": 11.28.5
+  "@trpc/server": 11.28.5
+  "@trpc/react-query": 11.28.5
