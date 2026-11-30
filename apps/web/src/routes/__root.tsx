@@ -84,6 +84,20 @@ const ICONS: Record<NavPath, React.ReactNode> = {
       <path d="M16.5 7.5H20v3.5" />
     </svg>
   ),
+  '/data': (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      className="size-6"
+      aria-hidden="true"
+    >
+      <ellipse cx="12" cy="5.5" rx="7.5" ry="2.5" />
+      <path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13" />
+      <path d="M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5" />
+    </svg>
+  ),
 };
 
 function RootLayout(): React.ReactElement {

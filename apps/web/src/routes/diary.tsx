@@ -1,12 +1,13 @@
 import { MEAL_TYPES, type MealType } from '@healthforge/shared/schemas';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { useState } from 'react';
-
+import { CoveragePanel } from '../components/CoveragePanel';
 import { EntryEditSheet } from '../components/EntryEditSheet';
 import { FoodSearchSheet, SheetFrame } from '../components/FoodSearchSheet';
 import { GoalsEditor } from '../components/GoalsEditor';
 import { MicroPanel } from '../components/MicroPanel';
 import { ProvenanceBadge } from '../components/ProvenanceBadge';
+import { FastCard, WaterCard } from '../components/TrackerCards';
 import { addDaysKey, formatDateLabel, isValidDateKey, localToday } from '../lib/dates';
 import { trpc } from '../lib/trpc';
 
@@ -173,6 +174,12 @@ function DiaryPage(): React.ReactElement {
         </div>
       </button>
 
+      {/* the P6 small trackers — one tap each from the dashboard (FR-6/FR-7) */}
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <WaterCard date={date} />
+        <FastCard />
+      </div>
+
       {/* occasions */}
       <div className="mt-4 flex flex-col gap-4">
         {MEAL_TYPES.map((mealType) => {
@@ -253,8 +260,11 @@ function DiaryPage(): React.ReactElement {
         })}
       </div>
 
-      {/* micronutrient day panel */}
-      <div className="mt-5">{day.data && <MicroPanel micros={day.data.microTotals} />}</div>
+      {/* micronutrient day panel + the P6 coverage view (§2.6) */}
+      <div className="mt-5 space-y-3">
+        {day.data && <MicroPanel micros={day.data.microTotals} />}
+        {day.data && <CoveragePanel date={date} />}
+      </div>
 
       {/* sheets */}
       {addSheet !== null && (

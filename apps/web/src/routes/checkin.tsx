@@ -166,6 +166,97 @@ function CheckInPage(): React.ReactElement {
             </section>
           )}
 
+          {/* water (P6): the same roll-up Coach reads in the summary */}
+          {s.water !== undefined && (
+            <section className="rounded-2xl border border-line bg-card p-4">
+              <h2 className="font-display text-base font-semibold">Water</h2>
+              <div className="mt-2 flex items-baseline gap-3">
+                <div>
+                  <div className="text-2xl font-semibold tabular-nums">
+                    {Math.round(s.water.avgMlPerDay)} ml
+                  </div>
+                  <div className="text-[0.6rem] text-ink-soft">avg/day this week</div>
+                </div>
+                <div className="text-xs text-ink-soft">of the {s.water.goalMl} ml goal</div>
+              </div>
+              <div
+                className="mt-2 flex items-end gap-1"
+                role="img"
+                aria-label="Water per day this week"
+              >
+                {s.water.days.map((d) => {
+                  const max = Math.max(1, ...s.water.days.map((x) => x.ml));
+                  return (
+                    <div key={d.date} className="flex-1" title={`${d.date}: ${d.ml} ml`}>
+                      <div
+                        className={`rounded-t ${d.ml >= s.water.goalMl ? 'bg-pulse' : 'bg-pulse/50'}`}
+                        style={{ height: `${Math.max(2, (d.ml / max) * 32)}px` }}
+                        aria-hidden
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-xs text-ink-soft">{s.water.note}</p>
+            </section>
+          )}
+
+          {/* fasting (P6): the week's windows */}
+          {s.fasting !== undefined && (
+            <section className="rounded-2xl border border-line bg-card p-4">
+              <h2 className="font-display text-base font-semibold">Fasting</h2>
+              {s.fasting.fasts.length === 0 ? (
+                <p className="mt-2 text-xs text-ink-soft">no fasts this week.</p>
+              ) : (
+                <ul className="mt-2 space-y-1.5">
+                  {s.fasting.fasts.map((fast) => {
+                    const start = new Date(fast.startedAtMs);
+                    const endLabel =
+                      fast.endedAtMs !== null
+                        ? new Date(fast.endedAtMs).toLocaleString(undefined, {
+                            month: 'short',
+                            day: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : 'open';
+                    return (
+                      <li
+                        key={fast.id}
+                        className="flex items-center justify-between gap-2 rounded-xl bg-ink-soft/10 p-2 text-xs"
+                      >
+                        <span>
+                          <span className="font-medium">
+                            {fast.protocol === 'custom'
+                              ? 'Custom'
+                              : fast.protocol.replace('-', ':')}
+                          </span>
+                          <span className="text-ink-soft">
+                            {' '}
+                            ·{' '}
+                            {start.toLocaleString(undefined, {
+                              month: 'short',
+                              day: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}{' '}
+                            → {endLabel}
+                          </span>
+                        </span>
+                        <span className="font-quant">
+                          {fast.durationMin !== null
+                            ? `${Math.round((fast.durationMin / 60) * 10) / 10} h`
+                            : 'running'}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <p className="mt-2 text-xs text-ink-soft">{s.fasting.note}</p>
+            </section>
+          )}
+
           {/* expenditure */}
           <section className="rounded-2xl border border-line bg-card p-4">
             <h2 className="font-display text-base font-semibold">Expenditure estimate</h2>

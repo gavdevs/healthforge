@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { NAV_PAGES } from './nav';
 
 describe('dashboard navigation', () => {
-  it('exposes the six live pages in order (P2 adds Check-in, P3 adds Workouts)', () => {
+  it('exposes the seven live pages in order (P6 adds Data)', () => {
     expect(NAV_PAGES.map((page) => `${page.to}:${page.label}`)).toEqual([
       '/diary:Diary',
       '/checkin:Check-in',
@@ -11,6 +11,7 @@ describe('dashboard navigation', () => {
       '/plans:Plans',
       '/progress:Progress',
       '/recipes:Recipes',
+      '/data:Data',
     ]);
   });
 });
