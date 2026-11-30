@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -44,8 +44,13 @@ describe('baseline migration machinery', () => {
   it('creates a file database with WAL journal mode and sidecar files', () => {
     const tmp = mkdtempSync(join(tmpdir(), 'healthforge-mig-'));
     try {
-      const db = createDb(join(tmp, 'healthforge.db'));
+      const dbPath = join(tmp, 'healthforge.db');
+      const db = createDb(dbPath);
       expect(db.$client.pragma('journal_mode', { simple: true })).toBe('wal');
+      // WAL sidecars materialize on the first write — the boot path is that write
+      migrateDb(db, MIGRATIONS);
+      expect(existsSync(`${dbPath}-wal`)).toBe(true);
+      expect(existsSync(`${dbPath}-shm`)).toBe(true);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
