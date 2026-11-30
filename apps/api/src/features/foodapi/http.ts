@@ -1,0 +1,228 @@
+// JSON-over-HTTP transports for the food APIs.
+//
+//   fetchJson — global fetch (OFF): standard DNS works for the OFF hosts.
+//   nodeJson   — node:http(s) with a custom `lookup` (USDA): the OS resolver
+//                is tried first; when it fails for the API host (the known
+//                api.nal.usda.gov gap on this box), the DoH resolver supplies
+//                the address while TLS SNI/Host stay the real hostname.
+//
+// Both: per-source timeout, a single 503/429 backoff retry, JSON-only
+// responses (OFF's 503 page is HTML), and every attempt recorded in the
+// shared request log.
+
+import { lookup as dnsLookup } from 'node:dns';
+import http from 'node:http';
+import https from 'node:https';
+import type { LookupFunction } from 'node:net';
+
+import type { DoHResolver } from './doh';
+import type { ExternalSource, RequestLog } from './requestLog';
+
+export type JsonOutcome =
+  | { ok: true; status: number; json: unknown }
+  | { ok: false; status: number | null; reason: string };
+
+const RETRY_STATUS = new Set([503, 429]);
+const RETRY_DELAY_MS = 350;
+
+function isJsonBody(text: string): boolean {
+  const trimmed = text.trimStart();
+  return trimmed.startsWith('{') || trimmed.startsWith('[');
+}
+
+interface JsonRequestInit {
+  method: string;
+  headers: Record<string, string>;
+  body?: string;
+}
+
+function buildInit(
+  method: string,
+  headers: Record<string, string> | undefined,
+  body: unknown,
+): JsonRequestInit {
+  const merged: Record<string, string> = { accept: 'application/json', ...headers };
+  const init: JsonRequestInit = { method, headers: merged };
+  if (body !== undefined) {
+    merged['content-type'] = 'application/json';
+    init.body = JSON.stringify(body);
+  }
+  return init;
+}
+
+async function fetchOnce(
+  url: string,
+  init: JsonRequestInit,
+  timeoutMs: number,
+  source: ExternalSource,
+  log: RequestLog,
+  fetchImpl: typeof fetch,
+): Promise<JsonOutcome> {
+  const startedAt = Date.now();
+  const fetchInit: RequestInit = { method: init.method, headers: init.headers, signal: AbortSignal.timeout(timeoutMs) };
+  if (init.body !== undefined) fetchInit.body = init.body;
+  try {
+    const res = await fetchImpl(url, fetchInit);
+    const text = await res.text();
+    const durationMs = Date.now() - startedAt;
+    const reason = RETRY_STATUS.has(res.status)
+      ? `HTTP ${res.status}`
+      : isJsonBody(text)
+        ? null
+        : `non-JSON response (HTTP ${res.status})`;
+    if (reason !== null) {
+      log.record({ source, method: init.method, url, status: res.status, ok: false, durationMs, error: reason });
+      return { ok: false, status: res.status, reason };
+    }
+    try {
+      const json: unknown = JSON.parse(text);
+      log.record({ source, method: init.method, url, status: res.status, ok: true, durationMs, error: null });
+      return { ok: true, status: res.status, json };
+    } catch {
+      log.record({ source, method: init.method, url, status: res.status, ok: false, durationMs, error: 'invalid JSON' });
+      return { ok: false, status: res.status, reason: 'invalid JSON' };
+    }
+  } catch (err) {
+    const reason = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    log.record({ source, method: init.method, url, status: null, ok: false, durationMs: Date.now() - startedAt, error: reason });
+    return { ok: false, status: null, reason };
+  }
+}
+
+/** Global-fetch JSON with timeout, one 503/429 retry, and request logging. */
+export async function fetchJson(
+  url: string,
+  opts: {
+    source: ExternalSource;
+    log: RequestLog;
+    method?: string;
+    body?: unknown;
+    headers?: Record<string, string>;
+    timeoutMs: number;
+    fetchImpl?: typeof fetch;
+  },
+): Promise<JsonOutcome> {
+  const method = opts.method ?? 'GET';
+  const init = buildInit(method, opts.headers, opts.body);
+  const fetchImpl = opts.fetchImpl ?? fetch;
+
+  const first = await fetchOnce(url, init, opts.timeoutMs, opts.source, opts.log, fetchImpl);
+  if (first.ok || !RETRY_STATUS.has(first.status ?? 0)) return first;
+  await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+  return fetchOnce(url, init, opts.timeoutMs, opts.source, opts.log, fetchImpl);
+}
+
+function lookupWithDohFallback(doh: DoHResolver): LookupFunction {
+  return (hostname, options, callback) => {
+    dnsLookup(hostname, { family: 0 }, (err, address, family) => {
+      if (!err && address) {
+        callback(null, address, family);
+        return;
+      }
+      void doh
+        .resolve(hostname)
+        .then((ips) => {
+          const ip = ips?.[0];
+          if (ip) callback(null, ip, 4);
+          else callback(new Error(`unresolvable host: ${hostname}`));
+        })
+        .catch((dohErr: unknown) => {
+          callback(dohErr instanceof Error ? dohErr : new Error(String(dohErr)));
+        });
+    });
+  };
+}
+
+function nodeJsonOnce(
+  url: string,
+  init: JsonRequestInit,
+  timeoutMs: number,
+  source: ExternalSource,
+  log: RequestLog,
+  doh: DoHResolver,
+): Promise<JsonOutcome> {
+  return new Promise((resolve) => {
+    const startedAt = Date.now();
+    const parsed = new URL(url);
+    const transport = parsed.protocol === 'http:' ? http : https;
+    const req = transport.request(
+      url,
+      {
+        method: init.method,
+        headers: init.headers,
+        family: 4,
+        lookup: lookupWithDohFallback(doh),
+        timeout: timeoutMs,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          const durationMs = Date.now() - startedAt;
+          const status = res.statusCode ?? 0;
+          const reason = RETRY_STATUS.has(status)
+            ? `HTTP ${status}`
+            : isJsonBody(text)
+              ? null
+              : `non-JSON response (HTTP ${status})`;
+          if (reason !== null) {
+            log.record({ source, method: init.method, url, status, ok: false, durationMs, error: reason });
+            resolve({ ok: false, status, reason });
+            return;
+          }
+          try {
+            const json: unknown = JSON.parse(text);
+            log.record({ source, method: init.method, url, status, ok: true, durationMs, error: null });
+            resolve({ ok: true, status, json });
+          } catch {
+            log.record({ source, method: init.method, url, status, ok: false, durationMs, error: 'invalid JSON' });
+            resolve({ ok: false, status, reason: 'invalid JSON' });
+          }
+        });
+      },
+    );
+    req.on('timeout', () => req.destroy(new Error(`timeout after ${timeoutMs}ms`)));
+    req.on('error', (err) => {
+      const durationMs = Date.now() - startedAt;
+      log.record({
+        source,
+        method: init.method,
+        url,
+        status: null,
+        ok: false,
+        durationMs,
+        error: `${err.name}: ${err.message}`,
+      });
+      resolve({ ok: false, status: null, reason: `${err.name}: ${err.message}` });
+    });
+    if (init.body !== undefined) req.write(init.body);
+    req.end();
+  });
+}
+
+/**
+ * node:http(s) JSON with the DoH-aware lookup, timeout, one 503/429 retry,
+ * and request logging. `http://` bases work too (local mock servers in tests,
+ * proxies in the field).
+ */
+export async function nodeJson(
+  url: string,
+  opts: {
+    source: ExternalSource;
+    log: RequestLog;
+    doh: DoHResolver;
+    method?: string;
+    body?: unknown;
+    headers?: Record<string, string>;
+    timeoutMs: number;
+  },
+): Promise<JsonOutcome> {
+  const method = opts.method ?? 'GET';
+  const init = buildInit(method, opts.headers, opts.body);
+
+  const first = await nodeJsonOnce(url, init, opts.timeoutMs, opts.source, opts.log, opts.doh);
+  if (first.ok || !RETRY_STATUS.has(first.status ?? 0)) return first;
+  await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+  return nodeJsonOnce(url, init, opts.timeoutMs, opts.source, opts.log, opts.doh);
+}
