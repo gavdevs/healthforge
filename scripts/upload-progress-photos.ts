@@ -12,8 +12,8 @@
 // (./data/photos) · today. WRITES — point it at a scratch instance.
 // sharp + the probe builder resolve through apps/api's dependency graph.
 
-import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
 import { probesAreGone, splicePrivacyProbe } from '../apps/api/src/features/progress/photoStore';
@@ -69,7 +69,10 @@ async function main(): Promise<void> {
     const form = new FormData();
     form.append('date', DATE);
     form.append('pose', pose);
-    form.append('file', new File([new Uint8Array(await probeJpeg(hex))], `${pose}.jpg`, { type: 'image/jpeg' }));
+    form.append(
+      'file',
+      new File([new Uint8Array(await probeJpeg(hex))], `${pose}.jpg`, { type: 'image/jpeg' }),
+    );
     const res = await fetch(`${BASE}/api/progress/photo`, { method: 'POST', body: form });
     if (!res.ok) {
       check(false, `upload ${pose}`, `${res.status}: ${await res.text()}`);
@@ -108,7 +111,8 @@ async function main(): Promise<void> {
   check(entry !== undefined, 'the dated entry is in the list');
   check(entry?.photos.length === 3, 'the entry shows all three poses');
   check(
-    entry?.metrics.some((m) => m.metric === 'waist' && m.value === 96.5 && m.unit === 'cm') === true,
+    entry?.metrics.some((m) => m.metric === 'waist' && m.value === 96.5 && m.unit === 'cm') ===
+      true,
     'waist 96.5 cm rides beside the photos',
   );
 
@@ -121,7 +125,11 @@ async function main(): Promise<void> {
 
     const full = readFileSync(fullPath);
     const probeScan = probesAreGone(full);
-    check(probeScan.ok, `${photo.pose}: no EXIF/XMP/COM bytes in the stored file`, probeScan.found.join(' | '));
+    check(
+      probeScan.ok,
+      `${photo.pose}: no EXIF/XMP/COM bytes in the stored file`,
+      probeScan.found.join(' | '),
+    );
 
     const meta = await sharp(full).metadata();
     check(meta.exif === undefined, `${photo.pose}: decoded metadata carries no EXIF block`);
@@ -136,7 +144,10 @@ async function main(): Promise<void> {
     check(thumbScan.ok, `${photo.pose}: thumbnail is clean too`, thumbScan.found.join(' | '));
     const thumbMeta = await sharp(thumb).metadata();
     check(
-      thumbMeta.width !== undefined && thumbMeta.width <= 300 && thumbMeta.height !== undefined && thumbMeta.height <= 300,
+      thumbMeta.width !== undefined &&
+        thumbMeta.width <= 300 &&
+        thumbMeta.height !== undefined &&
+        thumbMeta.height <= 300,
       `${photo.pose}: thumbnail edge capped (${thumbMeta.width}x${thumbMeta.height})`,
     );
   }
@@ -144,7 +155,10 @@ async function main(): Promise<void> {
   console.log('==> the media route serves the local files');
   for (const photo of uploaded) {
     const res = await fetch(`${BASE}/media/photos/${photo.path}`);
-    check(res.ok && res.headers.get('content-type') === 'image/jpeg', `${photo.pose}: served from /media/photos`);
+    check(
+      res.ok && res.headers.get('content-type') === 'image/jpeg',
+      `${photo.pose}: served from /media/photos`,
+    );
   }
   const traversal = await fetch(`${BASE}/media/photos/${encodeURIComponent('../../etc/passwd')}`);
   check(traversal.status === 404, 'traversal names 404');
@@ -153,7 +167,7 @@ async function main(): Promise<void> {
     console.log(`\n${failures} check(s) FAILED`);
     process.exit(1);
   }
-  console.log('\nAll checks passed — three poses + waist metric landed EXIF-free for ' + DATE);
+  console.log(`\nAll checks passed — three poses + waist metric landed EXIF-free for ${DATE}`);
 }
 
 await main();

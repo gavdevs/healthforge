@@ -512,69 +512,81 @@ function ProgressPage(): React.ReactElement {
           Two dated entries unlock the side-by-side compare.
         </p>
       ) : (
-        compare !== null && (
-          <div className="mt-3 rounded-2xl border border-line bg-card p-4">
-            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-              <select
-                value={effectiveLeft}
-                onChange={(e) => setLeftDate(e.target.value)}
-                className="rounded-xl border border-line bg-paper px-2 py-1.5 text-sm"
-              >
-                {dates.map((d) => (
-                  <option key={d} value={d}>
-                    {prettyDate(d)}
-                  </option>
-                ))}
-              </select>
-              <span className="text-xs text-ink-soft">vs</span>
-              <select
-                value={effectiveRight}
-                onChange={(e) => setRightDate(e.target.value)}
-                className="rounded-xl border border-line bg-paper px-2 py-1.5 text-sm"
-              >
-                {dates.map((d) => (
-                  <option key={d} value={d}>
-                    {prettyDate(d)}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="mt-3 space-y-2">
-              {compare.rows.map((row) => (
-                <div key={row.pose} className="grid grid-cols-[auto_1fr_1fr] items-center gap-2">
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[0.65rem] font-semibold uppercase ${POSE_COLORS[row.pose]}`}
-                  >
-                    {row.pose}
-                  </span>
-                  <CompareCell photo={row.left} onOpen={(src, alt) => setLightbox({ src, alt })} />
-                  <CompareCell photo={row.right} onOpen={(src, alt) => setLightbox({ src, alt })} />
-                </div>
+        <div className="mt-3 rounded-2xl border border-line bg-card p-4">
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+            <select
+              value={effectiveLeft}
+              onChange={(e) => setLeftDate(e.target.value)}
+              className="rounded-xl border border-line bg-paper px-2 py-1.5 text-sm"
+            >
+              {dates.map((d) => (
+                <option key={d} value={d}>
+                  {prettyDate(d)}
+                </option>
               ))}
-            </div>
+            </select>
+            <span className="text-xs text-ink-soft">vs</span>
+            <select
+              value={effectiveRight}
+              onChange={(e) => setRightDate(e.target.value)}
+              className="rounded-xl border border-line bg-paper px-2 py-1.5 text-sm"
+            >
+              {dates.map((d) => (
+                <option key={d} value={d}>
+                  {prettyDate(d)}
+                </option>
+              ))}
+            </select>
+          </div>
 
-            {compare.deltas.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-3">
-                {compare.deltas.map((d) => (
-                  <span
-                    key={d.metric}
-                    className={`rounded-full border px-2.5 py-0.5 text-xs ${
-                      d.delta < 0
-                        ? 'border-pulse/40 bg-pulse/10 text-pulse-deep'
-                        : d.delta > 0
-                          ? 'border-ember/40 bg-ember/10 text-ember'
-                          : 'border-line text-ink-soft'
-                    }`}
-                  >
-                    {d.label}: {d.left} → {d.right} {d.unit} ({d.delta > 0 ? '+' : ''}
-                    {d.delta})
-                  </span>
+          {compare === null ? (
+            <p className="mt-4 text-center text-xs text-ink-soft">
+              both sides point at the same date — pick two different dates to compare.
+            </p>
+          ) : (
+            <>
+              <div className="mt-3 space-y-2">
+                {compare.rows.map((row) => (
+                  <div key={row.pose} className="grid grid-cols-[auto_1fr_1fr] items-center gap-2">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[0.65rem] font-semibold uppercase ${POSE_COLORS[row.pose]}`}
+                    >
+                      {row.pose}
+                    </span>
+                    <CompareCell
+                      photo={row.left}
+                      onOpen={(src, alt) => setLightbox({ src, alt })}
+                    />
+                    <CompareCell
+                      photo={row.right}
+                      onOpen={(src, alt) => setLightbox({ src, alt })}
+                    />
+                  </div>
                 ))}
               </div>
-            )}
-          </div>
-        )
+
+              {compare.deltas.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-3">
+                  {compare.deltas.map((d) => (
+                    <span
+                      key={d.metric}
+                      className={`rounded-full border px-2.5 py-0.5 text-xs ${
+                        d.delta < 0
+                          ? 'border-pulse/40 bg-pulse/10 text-pulse-deep'
+                          : d.delta > 0
+                            ? 'border-ember/40 bg-ember/10 text-ember'
+                            : 'border-line text-ink-soft'
+                      }`}
+                    >
+                      {d.label}: {d.left} → {d.right} {d.unit} ({d.delta > 0 ? '+' : ''}
+                      {d.delta})
+                    </span>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
       )}
 
       <p className="mt-4 px-1 text-xs text-ink-soft">
