@@ -9,14 +9,18 @@
 # gate refusing an under-logged week), complete.
 #
 # P5: the tool surface is config-gated. MEALFORGE_URL unset → exactly the
-# 16 base tools; set → exactly 18 with both bridge tools (never 17, never
+# 18 base tools; set → exactly 20 with both bridge tools (never 19, never
 # photos). When the bridge tools are present, both are exercised live:
 # import (recipe id 1 — success or an honest no-such-recipe), and the
 # logging refusal for an unmapped recipe.
 #
-# NOTE: this script WRITES (log_weight, log_food, push_nutrition_plan,
-# complete_nutrition_plan). Point it at a cold-boot or scratch instance,
-# not at a database you care about.
+# P6: the base surface gains log_water + log_fast, and both are exercised
+# live — water's honest double-log, the fast's idempotent start, the open
+# fast in get_day_status, and the honest double-end error.
+#
+# NOTE: this script WRITES (log_weight, log_food, log_water, log_fast,
+# push_nutrition_plan, complete_nutrition_plan). Point it at a cold-boot or
+# scratch instance, not at a database you care about.
 set -euo pipefail
 
 BASE="${1:-http://localhost:8091}"
@@ -95,17 +99,17 @@ TOOLS=$(rpc tools/list '{}')
 for tool in get_app_info push_nutrition_plan get_active_nutrition_plan get_nutrition_plans \
   complete_nutrition_plan push_workout_plan get_active_workout_plan complete_workout_plan \
   get_weekly_summary get_day_status get_next_best_action \
-  get_weight_trend log_weight search_foods get_food log_food; do
+  get_weight_trend log_weight search_foods get_food log_food log_water log_fast; do
   assert_json "$TOOLS" "any(t['name'] == '$tool' for t in d['tools'])" "tool $tool listed"
 done
 # the P4 fence holds on every surface: no photo tool, ever
-# the P5 fence: exactly 16 base tools, or exactly 18 with BOTH bridge tools —
+# the P5 fence: exactly 18 base tools, or exactly 20 with BOTH bridge tools —
 # never a partial bridge, never photo vocabulary. (Single-level comprehensions
 # only: eval's locals don't reach nested generator scopes.)
 assert_json "$TOOLS" "not any('photo' in t['name'] or 'photo' in t.get('description','').lower() for t in d['tools'])" \
   "the photo fence holds: zero photo tools"
-assert_json "$TOOLS" "(len(d['tools']) == 16 and not any('mealforge' in t['name'] for t in d['tools'])) or (len(d['tools']) == 18 and 'import_mealforge_recipe' in [t['name'] for t in d['tools']] and 'log_mealforge_recipe' in [t['name'] for t in d['tools']])" \
-  "the bridge fence holds: 16 tools without MEALFORGE_URL, 18 with both bridge tools, never 17"
+assert_json "$TOOLS" "(len(d['tools']) == 18 and not any('mealforge' in t['name'] for t in d['tools'])) or (len(d['tools']) == 20 and 'import_mealforge_recipe' in [t['name'] for t in d['tools']] and 'log_mealforge_recipe' in [t['name'] for t in d['tools']])" \
+  "the bridge fence holds: 18 tools without MEALFORGE_URL, 20 with both bridge tools, never 19"
 if command -v python3 >/dev/null 2>&1; then
   BRIDGE=$(echo "$TOOLS" | python3 -c 'import json,sys; d=json.load(sys.stdin)["result"]["tools"]; print("yes" if any(t["name"]=="import_mealforge_recipe" for t in d) else "no")')
 else
@@ -146,6 +150,34 @@ assert_json "$QUICK" "d['kcal'] == 500" "quick entry logged (500 kcal)"
 STATUS=$(calltool get_day_status '{}')
 assert_json "$STATUS" "d['totals']['kcal'] >= 500 and isinstance(d['codes'], list)" \
   "day status totals include the quick entry + nudge codes"
+
+echo "==> log_water — 500 ml, then an honest double-log (P6)"
+WATER=$(calltool log_water '{"ml":500}')
+assert_json "$WATER" "d['ml'] == 500" "water logged (500 ml)"
+WATER_ID=$(echo "$WATER" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+WATER2=$(calltool log_water '{"ml":500}')
+assert_json "$WATER2" "d['id'] != $WATER_ID" "a repeat adds another glass (NOT retry-safe)"
+STATUS_W=$(calltool get_day_status '{}')
+assert_json "$STATUS_W" "d['water']['ml'] == 1000 and d['water']['goalMl'] > 0" \
+  "day status carries today's water against the goal"
+
+echo "==> log_fast — idempotent start, open in day status, end, honest double-end (P6)"
+FAST=$(calltool log_fast '{"action":"start","protocol":"16-8"}')
+assert_json "$FAST" "d['fast']['protocol'] == '16-8' and d['fast']['endedAtMs'] is None" \
+  "fast started (16:8)"
+FAST2=$(calltool log_fast '{"action":"start","protocol":"36h"}')
+assert_json "$FAST2" "d['alreadyOpen'] is True" "a repeat start returns the running fast unchanged"
+STATUS_F=$(calltool get_day_status '{}')
+assert_json "$STATUS_F" "d['fast'] is not None and d['fast']['protocol'] == '16-8' and d['fast']['elapsedMin'] >= 0" \
+  "the open fast is visible in get_day_status"
+FAST_END=$(calltool log_fast '{"action":"end"}')
+assert_json "$FAST_END" "d['endedAtMs'] is not None and d['durationMin'] >= 0" \
+  "fast ended with a duration"
+FAST_DOUBLE=$(rpc tools/call "{\"name\":\"log_fast\",\"arguments\":{\"action\":\"end\"}}")
+assert_json "$FAST_DOUBLE" "any('no open fast' in c.get('text','') for c in d.get('content', []))" \
+  "a double-end errors honestly instead of inventing a fast"
+STATUS_AF=$(calltool get_day_status '{}')
+assert_json "$STATUS_AF" "d['fast'] is None" "no open fast remains"
 
 echo "==> get_next_best_action"
 NBA=$(calltool get_next_best_action '{}')
@@ -202,6 +234,8 @@ assert_json "$SUMMARY" "d['suggested']['reason'] == 'insufficient_data' and d['s
   "completeness gate: insufficient data, no suggestion"
 assert_json "$SUMMARY" "'workouts' in d and d['workouts']['note'] == 'no active workout plan'" \
   "the workouts block reports itself (no active block)"
+assert_json "$SUMMARY" "'water' in d and len(d['water']['days']) == 7 and 'fasting' in d and isinstance(d['fasting']['fasts'], list)" \
+  "the P6 roll-ups ride the summary (water days + fasting block)"
 
 echo "==> complete_nutrition_plan"
 COMPLETED=$(calltool complete_nutrition_plan '{}')

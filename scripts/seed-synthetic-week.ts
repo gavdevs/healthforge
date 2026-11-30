@@ -19,8 +19,9 @@ import { createDb, type Db, migrateDb } from '../apps/api/src/db/client';
 import { diaryEntries } from '../apps/api/src/db/schema';
 import { logQuickAdd } from '../apps/api/src/features/diary/service';
 import { pushNutritionPlan } from '../apps/api/src/features/plans/service';
+import { endFast, logWater, startFast } from '../apps/api/src/features/trackers/service';
 import { logWeight } from '../apps/api/src/features/weight/service';
-import { addDays, todayKey } from '../packages/shared/src/utils/index';
+import { addDays, dateKeyToLocalMs, todayKey } from '../packages/shared/src/utils/index';
 
 const dbPath = process.argv[2] ?? './data/verify-scratch.db';
 const db: Db = createDb(dbPath);
@@ -67,10 +68,32 @@ const { plan, archived } = await pushNutritionPlan(
 console.log(
   `plan ${plan.id} "${plan.name}" active (${archived === null ? 'first push' : `archived #${archived.id}`})`,
 );
+
+// the P6 trackers: water on three days (4,500 ml over the trailing window)
+// and one closed 16:8 fast, entirely in the past so the numbers are
+// clock-independent: (today−2) 20:00 → (today−1) 12:00 = 16 h
+const isoLocal = (ms: number): string => {
+  const d = new Date(ms);
+  const p = (n: number): string => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+await logWater(db, { date: today, ml: 1_000 });
+await logWater(db, { date: addDays(today, -1), ml: 1_500 });
+await logWater(db, { date: addDays(today, -3), ml: 2_000 });
+await startFast(db, {
+  protocol: '16-8',
+  startedAt: isoLocal(dateKeyToLocalMs(addDays(today, -2)) + 20 * 3_600_000),
+});
+await endFast(db, {
+  endedAt: isoLocal(dateKeyToLocalMs(addDays(today, -1)) + 12 * 3_600_000),
+});
+
 console.log('expected on the Check-in page:');
 console.log('  trend 80.0 kg · rate 0.00 kg/week · expenditure 2500 kcal/day (100% logged)');
 console.log('  suggestion: raw 2060.44 → cap → 2100 kcal · P 150 · C 209.8 · F 73.4');
 console.log(
   '  adherence: 7 rows planned 2400 vs actual 2500 (Δ +100), flag adjustment_cap_applied',
 );
+console.log('  water: avg 643 ml/day (4,500 over 7 days) vs the 2,500 ml goal');
+console.log('  fasting: one 16:00 h window — 16:8 from (today−2) 20:00 → (today−1) 12:00');
 process.exit(0);
