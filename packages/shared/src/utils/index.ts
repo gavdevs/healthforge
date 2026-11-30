@@ -3,5 +3,6 @@
 // math live here so the API, the web, and the tests all use the identical
 // implementation.
 export * from './dates';
+export * from './engine';
 export * from './nutrition';
 export * from './trendWeight';
