@@ -135,6 +135,31 @@ describe('USDA client (mock server, real sockets)', () => {
     expect(searchCalls.every((c) => c.source === 'usda')).toBe(true);
   });
 
+  it('fails honestly on a JSON error body (FDC 429s are valid JSON, not an empty success)', async () => {
+    const quota = await startMockServer(() => ({
+      status: 429,
+      body: JSON.stringify({ error: { code: 'OVER_RATE_LIMIT', message: 'Rate limit exceeded' } }),
+    }));
+    try {
+      const quotaLog = new RequestLog();
+      const quotaClient = new UsdaClient({
+        apiKey: 'TEST_KEY',
+        baseUrl: quota.url,
+        timeoutMs: 1000,
+        log: quotaLog,
+        doh: { resolve: async () => null, cachedFor: () => undefined },
+      });
+      const res = await quotaClient.search('chicken breast');
+      expect(res.ok).toBe(false);
+      if (res.ok) return;
+      expect(res.reason).toMatch(/HTTP 429/);
+      // 429 is not retryable — one attempt, no quota burn
+      expect(quotaLog.recent().length).toBe(1);
+    } finally {
+      await quota.close();
+    }
+  });
+
   it('fails honestly on timeout without retrying', async () => {
     // spun-up server that never answers this route
     const dead = await startMockServer(() => ({ status: 200, body: '{}', respond: false }));

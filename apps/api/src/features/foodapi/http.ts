@@ -71,11 +71,14 @@ async function fetchOnce(
     const res = await fetchImpl(url, fetchInit);
     const text = await res.text();
     const durationMs = Date.now() - startedAt;
-    const reason = RETRY_STATUS.has(res.status)
-      ? `HTTP ${res.status}`
-      : isJsonBody(text)
-        ? null
-        : `non-JSON response (HTTP ${res.status})`;
+    // any HTTP error status is a failure — error bodies are often valid JSON
+    // (FDC's 429), which must not masquerade as an empty success
+    const reason =
+      res.status >= 400
+        ? `HTTP ${res.status}`
+        : isJsonBody(text)
+          ? null
+          : `non-JSON response (HTTP ${res.status})`;
     if (reason !== null) {
       log.record({
         source,
@@ -208,11 +211,14 @@ function nodeJsonOnce(
           const text = Buffer.concat(chunks).toString('utf8');
           const durationMs = Date.now() - startedAt;
           const status = res.statusCode ?? 0;
-          const reason = RETRY_STATUS.has(status)
-            ? `HTTP ${status}`
-            : isJsonBody(text)
-              ? null
-              : `non-JSON response (HTTP ${status})`;
+          // any HTTP error status is a failure — error bodies are often valid
+          // JSON (FDC's 429), which must not masquerade as an empty success
+          const reason =
+            status >= 400
+              ? `HTTP ${status}`
+              : isJsonBody(text)
+                ? null
+                : `non-JSON response (HTTP ${status})`;
           if (reason !== null) {
             log.record({
               source,
