@@ -44,9 +44,14 @@ export function FoodSearchSheet({
     { query: trimmed },
     { enabled: trimmed.length > 0 },
   );
+  // cache-first with live merge after (spec §2.2) — except a barcode that
+  // already resolves locally: the cached product IS the answer, so repeat
+  // barcode searches make zero network calls
+  const settled = trimmed === debounced;
+  const liveEnabled = debounced.length >= 2 && !(settled && (local.data?.barcodeExact ?? false));
   const live = trpc.foods.searchLive.useQuery(
     { query: debounced },
-    { enabled: debounced.length >= 2, placeholderData: (prev) => prev },
+    { enabled: liveEnabled, placeholderData: (prev) => prev },
   );
   const recents = trpc.foods.recents.useQuery({ limit: 8 }, { enabled: trimmed.length === 0 });
   const favorites = trpc.foods.favorites.useQuery({ limit: 8 }, { enabled: trimmed.length === 0 });
@@ -234,35 +239,43 @@ export function FoodSearchSheet({
                 {live.isFetching && <span className="normal-case">(asking USDA + OFF…)</span>}
               </h3>
               <div className="flex flex-col gap-2">
-                {liveSections
-                  .filter((s) => s.available)
-                  .flatMap((s) =>
-                    s.results
-                      .filter((r) => !r.cached)
-                      .map((r) => (
-                        <LiveFoodRow
-                          key={`${s.source}:${r.sourceRef}`}
-                          food={r}
-                          sourceTag={s.source === 'usda' ? 'USDA FDC' : 'Open Food Facts'}
-                          onPick={pickLive}
-                        />
-                      )),
-                  )}
-                {live.isFetched &&
+                {!liveEnabled && settled && (local.data?.barcodeExact ?? false) && (
+                  <p className="px-1 text-sm text-ink-soft">
+                    cached barcode match above — no network needed
+                  </p>
+                )}
+                {liveEnabled &&
+                  liveSections
+                    .filter((s) => s.available)
+                    .flatMap((s) =>
+                      s.results
+                        .filter((r) => !r.cached)
+                        .map((r) => (
+                          <LiveFoodRow
+                            key={`${s.source}:${r.sourceRef}`}
+                            food={r}
+                            sourceTag={s.source === 'usda' ? 'USDA FDC' : 'Open Food Facts'}
+                            onPick={pickLive}
+                          />
+                        )),
+                    )}
+                {liveEnabled &&
+                  live.isFetched &&
                   liveSections.every((s) => s.results.filter((r) => !r.cached).length === 0) &&
                   debounced.length >= 2 && (
                     <p className="px-1 text-sm text-ink-soft">
                       no new live results — either it's all cached above or the sources have nothing
                     </p>
                   )}
-                {liveSections
-                  .filter((s) => !s.available && debounced.length >= 2)
-                  .map((s) => (
-                    <SourceUnavailableNote
-                      key={s.source}
-                      reason={s.unavailableReason ?? `${s.source} unavailable`}
-                    />
-                  ))}
+                {liveEnabled &&
+                  liveSections
+                    .filter((s) => !s.available)
+                    .map((s) => (
+                      <SourceUnavailableNote
+                        key={s.source}
+                        reason={s.unavailableReason ?? `${s.source} unavailable`}
+                      />
+                    ))}
               </div>
             </section>
           </div>
