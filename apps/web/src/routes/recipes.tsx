@@ -59,8 +59,15 @@ function RecipesPage(): React.ReactElement {
       <ChefRecipes onOpenMapping={setMappingId} />
       <MirrorList onOpenMapping={setMappingId} />
 
+      {/* key: a recipe switch (import with a sheet open, a keyboard tab past
+          the backdrop) must remount the sheet — the previous instance would
+          otherwise wear its old rows and never re-run the prefill pass */}
       {mappingId !== null && (
-        <RecipeMappingSheet recipeId={mappingId} onClose={() => setMappingId(null)} />
+        <RecipeMappingSheet
+          key={mappingId}
+          recipeId={mappingId}
+          onClose={() => setMappingId(null)}
+        />
       )}
     </div>
   );
