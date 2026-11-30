@@ -35,8 +35,14 @@ Epley rep-max charts — and workout completion % in the weekly summary. **P4 ad
 half**: dated entries holding up to three pose-tagged photos (front/side/back) plus tape metrics —
 photos stored under `./data/photos/` next to the SQLite file, EXIF stripped at ingest, thumbnails
 generated on the server, served by the app's own local-only media route and **deliberately
-unreachable over MCP** — with a side-by-side compare of any two dates. Still landing phase by
-phase (P5 mealforge bridge → P6 small trackers) per the
+unreachable over MCP** — with a side-by-side compare of any two dates. **P5 adds the mealforge
+bridge**: chef recipes import read-only from `MEALFORGE_URL` into the **Recipes** page, the
+one-time **ingredient mapping you own** (each line prefilled with the top local-food hit and a
+mass-unit grams guess — suggestions to confirm or override, never an auto-matcher), an optional
+cooked-pot weight that flips logging to per-cooked-gram, re-syncs that never touch logged history
+(the snapshot rule), and the config-gated `import_mealforge_recipe` / `log_mealforge_recipe`
+tools — unset, the bridge is hidden entirely and the surface stays the 16 base tools. Still
+landing phase by phase (P6 small trackers next) per the
 [master spec](docs/healthforge-spec-2026-11-29.md), the source of truth for every decision;
 [`openspec/`](openspec/) holds the repo-native distillation.
 
@@ -84,7 +90,8 @@ Set `APP_URL` (in a `.env` next to `docker-compose.yml`) to the URL your househo
 `APP_URL=https://healthforge.your-tailnet.ts.net` — MCP tools return it so the model can link you
 to the app. See [`.env.example`](.env.example) for the full list: `USDA_API_KEY` (free data.gov
 key, enables USDA live search; the public `DEMO_KEY` works for dev), `OFF_COUNTRY` (default
-`us`), `MEALFORGE_URL` (enables the recipe bridge from P5). Without a USDA key the app is
+`us`), `MEALFORGE_URL` (P5 — enables the recipe bridge; unset hides it entirely, and the MCP
+surface stays the 16 base tools). Without a USDA key the app is
 OFF-only for live search and fully functional from its cache — a down or absent API never
 blocks logging. Local search p95 measured at ~1.7 ms over a 2,000-food cache
 (`scripts/bench-local-search.ts`).
