@@ -2,24 +2,23 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
-import { createDb, migrateDb } from './client';
+import { foods } from './schema';
+import { createDb, migrateDb, type Db } from './client';
 
 const MIGRATIONS = new URL('./migrations', import.meta.url).pathname;
 
-function domainTableCount(db: ReturnType<typeof createDb>): number {
-  const row = db.$client
-    .prepare(
-      "SELECT COUNT(*) AS c FROM sqlite_master WHERE type = 'table' " +
-        "AND name NOT LIKE 'sqlite_%' AND name != '__drizzle_migrations'",
-    )
-    .get() as { c: number };
-  return row.c;
+function tableNames(db: Db): string[] {
+  const rows = db.$client
+    .prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'trigger')")
+    .all() as Array<{ name: string }>;
+  return rows.map((r) => r.name);
 }
 
-describe('baseline migration machinery', () => {
-  it('applies the baseline cleanly to a fresh database and is idempotent on re-run', () => {
+describe('domain migrations', () => {
+  it('applies baseline + domain + FTS cleanly and is idempotent on re-run', () => {
     const db = createDb(':memory:');
 
     // the boot path — exactly what src/index.ts does at startup
@@ -29,16 +28,58 @@ describe('baseline migration machinery', () => {
     const applied = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
       c: number;
     };
-    expect(applied.c).toBe(1);
+    expect(applied.c).toBe(3);
 
-    // the baseline's single statement ran
-    expect(db.$client.pragma('user_version', { simple: true })).toBe(1);
+    // the P1 schema generation marker
+    expect(db.$client.pragma('user_version', { simple: true })).toBe(2);
 
-    // P0 ships the pipeline only — no domain tables exist yet
-    expect(domainTableCount(db)).toBe(0);
+    const names = tableNames(db);
+    // P1 domain tables
+    for (const t of ['foods', 'diary_entries', 'weight_entries', 'settings']) {
+      expect(names).toContain(t);
+    }
+    // FTS5 virtual tables + sync triggers (raw SQL migration 0002)
+    for (const t of ['food_fts', 'food_fts_trigram']) {
+      expect(names).toContain(t);
+    }
+    for (const trig of ['foods_fts_ai', 'foods_fts_ad', 'foods_fts_au']) {
+      expect(names).toContain(trig);
+    }
 
     // foreign keys are re-enabled after migrating
     expect(db.$client.pragma('foreign_keys', { simple: true })).toBe(1);
+  });
+
+  it('keeps both FTS indexes in sync through insert, update, and delete', async () => {
+    const db = createDb(':memory:');
+    migrateDb(db, MIGRATIONS);
+
+    const inserted = await db
+      .insert(foods)
+      .values({ source: 'user', provenance: 'user', name: 'chicken breast', searchText: '' })
+      .returning({ id: foods.id });
+    const id = inserted[0]!.id;
+
+    const ftsRow = (table: string) =>
+      db.$client.prepare(`SELECT name FROM ${table} WHERE rowid = ?`).get(id) as
+        | { name: string }
+        | undefined;
+
+    expect(ftsRow('food_fts')?.name).toBe('chicken breast');
+    expect(ftsRow('food_fts_trigram')?.name).toBe('chicken breast');
+
+    await db.update(foods).set({ name: 'cottage cheese' }).where(eq(foods.id, id));
+    expect(ftsRow('food_fts')?.name).toBe('cottage cheese');
+    expect(ftsRow('food_fts_trigram')?.name).toBe('cottage cheese');
+    // and the old term no longer matches
+    const matches = db.$client
+      .prepare('SELECT COUNT(*) AS c FROM food_fts WHERE food_fts MATCH ?')
+      .get('chicken') as { c: number };
+    expect(matches.c).toBe(0);
+
+    await db.delete(foods).where(eq(foods.id, id));
+    expect(ftsRow('food_fts')).toBeUndefined();
+    expect(ftsRow('food_fts_trigram')).toBeUndefined();
   });
 
   it('creates a file database with WAL journal mode and sidecar files', () => {

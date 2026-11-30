@@ -8,6 +8,20 @@
       "when": 1795989836607,
       "tag": "0000_baseline",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796003245877,
+      "tag": "0001_domain_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796003251452,
+      "tag": "0002_fts_search",
+      "breakpoints": true
     }
   ]
 }
