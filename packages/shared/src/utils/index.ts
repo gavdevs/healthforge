@@ -6,3 +6,4 @@ export * from './dates';
 export * from './engine';
 export * from './nutrition';
 export * from './trendWeight';
+export * from './workouts';

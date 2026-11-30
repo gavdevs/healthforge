@@ -7,3 +7,4 @@ export * from './plans';
 export * from './settings';
 export * from './timeoff';
 export * from './weight';
+export * from './workouts';

@@ -1,0 +1,128 @@
+// Pure workout math (FR-10) — the same functions the api services, the MCP
+// tools, and the tests use. The session grid anchors on the plan's startDate;
+// volume is tonnage (reps × kg) and the rep-max estimate is Epley. Nothing
+// here touches the weekly engine: workouts never feed energy math (P3
+// non-goal, spec §9).
+
+import type { WorkoutPlanView, WorkoutSessionView } from '../schemas/workouts';
+import { addDays, diffDays } from './dates';
+
+/** The calendar date a planned session lands on. */
+export function planSessionDate(startDate: string, weekIndex: number, dayOffset: number): string {
+  return addDays(startDate, weekIndex * 7 + dayOffset);
+}
+
+/**
+ * The plan week containing `today` — 0-based index into the plan's weeks.
+ * Null before the plan starts or after its last week ends (a review of an
+ * expired plan reports "done", not a phantom week).
+ */
+export function planWeekIndex(startDate: string, weeksCount: number, today: string): number | null {
+  const offset = diffDays(today, startDate);
+  if (offset < 0) return null;
+  const week = Math.floor(offset / 7);
+  return week < weeksCount ? week : null;
+}
+
+/** Epley estimated 1RM: kg × (1 + reps/30). Meaningless at kg 0. */
+export function epley1RM(kg: number, reps: number): number {
+  return kg * (1 + reps / 30);
+}
+
+/** Tonnage — the volume currency: Σ (reps × kg) over the sets. */
+export function tonnage(sets: ReadonlyArray<{ reps: number; kg: number }>): number {
+  return sets.reduce((sum, set) => sum + set.reps * set.kg, 0);
+}
+
+/**
+ * The best set by Epley e1RM (ties keep the heavier set). Ties broken by kg
+ * so a 1×100 kg and a 10×33.3 kg estimate pick the honest loaded one first.
+ */
+export function bestSetByEpley(
+  sets: ReadonlyArray<{ reps: number; kg: number }>,
+): { reps: number; kg: number } | null {
+  let best: { reps: number; kg: number } | null = null;
+  let bestE1rm = -1;
+  for (const set of sets) {
+    if (set.kg <= 0) continue;
+    const e1rm = epley1RM(set.kg, set.reps);
+    if (e1rm > bestE1rm || (e1rm === bestE1rm && best !== null && set.kg > best.kg)) {
+      bestE1rm = e1rm;
+      best = { reps: set.reps, kg: set.kg };
+    }
+  }
+  return best;
+}
+
+/**
+ * The highest-rep set — the display fallback for bodyweight work, where
+ * there is no e1RM to rank by but the reps still deserve the chart.
+ */
+export function bestSetByReps(
+  sets: ReadonlyArray<{ reps: number; kg: number }>,
+): { reps: number; kg: number } | null {
+  let best: { reps: number; kg: number } | null = null;
+  for (const set of sets) {
+    if (best === null || set.reps > best.reps) best = { reps: set.reps, kg: set.kg };
+  }
+  return best;
+}
+
+/** round(100 × done / planned); null when nothing is planned. */
+export function completionPct(done: number, planned: number): number | null {
+  if (planned <= 0) return null;
+  return Math.round((100 * done) / planned);
+}
+
+/**
+ * The current week's sessions, dated and flagged. `doneKeys` are the
+ * "planId:weekIndex:sessionIndex" strings that already have a log; `logById`
+ * attaches the fulfilling log when present.
+ */
+export function flattenWeek(
+  plan: WorkoutPlanView,
+  weekIndex: number,
+  today: string,
+  doneKeys: ReadonlySet<string>,
+  logById: ReadonlyMap<string, WorkoutSessionView['log']> = new Map(),
+): WorkoutSessionView[] {
+  const week = plan.weeks[weekIndex];
+  if (week === undefined) return [];
+  return week.sessions.map((session, sessionIndex) => {
+    const date = planSessionDate(plan.startDate, weekIndex, session.dayOffset);
+    const key = sessionKey(plan.id, weekIndex, sessionIndex);
+    const log = logById.get(key) ?? null;
+    return {
+      weekIndex,
+      sessionIndex,
+      date,
+      title: session.title,
+      exercises: session.exercises,
+      done: doneKeys.has(key),
+      isToday: date === today,
+      due: date <= today,
+      log,
+    };
+  });
+}
+
+/** The stable identity of a planned session inside its plan. */
+export function sessionKey(planId: number, weekIndex: number, sessionIndex: number): string {
+  return `${planId}:${weekIndex}:${sessionIndex}`;
+}
+
+/**
+ * Completion for the plan week containing today: planned = sessions of that
+ * week with computed date <= today (a future session is not yet missed);
+ * done = those with a log. One definition shared by the web view and the
+ * weekly summary's workouts block.
+ */
+export function weekCompletion(sessions: ReadonlyArray<WorkoutSessionView>): {
+  planned: number;
+  done: number;
+  pct: number | null;
+} {
+  const due = sessions.filter((s) => s.due);
+  const done = due.filter((s) => s.done).length;
+  return { planned: due.length, done, pct: completionPct(done, due.length) };
+}
