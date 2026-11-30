@@ -144,6 +144,28 @@ function CheckInPage(): React.ReactElement {
             </p>
           </section>
 
+          {/* workouts (P3): the same completion Coach reads in the summary */}
+          {s.workouts !== undefined && (
+            <section className="rounded-2xl border border-line bg-card p-4">
+              <h2 className="font-display text-base font-semibold">Workouts</h2>
+              <div className="mt-2 flex gap-6">
+                <div>
+                  <div className="text-2xl font-semibold tabular-nums">
+                    {s.workouts.completionPct !== null ? `${s.workouts.completionPct}%` : '—'}
+                  </div>
+                  <div className="text-[0.6rem] text-ink-soft">this week</div>
+                </div>
+                <div>
+                  <div className="text-2xl font-semibold tabular-nums">
+                    {s.workouts.sessionsDone}/{s.workouts.sessionsPlanned}
+                  </div>
+                  <div className="text-[0.6rem] text-ink-soft">sessions done/planned</div>
+                </div>
+              </div>
+              <p className="mt-2 text-xs text-ink-soft">{s.workouts.note}</p>
+            </section>
+          )}
+
           {/* expenditure */}
           <section className="rounded-2xl border border-line bg-card p-4">
             <h2 className="font-display text-base font-semibold">Expenditure estimate</h2>

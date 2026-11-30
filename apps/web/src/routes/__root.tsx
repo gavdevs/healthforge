@@ -59,6 +59,18 @@ const ICONS: Record<NavPath, React.ReactNode> = {
       <path d="M3.5 9.5h17M8 3v4M16 3v4" />
     </svg>
   ),
+  '/workouts': (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      className="size-6"
+      aria-hidden="true"
+    >
+      <path d="M6.5 6.5v11M17.5 6.5v11M4 9v6M20 9v6M6.5 12h11" />
+    </svg>
+  ),
   '/progress': (
     <svg
       viewBox="0 0 24 24"
