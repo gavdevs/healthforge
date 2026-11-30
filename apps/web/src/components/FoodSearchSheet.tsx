@@ -111,19 +111,18 @@ export function FoodSearchSheet({
   }
 
   if (view.kind === 'customFood') {
-    const customProps = {
-      date,
-      mealType,
-      onSaved: (food: FoodCard) => setView({ kind: 'quantity', food }),
-      onBack: () => setView({ kind: 'search' as const }),
-    };
     return (
-      <SheetFrame title="Custom food" onClose={close}>
-        {view.editing ? (
-          <CustomFoodForm {...customProps} editing={view.editing} />
-        ) : (
-          <CustomFoodForm {...customProps} />
-        )}
+      <SheetFrame title={view.editing ? 'Edit custom food' : 'Custom food'} onClose={close}>
+        {/* key forces a fresh mount per target so useState initializers
+            always run against the food being edited */}
+        <CustomFoodForm
+          key={view.editing?.id ?? 'new'}
+          date={date}
+          mealType={mealType}
+          editing={view.editing}
+          onSaved={(food: FoodCard) => setView({ kind: 'quantity', food })}
+          onBack={() => setView({ kind: 'search' })}
+        />
       </SheetFrame>
     );
   }
@@ -175,6 +174,7 @@ export function FoodSearchSheet({
                       food={food}
                       onPick={(f) => setView({ kind: 'quantity', food: f })}
                       onToggleFavorite={(id, favorite) => setFavorite.mutate({ id, favorite })}
+                      onEdit={(f) => setView({ kind: 'customFood', editing: f })}
                     />
                   ))}
                 </div>
@@ -192,6 +192,7 @@ export function FoodSearchSheet({
                       food={food}
                       onPick={(f) => setView({ kind: 'quantity', food: f })}
                       onToggleFavorite={(id, favorite) => setFavorite.mutate({ id, favorite })}
+                      onEdit={(f) => setView({ kind: 'customFood', editing: f })}
                     />
                   ))}
                 </div>
@@ -220,6 +221,7 @@ export function FoodSearchSheet({
                       food={food}
                       onPick={(f) => setView({ kind: 'quantity', food: f })}
                       onToggleFavorite={(id, favorite) => setFavorite.mutate({ id, favorite })}
+                      onEdit={(f) => setView({ kind: 'customFood', editing: f })}
                     />
                   ))}
                 </div>

@@ -2,20 +2,11 @@ import type { FoodCard, Portion } from '@healthforge/shared/schemas';
 import { useState } from 'react';
 
 import { trpc } from '../lib/trpc';
+import { type NumState, numStateFromEditing, parseNum } from './customFoodFormState';
 
 // Custom foods (FR-3): label-entry foods with named portions — save a
 // restaurant meal once, log it forever. Also used for editing existing
 // user-source foods.
-
-interface NumState {
-  kcal: string;
-  proteinG: string;
-  carbsG: string;
-  fatG: string;
-  fiberG: string;
-  sugarG: string;
-  sodiumMg: string;
-}
 
 function Per100Field({
   label,
@@ -55,7 +46,7 @@ export function CustomFoodForm({
   date: string;
   mealType: string;
   /** when set, edits this user-source food instead of creating */
-  editing?: FoodCard;
+  editing?: FoodCard | undefined;
   onSaved: (food: FoodCard) => void;
   onBack: () => void;
 }): React.ReactElement {
@@ -65,15 +56,9 @@ export function CustomFoodForm({
 
   const [name, setName] = useState(editing?.name ?? '');
   const [brand, setBrand] = useState(editing?.brand ?? '');
-  const [per100, setPer100] = useState<NumState>({
-    kcal: editing?.per100g.kcal != null ? String(editing.per100g.kcal) : '',
-    proteinG: editing?.per100g.proteinG != null ? String(editing.per100g.proteinG) : '',
-    carbsG: editing?.per100g.carbsG != null ? String(editing.per100g.carbsG) : '',
-    fatG: editing?.per100g.fatG != null ? String(editing.per100g.fatG) : '',
-    fiberG: '',
-    sugarG: '',
-    sodiumMg: '',
-  });
+  // every numeric field initializes from the food being edited — the
+  // saved edit must preserve fiber/sugar/sodium, not null them
+  const [per100, setPer100] = useState<NumState>(numStateFromEditing(editing));
   const [portions, setPortions] = useState<Array<{ id: string; name: string; grams: string }>>(
     (editing?.portions ?? []).map((p) => ({
       id: crypto.randomUUID(),
@@ -82,24 +67,19 @@ export function CustomFoodForm({
     })),
   );
 
-  const num = (v: string): number | undefined => {
-    const n = Number(v);
-    return v.trim() !== '' && Number.isFinite(n) && n >= 0 ? n : undefined;
-  };
-
-  const valid = name.trim().length > 0 && num(per100.kcal) !== undefined;
+  const valid = name.trim().length > 0 && parseNum(per100.kcal) !== undefined;
 
   const payload = () => ({
     name: name.trim(),
     brand: brand.trim() === '' ? undefined : brand.trim(),
     per100g: {
-      kcal: num(per100.kcal),
-      proteinG: num(per100.proteinG),
-      carbsG: num(per100.carbsG),
-      fatG: num(per100.fatG),
-      fiberG: num(per100.fiberG),
-      sugarG: num(per100.sugarG),
-      sodiumMg: num(per100.sodiumMg),
+      kcal: parseNum(per100.kcal),
+      proteinG: parseNum(per100.proteinG),
+      carbsG: parseNum(per100.carbsG),
+      fatG: parseNum(per100.fatG),
+      fiberG: parseNum(per100.fiberG),
+      sugarG: parseNum(per100.sugarG),
+      sodiumMg: parseNum(per100.sodiumMg),
     },
     portions: portions
       .filter((p) => p.name.trim() !== '' && Number(p.grams) > 0)
@@ -110,6 +90,9 @@ export function CustomFoodForm({
     if (!valid) return;
     const onDone = (food: FoodCard): void => {
       void utils.foods.searchLocal.invalidate();
+      // an edit changes what the cached lists show — refresh them too
+      void utils.foods.recents.invalidate();
+      void utils.foods.favorites.invalidate();
       onSaved(food);
     };
     if (editing) {
@@ -185,6 +168,12 @@ export function CustomFoodForm({
           label="fiber"
           value={per100.fiberG}
           onChange={(v) => setPer100({ ...per100, fiberG: v })}
+          unit="g"
+        />
+        <Per100Field
+          label="sugar"
+          value={per100.sugarG}
+          onChange={(v) => setPer100({ ...per100, sugarG: v })}
           unit="g"
         />
         <Per100Field
