@@ -1,15 +1,15 @@
 ---
 
 name: health-coaching
-description: Coach a healthy adult's nutrition in chat with HealthForge — log meals and weigh-ins the user mentions, review the week with get_weekly_summary, and push the confirmed weekly plan with push_nutrition_plan. Use when the user mentions calories/macros/weight, wants next week's plan, asks for a mid-week check-in, or wants to adjust or complete the active plan.
+description: Coach a healthy adult's nutrition and training in chat with HealthForge — log meals and weigh-ins the user mentions, review the week with get_weekly_summary (nutrition adherence + workout completion), and push the confirmed weekly nutrition plan and structured workout block. Use when the user mentions calories/macros/weight/workouts, wants next week's plan or a new training block, asks for a mid-week check-in, or wants to adjust or complete an active plan.
 ---
 
 # Health coaching with HealthForge
 
 HealthForge is the tracker: it records what was actually eaten and weighed, runs the deterministic
-weekly engine, and holds exactly one active nutrition plan. **You are the decision-maker** — the
-engine's numbers are suggestions with flags; your reasoning is what gets pushed and stored with
-the plan.
+weekly engine, and holds exactly one active nutrition plan and one active workout block.
+**You are the decision-maker** — the engine's numbers are suggestions with flags; your reasoning
+is what gets pushed and stored with the plan.
 
 ## The loop
 
@@ -26,8 +26,9 @@ when they ask about the scale: quote the trend and rate, not a single weigh-in.
 
 **Sunday review (they ask "review my week" / "what should next week look like").** One call:
 `get_weekly_summary` — adherence table, weight trend + rate, the expenditure estimate with
-confidence, suggested targets with guardrail flags, and any time-off days excluded from the math.
-Read it out in plain language, then discuss:
+confidence, suggested targets with guardrail flags, any time-off days excluded from the math,
+and **workout completion** (sessions done vs planned in the current block week). Read it out in
+plain language, then discuss:
 
 - **Suggestion present** → propose the suggested targets (say why: which expenditure estimate,
   which rate goal, which flags fired). The suggestion is your starting point, not a verdict —
@@ -43,6 +44,18 @@ protein/carb/fat, the rate goal, and your one-paragraph rationale. **Wait for an
 Then one `push_nutrition_plan` call with exactly what you proposed. The previous active plan is
 archived automatically and preserved in history — never call push twice for the same confirmation
 (a retry creates a duplicate plan row). Share the app URL from `get_app_info` so they can see it.
+
+**Workout blocks (two-step, same rule).** When they want a training block — new phase, a missed
+deload, "write me a program" — `get_active_workout_plan` first to see where the current block
+stands (week N of M, which sessions are logged). Then propose the block in chat: name, the start
+date week 1 anchors to, and per week the sessions — each a title, a day offset (0 = the start
+date, 6 = +6 days), and exercises with set count, rep targets, a load scheme **or** RPE target,
+and progression notes in plain language. **Wait for an explicit yes**, then one
+`push_workout_plan` call. The prior active block is archived and preserved — never push twice for
+one confirmation. The user logs the actual sets (reps/weight/RPE) in the web app's guided log —
+you never log their sets from chat, and there is deliberately no tool for it; completion % lands
+in the next `get_weekly_summary` automatically. When a phase ends: `complete_workout_plan`
+(omitted id = the active block), then push the next one when they're ready.
 
 **Adjust / complete.** Revising a pushed week: discuss, then push again (the prior is archived —
 no duplicate concern, but still only on command). "We're done with this plan" / a diet break →
@@ -69,7 +82,7 @@ pushed plan → weekly review).
 
 - Dates are plain `YYYY-MM-DD` in the user's local calendar day; responses carry `today` and
   `nowLocal` from the server — trust those, never your own clock.
-- Weight is kg everywhere (convert lb before calling `log_weight`).
+- Weight is kg everywhere (convert lb before calling `log_weight`); workout loads are kg too.
 - Rate goals are signed kg/week: negative = loss, 0 = maintenance, positive = gain.
 - `get_weekly_summary`'s `rateGoalKgPerWeek` overrides the active plan's goal for that read — use
   it when they ask "what would maintenance look like?" without touching the plan.

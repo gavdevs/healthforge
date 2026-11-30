@@ -26,9 +26,13 @@ completeness gate (an under-logged week says _insufficient data_ instead of inve
 a 1%/week rate ceiling, adherence-neutrality by construction, and time-off windows excluded from
 averages. Every constant is a settings-level tunable, shipped as defaults with property tests.
 The web gains the **Check-in** page (the same numbers `get_weekly_summary` returns: adherence,
-trend, expenditure, suggestions, time-off manager) and the **Plans** page (active plan + browsable
-history with per-day planned-vs-actual). Still landing phase by phase (P3 workouts → P4 photos →
-P5 mealforge bridge → P6 small trackers) per the
+trend, expenditure, suggestions, workout completion, time-off manager) and the **Plans** page
+(active plan + browsable history with per-day planned-vs-actual). **P3 adds the workout half**:
+`push_workout_plan` / `get_active_workout_plan` / `complete_workout_plan` over MCP, a seeded
+exercise library, the **Workouts** page — this week's sessions as a guided log of set-groups
+(actual reps/weight/RPE, re-logging replaces), with volume-per-muscle-group and per-exercise
+Epley rep-max charts — and workout completion % in the weekly summary. Still landing phase by
+phase (P4 photos → P5 mealforge bridge → P6 small trackers) per the
 [master spec](docs/healthforge-spec-2026-11-29.md), the source of truth for every decision;
 [`openspec/`](openspec/) holds the repo-native distillation.
 
@@ -87,9 +91,10 @@ bash scripts/verify-mcp.sh http://<host>:8091
 
 This smoke-tests the MCP endpoint end to end: `initialize` (including the coach instructions
 block), `tools/list` (the full v1 surface), and `tools/call` round trips through the coach loop —
-log a weigh-in, read the trend, day status, push a plan (verifying the one-active rule + history),
-read the weekly summary, complete the plan. **It writes** — point it at a fresh/cold-boot instance
-(or a scratch `DATABASE_URL`), not at a database you care about.
+log a weigh-in, read the trend, day status, push a nutrition plan and a workout block (verifying
+the one-active rule + history on both), read the weekly summary, complete the plans. **It
+writes** — point it at a fresh/cold-boot instance (or a scratch `DATABASE_URL`), not at a
+database you care about.
 
 ## Connect your agent
 
@@ -107,10 +112,11 @@ mcp_servers:
 Pair it with the repo-shipped coach skill — copy
 [`skills/health-coaching/SKILL.md`](skills/health-coaching/SKILL.md) into the coach profile's
 skills directory. The skill teaches the loop the tools are shaped around: intake → mid-week
-nudges → the Sunday `get_weekly_summary` review → the two-step plan push (propose in chat, push
-only on confirmation) → adjust, with the refusal boundaries (never invent kcal, never edit
-history without confirmation, no medical advice). Wiring the coach profile itself is an owner
-step — the repo ships the skill and the snippet above, nothing touches your profile.
+nudges → the Sunday `get_weekly_summary` review (nutrition adherence + workout completion) →
+the two-step pushes (propose in chat, push only on confirmation — weekly nutrition plan and
+structured workout block alike) → adjust, with the refusal boundaries (never invent kcal, never
+edit history without confirmation, no medical advice). Wiring the coach profile itself is an
+owner step — the repo ships the skill and the snippet above, nothing touches your profile.
 
 ## Development
 
