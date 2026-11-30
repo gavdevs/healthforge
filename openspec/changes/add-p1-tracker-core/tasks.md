@@ -103,6 +103,44 @@ records the check that ran. AC numbers refer to the board card `t_c72bad2d`.
   1.72 ms p95 at 2,000 (budget 100 ms); dashboard first paint 146 ms measured in the
   browser (loadEventEnd, dev hardware).
 
+### Review round 1 corrections (2026-11-29)
+
+Three defects from the artifact-lens review, fixed and re-verified:
+
+1. **Recents/favorites shipped `portions` as a JSON string** (raw-SQL rows bypassed
+   `parseFoodRow`), crashing the add-food sheet (`portions.map is not a function`).
+   `rawRows()` now maps rows through `parseFoodRow`. Verified: the review's exact curl
+   repro returns `"portions": [ … ]` arrays; in the browser, clicking the chicken-breast
+   RECENT row and the starred FAVORITES row both open the quantity sheet with the
+   "serving, 125 g" portion chip — no boundary error. Both list endpoints are now
+   shape-tested: `integration.test.ts` parses recents/favorites through
+   `FoodCardSchema.array()` and asserts the portions content (the old test checked ids
+   only, which let the string shape through).
+2. **Custom-food edit was unreachable and would wipe fields.** Every user-source row
+   now carries a ✎ edit affordance (search results, recents, favorites), the sheet
+   routes it to `CustomFoodForm` with a per-target remount key, and the form's numeric
+   state is built by `numStateFromEditing()` — every field including fiber/sugar/sodium
+   (the sugar input itself was missing and has been added). Verified live: created
+   "Overnight oats (test kitchen)" with fiber 2.8 / sugar 6.5 / sodium 95, opened the
+   editor (all seven values prefilled), changed kcal 120 → 130, saved — `foods.get`
+   shows kcal 130 with fiber/sugar/sodium intact, and the pre-edit diary entry still
+   snapshots 300 kcal (log-time values). `foods.updateCustom` integration test now
+   edits fiber/sugar/sodium in and asserts they persist; the init/parse helpers are
+   unit-tested in `customFoodFormState.test.ts`.
+3. **Nested `<button>` in every food row** (star inside the row button — invalid DOM,
+   React hydration warning on each sheet render). The row pick target stays a real
+   `<button>`; the star and edit controls are now sibling buttons inside the row box.
+   Verified: `document.querySelectorAll('button button').length === 0` with the sheet
+   open, and a `console.error` hook captured zero React errors across list render,
+   star toggle, quantity sheet, and edit form.
+
+Gates after the fixes: `pnpm test` 3/3 (shared 22, api 48 + 2 live-skipped, web 10),
+`pnpm lint` (biome) exit 0 with the pre-existing 36 warnings only, `nx build` 2/2,
+`scripts/verify-mcp.sh` exit 0 with the tool list unchanged. The review's non-blocking
+notes (OFF 404 wording, "trailing 14 days" label vs shorter data, zero-nutrient
+hint at select time, the Node-26 ABI hazard for bench commands) remain open as P2
+polish — none block the card.
+
 ## Non-goals honored
 
 No new MCP tools (`verify-mcp.sh` tool list unchanged), no plan lifecycle, no expenditure
