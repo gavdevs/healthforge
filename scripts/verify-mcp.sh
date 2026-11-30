@@ -8,6 +8,12 @@
 # active enforced → history), get_weekly_summary (with the completeness
 # gate refusing an under-logged week), complete.
 #
+# P5: the tool surface is config-gated. MEALFORGE_URL unset → exactly the
+# 16 base tools; set → exactly 18 with both bridge tools (never 17, never
+# photos). When the bridge tools are present, both are exercised live:
+# import (recipe id 1 — success or an honest no-such-recipe), and the
+# logging refusal for an unmapped recipe.
+#
 # NOTE: this script WRITES (log_weight, log_food, push_nutrition_plan,
 # complete_nutrition_plan). Point it at a cold-boot or scratch instance,
 # not at a database you care about.
@@ -84,7 +90,7 @@ assert_json "$INIT" "d['serverInfo']['name'] == 'healthforge'" "server is health
 assert_json "$INIT" "isinstance(d.get('instructions'), str) and 0 < len(d['instructions']) < 2000" \
   "coach instructions block present and under 2,000 chars"
 
-echo "==> tools/list — the v1 surface"
+echo "==> tools/list — the v1 surface (+ the config-gated P5 bridge)"
 TOOLS=$(rpc tools/list '{}')
 for tool in get_app_info push_nutrition_plan get_active_nutrition_plan get_nutrition_plans \
   complete_nutrition_plan push_workout_plan get_active_workout_plan complete_workout_plan \
@@ -92,9 +98,30 @@ for tool in get_app_info push_nutrition_plan get_active_nutrition_plan get_nutri
   get_weight_trend log_weight search_foods get_food log_food; do
   assert_json "$TOOLS" "any(t['name'] == '$tool' for t in d['tools'])" "tool $tool listed"
 done
-# the P4 fence: progress photos never gain an MCP surface (spec §2.8)
-assert_json "$TOOLS" "len(d['tools']) == 16 and not any('photo' in t['name'] or 'photo' in t.get('description','').lower() for t in d['tools'])" \
-  "the fence holds: exactly 16 tools, zero photo tools"
+# the P4 fence holds on every surface: no photo tool, ever
+# the P5 fence: exactly 16 base tools, or exactly 18 with BOTH bridge tools —
+# never a partial bridge, never photo vocabulary
+assert_json "$TOOLS" "not any('photo' in t['name'] or 'photo' in t.get('description','').lower() for t in d['tools'])" \
+  "the photo fence holds: zero photo tools"
+assert_json "$TOOLS" "(len(d['tools']) == 16 and not any('mealforge' in t['name'] for t in d['tools'])) or (len(d['tools']) == 18 and all(any(t['name'] == n for t in d['tools']) for n in ('import_mealforge_recipe', 'log_mealforge_recipe')))" \
+  "the bridge fence holds: 16 tools without MEALFORGE_URL, 18 with both bridge tools, never 17"
+if command -v python3 >/dev/null 2>&1; then
+  BRIDGE=$(echo "$TOOLS" | python3 -c 'import json,sys; d=json.load(sys.stdin)["result"]["tools"]; print("yes" if any(t["name"]=="import_mealforge_recipe" for t in d) else "no")')
+else
+  BRIDGE=$(echo "$TOOLS" | grep -q import_mealforge_recipe && echo yes || echo no)
+fi
+if [ "$BRIDGE" = "yes" ]; then
+  echo "==> the bridge is configured — both bridge tools answer"
+  # import recipe id 1: a mirror (any state) or mealforge's honest not-found
+  # both prove the client + service are wired; unreachable DOES fail here
+  IMPORT_ENV=$(rpc tools/call '{"name":"import_mealforge_recipe","arguments":{"mealforgeRecipeId":1}}')
+  assert_json "$IMPORT_ENV" "'matchState' in str(d.get('content', [])) or 'no recipe 1' in str(d.get('content', []))" \
+    "import answers with a mirror (or an honest no-such-recipe from mealforge)"
+  LOGREFUSAL=$(rpc tools/call '{"name":"log_mealforge_recipe","arguments":{"mealType":"dinner","recipeId":999999,"grams":100}}')
+  # recipe 999999 was never imported: the refusal must name importing first
+  assert_json "$LOGREFUSAL" "any('no imported mealforge recipe' in c.get('text','') for c in d.get('content', []))" \
+    "log_mealforge_recipe refuses an unimported recipe with the import pointer"
+fi
 
 echo "==> get_app_info"
 INFO=$(calltool get_app_info '{}')

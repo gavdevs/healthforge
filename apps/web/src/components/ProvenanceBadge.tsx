@@ -18,6 +18,12 @@ const STYLES: Record<FoodProvenance, { label: string; className: string }> = {
     label: 'YOU',
     className: 'bg-check/15 text-ink-soft border-line',
   },
+  // a mapped mealforge recipe (P5): the owner's own ingredient math —
+  // honest tier, visually quiet beside lab and label data (spec §2.1)
+  recipe: {
+    label: 'RECIPE',
+    className: 'bg-check/15 text-ink-soft border-line',
+  },
 };
 
 export function ProvenanceBadge({
