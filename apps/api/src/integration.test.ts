@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { FoodCardSchema } from '@healthforge/shared/schemas';
 import type { Hono } from 'hono';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -185,9 +186,12 @@ describe('tRPC integration: search → select → cache → log', () => {
     expect(entry.kcal).toBeCloseTo(150.444, 2);
     expect(entry.proteinG).toBeCloseTo(24.656, 2);
 
-    // recents now surface it
-    const recents = await trpcQuery<Array<{ id: number }>>(app, 'foods.recents', {});
-    expect(recents.some((r) => r.id === selected.id)).toBe(true);
+    // recents now surface it — as fully parsed FoodCards. Regression
+    // (review round 1): the raw-SQL list path used to ship the JSON
+    // `portions` column as a string, crashing the add-food sheet.
+    const recents = await trpcQuery<unknown[]>(app, 'foods.recents', {});
+    const recentCards = FoodCardSchema.array().parse(recents);
+    expect(recentCards.some((r) => r.id === selected.id)).toBe(true);
 
     // the day view totals it, with micros scaled by grams
     const day = await trpcQuery<DayView>(app, 'diary.getDay', { date: '2026-11-29' });
@@ -289,22 +293,52 @@ describe('tRPC integration: search → select → cache → log', () => {
     expect(entry.portionName).toBe('1 bowl');
     expect(entry.kcal).toBeCloseTo(145 * 4, 2);
 
-    // edit the custom food (label-entry foods are editable per FR-3)
-    const updated = await trpcMutate<{ id: number; per100g: { kcal: number | null } }>(
-      app,
-      'foods.updateCustom',
-      {
-        id: created.id,
-        name: 'Thai green curry (restaurant)',
-        per100g: { kcal: 150, proteinG: 8, carbsG: 12, fatG: 7 },
-        portions: [{ name: '1 bowl', grams: 400 }],
-      },
-    );
+    // edit the custom food (label-entry foods are editable per FR-3) —
+    // including the fields the first save left null: the edit path must
+    // be able to fill fiber/sugar/sodium without wiping the rest
+    const updated = await trpcMutate<{
+      id: number;
+      per100g: {
+        kcal: number | null;
+        proteinG: number | null;
+        fiberG: number | null;
+        sugarG: number | null;
+        sodiumMg: number | null;
+      };
+    }>(app, 'foods.updateCustom', {
+      id: created.id,
+      name: 'Thai green curry (restaurant)',
+      per100g: { kcal: 150, proteinG: 8, carbsG: 12, fatG: 7, fiberG: 2, sugarG: 3, sodiumMg: 350 },
+      portions: [{ name: '1 bowl', grams: 400 }],
+    });
     expect(updated.per100g.kcal).toBe(150);
+    expect(updated.per100g.proteinG).toBe(8);
+    expect(updated.per100g.fiberG).toBe(2);
+    expect(updated.per100g.sugarG).toBe(3);
+    expect(updated.per100g.sodiumMg).toBe(350);
     // history untouched by the edit (snapshot rule)
     const day = await trpcQuery<DayView>(app, 'diary.getDay', { date: '2026-11-29' });
     const logged = day.meals.dinner.find((e) => e.foodId === created.id)!;
     expect(logged.kcal).toBeCloseTo(145 * 4, 2);
+
+    // recents and favorites list rows parse as FoodCards with the JSON
+    // columns decoded — the bug shipped `portions` as a string, and the
+    // old test only checked ids so it slipped through
+    const recents = await trpcQuery<unknown[]>(app, 'foods.recents', { limit: 8 });
+    const recentMine = FoodCardSchema.array()
+      .parse(recents)
+      .find((r) => r.id === created.id);
+    expect(recentMine).toBeDefined();
+    expect(recentMine?.portions).toEqual([{ name: '1 bowl', grams: 400 }]);
+
+    await trpcMutate(app, 'foods.setFavorite', { id: created.id, favorite: true });
+    const favorites = await trpcQuery<unknown[]>(app, 'foods.favorites', { limit: 8 });
+    const favoriteMine = FoodCardSchema.array()
+      .parse(favorites)
+      .find((r) => r.id === created.id);
+    expect(favoriteMine).toBeDefined();
+    expect(favoriteMine?.isFavorite).toBe(true);
+    expect(favoriteMine?.portions).toEqual([{ name: '1 bowl', grams: 400 }]);
   });
 
   it('quick-add, copy day, copy meal, goals, and weight land correctly', async () => {

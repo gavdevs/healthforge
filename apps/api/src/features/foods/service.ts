@@ -182,9 +182,13 @@ export async function searchLocal(
 }
 
 function rawRows(db: Db, where: string, order: string, limit: number): FoodRow[] {
-  return db.$client
+  const raw = db.$client
     .prepare(`SELECT ${FOOD_COLUMNS} FROM foods f WHERE ${where} ORDER BY ${order} LIMIT ?`)
-    .all(limit) as FoodRow[];
+    .all(limit);
+  // raw better-sqlite3 reads do not apply drizzle's JSON-mode parsing —
+  // without parseFoodRow the portions/micros columns ship as JSON strings
+  // and the quantity sheet crashes on portions.map (review round 1)
+  return (raw as unknown[]).map(parseFoodRow);
 }
 
 /** Foods you actually log, newest use first — the search sheet's empty state. */
