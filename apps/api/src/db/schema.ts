@@ -1,12 +1,18 @@
-// Domain tables per the master spec §5 — P1 subset (foods, diary, weight,
-// settings). Drizzle conventions mirror mealforge's schema.ts: auto-increment
-// integer ids, timestamp_ms columns, JSON-mode text, partial/unique indexes.
+// Domain tables per the master spec §5 — P3 adds the workout half (plans,
+// logs, the exercise library). Drizzle conventions mirror mealforge's
+// schema.ts: auto-increment integer ids, timestamp_ms columns, JSON-mode
+// text, partial/unique indexes.
 //
 // The FTS5 search indexes (food_fts, food_fts_trigram) live as raw SQL in
 // migration 0002 alongside this drizzle-managed schema — drizzle does not
 // manage virtual tables (spec §4).
 
-import type { MacroTargets, PerDayTargets } from '@healthforge/shared/schemas';
+import type {
+  LoggedExercise,
+  MacroTargets,
+  PerDayTargets,
+  WorkoutPlanWeek,
+} from '@healthforge/shared/schemas';
 import type { MicroVector, Per100gValues } from '@healthforge/shared/utils';
 import { sql } from 'drizzle-orm';
 import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
@@ -190,6 +196,97 @@ export const timeOffWindows = sqliteTable('time_off_windows', {
     .notNull()
     .$defaultFn(() => new Date()),
 });
+
+// FR-10 workout plan lifecycle: Coach pushes a structured block — weeks →
+// sessions → exercises with set specs — and exactly one plan is active
+// (partial unique index, the mealforge pattern the nutrition plans use). The
+// weeks JSON anchors on startDate; sessions position by dayOffset 0–6.
+export const workoutPlans = sqliteTable(
+  'workout_plans',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id').notNull().default(1),
+    // null = unnamed; the UI shows "Block {id}"
+    name: text('name'),
+    // 'active' | 'completed'
+    status: text('status').notNull().default('active'),
+    // user-local date the plan's week 1 begins — the week-grid anchor
+    startDate: text('start_date').notNull(),
+    // JSON: weeks → sessions → exercises (spec §5 "Coach's structure, verbatim")
+    weeks: text('weeks', { mode: 'json' }).$type<WorkoutPlanWeek[]>().notNull(),
+    // plain-language reasoning, stored verbatim (FR-10)
+    rationale: text('rationale').notNull(),
+    // 'coach' (MCP) | 'manual' (web/tRPC)
+    pushedBy: text('pushed_by').notNull().default('coach'),
+    completedAt: integer('completed_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [
+    // one active block at a time — pushWorkoutPlan archives the prior active
+    // row in the same transaction (nutrition_plans' pattern)
+    uniqueIndex('workout_plans_one_active').on(t.status).where(sql`${t.status} = 'active'`),
+  ],
+);
+
+// The exercise library (spec §2.7: our own table, seeded with a starter set —
+// no community wiki). Stats resolve muscle groups by id, then name.
+export const exercises = sqliteTable(
+  'exercises',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id').notNull().default(1),
+    name: text('name').notNull(),
+    // JSON string array, e.g. ["chest","triceps","shoulders"]
+    muscleGroups: text('muscle_groups', { mode: 'json' }).$type<string[]>().notNull().default([]),
+    // JSON string array, e.g. ["barbell"]
+    equipment: text('equipment', { mode: 'json' }).$type<string[]>().notNull().default([]),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [uniqueIndex('exercises_profile_name_unique').on(t.profileId, t.name)],
+);
+
+// Actuals (spec §5): one row per logged session. Rows against a planned
+// session carry the (planId, weekIndex, sessionIndex) identity and are
+// upserted — re-logging replaces, never duplicates.
+export const workoutLogs = sqliteTable(
+  'workout_logs',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id').notNull().default(1),
+    // user-local calendar date the session happened, "YYYY-MM-DD"
+    date: text('date').notNull(),
+    // the planned session this log fulfils (all three, or all null)
+    planId: integer('plan_id').references(() => workoutPlans.id),
+    weekIndex: integer('week_index'),
+    sessionIndex: integer('session_index'),
+    sessionTitle: text('session_title').notNull(),
+    // JSON: actual sets {reps, kg, rpe} per exercise (spec §5)
+    exercises: text('exercises', { mode: 'json' }).$type<LoggedExercise[]>().notNull(),
+    durationMin: real('duration_min'),
+    notes: text('notes'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [
+    index('workout_logs_date_idx').on(t.date),
+    // the guided log's retry-safety: re-logging a planned session replaces
+    uniqueIndex('workout_logs_plan_session_unique').on(t.planId, t.weekIndex, t.sessionIndex),
+  ],
+);
 
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),

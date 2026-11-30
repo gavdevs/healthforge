@@ -8,6 +8,7 @@ import { plansRouter } from './features/plans/router';
 import { settingsRouter } from './features/settings/router';
 import { weeklyRouter } from './features/weekly/router';
 import { weightRouter } from './features/weight/router';
+import { workoutsRouter } from './features/workouts/router';
 import { publicProcedure, router } from './trpcInit';
 
 // forge:feature-imports — the feature generator inserts router imports above this line
@@ -25,6 +26,7 @@ export const appRouter = router({
   weight: weightRouter,
   settings: settingsRouter,
   plans: plansRouter,
+  workouts: workoutsRouter,
   weekly: weeklyRouter,
   // forge:feature-routers — the feature generator registers feature routers above this line
 });

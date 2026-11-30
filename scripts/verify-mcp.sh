@@ -87,7 +87,8 @@ assert_json "$INIT" "isinstance(d.get('instructions'), str) and 0 < len(d['instr
 echo "==> tools/list — the v1 surface"
 TOOLS=$(rpc tools/list '{}')
 for tool in get_app_info push_nutrition_plan get_active_nutrition_plan get_nutrition_plans \
-  complete_nutrition_plan get_weekly_summary get_day_status get_next_best_action \
+  complete_nutrition_plan push_workout_plan get_active_workout_plan complete_workout_plan \
+  get_weekly_summary get_day_status get_next_best_action \
   get_weight_trend log_weight search_foods get_food log_food; do
   assert_json "$TOOLS" "any(t['name'] == '$tool' for t in d['tools'])" "tool $tool listed"
 done
@@ -141,11 +142,35 @@ HISTORY=$(calltool get_nutrition_plans '{}')
 assert_json "$HISTORY" "len(d['plans']) == 2 and sum(1 for p in d['plans'] if p['status'] == 'active') == 1" \
   "history keeps both, exactly one active"
 
+echo "==> push_workout_plan → the workout block rides the same rails"
+WORKOUT_A=$(calltool push_workout_plan "{\"name\":\"verify block A\",\"startDate\":\"$TODAY\",\"weeks\":[{\"label\":\"W1\",\"sessions\":[{\"title\":\"Push day\",\"dayOffset\":0,\"exercises\":[{\"name\":\"Barbell Bench Press\",\"exerciseId\":1,\"sets\":4,\"repTarget\":\"8-10\",\"rpeTarget\":8,\"notes\":\"add 2.5 kg when all sets hit 10\"},{\"name\":\"Overhead Press\",\"sets\":3,\"repTarget\":\"8-10\",\"loadScheme\":\"RIR 2\"}]},{\"title\":\"Leg day\",\"dayOffset\":4,\"exercises\":[{\"name\":\"Barbell Back Squat\",\"sets\":4,\"repTarget\":\"8-10\",\"rpeTarget\":8}]}]},{\"sessions\":[{\"title\":\"Pull day\",\"dayOffset\":2,\"exercises\":[{\"name\":\"Conventional Deadlift\",\"sets\":3,\"repTarget\":\"5\",\"rpeTarget\":7}]}]}],\"rationale\":\"verify-mcp workout block\"}")
+assert_json "$WORKOUT_A" "d['plan']['status'] == 'active' and d['archivedPlanId'] is None" \
+  "first workout block active, nothing archived"
+if command -v python3 >/dev/null 2>&1; then
+  WID_A=$(echo "$WORKOUT_A" | python3 -c 'import json,sys; print(json.load(sys.stdin)["plan"]["id"])')
+else
+  WID_A=0
+fi
+
+WORKOUT_ACTIVE=$(calltool get_active_workout_plan '{}')
+assert_json "$WORKOUT_ACTIVE" "d['plan']['name'] == 'verify block A' and len(d['sessions']) == 2 and d['sessions'][0]['date'] == '$TODAY'" \
+  "active block answers with this week's dated sessions (today included)"
+
+WORKOUT_B=$(calltool push_workout_plan "{\"name\":\"verify block B\",\"startDate\":\"$TODAY\",\"weeks\":[{\"sessions\":[{\"title\":\"Full body\",\"dayOffset\":0,\"exercises\":[{\"name\":\"Barbell Back Squat\",\"exerciseId\":2,\"sets\":5,\"repTarget\":\"5\",\"rpeTarget\":8}]}]}],\"rationale\":\"verify-mcp second block\"}")
+assert_json "$WORKOUT_B" "d['archivedPlanId'] == $WID_A" "second workout push archived the first (one active)"
+
+WORKOUT_DONE=$(calltool complete_workout_plan '{}')
+assert_json "$WORKOUT_DONE" "d['status'] == 'completed'" "workout block completed"
+WORKOUT_AFTER=$(calltool get_active_workout_plan '{}')
+assert_json "$WORKOUT_AFTER" "d['plan'] is None" "no active workout plan remains"
+
 echo "==> get_weekly_summary — under-logged week refuses to invent a number"
 SUMMARY=$(calltool get_weekly_summary '{}')
 assert_json "$SUMMARY" "len(d['adherence']) == 7" "7 adherence rows"
 assert_json "$SUMMARY" "d['suggested']['reason'] == 'insufficient_data' and d['suggested']['targets'] is None" \
   "completeness gate: insufficient data, no suggestion"
+assert_json "$SUMMARY" "'workouts' in d and d['workouts']['note'] == 'no active workout plan'" \
+  "the workouts block reports itself (no active block)"
 
 echo "==> complete_nutrition_plan"
 COMPLETED=$(calltool complete_nutrition_plan '{}')

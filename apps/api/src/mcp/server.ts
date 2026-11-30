@@ -16,12 +16,14 @@
 import type {
   LogFoodInput,
   PushNutritionPlanInput,
+  PushWorkoutPlanInput,
   WeightLogInput,
 } from '@healthforge/shared/schemas';
 import {
   DateKeySchema,
   MealTypeSchema,
   PushNutritionPlanSchema,
+  PushWorkoutPlanSchema,
 } from '@healthforge/shared/schemas';
 import { todayKey } from '@healthforge/shared/utils';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -47,6 +49,11 @@ import {
 import { listTimeOffWindows } from '../features/timeoff/service';
 import { dayStatus, nextBestAction, weeklySummary } from '../features/weekly/service';
 import { logWeight, weightSeries } from '../features/weight/service';
+import {
+  activeWorkoutView,
+  completeWorkoutPlan,
+  pushWorkoutPlan,
+} from '../features/workouts/service';
 
 function appUrl(): string {
   return process.env.APP_URL ?? 'http://localhost:3000';
@@ -58,11 +65,11 @@ const COACH_INSTRUCTIONS = `HealthForge coach loop — the app records; you deci
 
 DATES: everything runs on the user's local calendar day ("YYYY-MM-DD"). Every status/summary response carries today/nowLocal from the server — trust them, never compute dates from your own clock. Map "today"/"yesterday" through the response's today. Never log a date the user did not mention.
 
-IDEMPOTENCY: log_weight retries are safe (one weigh-in per day; a repeat replaces it). push_nutrition_plan archives the previous active plan, so a retry creates a new row — push only on explicit confirmation. log_food is NOT retry-safe; a repeat double-logs. get_* tools are read-only.
+IDEMPOTENCY: log_weight retries are safe (one weigh-in per day; a repeat replaces it). push_nutrition_plan and push_workout_plan each archive the previous active plan, so a retry creates a new row — push only on explicit confirmation. log_food is NOT retry-safe; a repeat double-logs. get_* tools are read-only.
 
 REFUSALS: never invent kcal or macros — search_foods first and pick a real food; if you can't find it, say so and ask. Never edit or delete history without explicit confirmation. Never push a plan the user hasn't confirmed in chat: propose the targets, push on their yes (two-step). No medical advice — you coach a healthy adult's nutrition; refer medical questions to a professional. Progress photos are deliberately unreachable over MCP.
 
-REVIEW: get_weekly_summary returns adherence, weight trend + rate, an expenditure estimate, and suggested targets with flags. When it says insufficient data, don't push a number — ask for logging instead. The engine's numbers are suggestions; your rationale is stored with the plan.`;
+REVIEW: get_weekly_summary returns adherence, weight trend + rate, an expenditure estimate, suggested targets with flags, and workout completion (sessions done vs planned this week). When it says insufficient data, don't push a number — ask for logging instead. The engine's numbers are suggestions; your rationale is stored with the plan.`;
 
 type ToolResult = {
   [x: string]: unknown;
@@ -99,7 +106,7 @@ const Kgs = z.number().finite().positive().min(20).max(400);
 
 export function createMcpServer(db: Db, foodApi: FoodApi): McpServer {
   const server = new McpServer(
-    { name: 'healthforge', version: '0.2.0' },
+    { name: 'healthforge', version: '0.3.0' },
     {
       instructions: COACH_INSTRUCTIONS,
     },
@@ -114,7 +121,7 @@ export function createMcpServer(db: Db, foodApi: FoodApi): McpServer {
         'App name, phase, and the APP_URL to share with the user when they want to see the dashboard.',
       inputSchema: {},
     },
-    () => toolCall(() => ({ name: 'healthforge', phase: 'P2 coach + engine', appUrl: appUrl() })),
+    () => toolCall(() => ({ name: 'healthforge', phase: 'P3 workouts', appUrl: appUrl() })),
   );
 
   // ---- plan lifecycle (FR-8) ----
@@ -192,6 +199,123 @@ export function createMcpServer(db: Db, foodApi: FoodApi): McpServer {
     },
     (args) =>
       toolCall(() => completeNutritionPlan(db, typeof args.id === 'number' ? args.id : undefined)),
+  );
+
+  // ---- workout plan lifecycle (FR-10) ----
+  server.registerTool(
+    'push_workout_plan',
+    {
+      title: 'Push a structured workout plan',
+      description:
+        'Push the block the user confirmed: name, the date week 1 starts, weeks of sessions — each session a title, a day offset (0–6) inside its week, and exercises with set count, rep targets, a load scheme or RPE target, and progression notes in your own words (stored verbatim), plus a one-paragraph rationale. The previously active plan is archived and preserved in history. Two-step rule: only call this after the user confirms the block in chat. The user logs the actual sets in the web app.',
+      inputSchema: {
+        name: z.string().trim().min(1).max(120).optional(),
+        startDate: DateKeySchema,
+        weeks: z
+          .array(
+            z.object({
+              label: z.string().trim().min(1).max(80).optional(),
+              sessions: z
+                .array(
+                  z.object({
+                    title: z.string().trim().min(1).max(120),
+                    dayOffset: z.number().int().min(0).max(6),
+                    exercises: z
+                      .array(
+                        z.object({
+                          name: z.string().trim().min(1).max(120),
+                          exerciseId: z.number().int().positive().optional(),
+                          sets: z.number().int().min(1).max(20),
+                          repTarget: z.string().trim().min(1).max(40),
+                          loadScheme: z.string().trim().min(1).max(200).optional(),
+                          rpeTarget: z.number().finite().min(1).max(10).optional(),
+                          notes: z.string().trim().max(1_000).optional(),
+                        }),
+                      )
+                      .min(1)
+                      .max(12),
+                  }),
+                )
+                .min(1)
+                .max(10),
+            }),
+          )
+          .min(1)
+          .max(12),
+        rationale: z.string().trim().min(1).max(2_000),
+      },
+    },
+    (args) =>
+      toolCall(async () => {
+        const input = PushWorkoutPlanSchema.parse(args) as PushWorkoutPlanInput;
+        const { plan, archived } = pushWorkoutPlan(db, input, 'coach');
+        return {
+          plan,
+          archivedPlanId: archived?.id ?? null,
+          note:
+            archived !== null
+              ? `previous block ${archived.id} archived and preserved in history`
+              : 'no prior block — this is the first',
+        };
+      }),
+  );
+
+  server.registerTool(
+    'get_active_workout_plan',
+    {
+      title: 'Get the active workout plan',
+      description:
+        "The one active block (null when none) with the current plan week's sessions — each with its computed date, title, planned exercises, and whether it's logged — plus this week's completion (done vs planned, date <= today). Use it to ask about today's session or to see where the block stands.",
+      inputSchema: {},
+    },
+    () =>
+      toolCall(() => {
+        const view = activeWorkoutView(db);
+        if (view.plan === null) {
+          return {
+            plan: null,
+            sessions: [],
+            completion: view.completion,
+            note: 'no active workout plan',
+          };
+        }
+        return {
+          plan: view.plan,
+          today: view.today,
+          weekIndex: view.completion.weekIndex,
+          completion: view.completion,
+          sessions: view.sessions.map((s) => ({
+            weekIndex: s.weekIndex,
+            sessionIndex: s.sessionIndex,
+            date: s.date,
+            title: s.title,
+            isToday: s.isToday,
+            due: s.due,
+            done: s.done,
+            exercises: s.exercises.map((e) => ({
+              name: e.name,
+              exerciseId: e.exerciseId ?? null,
+              sets: e.sets,
+              repTarget: e.repTarget,
+              loadScheme: e.loadScheme ?? null,
+              rpeTarget: e.rpeTarget ?? null,
+              notes: e.notes ?? null,
+            })),
+          })),
+        };
+      }),
+  );
+
+  server.registerTool(
+    'complete_workout_plan',
+    {
+      title: 'Complete a workout plan',
+      description:
+        'Archive a block (omitted id = the active plan). Completing leaves no active block — push the next one when the user is ready.',
+      inputSchema: { id: z.number().int().positive().optional() },
+    },
+    (args) =>
+      toolCall(() => completeWorkoutPlan(db, typeof args.id === 'number' ? args.id : undefined)),
   );
 
   // ---- the review surface (FR-9) ----

@@ -27,10 +27,10 @@ describe('domain migrations', () => {
     const applied = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
       c: number;
     };
-    expect(applied.c).toBe(4);
+    expect(applied.c).toBe(5);
 
-    // the P2 schema generation marker
-    expect(db.$client.pragma('user_version', { simple: true })).toBe(3);
+    // the P3 schema generation marker
+    expect(db.$client.pragma('user_version', { simple: true })).toBe(4);
 
     const names = tableNames(db);
     // P1 domain tables
@@ -39,6 +39,10 @@ describe('domain migrations', () => {
     }
     // P2 plan lifecycle + engine guardrail tables
     for (const t of ['nutrition_plans', 'time_off_windows']) {
+      expect(names).toContain(t);
+    }
+    // P3 workout half: plan lifecycle, actuals, the exercise library
+    for (const t of ['workout_plans', 'workout_logs', 'exercises']) {
       expect(names).toContain(t);
     }
     // FTS5 virtual tables + sync triggers (raw SQL migration 0002)
@@ -51,6 +55,51 @@ describe('domain migrations', () => {
 
     // foreign keys are re-enabled after migrating
     expect(db.$client.pragma('foreign_keys', { simple: true })).toBe(1);
+  });
+
+  it('seeds the starter exercise library and enforces the one-active indexes', () => {
+    const db = createDb(':memory:');
+    migrateDb(db, MIGRATIONS);
+
+    const seeded = db.$client
+      .prepare('SELECT name, muscle_groups, equipment FROM exercises ORDER BY id')
+      .all() as Array<{ name: string; muscle_groups: string; equipment: string }>;
+    // the 14-exercise starter set (spec §2.7)
+    expect(seeded).toHaveLength(14);
+    const bench = seeded.find((e) => e.name === 'Barbell Bench Press');
+    expect(bench && JSON.parse(bench.muscle_groups)).toEqual(['chest', 'triceps', 'shoulders']);
+    expect(
+      seeded.some((e) => e.name === 'Plank' && JSON.parse(e.equipment).includes('bodyweight')),
+    ).toBe(true);
+
+    // one active workout plan enforced at the DB level (partial unique index)
+    const ts = 'unixepoch() * 1000';
+    db.$client
+      .prepare(
+        `INSERT INTO workout_plans (start_date, weeks, rationale, created_at, updated_at) VALUES ('2026-11-09', '[]', 'a', ${ts}, ${ts})`,
+      )
+      .run();
+    expect(() =>
+      db.$client
+        .prepare(
+          `INSERT INTO workout_plans (start_date, weeks, rationale, created_at, updated_at) VALUES ('2026-11-16', '[]', 'b', ${ts}, ${ts})`,
+        )
+        .run(),
+    ).toThrow(/UNIQUE/);
+
+    // …and the guided log's retry-safety key: one row per planned session
+    db.$client
+      .prepare(
+        `INSERT INTO workout_logs (date, plan_id, week_index, session_index, session_title, exercises, created_at, updated_at) VALUES ('2026-11-09', 1, 0, 0, 'Push', '[]', ${ts}, ${ts})`,
+      )
+      .run();
+    expect(() =>
+      db.$client
+        .prepare(
+          `INSERT INTO workout_logs (date, plan_id, week_index, session_index, session_title, exercises, created_at, updated_at) VALUES ('2026-11-09', 1, 0, 0, 'Push', '[]', ${ts}, ${ts})`,
+        )
+        .run(),
+    ).toThrow(/UNIQUE/);
   });
 
   it('keeps both FTS indexes in sync through insert, update, and delete', async () => {

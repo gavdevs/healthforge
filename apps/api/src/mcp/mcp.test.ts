@@ -71,6 +71,9 @@ const V1_TOOLS = [
   'get_active_nutrition_plan',
   'get_nutrition_plans',
   'complete_nutrition_plan',
+  'push_workout_plan',
+  'get_active_workout_plan',
+  'complete_workout_plan',
   'get_weekly_summary',
   'get_day_status',
   'get_next_best_action',
@@ -124,7 +127,7 @@ describe('MCP v1 surface', () => {
       clientInfo: { name: 'vitest', version: '0.0.0' },
     })) as { serverInfo: { name: string; version: string }; instructions?: string };
     expect(result.serverInfo.name).toBe('healthforge');
-    expect(result.serverInfo.version).toBe('0.2.0');
+    expect(result.serverInfo.version).toBe('0.3.0');
     expect(result.instructions).toBe(COACH_INSTRUCTIONS);
   });
 
@@ -138,6 +141,9 @@ describe('MCP v1 surface', () => {
     expect(COACH_INSTRUCTIONS).toContain('never invent kcal'); // refusal boundary
     expect(COACH_INSTRUCTIONS).toContain("hasn't confirmed"); // two-step push
     expect(COACH_INSTRUCTIONS).toContain('No medical advice'); // refusal boundary
+    // P3: the workout push rides the same idempotency + review rails
+    expect(COACH_INSTRUCTIONS).toContain('push_workout_plan');
+    expect(COACH_INSTRUCTIONS).toContain('workout completion');
   });
 
   it('lists the v1 tool surface exactly', async () => {
@@ -424,5 +430,236 @@ describe('MCP v1 surface', () => {
 
     const repeat = await callErr(app, 'complete_nutrition_plan', {});
     expect(repeat).toContain('no active plan');
+  });
+
+  it('the workout block rides the same rails: push → one active → dated sessions → complete', async () => {
+    // a two-week block starting today — the shape scripts/mcp-push-workout-plan.ts drives
+    const twoWeeks = {
+      name: 'MCP verify block A',
+      startDate: TODAY,
+      weeks: [
+        {
+          label: 'Week 1 — find the loads',
+          sessions: [
+            {
+              title: 'Push day',
+              dayOffset: 0,
+              exercises: [
+                // exerciseId 1 is the seeded Barbell Bench Press
+                {
+                  name: 'Barbell Bench Press',
+                  exerciseId: 1,
+                  sets: 4,
+                  repTarget: '8-10',
+                  rpeTarget: 8,
+                  notes: 'add 2.5 kg when all sets hit 10',
+                },
+                { name: 'Overhead Press', sets: 3, repTarget: '8-10', loadScheme: 'RIR 2' },
+              ],
+            },
+            {
+              title: 'Leg day',
+              dayOffset: 4,
+              exercises: [{ name: 'Barbell Back Squat', sets: 4, repTarget: '8-10', rpeTarget: 8 }],
+            },
+          ],
+        },
+        {
+          sessions: [
+            {
+              title: 'Pull day',
+              dayOffset: 2,
+              exercises: [{ name: 'Conventional Deadlift', sets: 3, repTarget: '5', rpeTarget: 7 }],
+            },
+          ],
+        },
+      ],
+      rationale: 'MCP verify block — accumulation at fixed loads.',
+    };
+
+    const pushA = await callOk<{
+      plan: { id: number; status: string; startDate: string };
+      archivedPlanId: number | null;
+    }>(app, 'push_workout_plan', twoWeeks);
+    expect(pushA.plan.status).toBe('active');
+    expect(pushA.plan.startDate).toBe(TODAY);
+    expect(pushA.archivedPlanId).toBeNull();
+
+    // the active read: every session dated from the grid, today's flagged
+    const activeA = await callOk<{
+      plan: { id: number };
+      today: string;
+      weekIndex: number;
+      sessions: Array<{
+        date: string;
+        title: string;
+        isToday: boolean;
+        due: boolean;
+        done: boolean;
+      }>;
+      completion: { planned: number; done: number; pct: number | null };
+    }>(app, 'get_active_workout_plan', {});
+    expect(activeA.plan.id).toBe(pushA.plan.id);
+    expect(activeA.today).toBe(TODAY);
+    expect(activeA.weekIndex).toBe(0);
+    expect(activeA.sessions).toHaveLength(2);
+    expect(activeA.sessions[0]).toMatchObject({
+      date: TODAY,
+      title: 'Push day',
+      isToday: true,
+      due: true,
+      done: false,
+    });
+    expect(activeA.sessions[1]).toMatchObject({
+      date: addDays(TODAY, 4),
+      isToday: false,
+      due: false,
+    });
+    // today's session is due and unlogged → 0%
+    expect(activeA.completion).toEqual({ weekIndex: 0, planned: 1, done: 0, pct: 0 });
+
+    // the second push archives the first — one active, history preserved
+    const pushB = await callOk<{
+      plan: { id: number; status: string };
+      archivedPlanId: number | null;
+    }>(app, 'push_workout_plan', {
+      ...twoWeeks,
+      name: 'MCP verify block B',
+      rationale: 'Second push — should archive A.',
+    });
+    expect(pushB.plan.status).toBe('active');
+    expect(pushB.archivedPlanId).toBe(pushA.plan.id);
+    const activeCount = db.$client
+      .prepare("SELECT COUNT(*) AS c FROM workout_plans WHERE status = 'active'")
+      .get() as { c: number };
+    expect(activeCount.c).toBe(1);
+    const historyCount = db.$client.prepare('SELECT COUNT(*) AS c FROM workout_plans').get() as {
+      c: number;
+    };
+    expect(historyCount.c).toBe(2);
+
+    // refusal: an unknown exerciseId is rejected, not silently dropped
+    const badId = await callErr(app, 'push_workout_plan', {
+      startDate: TODAY,
+      weeks: [
+        {
+          sessions: [
+            {
+              title: 'X',
+              dayOffset: 0,
+              exercises: [{ name: 'Ghost', exerciseId: 999, sets: 1, repTarget: '5' }],
+            },
+          ],
+        },
+      ],
+      rationale: 'unknown exercise',
+    });
+    expect(badId).toContain('unknown exerciseId');
+
+    // refusal: a dayOffset outside the week never lands
+    const badOffset = await callErr(app, 'push_workout_plan', {
+      startDate: TODAY,
+      weeks: [
+        {
+          sessions: [
+            { title: 'X', dayOffset: 7, exercises: [{ name: 'Y', sets: 1, repTarget: '5' }] },
+          ],
+        },
+      ],
+      rationale: 'bad offset',
+    });
+    expect(badOffset).toContain('dayOffset');
+
+    // complete: leaves no active block; a repeat is an explicit error
+    const completed = await callOk<{ id: number; status: string }>(
+      app,
+      'complete_workout_plan',
+      {},
+    );
+    expect(completed.status).toBe('completed');
+    expect(completed.id).toBe(pushB.plan.id);
+    const after = await callOk<{ plan: unknown }>(app, 'get_active_workout_plan', {});
+    expect(after.plan).toBeNull();
+    const repeat = await callErr(app, 'complete_workout_plan', {});
+    expect(repeat).toContain('no active workout plan');
+  });
+
+  it('get_weekly_summary carries the workouts block against seeded logs', async () => {
+    // a plan whose current week has 4 sessions at-or-before today, 2 logged
+    // → 50% — the AC4 hand-check shape (scripts/seed-synthetic-workouts.ts)
+    const monday = addDays(TODAY, -6); // a week window guaranteed inside the plan
+    const plan = {
+      name: 'Summary verify block',
+      startDate: monday,
+      weeks: [
+        {
+          sessions: [
+            {
+              title: 'Push day',
+              dayOffset: 0,
+              exercises: [
+                { name: 'Barbell Bench Press', sets: 4, repTarget: '8-10', rpeTarget: 8 },
+              ],
+            },
+            {
+              title: 'Pull day',
+              dayOffset: 2,
+              exercises: [{ name: 'Conventional Deadlift', sets: 3, repTarget: '5', rpeTarget: 7 }],
+            },
+            {
+              title: 'Leg day',
+              dayOffset: 4,
+              exercises: [{ name: 'Barbell Back Squat', sets: 4, repTarget: '8-10', rpeTarget: 8 }],
+            },
+            {
+              title: 'Arms + core day',
+              dayOffset: 5,
+              exercises: [{ name: 'Barbell Curl', sets: 3, repTarget: '10-12' }],
+            },
+          ],
+        },
+      ],
+      rationale: 'Summary completion fixture.',
+    };
+    const pushed = await callOk<{ plan: { id: number } }>(app, 'push_workout_plan', plan);
+    const planId = pushed.plan.id;
+
+    // log two of the four planned sessions through the same service the web calls
+    const { logWorkoutSession } = await import('../features/workouts/service');
+    for (const [weekIndex, sessionIndex] of [
+      [0, 0],
+      [0, 1],
+    ] as const) {
+      logWorkoutSession(db, {
+        date: addDays(monday, weekIndex * 7 + [0, 2, 4, 5][sessionIndex]!),
+        planId,
+        weekIndex,
+        sessionIndex,
+        sessionTitle: plan.weeks[0]!.sessions[sessionIndex]!.title,
+        exercises: [
+          { name: 'Barbell Bench Press', exerciseId: 1, sets: [{ reps: 10, kg: 60, rpe: 8 }] },
+        ],
+        durationMin: null,
+        notes: null,
+      });
+    }
+
+    const summary = await callOk<{
+      workouts: {
+        planName: string | null;
+        weekIndex: number | null;
+        sessionsPlanned: number;
+        sessionsDone: number;
+        completionPct: number | null;
+        note: string;
+      };
+    }>(app, 'get_weekly_summary', {});
+    expect(summary.workouts.planName).toBe('Summary verify block');
+    expect(summary.workouts.weekIndex).toBe(0);
+    // all four sessions sit at-or-before today (monday+5 <= today), two logged
+    expect(summary.workouts.sessionsPlanned).toBe(4);
+    expect(summary.workouts.sessionsDone).toBe(2);
+    expect(summary.workouts.completionPct).toBe(50);
+    expect(summary.workouts.note).toContain('2 of 4');
   });
 });

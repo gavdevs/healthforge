@@ -8,6 +8,7 @@ import type {
   MacroTargets,
   NutritionPlanView,
   TimeOffWindowView,
+  WorkoutsSummaryBlock,
 } from '@healthforge/shared/schemas';
 import {
   addDays,
@@ -25,6 +26,7 @@ import { diaryEntries, weightEntries } from '../../db/schema';
 import { getActiveNutritionPlan } from '../plans/service';
 import { getEngineConfig, getTrendConfig } from '../settings/service';
 import { listTimeOffWindows } from '../timeoff/service';
+import { workoutsSummaryBlock } from '../workouts/service';
 
 export interface WeeklySummaryOptions {
   /** pinned in tests; defaults to the server-local today */
@@ -40,6 +42,12 @@ export interface WeeklySummaryPayload extends WeeklyEngineOutput {
   /** server-local wall clock, ISO with offset — anchor "today" from this */
   nowLocal: string;
   activePlan: NutritionPlanView | null;
+  /**
+   * The workout half of the review (FR-10): sessions done vs planned in the
+   * active workout plan's current week. Summary-surface assembly — the
+   * engine's intake/weight math never sees workout data (P3 non-goal).
+   */
+  workouts: WorkoutsSummaryBlock;
 }
 
 export function serverTimezone(): string {
@@ -127,6 +135,7 @@ export async function weeklySummary(
     timezone: serverTimezone(),
     nowLocal: nowLocalIso(),
     activePlan,
+    workouts: workoutsSummaryBlock(db, today),
   };
 }
 
