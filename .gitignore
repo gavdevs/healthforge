@@ -3,6 +3,9 @@ dist/
 .env
 .env.local
 *.db
-data/
+# runtime SQLite/photos dirs — anchored so they can never swallow a source
+# directory that happens to be named data (the P6 features/data lesson)
+/data/
+apps/api/data/
 .nx/
 .turbo/
