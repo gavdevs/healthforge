@@ -13,15 +13,22 @@ container, your server — nothing leaves it.
 The pairing is the identity: **Chef → mealforge, Coach → healthforge.** One agent mesh, two
 purpose-built apps.
 
-**P1 status — the tracker stands alone.** The food diary, food search, custom foods, and the
-weight trend line are live: search runs **cache-first** (SQLite FTS5 over everything you've
-ever picked — instant, offline-safe), live USDA FoodData Central + Open Food Facts results
-merge in after (debounced, per-source timeouts), and every food you select is cached with its
-full nutrient vector — provenance badge (`lab`/`label`/`you`) and nutrient count included —
-so the everyday stuff is one tap forever. Grams-first logging, meal occasions, quick-add,
-copy meal/day, recents/favorites, micronutrient day totals, and an interpolated-EWMA weight
-trend with a kg/week rate readout. Still landing phase by phase (P2 Coach tools + engine →
-P3 workouts → P4 photos → P5 mealforge bridge → P6 small trackers) per the
+**P2 status — Coach enters.** The tracker core above is live (P1), and the coach loop now runs end
+to end: the **MCP tool surface v1** answers at `/mcp` — `push_nutrition_plan`,
+`get_active_nutrition_plan`, `get_nutrition_plans`, `complete_nutrition_plan`,
+`get_weekly_summary`, `get_day_status` (nudge codes with severities), `get_next_best_action`,
+`get_weight_trend`, `log_weight`, `search_foods`, `get_food`, `log_food`, plus `get_app_info`.
+The **deterministic weekly engine** (MacroFactor's energy-balance math with Carbon-style
+guardrails) lives in `packages/shared` and powers both surfaces: expenditure estimate from
+`meanDailyIntake − (ΔtrendWeight × tissueEnergyDensity)/windowDays`, suggested targets with
+hold-protein, and guardrails — ±300 kcal/day change cap, a hard calorie floor, an 80% logging
+completeness gate (an under-logged week says _insufficient data_ instead of inventing a number),
+a 1%/week rate ceiling, adherence-neutrality by construction, and time-off windows excluded from
+averages. Every constant is a settings-level tunable, shipped as defaults with property tests.
+The web gains the **Check-in** page (the same numbers `get_weekly_summary` returns: adherence,
+trend, expenditure, suggestions, time-off manager) and the **Plans** page (active plan + browsable
+history with per-day planned-vs-actual). Still landing phase by phase (P3 workouts → P4 photos →
+P5 mealforge bridge → P6 small trackers) per the
 [master spec](docs/healthforge-spec-2026-11-29.md), the source of truth for every decision;
 [`openspec/`](openspec/) holds the repo-native distillation.
 
@@ -31,10 +38,10 @@ P3 workouts → P4 photos → P5 mealforge bridge → P6 small trackers) per the
 ┌──────────┐  MCP (streamable http)   ┌──────────────────────────────┐
 │  Coach   │ ───────────────────────▶ │  HealthForge                 │
 │  (bot)   │  push_nutrition_plan     │  • food diary + food search  │
-│  Sunday  │  push_workout_plan       │  • weight trend + workouts   │
-│  review: │  get_weekly_summary      │  • fasting / water           │
-│  adjust, │ ◀─────────────────────── │  (tool surface lands in P2,  │
-│  push    │                          │   master spec §6)            │
+│  Sunday  │  log_weight / log_food   │  • weekly engine + plans     │
+│  review: │  get_weekly_summary      │  • weight trend              │
+│  adjust, │ ◀─────────────────────── │  • fasting / water (P6)      │
+│  push    │                          │  • workouts (P3)             │
 └──────────┘                          └──────────────────────────────┘
     ▲                        web UI (PWA)            LP3 app (later)
     │ mealforge = the recipe base, unchanged: import chef recipes, map
@@ -78,14 +85,17 @@ blocks logging. Local search p95 measured at ~1.7 ms over a 2,000-food cache
 bash scripts/verify-mcp.sh http://<host>:8091
 ```
 
-This smoke-tests the MCP endpoint end-to-end: initialize, list tools, and a `tools/call` round trip.
-In P0 the only tool is the `get_app_info` placeholder — the real Coach tool surface (`push_nutrition_plan`,
-`push_workout_plan`, `get_weekly_summary`, `log_weight`, …) lands in P2.
+This smoke-tests the MCP endpoint end to end: `initialize` (including the coach instructions
+block), `tools/list` (the full v1 surface), and `tools/call` round trips through the coach loop —
+log a weigh-in, read the trend, day status, push a plan (verifying the one-active rule + history),
+read the weekly summary, complete the plan. **It writes** — point it at a fresh/cold-boot instance
+(or a scratch `DATABASE_URL`), not at a database you care about.
 
-## Connect your agent (from P2)
+## Connect your agent
 
 Any client that speaks MCP over streamable HTTP works — point it at `http://<host>:8091/mcp`.
-For the Hermes household mesh, the coach profile's config mirrors the mealforge entry:
+For the Hermes household mesh, the coach profile's config gains a `healthforge` entry (the same
+`mcp_servers:` shape as the mealforge entry):
 
 ```yaml
 mcp_servers:
@@ -93,6 +103,14 @@ mcp_servers:
     transport: http
     url: http://<host>:8091/mcp
 ```
+
+Pair it with the repo-shipped coach skill — copy
+[`skills/health-coaching/SKILL.md`](skills/health-coaching/SKILL.md) into the coach profile's
+skills directory. The skill teaches the loop the tools are shaped around: intake → mid-week
+nudges → the Sunday `get_weekly_summary` review → the two-step plan push (propose in chat, push
+only on confirmation) → adjust, with the refusal boundaries (never invent kcal, never edit
+history without confirmation, no medical advice). Wiring the coach profile itself is an owner
+step — the repo ships the skill and the snippet above, nothing touches your profile.
 
 ## Development
 

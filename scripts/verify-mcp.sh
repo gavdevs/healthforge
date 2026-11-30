@@ -1,30 +1,157 @@
 #!/usr/bin/env bash
 # Smoke-test a running HealthForge instance end-to-end over MCP.
 #   scripts/verify-mcp.sh [base-url]   (default http://localhost:8091)
+#
+# P2: exercises the full coach loop — initialize (with the instructions
+# block), tools/list (v1 surface), log_weight → get_weight_trend, local
+# search, quick log_food → get_day_status, the plan lifecycle (push → one
+# active enforced → history), get_weekly_summary (with the completeness
+# gate refusing an under-logged week), complete.
+#
+# NOTE: this script WRITES (log_weight, log_food, push_nutrition_plan,
+# complete_nutrition_plan). Point it at a cold-boot or scratch instance,
+# not at a database you care about.
 set -euo pipefail
 
 BASE="${1:-http://localhost:8091}"
 MCP="$BASE/mcp"
 HDRS=(-H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -H 'mcp-protocol-version: 2025-06-18')
 
+REQ=0
+
 json_of() { tr -d '\r' | grep '^data:' | head -1 | sed 's/^data: //'; }
 
-echo "==> initialize"
-INIT=$(curl -sf -X POST "$MCP" "${HDRS[@]}" -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"verify-mcp","version":"0.0.0"}}}' | json_of)
-echo "$INIT" | grep -q '"serverInfo"' && echo "    ok: $(echo "$INIT" | grep -o '"name": *"healthforge"' | head -1)"
+rpc() {
+  REQ=$((REQ + 1))
+  curl -sf -X POST "$MCP" "${HDRS[@]}" \
+    -d "{\"jsonrpc\":\"2.0\",\"id\":$REQ,\"method\":\"$1\",\"params\":$2}" | json_of
+}
 
-echo "==> tools/list"
-TOOLS=$(curl -sf -X POST "$MCP" "${HDRS[@]}" -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | json_of)
-echo "$TOOLS" | grep -q '"get_app_info"' || { echo "MISSING TOOL: get_app_info"; exit 1; }
-echo "    ok: placeholder tool present (the real Coach tools land in P2)"
+# calltool NAME ARGS -> the tool result's text payload (JSON pretty-printed),
+# failing the script when the tool call answers isError
+calltool() {
+  local envelope payload
+  envelope=$(rpc tools/call "{\"name\":\"$1\",\"arguments\":$2}")
+  payload=$(python3 - "$envelope" <<'PYEOF' || { echo "FAIL: tool $1 errored — $payload"; exit 1; }
+import json, sys
+env = json.loads(sys.argv[1])
+res = env.get("result", {})
+content = res.get("content", [])
+if res.get("isError") or not content or content[0].get("type") != "text":
+    print(content[0].get("text", "no text result") if content else "no result")
+    sys.exit(1)
+print(content[0]["text"])
+PYEOF
+  )
+  echo "$payload"
+}
+
+# assert_json PYEXPR against a JSON payload. `d` is the JSON-RPC RESULT
+# (unwrapped from the envelope); when python3 is unavailable the tier degrades
+# to a grep presence check.
+assert_json() {
+  local payload="$1" expr="$2" what="$3"
+  if command -v python3 >/dev/null 2>&1; then
+    if ! RESULT=$(python3 - "$payload" "$expr" <<'PYEOF' 2>&1
+import json, sys
+envelope = json.loads(sys.argv[1])
+data = envelope.get("result", envelope)
+try:
+    ok = eval(sys.argv[2], {}, {"d": data})
+except Exception as err:
+    print(f"eval error: {err}")
+    sys.exit(1)
+sys.exit(0 if ok else 1)
+PYEOF
+); then
+      echo "FAIL: $what"
+      echo "  expr: $expr"
+      echo "  $RESULT"
+      exit 1
+    fi
+  else
+    # degraded tier: only structural presence
+    echo "$payload" | grep -q '"' || { echo "FAIL: $what (no payload)"; exit 1; }
+  fi
+  echo "    ok: $what"
+}
+
+TODAY=$(date +%F)
+
+echo "==> initialize"
+INIT=$(rpc initialize '{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"verify-mcp","version":"0.0.0"}}')
+assert_json "$INIT" "d['serverInfo']['name'] == 'healthforge'" "server is healthforge"
+assert_json "$INIT" "isinstance(d.get('instructions'), str) and 0 < len(d['instructions']) < 2000" \
+  "coach instructions block present and under 2,000 chars"
+
+echo "==> tools/list — the v1 surface"
+TOOLS=$(rpc tools/list '{}')
+for tool in get_app_info push_nutrition_plan get_active_nutrition_plan get_nutrition_plans \
+  complete_nutrition_plan get_weekly_summary get_day_status get_next_best_action \
+  get_weight_trend log_weight search_foods get_food log_food; do
+  assert_json "$TOOLS" "any(t['name'] == '$tool' for t in d['tools'])" "tool $tool listed"
+done
 
 echo "==> get_app_info"
-INFO=$(curl -sf -X POST "$MCP" "${HDRS[@]}" -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_app_info","arguments":{}}}' | json_of)
-# the payload is JSON pretty-printed inside the tool result's text string —
-# strip the escape backslashes so the assertions see plain JSON
-INFO_PLAIN=$(echo "$INFO" | sed 's/\\//g')
-echo "$INFO_PLAIN" | grep -q '"name": *"healthforge"' || { echo "CALL FAILED: $INFO"; exit 1; }
-echo "    ok: app info returned ($(echo "$INFO_PLAIN" | grep -o '"appUrl": *"[^"]*"' | head -1))"
+INFO=$(calltool get_app_info '{}')
+assert_json "$INFO" "d['name'] == 'healthforge' and d['appUrl'].startswith('http')" "app info + url"
+
+echo "==> log_weight (idempotent upsert for today)"
+W=$(calltool log_weight "{\"kg\":79.9}")
+assert_json "$W" "d['kg'] == 79.9" "weigh-in stored (79.9 kg)"
+
+echo "==> get_weight_trend"
+TREND=$(calltool get_weight_trend '{"days":90}')
+assert_json "$TREND" "d['latest']['kg'] == 79.9" "trend series sees the weigh-in"
+
+echo "==> search_foods (live: false — zero network)"
+SEARCH=$(calltool search_foods '{"query":"oat","live":false}')
+assert_json "$SEARCH" "isinstance(d['local'], list) and 'live' not in d" "local search answers offline-safe"
+
+echo "==> log_food (quick entry) → get_day_status"
+QUICK=$(calltool log_food "{\"mealType\":\"breakfast\",\"name\":\"verify ramen\",\"kcal\":500}")
+assert_json "$QUICK" "d['kcal'] == 500" "quick entry logged (500 kcal)"
+STATUS=$(calltool get_day_status '{}')
+assert_json "$STATUS" "d['totals']['kcal'] >= 500 and isinstance(d['codes'], list)" \
+  "day status totals include the quick entry + nudge codes"
+
+echo "==> get_next_best_action"
+NBA=$(calltool get_next_best_action '{}')
+assert_json "$NBA" "d['nextAction'] in ('log_first_meals','push_first_plan','weekly_review')" \
+  "onboarding step reported"
+
+echo "==> push_nutrition_plan → exactly one active enforced"
+PUSH_A=$(calltool push_nutrition_plan "{\"name\":\"verify cut\",\"weekStart\":\"$TODAY\",\"targets\":{\"kcal\":2400,\"proteinG\":150,\"carbsG\":200,\"fatG\":70},\"rateGoalKgPerWeek\":-0.5,\"rationale\":\"verify-mcp smoke plan\"}")
+assert_json "$PUSH_A" "d['plan']['status'] == 'active' and d['archivedPlanId'] is None" \
+  "first plan active, nothing archived"
+if command -v python3 >/dev/null 2>&1; then
+  ID_A=$(echo "$PUSH_A" | python3 -c 'import json,sys; print(json.load(sys.stdin)["plan"]["id"])')
+else
+  ID_A=0
+fi
+
+ACTIVE=$(calltool get_active_nutrition_plan '{}')
+assert_json "$ACTIVE" "d['plan']['targets']['kcal'] == 2400 and len(d['adherence']) == 7" \
+  "active plan + plan-week adherence"
+
+PUSH_B=$(calltool push_nutrition_plan "{\"name\":\"verify maintain\",\"weekStart\":\"$TODAY\",\"targets\":{\"kcal\":2500,\"proteinG\":160,\"carbsG\":210,\"fatG\":75},\"rationale\":\"verify-mcp second push\"}")
+assert_json "$PUSH_B" "d['archivedPlanId'] == $ID_A" "second push archived the first (one active)"
+
+HISTORY=$(calltool get_nutrition_plans '{}')
+assert_json "$HISTORY" "len(d['plans']) == 2 and sum(1 for p in d['plans'] if p['status'] == 'active') == 1" \
+  "history keeps both, exactly one active"
+
+echo "==> get_weekly_summary — under-logged week refuses to invent a number"
+SUMMARY=$(calltool get_weekly_summary '{}')
+assert_json "$SUMMARY" "len(d['adherence']) == 7" "7 adherence rows"
+assert_json "$SUMMARY" "d['suggested']['reason'] == 'insufficient_data' and d['suggested']['targets'] is None" \
+  "completeness gate: insufficient data, no suggestion"
+
+echo "==> complete_nutrition_plan"
+COMPLETED=$(calltool complete_nutrition_plan '{}')
+assert_json "$COMPLETED" "d['status'] == 'completed'" "active plan completed"
+AFTER=$(calltool get_active_nutrition_plan '{}')
+assert_json "$AFTER" "d['plan'] is None" "no active plan remains"
 
 echo
 echo "All checks passed against $BASE"
