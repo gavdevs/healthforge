@@ -96,6 +96,9 @@ async function mockBackedApp(): Promise<{
         USDA_API_KEY: 'TEST_KEY',
         USDA_API_BASE: usda.url,
         OFF_BASE: off.url,
+        // pin the chain's world-host rung to the mock too — tests never
+        // touch the real OFF fallback host
+        OFF_FALLBACK_BASE: off.url,
       },
       doh: { resolve: async () => null, cachedFor: () => undefined },
     }),
@@ -418,6 +421,8 @@ describe('tRPC integration: offline resilience (both external APIs unreachable)'
           USDA_API_KEY: 'TEST_KEY',
           USDA_API_BASE: 'http://127.0.0.1:9',
           OFF_BASE: 'http://127.0.0.1:9',
+          // the chain's world-host rung must stay inside the sandbox too
+          OFF_FALLBACK_BASE: 'http://127.0.0.1:9',
         },
         doh: { resolve: async () => null, cachedFor: () => undefined },
       }),
@@ -483,7 +488,11 @@ describe('tRPC integration: offline resilience (both external APIs unreachable)'
   it('USDA disabled (no key) leaves OFF-only live search and a working app (NFR-8)', async () => {
     const noUsda = buildApp(db, {
       foodApi: createFoodApi({
-        env: { USDA_API_KEY: '', OFF_BASE: 'http://127.0.0.1:9' },
+        env: {
+          USDA_API_KEY: '',
+          OFF_BASE: 'http://127.0.0.1:9',
+          OFF_FALLBACK_BASE: 'http://127.0.0.1:9',
+        },
         doh: { resolve: async () => null, cachedFor: () => undefined },
       }),
     });
