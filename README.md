@@ -41,9 +41,18 @@ one-time **ingredient mapping you own** (each line prefilled with the top local-
 mass-unit grams guess — suggestions to confirm or override, never an auto-matcher), an optional
 cooked-pot weight that flips logging to per-cooked-gram, re-syncs that never touch logged history
 (the snapshot rule), and the config-gated `import_mealforge_recipe` / `log_mealforge_recipe`
-tools — unset, the bridge is hidden entirely and the surface stays the 16 base tools. Still
-landing phase by phase (P6 small trackers next) per the
-[master spec](docs/healthforge-spec-2026-11-29.md), the source of truth for every decision;
+tools — unset, the bridge is hidden entirely and the surface stays the 18 base tools. **P6
+completes the v1 spec**: the **fasting** card (one tap starts a protocol preset — 16:8, 18:6,
+20:4, circadian, 36 h, custom — a live ticking timer, one tap ends, editable timestamps, no
+streaks or zone screens), the **water** card (250/500/750 ml one-tap presets against a
+settings-level daily goal, per-day history), the **micronutrient coverage** view (the diary's
+day/week panel against a shipped FDA Daily Values table — label-tier foods contribute only what
+their label carried, an untracked nutrient says so), the weekly summary's **water + fasting
+roll-ups** on both surfaces, the chat tools `log_water` / `log_fast` with honest retry semantics
+taught in the instructions block, and the **Data** page — full JSON export/import where photos
+ship metadata only, never bytes. Every FR in the v1 spec is delivered; the post-v1 roadmap
+(barcode camera scanning, the LP3 app, auto-pilot mode) lives in the
+[master spec](docs/healthforge-spec-2026-11-29.md) §9, the source of truth for every decision;
 [`openspec/`](openspec/) holds the repo-native distillation.
 
 ## How it works
@@ -77,8 +86,10 @@ side):
 - MCP endpoint: `http://<host>:8091/mcp`
 
 Data lives in a single SQLite file (WAL mode) under `./data/` — back that folder up and you've
-backed up everything. Progress photos live on disk next to it (`./data/photos/`, EXIF stripped at
-ingest, thumbnails generated on the server) and are never exposed over MCP.
+backed up everything. The **Data** page (P6) also exports the whole database as one JSON you can
+keep anywhere, and restores one into a fresh instance — progress photos ship as metadata only
+(bare filenames; the image files live in `./data/photos/`, EXIF stripped at ingest, thumbnails
+generated on the server, never exposed over MCP), so the backup story stays "copy the data dir."
 
 > **Security note:** like mealforge, there is no built-in authentication. This is designed for a
 > household on a private network — put it on your Tailscale/VPN, or behind a reverse proxy that
@@ -91,7 +102,7 @@ Set `APP_URL` (in a `.env` next to `docker-compose.yml`) to the URL your househo
 to the app. See [`.env.example`](.env.example) for the full list: `USDA_API_KEY` (free data.gov
 key, enables USDA live search; the public `DEMO_KEY` works for dev), `OFF_COUNTRY` (default
 `us`), `MEALFORGE_URL` (P5 — enables the recipe bridge; unset hides it entirely, and the MCP
-surface stays the 16 base tools). Without a USDA key the app is
+surface stays the 18 base tools). Without a USDA key the app is
 OFF-only for live search and fully functional from its cache — a down or absent API never
 blocks logging. Local search p95 measured at ~1.7 ms over a 2,000-food cache
 (`scripts/bench-local-search.ts`).
@@ -104,10 +115,11 @@ bash scripts/verify-mcp.sh http://<host>:8091
 
 This smoke-tests the MCP endpoint end to end: `initialize` (including the coach instructions
 block), `tools/list` (the full v1 surface), and `tools/call` round trips through the coach loop —
-log a weigh-in, read the trend, day status, push a nutrition plan and a workout block (verifying
-the one-active rule + history on both), read the weekly summary, complete the plans. **It
-writes** — point it at a fresh/cold-boot instance (or a scratch `DATABASE_URL`), not at a
-database you care about.
+log a weigh-in, read the trend, day status, log a glass of water and run a fast (the P6
+trackers, with water's honest double-log and the fast's idempotent start), push a nutrition plan
+and a workout block (verifying the one-active rule + history on both), read the weekly summary,
+complete the plans. **It writes** — point it at a fresh/cold-boot instance (or a scratch
+`DATABASE_URL`), not at a database you care about.
 
 ## Connect your agent
 
