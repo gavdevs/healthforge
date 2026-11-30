@@ -31,8 +31,12 @@ trend, expenditure, suggestions, workout completion, time-off manager) and the *
 `push_workout_plan` / `get_active_workout_plan` / `complete_workout_plan` over MCP, a seeded
 exercise library, the **Workouts** page — this week's sessions as a guided log of set-groups
 (actual reps/weight/RPE, re-logging replaces), with volume-per-muscle-group and per-exercise
-Epley rep-max charts — and workout completion % in the weekly summary. Still landing phase by
-phase (P4 photos → P5 mealforge bridge → P6 small trackers) per the
+Epley rep-max charts — and workout completion % in the weekly summary. **P4 adds the progress
+half**: dated entries holding up to three pose-tagged photos (front/side/back) plus tape metrics —
+photos stored under `./data/photos/` next to the SQLite file, EXIF stripped at ingest, thumbnails
+generated on the server, served by the app's own local-only media route and **deliberately
+unreachable over MCP** — with a side-by-side compare of any two dates. Still landing phase by
+phase (P5 mealforge bridge → P6 small trackers) per the
 [master spec](docs/healthforge-spec-2026-11-29.md), the source of truth for every decision;
 [`openspec/`](openspec/) holds the repo-native distillation.
 
@@ -44,8 +48,9 @@ phase (P4 photos → P5 mealforge bridge → P6 small trackers) per the
 │  (bot)   │  push_nutrition_plan     │  • food diary + food search  │
 │  Sunday  │  log_weight / log_food   │  • weekly engine + plans     │
 │  review: │  get_weekly_summary      │  • weight trend              │
-│  adjust, │ ◀─────────────────────── │  • fasting / water (P6)      │
+│  adjust, │ ◀─────────────────────── │  • progress photos (P4)      │
 │  push    │                          │  • workouts (P3)             │
+│          │                          │  • fasting / water (P6)      │
 └──────────┘                          └──────────────────────────────┘
     ▲                        web UI (PWA)            LP3 app (later)
     │ mealforge = the recipe base, unchanged: import chef recipes, map
@@ -66,7 +71,8 @@ side):
 - MCP endpoint: `http://<host>:8091/mcp`
 
 Data lives in a single SQLite file (WAL mode) under `./data/` — back that folder up and you've
-backed up everything. Progress photos will live on disk next to it and are never exposed over MCP.
+backed up everything. Progress photos live on disk next to it (`./data/photos/`, EXIF stripped at
+ingest, thumbnails generated on the server) and are never exposed over MCP.
 
 > **Security note:** like mealforge, there is no built-in authentication. This is designed for a
 > household on a private network — put it on your Tailscale/VPN, or behind a reverse proxy that

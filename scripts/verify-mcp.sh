@@ -92,6 +92,9 @@ for tool in get_app_info push_nutrition_plan get_active_nutrition_plan get_nutri
   get_weight_trend log_weight search_foods get_food log_food; do
   assert_json "$TOOLS" "any(t['name'] == '$tool' for t in d['tools'])" "tool $tool listed"
 done
+# the P4 fence: progress photos never gain an MCP surface (spec §2.8)
+assert_json "$TOOLS" "len(d['tools']) == 16 and not any('photo' in t['name'] or 'photo' in t.get('description','').lower() for t in d['tools'])" \
+  "the fence holds: exactly 16 tools, zero photo tools"
 
 echo "==> get_app_info"
 INFO=$(calltool get_app_info '{}')

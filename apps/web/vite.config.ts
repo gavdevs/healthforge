@@ -39,6 +39,8 @@ export default defineConfig({
     proxy: {
       '/trpc': 'http://localhost:3000',
       '/api': 'http://localhost:3000',
+      // progress photos serve from the api's data dir (P4) — local files only
+      '/media': 'http://localhost:3000',
     },
   },
 });
