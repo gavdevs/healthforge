@@ -10,14 +10,13 @@
 // foods often carry only the Atwater energy entries (2047/2048 kcal), so
 // energy resolves by preference [1008, 2047, 2048].
 
-import { z } from 'zod';
-
 import type { Portion } from '@healthforge/shared/schemas';
 import type { MicroVector, Per100gValues } from '@healthforge/shared/utils';
+import { z } from 'zod';
 
 import type { DoHResolver } from './doh';
 import { nodeJson } from './http';
-import { USDA_MICRO_BY_ID, normalizeUnit } from './nutrientKeys';
+import { normalizeUnit, USDA_MICRO_BY_ID } from './nutrientKeys';
 import type { RequestLog } from './requestLog';
 import type { ApiFoodDraft, SourceOutcome } from './types';
 
@@ -183,7 +182,10 @@ function portionsFromDetail(detail: z.infer<typeof DetailResponseSchema>): Porti
   const serving = detail.servingSize;
   if (serving !== null && serving !== undefined && Number.isFinite(serving) && serving > 0) {
     const household = detail.householdServingFullText?.trim();
-    out.push({ name: household && household.length > 0 ? household.slice(0, 64) : 'serving', grams: serving });
+    out.push({
+      name: household && household.length > 0 ? household.slice(0, 64) : 'serving',
+      grams: serving,
+    });
   }
   return out.slice(0, 20);
 }
@@ -222,7 +224,12 @@ export class UsdaClient {
     const drafts: ApiFoodDraft[] = parsed.data.foods.map((f) => {
       const nutrients: FlatNutrient[] = f.foodNutrients
         .filter((n) => n.value !== null && n.value !== undefined)
-        .map((n) => ({ id: n.nutrientId, name: n.nutrientName, unit: n.unitName ?? null, value: n.value as number }));
+        .map((n) => ({
+          id: n.nutrientId,
+          name: n.nutrientName,
+          unit: n.unitName ?? null,
+          value: n.value as number,
+        }));
       const { per100g, micros, nutrientCount } = foldNutrients(nutrients);
       const searchText = [
         f.brandOwner ?? '',
@@ -254,7 +261,9 @@ export class UsdaClient {
   }
 
   async detail(fdcId: string): Promise<SourceOutcome<ApiFoodDraft>> {
-    const url = this.url(`/fdc/v1/food/${encodeURIComponent(fdcId)}?api_key=${encodeURIComponent(this.deps.apiKey)}`);
+    const url = this.url(
+      `/fdc/v1/food/${encodeURIComponent(fdcId)}?api_key=${encodeURIComponent(this.deps.apiKey)}`,
+    );
     const res = await nodeJson(url, {
       source: 'usda',
       log: this.deps.log,
@@ -268,9 +277,19 @@ export class UsdaClient {
 
     const nutrients: FlatNutrient[] = d.foodNutrients
       .filter((n) => n.amount !== null && n.amount !== undefined)
-      .map((n) => ({ id: n.nutrient.id, name: n.nutrient.name, unit: n.nutrient.unitName ?? null, value: n.amount as number }));
+      .map((n) => ({
+        id: n.nutrient.id,
+        name: n.nutrient.name,
+        unit: n.nutrient.unitName ?? null,
+        value: n.amount as number,
+      }));
     const { per100g, micros, nutrientCount } = foldNutrients(nutrients);
-    const searchText = [d.brandOwner ?? '', d.gtinUpc ?? '', categoryText(d.foodCategory), d.ingredients ?? '']
+    const searchText = [
+      d.brandOwner ?? '',
+      d.gtinUpc ?? '',
+      categoryText(d.foodCategory),
+      d.ingredients ?? '',
+    ]
       .join(' ')
       .trim();
 

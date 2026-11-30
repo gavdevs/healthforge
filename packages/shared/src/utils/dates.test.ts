@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { addDays, dateKeyToUtcMs, diffDays, isValidDateKey, todayKey, utcMsToDateKey } from './dates';
+import {
+  addDays,
+  dateKeyToUtcMs,
+  diffDays,
+  isValidDateKey,
+  todayKey,
+  utcMsToDateKey,
+} from './dates';
 
 describe('date keys', () => {
   it('accepts real calendar dates only', () => {

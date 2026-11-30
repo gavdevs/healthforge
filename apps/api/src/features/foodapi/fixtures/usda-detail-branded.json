@@ -1,127 +1,127 @@
 {
- "fdcId": 2026852,
- "description": "NUTELLA FERRERO WITH BREADSTICKS",
- "dataType": "Branded",
- "brandOwner": "Ferrero U.S.A., Incorporated",
- "brandName": "NUTELLA FERRERO",
- "gtinUpc": "009800800124",
- "servingSize": 52.0,
- "servingSizeUnit": "g",
- "householdServingFullText": "1 CONTAINER",
- "ingredients": "NUTELLA: SUGAR, PALM OIL, HAZELNUTS, COCOA, SKIM MILK, WHEY (MILK), LECITHIN AS EMULSIFIER (SOY), VANILLIN: AN ARTIFICIAL FLAVOR. BREADSTICKS: WHEAT FLOUR, PALM OIL, SALT, MALT EXTRACT, BAKER'S YEAST.",
- "foodNutrients": [
-  {
-   "nutrient": {
-    "id": 1093,
-    "name": "Sodium, Na",
-    "unitName": "mg"
-   },
-   "amount": 250.0
-  },
-  {
-   "nutrient": {
-    "id": 1162,
-    "name": "Vitamin C, total ascorbic acid",
-    "unitName": "mg"
-   },
-   "amount": 0.0
-  },
-  {
-   "nutrient": {
-    "id": 1253,
-    "name": "Cholesterol",
-    "unitName": "mg"
-   },
-   "amount": 10.0
-  },
-  {
-   "nutrient": {
-    "id": 2000,
-    "name": "Total Sugars",
-    "unitName": "g"
-   },
-   "amount": 44.23
-  },
-  {
-   "nutrient": {
-    "id": 1258,
-    "name": "Fatty acids, total saturated",
-    "unitName": "g"
-   },
-   "amount": 9.62
-  },
-  {
-   "nutrient": {
-    "id": 1087,
-    "name": "Calcium, Ca",
-    "unitName": "mg"
-   },
-   "amount": 77.0
-  },
-  {
-   "nutrient": {
-    "id": 1079,
-    "name": "Fiber, total dietary",
-    "unitName": "g"
-   },
-   "amount": 3.8
-  },
-  {
-   "nutrient": {
-    "id": 1104,
-    "name": "Vitamin A, IU",
-    "unitName": "IU"
-   },
-   "amount": 0.0
-  },
-  {
-   "nutrient": {
-    "id": 1089,
-    "name": "Iron, Fe",
-    "unitName": "mg"
-   },
-   "amount": 2.08
-  },
-  {
-   "nutrient": {
-    "id": 1257,
-    "name": "Fatty acids, total trans",
-    "unitName": "g"
-   },
-   "amount": 0.0
-  },
-  {
-   "nutrient": {
-    "id": 1004,
-    "name": "Total lipid (fat)",
-    "unitName": "g"
-   },
-   "amount": 26.92
-  },
-  {
-   "nutrient": {
-    "id": 1008,
-    "name": "Energy",
-    "unitName": "kcal"
-   },
-   "amount": 519.0
-  },
-  {
-   "nutrient": {
-    "id": 1003,
-    "name": "Protein",
-    "unitName": "g"
-   },
-   "amount": 7.69
-  },
-  {
-   "nutrient": {
-    "id": 1005,
-    "name": "Carbohydrate, by difference",
-    "unitName": "g"
-   },
-   "amount": 65.38
-  }
- ],
- "foodPortions": []
+  "fdcId": 2026852,
+  "description": "NUTELLA FERRERO WITH BREADSTICKS",
+  "dataType": "Branded",
+  "brandOwner": "Ferrero U.S.A., Incorporated",
+  "brandName": "NUTELLA FERRERO",
+  "gtinUpc": "009800800124",
+  "servingSize": 52.0,
+  "servingSizeUnit": "g",
+  "householdServingFullText": "1 CONTAINER",
+  "ingredients": "NUTELLA: SUGAR, PALM OIL, HAZELNUTS, COCOA, SKIM MILK, WHEY (MILK), LECITHIN AS EMULSIFIER (SOY), VANILLIN: AN ARTIFICIAL FLAVOR. BREADSTICKS: WHEAT FLOUR, PALM OIL, SALT, MALT EXTRACT, BAKER'S YEAST.",
+  "foodNutrients": [
+    {
+      "nutrient": {
+        "id": 1093,
+        "name": "Sodium, Na",
+        "unitName": "mg"
+      },
+      "amount": 250.0
+    },
+    {
+      "nutrient": {
+        "id": 1162,
+        "name": "Vitamin C, total ascorbic acid",
+        "unitName": "mg"
+      },
+      "amount": 0.0
+    },
+    {
+      "nutrient": {
+        "id": 1253,
+        "name": "Cholesterol",
+        "unitName": "mg"
+      },
+      "amount": 10.0
+    },
+    {
+      "nutrient": {
+        "id": 2000,
+        "name": "Total Sugars",
+        "unitName": "g"
+      },
+      "amount": 44.23
+    },
+    {
+      "nutrient": {
+        "id": 1258,
+        "name": "Fatty acids, total saturated",
+        "unitName": "g"
+      },
+      "amount": 9.62
+    },
+    {
+      "nutrient": {
+        "id": 1087,
+        "name": "Calcium, Ca",
+        "unitName": "mg"
+      },
+      "amount": 77.0
+    },
+    {
+      "nutrient": {
+        "id": 1079,
+        "name": "Fiber, total dietary",
+        "unitName": "g"
+      },
+      "amount": 3.8
+    },
+    {
+      "nutrient": {
+        "id": 1104,
+        "name": "Vitamin A, IU",
+        "unitName": "IU"
+      },
+      "amount": 0.0
+    },
+    {
+      "nutrient": {
+        "id": 1089,
+        "name": "Iron, Fe",
+        "unitName": "mg"
+      },
+      "amount": 2.08
+    },
+    {
+      "nutrient": {
+        "id": 1257,
+        "name": "Fatty acids, total trans",
+        "unitName": "g"
+      },
+      "amount": 0.0
+    },
+    {
+      "nutrient": {
+        "id": 1004,
+        "name": "Total lipid (fat)",
+        "unitName": "g"
+      },
+      "amount": 26.92
+    },
+    {
+      "nutrient": {
+        "id": 1008,
+        "name": "Energy",
+        "unitName": "kcal"
+      },
+      "amount": 519.0
+    },
+    {
+      "nutrient": {
+        "id": 1003,
+        "name": "Protein",
+        "unitName": "g"
+      },
+      "amount": 7.69
+    },
+    {
+      "nutrient": {
+        "id": 1005,
+        "name": "Carbohydrate, by difference",
+        "unitName": "g"
+      },
+      "amount": 65.38
+    }
+  ],
+  "foodPortions": []
 }

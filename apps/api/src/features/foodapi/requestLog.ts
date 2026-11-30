@@ -24,7 +24,9 @@ export class RequestLog {
     this.entries.unshift({ ts: Date.now(), ...entry });
     if (this.entries.length > this.capacity) this.entries.length = this.capacity;
     if (entry.ok) {
-      console.debug(`[foodapi] ${entry.source} ${entry.method} ${entry.url} -> ${entry.status} (${entry.durationMs}ms)`);
+      console.debug(
+        `[foodapi] ${entry.source} ${entry.method} ${entry.url} -> ${entry.status} (${entry.durationMs}ms)`,
+      );
     } else {
       console.warn(
         `[foodapi] ${entry.source} ${entry.method} ${entry.url} failed: ${entry.error ?? `status ${entry.status}`} (${entry.durationMs}ms)`,

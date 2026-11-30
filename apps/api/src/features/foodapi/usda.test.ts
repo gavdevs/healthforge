@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createFoodApi } from './index';
-import { RequestLog } from './requestLog';
-import { HTML_503, jsonResponse, startMockServer, type MockServer } from './testHelpers';
-import { foldNutrients, UsdaClient } from './usda';
 import type { ExternalCall } from './requestLog';
+import { RequestLog } from './requestLog';
+import { HTML_503, jsonResponse, type MockServer, startMockServer } from './testHelpers';
+import { foldNutrients, UsdaClient } from './usda';
 
 const FIXTURES = new URL('./fixtures', import.meta.url).pathname;
 
@@ -128,7 +128,9 @@ describe('USDA client (mock server, real sockets)', () => {
     });
     const res = await retryClient.search('retry-me');
     expect(res.ok).toBe(true);
-    const searchCalls: ExternalCall[] = retryLog.recent().filter((c) => c.url.includes('foods/search'));
+    const searchCalls: ExternalCall[] = retryLog
+      .recent()
+      .filter((c) => c.url.includes('foods/search'));
     expect(searchCalls.length).toBe(2);
     expect(searchCalls.every((c) => c.source === 'usda')).toBe(true);
   });
@@ -165,14 +167,14 @@ describe('foldNutrients', () => {
     ]);
     expect(per100g.kcal).toBe(165);
     expect(per100g.proteinG).toBe(31);
-    expect(micros['calcium']).toEqual({ name: 'Calcium, Ca', unit: 'mg', value: 15 });
-    expect(micros['magnesium']).toEqual({ name: 'Magnesium, Mg', unit: 'mg', value: 29 });
+    expect(micros.calcium).toEqual({ name: 'Calcium, Ca', unit: 'mg', value: 15 });
+    expect(micros.magnesium).toEqual({ name: 'Magnesium, Mg', unit: 'mg', value: 29 });
     expect(micros['usda:9999']).toEqual({ name: 'Something exotic', unit: 'µg', value: 1.2 });
   });
 
   it('demotes canonical pairs to source-ns keys when the unit disagrees', () => {
     const { micros } = foldNutrients([{ id: 1087, name: 'Calcium, Ca', unit: 'g', value: 0.5 }]);
-    expect(micros['calcium']).toBeUndefined();
+    expect(micros.calcium).toBeUndefined();
     expect(micros['usda:1087']?.value).toBe(0.5);
   });
 

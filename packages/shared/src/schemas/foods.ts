@@ -100,8 +100,6 @@ export const UpdateCustomFoodSchema = CustomFoodInputSchema.extend({
 });
 export type UpdateCustomFoodInput = z.infer<typeof UpdateCustomFoodSchema>;
 
-export const BarcodeSchema = z
-  .string()
-  .regex(/^\d{8,14}$/, 'barcode is 8–14 digits');
+export const BarcodeSchema = z.string().regex(/^\d{8,14}$/, 'barcode is 8–14 digits');
 
 export const DateKeySchema = z.string().refine(isValidDateKey, 'expected YYYY-MM-DD');

@@ -5,9 +5,9 @@
 // The FTS5 search indexes (food_fts, food_fts_trigram) live as raw SQL in
 // migration 0002 alongside this drizzle-managed schema — drizzle does not
 // manage virtual tables (spec §4).
-import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 import type { MicroVector, Per100gValues } from '@healthforge/shared/utils';
+import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /** Snapshot captured at log time (spec §5 snapshot rule). */
 export interface EntrySnapshot {

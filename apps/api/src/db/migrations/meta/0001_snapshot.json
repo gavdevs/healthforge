@@ -152,9 +152,7 @@
       "indexes": {
         "diary_entries_date_idx": {
           "name": "diary_entries_date_idx",
-          "columns": [
-            "date"
-          ],
+          "columns": ["date"],
           "isUnique": false
         }
       },
@@ -163,12 +161,8 @@
           "name": "diary_entries_food_id_foods_id_fk",
           "tableFrom": "diary_entries",
           "tableTo": "foods",
-          "columnsFrom": [
-            "food_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["food_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -367,17 +361,12 @@
       "indexes": {
         "foods_source_ref_unique": {
           "name": "foods_source_ref_unique",
-          "columns": [
-            "source",
-            "source_ref"
-          ],
+          "columns": ["source", "source_ref"],
           "isUnique": true
         },
         "foods_barcode_idx": {
           "name": "foods_barcode_idx",
-          "columns": [
-            "barcode"
-          ],
+          "columns": ["barcode"],
           "isUnique": false
         }
       },
@@ -474,10 +463,7 @@
       "indexes": {
         "weight_entries_profile_date_unique": {
           "name": "weight_entries_profile_date_unique",
-          "columns": [
-            "profile_id",
-            "date"
-          ],
+          "columns": ["profile_id", "date"],
           "isUnique": true
         }
       },

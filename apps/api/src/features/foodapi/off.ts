@@ -12,13 +12,12 @@
 // portion; unit fields (`<key>_unit`) ride along with every micro so day
 // totals never lie about units.
 
-import { z } from 'zod';
-
 import type { Portion } from '@healthforge/shared/schemas';
 import type { MicroVector, Per100gValues } from '@healthforge/shared/utils';
+import { z } from 'zod';
 
 import { fetchJson } from './http';
-import { OFF_EXTRA_MICRO_KEYS, OFF_MICRO_BY_KEY, normalizeUnit } from './nutrientKeys';
+import { normalizeUnit, OFF_EXTRA_MICRO_KEYS, OFF_MICRO_BY_KEY } from './nutrientKeys';
 import type { RequestLog } from './requestLog';
 import type { ApiFoodDraft, SourceOutcome } from './types';
 
@@ -88,19 +87,19 @@ export function mapNutriments(nutriments: Record<string, unknown>): {
     per100g.kcal = kcal;
     coreCount += 1;
   } else {
-    const kj = num(nutriments['energy-kj_100g']) ?? num(nutriments['energy_100g']);
+    const kj = num(nutriments['energy-kj_100g']) ?? num(nutriments.energy_100g);
     if (kj !== null) {
       per100g.kcal = Math.round((kj / KJ_PER_KCAL) * 10) / 10;
       coreCount += 1;
     }
   }
-  set('proteinG', nutriments['proteins_100g']);
-  set('carbsG', nutriments['carbohydrates_100g']);
-  set('fatG', nutriments['fat_100g']);
-  set('fiberG', nutriments['fiber_100g']);
-  set('sugarG', nutriments['sugars_100g']);
+  set('proteinG', nutriments.proteins_100g);
+  set('carbsG', nutriments.carbohydrates_100g);
+  set('fatG', nutriments.fat_100g);
+  set('fiberG', nutriments.fiber_100g);
+  set('sugarG', nutriments.sugars_100g);
   // OFF sodium is grams — the classic trap; convert to mg
-  const sodiumG = num(nutriments['sodium_100g']);
+  const sodiumG = num(nutriments.sodium_100g);
   if (sodiumG !== null) {
     per100g.sodiumMg = sodiumG * 1000;
     coreCount += 1;
@@ -137,7 +136,10 @@ export function productToDraft(p: z.infer<typeof ProductSchema>): ApiFoodDraft |
   const servingGrams = num(p.serving_quantity);
   if (servingGrams !== null && servingGrams > 0) {
     const label = p.serving_size?.trim();
-    portions.push({ name: label && label.length > 0 ? `serving, ${label}`.slice(0, 64) : 'serving', grams: servingGrams });
+    portions.push({
+      name: label && label.length > 0 ? `serving, ${label}`.slice(0, 64) : 'serving',
+      grams: servingGrams,
+    });
   }
 
   return {

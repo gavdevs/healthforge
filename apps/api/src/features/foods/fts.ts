@@ -10,8 +10,11 @@
 //   3. typo net — trigram-OR recall of the query's trigrams, then a bounded
 //      edit-distance filter ("chikcen" → "chicken breast")
 
+import type { FoodProvenance } from '@healthforge/shared/schemas';
 import type { Db } from '../../db/client';
-import type { FoodCard, FoodProvenance, FoodSource } from './service';
+
+export type FoodSource = 'usda' | 'off' | 'user';
+export type { FoodProvenance };
 
 export interface FoodRow {
   id: number;
@@ -146,7 +149,9 @@ export function parseFoodRow(raw: unknown): FoodRow {
 }
 
 function byBarcode(db: Db, barcode: string): FoodRow[] {
-  return rowsBySql(db, `SELECT ${FOOD_COLUMNS} FROM foods f WHERE f.barcode = ? LIMIT 5`, [barcode]);
+  return rowsBySql(db, `SELECT ${FOOD_COLUMNS} FROM foods f WHERE f.barcode = ? LIMIT 5`, [
+    barcode,
+  ]);
 }
 
 function byPrefix(db: Db, match: string, limit: number): FoodRow[] {

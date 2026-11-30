@@ -1,27 +1,26 @@
 // Settings service: typed key→JSON rows. Defaults live in code (shared
 // schemas), so a fresh database needs no seeding step.
 
-import { eq } from 'drizzle-orm';
-import { z } from 'zod';
-
-import type { Db } from '../../db/client';
-import { settings } from '../../db/schema';
 import {
   DEFAULT_TREND_CONFIG,
-  GoalsSchema,
-  SetGoalsSchema,
-  TrendConfigSchema,
-  WeightUnitSchema,
   type Goals,
+  GoalsSchema,
   type SetGoalsInput,
+  SetGoalsSchema,
   type TrendConfig,
+  TrendConfigSchema,
   type WeightUnit,
+  WeightUnitSchema,
 } from '@healthforge/shared/schemas';
+import { eq } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Db } from '../../db/client';
+import { settings } from '../../db/schema';
 
 export async function getSetting<T>(db: Db, key: string, schema: z.ZodType<T>): Promise<T | null> {
   const rows = await db.select().from(settings).where(eq(settings.key, key)).limit(1);
   if (rows.length === 0) return null;
-  const parsed = schema.safeParse(rows[0]!.value);
+  const parsed = schema.safeParse(rows[0]?.value);
   if (!parsed.success) {
     console.warn(`[settings] key "${key}" failed validation — using defaults`);
     return null;

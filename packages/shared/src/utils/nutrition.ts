@@ -31,7 +31,8 @@ export interface MicroEntry {
 /** Canonical key → nutrient (e.g. "calcium" → {name, unit, value}); per-100g values. */
 export type MicroVector = Record<string, MicroEntry>;
 
-const n = (v: number | null | undefined): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+const n = (v: number | null | undefined): number =>
+  typeof v === 'number' && Number.isFinite(v) ? v : 0;
 
 /** Scale per-100g values to a gram quantity. */
 export function scalePer100g(per100g: Per100gValues, grams: number): MacroTotals {

@@ -1,11 +1,9 @@
 import { readFileSync } from 'node:fs';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-
-import { mapNutriments } from './off';
-import { OffClient } from './off';
+import { mapNutriments, OffClient } from './off';
 import { RequestLog } from './requestLog';
-import { HTML_503, jsonResponse, startMockServer, type MockServer } from './testHelpers';
+import { HTML_503, jsonResponse, type MockServer, startMockServer } from './testHelpers';
 
 const FIXTURES = new URL('./fixtures', import.meta.url).pathname;
 
@@ -32,7 +30,10 @@ describe('OFF client (mock server, real sockets)', () => {
       if (req.url.startsWith('/api/v3/product/')) {
         if (req.url.includes('9999999999999')) {
           // not found is an answer, not an error
-          return jsonResponse(200, { code: '9999999999999', errors: [{ code: 'product_not_found' }] });
+          return jsonResponse(200, {
+            code: '9999999999999',
+            errors: [{ code: 'product_not_found' }],
+          });
         }
         if (req.url.includes('7777777777777')) return HTML_503;
         return jsonResponse(200, fixture('off-product-v3.json'));
@@ -116,7 +117,7 @@ describe('mapNutriments edge cases', () => {
   it('treats missing/invalid label fields as absent, not zero', () => {
     const { per100g, nutrientCount } = mapNutriments({
       proteins_100g: 5,
-      'carbohydrates_100g': 'not a number',
+      carbohydrates_100g: 'not a number',
     });
     expect(per100g.proteinG).toBe(5);
     expect(per100g.carbsG).toBeUndefined();
@@ -126,7 +127,7 @@ describe('mapNutriments edge cases', () => {
 
   it('skips micros without a unit field rather than guessing one', () => {
     const { micros } = mapNutriments({ calcium_100g: 80 }); // no calcium_unit
-    expect(micros['calcium']).toBeUndefined();
+    expect(micros.calcium).toBeUndefined();
     expect(micros['off:calcium']).toBeUndefined();
   });
 });

@@ -74,8 +74,8 @@ describe('local FTS search', () => {
     // both chicken foods match the words; provenance tier decides the order
     const rows = searchFoodRows(db, 'chicken').rows;
     expect(rows.length).toBe(2);
-    expect(rows[0]!.provenance).toBe('lab');
-    expect(rows[1]!.provenance).toBe('label');
+    expect(rows[0]?.provenance).toBe('lab');
+    expect(rows[1]?.provenance).toBe('label');
 
     // brand and searchText are searchable and weighted below the name
     const byBrand = searchFoodRows(db, 'SomeBrand').rows;
@@ -89,14 +89,14 @@ describe('local FTS search', () => {
     // "cheese homemade" hits prefix; "heese" (no prefix match) still finds it
     const rows = searchFoodRows(db, 'heese').rows;
     expect(rows.length).toBe(1);
-    expect(rows[0]!.name).toContain('Cottage');
+    expect(rows[0]?.name).toContain('Cottage');
   });
 
   it('typo tolerance: single-typo queries still resolve (the AC case)', () => {
     // "chikcen" — transposition of "chicken" — needs the edit-distance net
     const rows = searchFoodRows(db, 'chikcen').rows;
     expect(rows.length).toBeGreaterThan(0);
-    expect(rows[0]!.name.toLowerCase()).toContain('chicken');
+    expect(rows[0]?.name.toLowerCase()).toContain('chicken');
     // same for the cottage test case
     const cottage = searchFoodRows(db, 'cottage chese').rows;
     expect(cottage.length).toBe(1);
@@ -105,7 +105,7 @@ describe('local FTS search', () => {
   it('multi-token AND semantics: both tokens must appear somewhere', () => {
     const rows = searchFoodRows(db, 'chicken breast').rows;
     expect(rows.length).toBe(1);
-    expect(rows[0]!.provenance).toBe('lab');
+    expect(rows[0]?.provenance).toBe('lab');
   });
 });
 
@@ -125,6 +125,11 @@ describe('boundedLevenshtein', () => {
 
 describe('tokenizeQuery', () => {
   it('splits on anything that is not a letter or number, lowercases', () => {
-    expect(tokenizeQuery('  Chicken-Breast, "raw"!! 2 ')).toEqual(['chicken', 'breast', 'raw', '2']);
+    expect(tokenizeQuery('  Chicken-Breast, "raw"!! 2 ')).toEqual([
+      'chicken',
+      'breast',
+      'raw',
+      '2',
+    ]);
   });
 });

@@ -1,9 +1,12 @@
 // tRPC surface for foods: cache-first search, live merge, cache-on-selection,
 // custom foods, recents/favorites, and the external request log.
 
+import {
+  BarcodeSchema,
+  CustomFoodInputSchema,
+  UpdateCustomFoodSchema,
+} from '@healthforge/shared/schemas';
 import { z } from 'zod';
-
-import { BarcodeSchema, CustomFoodInputSchema, UpdateCustomFoodSchema } from '@healthforge/shared/schemas';
 
 import { publicProcedure, router } from '../../trpcInit';
 import * as svc from './service';
@@ -14,14 +17,14 @@ const LimitInput = z.object({ limit: z.number().int().positive().max(100).option
 
 export const foodsRouter = router({
   /** instant, zero-network: FTS + barcode over everything you've picked */
-  searchLocal: publicProcedure.input(SearchQueryInput).query(({ ctx, input }) =>
-    svc.searchLocal(ctx.db, input.query),
-  ),
+  searchLocal: publicProcedure
+    .input(SearchQueryInput)
+    .query(({ ctx, input }) => svc.searchLocal(ctx.db, input.query)),
 
   /** USDA + OFF in parallel; per-source availability flags, never throws */
-  searchLive: publicProcedure.input(SearchQueryInput).query(({ ctx, input }) =>
-    svc.searchLive(ctx.db, ctx.foodApi, input.query),
-  ),
+  searchLive: publicProcedure
+    .input(SearchQueryInput)
+    .query(({ ctx, input }) => svc.searchLive(ctx.db, ctx.foodApi, input.query)),
 
   /** cache-on-selection: authoritative re-fetch, idempotent upsert */
   select: publicProcedure
@@ -40,32 +43,34 @@ export const foodsRouter = router({
       return { ...svc.rowToCard(row), micros: row.micros };
     }),
 
-  recents: publicProcedure.input(LimitInput).query(({ ctx, input }) =>
-    svc.recents(ctx.db, input.limit ?? 12),
-  ),
+  recents: publicProcedure
+    .input(LimitInput)
+    .query(({ ctx, input }) => svc.recents(ctx.db, input.limit ?? 12)),
 
-  favorites: publicProcedure.input(LimitInput).query(({ ctx, input }) =>
-    svc.favorites(ctx.db, input.limit ?? 24),
-  ),
+  favorites: publicProcedure
+    .input(LimitInput)
+    .query(({ ctx, input }) => svc.favorites(ctx.db, input.limit ?? 24)),
 
   setFavorite: publicProcedure
     .input(z.object({ id: z.number().int().positive(), favorite: z.boolean() }))
     .mutation(({ ctx, input }) => svc.setFavorite(ctx.db, input.id, input.favorite)),
 
-  createCustom: publicProcedure.input(CustomFoodInputSchema).mutation(({ ctx, input }) =>
-    svc.createCustomFood(ctx.db, input),
-  ),
+  createCustom: publicProcedure
+    .input(CustomFoodInputSchema)
+    .mutation(({ ctx, input }) => svc.createCustomFood(ctx.db, input)),
 
-  updateCustom: publicProcedure.input(UpdateCustomFoodSchema).mutation(({ ctx, input }) =>
-    svc.updateCustomFood(ctx.db, input),
-  ),
+  updateCustom: publicProcedure
+    .input(UpdateCustomFoodSchema)
+    .mutation(({ ctx, input }) => svc.updateCustomFood(ctx.db, input)),
 
   /** every external attempt, newest first (NFR-3 transparency + AC evidence) */
   externalLog: publicProcedure.query(({ ctx }) => ctx.foodApi.externalCalls()),
 
   /** manual barcode entry field uses the same resolution path as scanning will */
-  barcode: publicProcedure.input(z.object({ barcode: BarcodeSchema })).query(async ({ ctx, input }) => {
-    const local = await svc.searchLocal(ctx.db, input.barcode);
-    return { cached: local.results, barcode: input.barcode };
-  }),
+  barcode: publicProcedure
+    .input(z.object({ barcode: BarcodeSchema }))
+    .query(async ({ ctx, input }) => {
+      const local = await svc.searchLocal(ctx.db, input.barcode);
+      return { cached: local.results, barcode: input.barcode };
+    }),
 });

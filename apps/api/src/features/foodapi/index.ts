@@ -5,13 +5,13 @@
 
 import { createDohResolver, type DoHOptions, type DoHResolver } from './doh';
 import { OffClient, type OffClientDeps } from './off';
-import { RequestLog, type ExternalCall } from './requestLog';
+import { type ExternalCall, RequestLog } from './requestLog';
 import type { ApiFoodDraft, FoodApi, FoodApiOptions, SourceOutcome } from './types';
 import { UsdaClient } from './usda';
 
-export type { ApiFoodDraft, FoodApi, SourceOutcome } from './types';
 export type { ExternalCall } from './requestLog';
 export { RequestLog } from './requestLog';
+export type { ApiFoodDraft, FoodApi, SourceOutcome } from './types';
 
 const DEFAULT_USDA_BASE = 'https://api.nal.usda.gov';
 
@@ -58,7 +58,8 @@ export function createFoodApi(opts: FoodApiOptions = {}): FoodApi {
     usdaEnabled: usda !== null,
 
     async searchUsda(query: string): Promise<SourceOutcome<ApiFoodDraft[]>> {
-      if (!usda) return disabled('USDA is disabled — set USDA_API_KEY to enable live generic-food search');
+      if (!usda)
+        return disabled('USDA is disabled — set USDA_API_KEY to enable live generic-food search');
       return usda.search(query);
     },
 

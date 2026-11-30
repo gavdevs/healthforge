@@ -58,7 +58,8 @@ export function interpolateWeighIns(weighIns: readonly WeighIn[]): DailyKg[] {
 
   const out: DailyKg[] = [];
   for (let i = 0; i < sorted.length; i++) {
-    const cur = sorted[i]!;
+    const cur = sorted[i];
+    if (!cur) continue;
     out.push({ date: cur.date, kg: cur.kg });
     const next = sorted[i + 1];
     if (!next) break;
@@ -73,13 +74,17 @@ export function interpolateWeighIns(weighIns: readonly WeighIn[]): DailyKg[] {
 
 /** EWMA over a daily series: trend₀ = v₀, then trend ← trend + α(v − trend). */
 export function ewmaTrendSeries(series: readonly DailyKg[], halfLifeDays: number): number[] {
-  if (series.length === 0) return [];
+  const first = series[0];
+  if (!first) return [];
   if (!(halfLifeDays > 0)) throw new Error('halfLifeDays must be positive');
   const alpha = 1 - 2 ** (-1 / halfLifeDays);
-  const trend: number[] = [series[0]!.kg];
+  const trend: number[] = [first.kg];
   for (let i = 1; i < series.length; i++) {
-    const prev = trend[i - 1]!;
-    trend.push(prev + alpha * (series[i]!.kg - prev));
+    const value = series[i];
+    if (!value) break; // defensive: series is dense by construction
+    const prev = trend[trend.length - 1];
+    if (prev === undefined) break;
+    trend.push(prev + alpha * (value.kg - prev));
   }
   return trend;
 }
@@ -88,18 +93,26 @@ export function ewmaTrendSeries(series: readonly DailyKg[], halfLifeDays: number
  * The full trend: interpolated series → EWMA → one point per day from the
  * first to the last weigh-in, raw values attached on actual weigh-in days.
  */
-export function computeWeightTrend(weighIns: readonly WeighIn[], halfLifeDays: number): WeightTrendPoint[] {
+export function computeWeightTrend(
+  weighIns: readonly WeighIn[],
+  halfLifeDays: number,
+): WeightTrendPoint[] {
   const rawByDate = new Map<string, number>();
   for (const w of weighIns) rawByDate.set(w.date, w.kg);
 
   const series = interpolateWeighIns(weighIns);
   const trend = ewmaTrendSeries(series, halfLifeDays);
-  return series.map((d, i) => {
-    const point: WeightTrendPoint = { date: d.date, trendKg: trend[i]! };
-    const rawKg = rawByDate.get(d.date);
+  const out: WeightTrendPoint[] = [];
+  for (let i = 0; i < series.length; i++) {
+    const daily = series[i];
+    const trendKg = trend[i];
+    if (!daily || trendKg === undefined) continue; // defensive: lengths match by construction
+    const point: WeightTrendPoint = { date: daily.date, trendKg };
+    const rawKg = rawByDate.get(daily.date);
     if (rawKg !== undefined) point.rawKg = rawKg;
-    return point;
-  });
+    out.push(point);
+  }
+  return out;
 }
 
 /**
@@ -112,22 +125,21 @@ export function trendRateKgPerWeek(
   points: readonly WeightTrendPoint[],
   windowDays: number,
 ): number | null {
-  if (points.length < 2 || windowDays <= 0) return null;
-  const last = points[points.length - 1]!;
-  const spanDays = diffDays(last.date, points[0]!.date);
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (!first || !last || windowDays <= 0) return null;
+  const spanDays = diffDays(last.date, first.date);
   if (spanDays <= 0) return null;
 
   let start: WeightTrendPoint | undefined;
   if (spanDays >= windowDays) {
     const wantDate = addDays(last.date, -windowDays);
-    // the point exactly windowDays back, or the first point after it
+    // the point exactly windowDays back, or the last point before it
     for (const p of points) {
       if (p.date <= wantDate) start = p;
     }
-    if (!start) start = points[0]!;
-  } else {
-    start = points[0]!;
   }
+  start ??= first;
   const days = diffDays(last.date, start.date);
   if (days <= 0) return null;
   return ((last.trendKg - start.trendKg) / days) * 7;

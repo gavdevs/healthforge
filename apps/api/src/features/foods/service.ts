@@ -2,11 +2,6 @@
 // foods (FR-3), recents/favorites, and the live-search merge. The FTS layer
 // itself lives in fts.ts; this file owns the `foods` rows.
 
-import { and, eq, inArray, sql } from 'drizzle-orm';
-import { TRPCError } from '@trpc/server';
-
-import type { Db } from '../../db/client';
-import { foods } from '../../db/schema';
 import type {
   CustomFoodInput,
   FoodCard,
@@ -17,9 +12,20 @@ import type {
   UpdateCustomFoodInput,
 } from '@healthforge/shared/schemas';
 import type { MicroVector, Per100gValues } from '@healthforge/shared/utils';
+import { TRPCError } from '@trpc/server';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import type { Db } from '../../db/client';
+import { foods } from '../../db/schema';
 
 import type { ApiFoodDraft, FoodApi, SourceOutcome } from '../foodapi/types';
-import { BARCODE_RE, searchFoodRows, FOOD_COLUMNS, parseFoodRow, type FoodRow, type LocalSearchResult } from './fts';
+import {
+  BARCODE_RE,
+  FOOD_COLUMNS,
+  type FoodRow,
+  type LocalSearchResult,
+  parseFoodRow,
+  searchFoodRows,
+} from './fts';
 
 export type { FoodRow } from './fts';
 export type FoodSource = 'usda' | 'off' | 'user';
@@ -122,7 +128,9 @@ export async function upsertFood(db: Db, values: FoodInsertValues): Promise<Food
       },
     })
     .returning({ id: foods.id });
-  return getFoodRow(db, result[0]!.id);
+  const inserted = result[0];
+  if (!inserted) throw new Error('foods upsert returned no row');
+  return getFoodRow(db, inserted.id);
 }
 
 export function draftToInsertValues(draft: ApiFoodDraft): FoodInsertValues {
@@ -144,24 +152,31 @@ export function draftToInsertValues(draft: ApiFoodDraft): FoodInsertValues {
 // ---- reads ----
 
 export function getFoodRow(db: Db, id: number): FoodRow {
-  const raw = db.$client
-    .prepare(`SELECT ${FOOD_COLUMNS} FROM foods f WHERE f.id = ?`)
-    .get(id);
+  const raw = db.$client.prepare(`SELECT ${FOOD_COLUMNS} FROM foods f WHERE f.id = ?`).get(id);
   if (!raw) throw new TRPCError({ code: 'NOT_FOUND', message: `food ${id} not found` });
   return parseFoodRow(raw);
 }
 
-export async function getCachedByRef(db: Db, source: 'usda' | 'off', sourceRef: string): Promise<FoodRow | null> {
+export async function getCachedByRef(
+  db: Db,
+  source: 'usda' | 'off',
+  sourceRef: string,
+): Promise<FoodRow | null> {
   const rows = await db
     .select({ id: foods.id })
     .from(foods)
     .where(and(eq(foods.source, source), eq(foods.sourceRef, sourceRef)))
     .limit(1);
   if (rows.length === 0) return null;
-  return getFoodRow(db, rows[0]!.id);
+  const hit = rows[0];
+  return hit ? getFoodRow(db, hit.id) : null;
 }
 
-export async function searchLocal(db: Db, query: string, limit = 20): Promise<LocalSearchResult & { results: FoodCard[] }> {
+export async function searchLocal(
+  db: Db,
+  query: string,
+  limit = 20,
+): Promise<LocalSearchResult & { results: FoodCard[] }> {
   const found = searchFoodRows(db, query, limit);
   return { ...found, results: found.rows.map(rowToCard) };
 }
@@ -219,7 +234,10 @@ export async function selectFood(
     });
   }
   if (outcome.value === null) {
-    throw new TRPCError({ code: 'NOT_FOUND', message: `no ${input.source} food for ${input.sourceRef}` });
+    throw new TRPCError({
+      code: 'NOT_FOUND',
+      message: `no ${input.source} food for ${input.sourceRef}`,
+    });
   }
   const row = await upsertFood(db, draftToInsertValues(outcome.value));
   return rowToCard(row);
@@ -254,16 +272,24 @@ async function cachedRefs(db: Db, drafts: ApiFoodDraft[]): Promise<Set<string>> 
   return out;
 }
 
-export async function searchLive(db: Db, foodApi: FoodApi, query: string): Promise<LiveSourceResult[]> {
+export async function searchLive(
+  db: Db,
+  foodApi: FoodApi,
+  query: string,
+): Promise<LiveSourceResult[]> {
   const barcode = BARCODE_RE.test(query.trim());
   const usdaPromise: Promise<SourceOutcome<ApiFoodDraft[]>> = barcode
     ? Promise.resolve({ ok: true as const, value: [] as ApiFoodDraft[] })
     : foodApi.searchUsda(query);
 
   const offPromise: Promise<SourceOutcome<ApiFoodDraft[]>> = barcode
-    ? foodApi.barcodeOff(query.trim()).then((res) =>
-        res.ok ? { ok: true as const, value: res.value ? [res.value] : [] } : { ok: false as const, reason: res.reason },
-      )
+    ? foodApi
+        .barcodeOff(query.trim())
+        .then((res) =>
+          res.ok
+            ? { ok: true as const, value: res.value ? [res.value] : [] }
+            : { ok: false as const, reason: res.reason },
+        )
     : foodApi.searchOff(query);
 
   const [usda, off] = await Promise.all([usdaPromise, offPromise]);
@@ -280,7 +306,9 @@ export async function searchLive(db: Db, foodApi: FoodApi, query: string): Promi
       source,
       available: true,
       unavailableReason: null,
-      results: outcome.value.map((d) => draftToLiveFood(d, cached.has(`${d.source}:${d.sourceRef}`))),
+      results: outcome.value.map((d) =>
+        draftToLiveFood(d, cached.has(`${d.source}:${d.sourceRef}`)),
+      ),
     };
   };
 
@@ -290,7 +318,8 @@ export async function searchLive(db: Db, foodApi: FoodApi, query: string): Promi
 // ---- custom foods (FR-3) ----
 
 function countCoreValues(per100g: Per100gValuesInput): number {
-  return Object.values(per100g).filter((v) => v !== null && v !== undefined && Number.isFinite(v)).length;
+  return Object.values(per100g).filter((v) => v !== null && v !== undefined && Number.isFinite(v))
+    .length;
 }
 
 export async function createCustomFood(db: Db, input: CustomFoodInput): Promise<FoodCard> {

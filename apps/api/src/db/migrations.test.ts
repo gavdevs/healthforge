@@ -4,9 +4,8 @@ import { join } from 'node:path';
 
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-
+import { createDb, type Db, migrateDb } from './client';
 import { foods } from './schema';
-import { createDb, migrateDb, type Db } from './client';
 
 const MIGRATIONS = new URL('./migrations', import.meta.url).pathname;
 
@@ -58,7 +57,9 @@ describe('domain migrations', () => {
       .insert(foods)
       .values({ source: 'user', provenance: 'user', name: 'chicken breast', searchText: '' })
       .returning({ id: foods.id });
-    const id = inserted[0]!.id;
+    const row0 = inserted[0];
+    if (!row0) throw new Error('insert returned no row');
+    const id = row0.id;
 
     const ftsRow = (table: string) =>
       db.$client.prepare(`SELECT name FROM ${table} WHERE rowid = ?`).get(id) as

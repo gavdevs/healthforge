@@ -2,25 +2,24 @@
 // snapshot rule, quick-add, copy meal/day. Entries capture nutrition at log
 // time — later food-DB edits never rewrite history (spec §5).
 
-import { eq } from 'drizzle-orm';
-import { TRPCError } from '@trpc/server';
-
-import type { Db } from '../../db/client';
-import { diaryEntries, type EntrySnapshot } from '../../db/schema';
 import type {
   CopyDayInput,
   CopyMealInput,
+  Goals,
   LogFoodInput,
   MealType,
   QuickAddInput,
   UpdateEntryInput,
 } from '@healthforge/shared/schemas';
 import { MEAL_TYPES } from '@healthforge/shared/schemas';
-import type { Goals } from '@healthforge/shared/schemas';
 import type { MacroTotals, MicroVector } from '@healthforge/shared/utils';
 import { scaleMicros, scalePer100g, sumMicroVectors, sumTotals } from '@healthforge/shared/utils';
+import { TRPCError } from '@trpc/server';
+import { eq } from 'drizzle-orm';
+import type { Db } from '../../db/client';
+import { diaryEntries, type EntrySnapshot } from '../../db/schema';
 
-import { bumpUsage, getFoodRow, type FoodProvenance, type FoodRow } from '../foods/service';
+import { bumpUsage, type FoodProvenance, type FoodRow, getFoodRow } from '../foods/service';
 import { getGoals } from '../settings/service';
 
 type MealTotalsMap = Record<MealType, MacroTotals>;
@@ -79,7 +78,9 @@ const ENTRY_COLUMNS =
 
 function entryRows(db: Db, where: string, params: unknown[]): EntryRow[] {
   const raw = db.$client
-    .prepare(`SELECT ${ENTRY_COLUMNS} FROM diary_entries WHERE ${where} ORDER BY created_at ASC, id ASC`)
+    .prepare(
+      `SELECT ${ENTRY_COLUMNS} FROM diary_entries WHERE ${where} ORDER BY created_at ASC, id ASC`,
+    )
     .all(...params) as Array<EntryRow & { snapshot: unknown }>;
   // raw better-sqlite3 reads do not apply drizzle's JSON-mode parsing
   return raw.map((r) => ({ ...r, snapshot: parseSnapshot(r.snapshot) }));
@@ -90,7 +91,14 @@ function parseSnapshot(value: unknown): EntrySnapshot {
   try {
     return JSON.parse(value) as EntrySnapshot;
   } catch {
-    return { name: '?', brand: null, provenance: 'user', nutrientCount: 0, per100g: null, micros: {} };
+    return {
+      name: '?',
+      brand: null,
+      provenance: 'user',
+      nutrientCount: 0,
+      per100g: null,
+      micros: {},
+    };
   }
 }
 
@@ -239,10 +247,16 @@ export async function logFood(db: Db, input: LogFoodInput): Promise<DiaryEntryVi
       sodiumMg: totals.sodiumMg,
     })
     .returning({ id: diaryEntries.id });
+  const inserted = result[0];
+  if (!inserted)
+    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'entry insert returned no row' });
 
   await bumpUsage(db, food.id); // recents follow what you actually log
 
-  const row = entryRows(db, 'id = ?', [result[0]!.id])[0]!;
+  const rows = entryRows(db, 'id = ?', [inserted.id]);
+  const row = rows[0];
+  if (!row)
+    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'entry vanished after insert' });
   return toView(row);
 }
 
@@ -274,7 +288,10 @@ export async function logQuickAdd(db: Db, input: QuickAddInput): Promise<DiaryEn
       sodiumMg: input.sodiumMg,
     })
     .returning({ id: diaryEntries.id });
-  const row = entryRows(db, 'id = ?', [result[0]!.id])[0]!;
+  const inserted = result[0];
+  if (!inserted)
+    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'entry insert returned no row' });
+  const row = entryById(db, inserted.id);
   return toView(row);
 }
 
@@ -299,7 +316,8 @@ export async function updateEntry(db: Db, input: UpdateEntryInput): Promise<Diar
     if (entry.quantity_kind === 'quick') {
       throw new TRPCError({
         code: 'BAD_REQUEST',
-        message: 'quick entries carry totals directly — delete and re-add instead of editing a quantity',
+        message:
+          'quick entries carry totals directly — delete and re-add instead of editing a quantity',
       });
     }
     if (input.quantity.kind === 'grams') {
@@ -308,7 +326,11 @@ export async function updateEntry(db: Db, input: UpdateEntryInput): Promise<Diar
       portionName = null;
     } else {
       const food = entry.food_id !== null ? getFoodRow(db, entry.food_id) : null;
-      if (!food) throw new TRPCError({ code: 'BAD_REQUEST', message: 'entry has no food to resolve portions from' });
+      if (!food)
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'entry has no food to resolve portions from',
+        });
       const portion = resolvePortion(food, input.quantity.portionName);
       quantityKind = 'portion';
       grams = portion.grams;

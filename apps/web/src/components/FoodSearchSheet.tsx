@@ -1,0 +1,303 @@
+import type { FoodCard, LiveFood, MealType } from '@healthforge/shared/schemas';
+import { useEffect, useMemo, useState } from 'react';
+
+import { trpc } from '../lib/trpc';
+import { CustomFoodForm } from './CustomFoodForm';
+import { CachedFoodRow, LiveFoodRow, SourceUnavailableNote } from './FoodRows';
+import { QuantitySheet } from './QuantitySheet';
+import { QuickAddForm } from './QuickAddForm';
+
+type View =
+  | { kind: 'search' }
+  | { kind: 'quantity'; food: FoodCard }
+  | { kind: 'quickAdd' }
+  | { kind: 'customFood'; editing?: FoodCard };
+
+const DEBOUNCE_MS = 350;
+
+// The add-food sheet (FR-2): cache-first — local FTS results render
+// immediately, live USDA/OFF results merge in after the debounce, and a
+// barcode typed into the same field routes to OFF's product lookup.
+export function FoodSearchSheet({
+  date,
+  mealType,
+  onDone,
+}: {
+  date: string;
+  mealType: MealType;
+  onDone: () => void;
+}): React.ReactElement {
+  const utils = trpc.useUtils();
+  const [query, setQuery] = useState('');
+  const [debounced, setDebounced] = useState('');
+  const [view, setView] = useState<View>({ kind: 'search' });
+  const [selectError, setSelectError] = useState<string | null>(null);
+
+  // debounce the live half only — local search runs on every keystroke
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(query.trim()), DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  const trimmed = query.trim();
+  const local = trpc.foods.searchLocal.useQuery(
+    { query: trimmed },
+    { enabled: trimmed.length > 0 },
+  );
+  const live = trpc.foods.searchLive.useQuery(
+    { query: debounced },
+    { enabled: debounced.length >= 2, placeholderData: (prev) => prev },
+  );
+  const recents = trpc.foods.recents.useQuery({ limit: 8 }, { enabled: trimmed.length === 0 });
+  const favorites = trpc.foods.favorites.useQuery({ limit: 8 }, { enabled: trimmed.length === 0 });
+
+  const setFavorite = trpc.foods.setFavorite.useMutation({
+    onSuccess: () => {
+      void utils.foods.searchLocal.invalidate();
+      void utils.foods.favorites.invalidate();
+      void utils.foods.recents.invalidate();
+    },
+  });
+  const select = trpc.foods.select.useMutation();
+
+  const pickLive = (food: LiveFood): void => {
+    setSelectError(null);
+    select.mutate(
+      { source: food.source, sourceRef: food.sourceRef },
+      {
+        onSuccess: (card) => setView({ kind: 'quantity', food: card }),
+        onError: (err) => setSelectError(err.message),
+      },
+    );
+  };
+
+  const liveSections = useMemo(() => live.data ?? [], [live.data]);
+
+  const close = (): void => {
+    // callers invalidate the day query on mutation success; this just closes
+    onDone();
+  };
+
+  if (view.kind === 'quantity') {
+    return (
+      <SheetFrame title={`Add to ${mealType}`} onClose={close}>
+        <QuantitySheet
+          food={view.food}
+          mealType={mealType}
+          date={date}
+          onLogged={() => onDone()}
+          onBack={() => setView({ kind: 'search' })}
+        />
+      </SheetFrame>
+    );
+  }
+
+  if (view.kind === 'quickAdd') {
+    return (
+      <SheetFrame title={`Quick add — ${mealType}`} onClose={close}>
+        <QuickAddForm
+          date={date}
+          mealType={mealType}
+          onLogged={() => onDone()}
+          onBack={() => setView({ kind: 'search' })}
+        />
+      </SheetFrame>
+    );
+  }
+
+  if (view.kind === 'customFood') {
+    const customProps = {
+      date,
+      mealType,
+      onSaved: (food: FoodCard) => setView({ kind: 'quantity', food }),
+      onBack: () => setView({ kind: 'search' as const }),
+    };
+    return (
+      <SheetFrame title="Custom food" onClose={close}>
+        {view.editing ? (
+          <CustomFoodForm {...customProps} editing={view.editing} />
+        ) : (
+          <CustomFoodForm {...customProps} />
+        )}
+      </SheetFrame>
+    );
+  }
+
+  return (
+    <SheetFrame title={`Add to ${mealType}`} onClose={close}>
+      <div className="flex flex-col gap-3">
+        <div className="flex gap-2">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search your foods, USDA, Open Food Facts — or a barcode"
+            className="w-full rounded-xl border border-line bg-card px-3 py-2.5 text-sm focus:border-pulse focus:outline-none"
+          />
+        </div>
+
+        <div className="flex gap-2 text-xs">
+          <button
+            type="button"
+            onClick={() => setView({ kind: 'quickAdd' })}
+            className="rounded-full border border-line bg-card px-3 py-1.5 text-ink-soft"
+          >
+            ⚡ quick add
+          </button>
+          <button
+            type="button"
+            onClick={() => setView({ kind: 'customFood' })}
+            className="rounded-full border border-line bg-card px-3 py-1.5 text-ink-soft"
+          >
+            ✎ custom food
+          </button>
+        </div>
+
+        {select.isPending && <p className="text-xs text-ink-soft">caching the selected food…</p>}
+        {selectError && <p className="text-xs text-rose">{selectError}</p>}
+
+        {trimmed.length === 0 ? (
+          <div className="flex flex-col gap-3">
+            {favorites.data && favorites.data.length > 0 && (
+              <section>
+                <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-ink-soft uppercase">
+                  favorites
+                </h3>
+                <div className="flex flex-col gap-2">
+                  {favorites.data.map((food) => (
+                    <CachedFoodRow
+                      key={food.id}
+                      food={food}
+                      onPick={(f) => setView({ kind: 'quantity', food: f })}
+                      onToggleFavorite={(id, favorite) => setFavorite.mutate({ id, favorite })}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+            {recents.data && recents.data.length > 0 && (
+              <section>
+                <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-ink-soft uppercase">
+                  recent
+                </h3>
+                <div className="flex flex-col gap-2">
+                  {recents.data.map((food) => (
+                    <CachedFoodRow
+                      key={food.id}
+                      food={food}
+                      onPick={(f) => setView({ kind: 'quantity', food: f })}
+                      onToggleFavorite={(id, favorite) => setFavorite.mutate({ id, favorite })}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+            {recents.isFetched &&
+              (recents.data?.length ?? 0) === 0 &&
+              (favorites.data?.length ?? 0) === 0 && (
+                <p className="px-1 text-sm text-ink-soft">
+                  Nothing cached yet — search above and pick a result once; it's instant from then
+                  on.
+                </p>
+              )}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <section>
+              <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-ink-soft uppercase">
+                your foods {local.isFetching && <span className="normal-case">(searching…)</span>}
+              </h3>
+              {local.data && local.data.results.length > 0 ? (
+                <div className="flex flex-col gap-2">
+                  {local.data.results.map((food) => (
+                    <CachedFoodRow
+                      key={food.id}
+                      food={food}
+                      onPick={(f) => setView({ kind: 'quantity', food: f })}
+                      onToggleFavorite={(id, favorite) => setFavorite.mutate({ id, favorite })}
+                    />
+                  ))}
+                </div>
+              ) : (
+                !local.isFetching && <p className="px-1 text-sm text-ink-soft">nothing local yet</p>
+              )}
+              {local.data?.barcodeExact && (
+                <p className="mt-1 px-1 text-xs text-ink-soft">
+                  matched by barcode — instant, offline-safe
+                </p>
+              )}
+            </section>
+
+            <section>
+              <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-ink-soft uppercase">
+                live search{' '}
+                {live.isFetching && <span className="normal-case">(asking USDA + OFF…)</span>}
+              </h3>
+              <div className="flex flex-col gap-2">
+                {liveSections
+                  .filter((s) => s.available)
+                  .flatMap((s) =>
+                    s.results
+                      .filter((r) => !r.cached)
+                      .map((r) => (
+                        <LiveFoodRow
+                          key={`${s.source}:${r.sourceRef}`}
+                          food={r}
+                          sourceTag={s.source === 'usda' ? 'USDA FDC' : 'Open Food Facts'}
+                          onPick={pickLive}
+                        />
+                      )),
+                  )}
+                {live.isFetched &&
+                  liveSections.every((s) => s.results.filter((r) => !r.cached).length === 0) &&
+                  debounced.length >= 2 && (
+                    <p className="px-1 text-sm text-ink-soft">
+                      no new live results — either it's all cached above or the sources have nothing
+                    </p>
+                  )}
+                {liveSections
+                  .filter((s) => !s.available && debounced.length >= 2)
+                  .map((s) => (
+                    <SourceUnavailableNote
+                      key={s.source}
+                      reason={s.unavailableReason ?? `${s.source} unavailable`}
+                    />
+                  ))}
+              </div>
+            </section>
+          </div>
+        )}
+      </div>
+    </SheetFrame>
+  );
+}
+
+export function SheetFrame({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}): React.ReactElement {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex flex-col justify-end"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <button
+        type="button"
+        aria-label="Close"
+        onClick={onClose}
+        className="absolute inset-0 bg-black/40 backdrop-blur-[2px]"
+      />
+      <div className="relative mx-auto max-h-[88dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border-t border-line bg-paper px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl">
+        <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-line" aria-hidden />
+        {children}
+      </div>
+    </div>
+  );
+}

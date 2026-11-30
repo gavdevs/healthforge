@@ -81,8 +81,8 @@ describe('RequestLog', () => {
     }
     const recent = log.recent();
     expect(recent.length).toBe(3);
-    expect(recent[0]!.url).toBe('https://x/4');
-    expect(recent[2]!.url).toBe('https://x/2');
+    expect(recent[0]?.url).toBe('https://x/4');
+    expect(recent[2]?.url).toBe('https://x/2');
     expect(log.count('off')).toBe(3);
     expect(log.count('usda')).toBe(0);
   });

@@ -1,203 +1,203 @@
 {
- "totalHits": 34,
- "foods": [
-  {
-   "fdcId": 2026852,
-   "description": "NUTELLA FERRERO WITH BREADSTICKS",
-   "dataType": "Branded",
-   "brandOwner": "Ferrero U.S.A., Incorporated",
-   "brandName": "NUTELLA FERRERO",
-   "gtinUpc": "009800800124",
-   "ingredients": "NUTELLA: SUGAR, PALM OIL, HAZELNUTS, COCOA, SKIM MILK, WHEY (MILK), LECITHIN AS EMULSIFIER (SOY), VANILLIN: AN ARTIFICIAL FLAVOR. BREADSTICKS: WHEAT FLOUR, PALM OIL, SALT, MALT EXTRACT, BAKER'S YEAST.",
-   "foodCategory": "Crackers & Biscotti",
-   "foodNutrients": [
+  "totalHits": 34,
+  "foods": [
     {
-     "nutrientId": 1003,
-     "nutrientName": "Protein",
-     "unitName": "G",
-     "value": 7.69
+      "fdcId": 2026852,
+      "description": "NUTELLA FERRERO WITH BREADSTICKS",
+      "dataType": "Branded",
+      "brandOwner": "Ferrero U.S.A., Incorporated",
+      "brandName": "NUTELLA FERRERO",
+      "gtinUpc": "009800800124",
+      "ingredients": "NUTELLA: SUGAR, PALM OIL, HAZELNUTS, COCOA, SKIM MILK, WHEY (MILK), LECITHIN AS EMULSIFIER (SOY), VANILLIN: AN ARTIFICIAL FLAVOR. BREADSTICKS: WHEAT FLOUR, PALM OIL, SALT, MALT EXTRACT, BAKER'S YEAST.",
+      "foodCategory": "Crackers & Biscotti",
+      "foodNutrients": [
+        {
+          "nutrientId": 1003,
+          "nutrientName": "Protein",
+          "unitName": "G",
+          "value": 7.69
+        },
+        {
+          "nutrientId": 1004,
+          "nutrientName": "Total lipid (fat)",
+          "unitName": "G",
+          "value": 26.9
+        },
+        {
+          "nutrientId": 1005,
+          "nutrientName": "Carbohydrate, by difference",
+          "unitName": "G",
+          "value": 65.4
+        },
+        {
+          "nutrientId": 1008,
+          "nutrientName": "Energy",
+          "unitName": "KCAL",
+          "value": 519
+        },
+        {
+          "nutrientId": 2000,
+          "nutrientName": "Total Sugars",
+          "unitName": "G",
+          "value": 44.2
+        },
+        {
+          "nutrientId": 1079,
+          "nutrientName": "Fiber, total dietary",
+          "unitName": "G",
+          "value": 3.8
+        },
+        {
+          "nutrientId": 1087,
+          "nutrientName": "Calcium, Ca",
+          "unitName": "MG",
+          "value": 77.0
+        },
+        {
+          "nutrientId": 1089,
+          "nutrientName": "Iron, Fe",
+          "unitName": "MG",
+          "value": 2.08
+        },
+        {
+          "nutrientId": 1093,
+          "nutrientName": "Sodium, Na",
+          "unitName": "MG",
+          "value": 250
+        },
+        {
+          "nutrientId": 1104,
+          "nutrientName": "Vitamin A, IU",
+          "unitName": "IU",
+          "value": 0.0
+        },
+        {
+          "nutrientId": 1162,
+          "nutrientName": "Vitamin C, total ascorbic acid",
+          "unitName": "MG",
+          "value": 0.0
+        },
+        {
+          "nutrientId": 1253,
+          "nutrientName": "Cholesterol",
+          "unitName": "MG",
+          "value": 10.0
+        },
+        {
+          "nutrientId": 1257,
+          "nutrientName": "Fatty acids, total trans",
+          "unitName": "G",
+          "value": 0.0
+        },
+        {
+          "nutrientId": 1258,
+          "nutrientName": "Fatty acids, total saturated",
+          "unitName": "G",
+          "value": 9.62
+        }
+      ]
     },
     {
-     "nutrientId": 1004,
-     "nutrientName": "Total lipid (fat)",
-     "unitName": "G",
-     "value": 26.9
-    },
-    {
-     "nutrientId": 1005,
-     "nutrientName": "Carbohydrate, by difference",
-     "unitName": "G",
-     "value": 65.4
-    },
-    {
-     "nutrientId": 1008,
-     "nutrientName": "Energy",
-     "unitName": "KCAL",
-     "value": 519
-    },
-    {
-     "nutrientId": 2000,
-     "nutrientName": "Total Sugars",
-     "unitName": "G",
-     "value": 44.2
-    },
-    {
-     "nutrientId": 1079,
-     "nutrientName": "Fiber, total dietary",
-     "unitName": "G",
-     "value": 3.8
-    },
-    {
-     "nutrientId": 1087,
-     "nutrientName": "Calcium, Ca",
-     "unitName": "MG",
-     "value": 77.0
-    },
-    {
-     "nutrientId": 1089,
-     "nutrientName": "Iron, Fe",
-     "unitName": "MG",
-     "value": 2.08
-    },
-    {
-     "nutrientId": 1093,
-     "nutrientName": "Sodium, Na",
-     "unitName": "MG",
-     "value": 250
-    },
-    {
-     "nutrientId": 1104,
-     "nutrientName": "Vitamin A, IU",
-     "unitName": "IU",
-     "value": 0.0
-    },
-    {
-     "nutrientId": 1162,
-     "nutrientName": "Vitamin C, total ascorbic acid",
-     "unitName": "MG",
-     "value": 0.0
-    },
-    {
-     "nutrientId": 1253,
-     "nutrientName": "Cholesterol",
-     "unitName": "MG",
-     "value": 10.0
-    },
-    {
-     "nutrientId": 1257,
-     "nutrientName": "Fatty acids, total trans",
-     "unitName": "G",
-     "value": 0.0
-    },
-    {
-     "nutrientId": 1258,
-     "nutrientName": "Fatty acids, total saturated",
-     "unitName": "G",
-     "value": 9.62
+      "fdcId": 2560072,
+      "description": "FILLED WITH NUTELLA CRISPY WAFER",
+      "dataType": "Branded",
+      "brandOwner": "Ferrero U.S.A., Incorporated",
+      "brandName": "NUTELLA",
+      "gtinUpc": "0009800820023",
+      "ingredients": "HAZELNUT SPREAD WITH COCOA (SUGAR, PALM OIL, HAZELNUTS, SKIM MILK, COCOA, LECITHIN AS EMULSIFIER, VANILLIN: AN ARTIFICIAL FLAVOR), WHEAT FLOUR, BAKER'S YEAST, BARLEY MALT EXTRACT, SALT, SKIM MILK, LECITHIN AS EMULSIFIER, WHEAT PROTEINS, WHEY PROTEINS",
+      "foodCategory": "Cookies & Biscuits",
+      "foodNutrients": [
+        {
+          "nutrientId": 1003,
+          "nutrientName": "Protein",
+          "unitName": "G",
+          "value": 9.09
+        },
+        {
+          "nutrientId": 1004,
+          "nutrientName": "Total lipid (fat)",
+          "unitName": "G",
+          "value": 27.3
+        },
+        {
+          "nutrientId": 1005,
+          "nutrientName": "Carbohydrate, by difference",
+          "unitName": "G",
+          "value": 63.6
+        },
+        {
+          "nutrientId": 1008,
+          "nutrientName": "Energy",
+          "unitName": "KCAL",
+          "value": 500
+        },
+        {
+          "nutrientId": 2000,
+          "nutrientName": "Total Sugars",
+          "unitName": "G",
+          "value": 45.4
+        },
+        {
+          "nutrientId": 1079,
+          "nutrientName": "Fiber, total dietary",
+          "unitName": "G",
+          "value": 4.5
+        },
+        {
+          "nutrientId": 1087,
+          "nutrientName": "Calcium, Ca",
+          "unitName": "MG",
+          "value": 0.0
+        },
+        {
+          "nutrientId": 1089,
+          "nutrientName": "Iron, Fe",
+          "unitName": "MG",
+          "value": 2.73
+        },
+        {
+          "nutrientId": 1092,
+          "nutrientName": "Potassium, K",
+          "unitName": "MG",
+          "value": 350
+        },
+        {
+          "nutrientId": 1093,
+          "nutrientName": "Sodium, Na",
+          "unitName": "MG",
+          "value": 227
+        },
+        {
+          "nutrientId": 1114,
+          "nutrientName": "Vitamin D (D2 + D3)",
+          "unitName": "UG",
+          "value": 0.0
+        },
+        {
+          "nutrientId": 1235,
+          "nutrientName": "Sugars, added",
+          "unitName": "G",
+          "value": 40.9
+        },
+        {
+          "nutrientId": 1253,
+          "nutrientName": "Cholesterol",
+          "unitName": "MG",
+          "value": 0.0
+        },
+        {
+          "nutrientId": 1257,
+          "nutrientName": "Fatty acids, total trans",
+          "unitName": "G",
+          "value": 0.0
+        },
+        {
+          "nutrientId": 1258,
+          "nutrientName": "Fatty acids, total saturated",
+          "unitName": "G",
+          "value": 9.09
+        }
+      ]
     }
-   ]
-  },
-  {
-   "fdcId": 2560072,
-   "description": "FILLED WITH NUTELLA CRISPY WAFER",
-   "dataType": "Branded",
-   "brandOwner": "Ferrero U.S.A., Incorporated",
-   "brandName": "NUTELLA",
-   "gtinUpc": "0009800820023",
-   "ingredients": "HAZELNUT SPREAD WITH COCOA (SUGAR, PALM OIL, HAZELNUTS, SKIM MILK, COCOA, LECITHIN AS EMULSIFIER, VANILLIN: AN ARTIFICIAL FLAVOR), WHEAT FLOUR, BAKER'S YEAST, BARLEY MALT EXTRACT, SALT, SKIM MILK, LECITHIN AS EMULSIFIER, WHEAT PROTEINS, WHEY PROTEINS",
-   "foodCategory": "Cookies & Biscuits",
-   "foodNutrients": [
-    {
-     "nutrientId": 1003,
-     "nutrientName": "Protein",
-     "unitName": "G",
-     "value": 9.09
-    },
-    {
-     "nutrientId": 1004,
-     "nutrientName": "Total lipid (fat)",
-     "unitName": "G",
-     "value": 27.3
-    },
-    {
-     "nutrientId": 1005,
-     "nutrientName": "Carbohydrate, by difference",
-     "unitName": "G",
-     "value": 63.6
-    },
-    {
-     "nutrientId": 1008,
-     "nutrientName": "Energy",
-     "unitName": "KCAL",
-     "value": 500
-    },
-    {
-     "nutrientId": 2000,
-     "nutrientName": "Total Sugars",
-     "unitName": "G",
-     "value": 45.4
-    },
-    {
-     "nutrientId": 1079,
-     "nutrientName": "Fiber, total dietary",
-     "unitName": "G",
-     "value": 4.5
-    },
-    {
-     "nutrientId": 1087,
-     "nutrientName": "Calcium, Ca",
-     "unitName": "MG",
-     "value": 0.0
-    },
-    {
-     "nutrientId": 1089,
-     "nutrientName": "Iron, Fe",
-     "unitName": "MG",
-     "value": 2.73
-    },
-    {
-     "nutrientId": 1092,
-     "nutrientName": "Potassium, K",
-     "unitName": "MG",
-     "value": 350
-    },
-    {
-     "nutrientId": 1093,
-     "nutrientName": "Sodium, Na",
-     "unitName": "MG",
-     "value": 227
-    },
-    {
-     "nutrientId": 1114,
-     "nutrientName": "Vitamin D (D2 + D3)",
-     "unitName": "UG",
-     "value": 0.0
-    },
-    {
-     "nutrientId": 1235,
-     "nutrientName": "Sugars, added",
-     "unitName": "G",
-     "value": 40.9
-    },
-    {
-     "nutrientId": 1253,
-     "nutrientName": "Cholesterol",
-     "unitName": "MG",
-     "value": 0.0
-    },
-    {
-     "nutrientId": 1257,
-     "nutrientName": "Fatty acids, total trans",
-     "unitName": "G",
-     "value": 0.0
-    },
-    {
-     "nutrientId": 1258,
-     "nutrientName": "Fatty acids, total saturated",
-     "unitName": "G",
-     "value": 9.09
-    }
-   ]
-  }
- ]
+  ]
 }

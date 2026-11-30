@@ -2,8 +2,8 @@ import type { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from './app';
-import { createFoodApi } from './features/foodapi';
 import { createDb, type Db, migrateDb } from './db/client';
+import { createFoodApi } from './features/foodapi';
 
 interface TrpcEnvelope<T> {
   result: { data: T };

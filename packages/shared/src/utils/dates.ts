@@ -11,9 +11,7 @@ export function isValidDateKey(key: string): boolean {
   const ms = Date.UTC(y, m - 1, d);
   const parsed = new Date(ms);
   return (
-    parsed.getUTCFullYear() === y &&
-    parsed.getUTCMonth() === m - 1 &&
-    parsed.getUTCDate() === d
+    parsed.getUTCFullYear() === y && parsed.getUTCMonth() === m - 1 && parsed.getUTCDate() === d
   );
 }
 

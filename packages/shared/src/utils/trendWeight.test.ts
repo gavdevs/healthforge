@@ -6,8 +6,8 @@ import {
   computeWeightTrend,
   interpolateWeighIns,
   trendRateKgPerWeek,
-  weightTrend,
   type WeighIn,
+  weightTrend,
 } from './trendWeight';
 
 const ANCHOR = '2026-11-01';
@@ -82,7 +82,7 @@ describe('interpolateWeighIns', () => {
         }
         // the whole series (including interpolated days) is non-decreasing
         for (let i = 1; i < out.length; i++) {
-          expect(out[i]!.kg).toBeGreaterThanOrEqual(out[i - 1]!.kg);
+          expect(out[i]?.kg).toBeGreaterThanOrEqual(out[i - 1]?.kg);
         }
       }),
       { numRuns: 200 },
@@ -92,7 +92,13 @@ describe('interpolateWeighIns', () => {
   it('property: does not mutate its input', () => {
     fc.assert(
       fc.property(
-        fc.array(fc.record({ date: fc.integer({ min: 0, max: 30 }).map(days), kg: fc.float({ min: 50, max: 120, noNaN: true }) }), { minLength: 0, maxLength: 8 }),
+        fc.array(
+          fc.record({
+            date: fc.integer({ min: 0, max: 30 }).map(days),
+            kg: fc.float({ min: 50, max: 120, noNaN: true }),
+          }),
+          { minLength: 0, maxLength: 8 },
+        ),
         (input) => {
           const before = JSON.stringify(input);
           interpolateWeighIns(input);
@@ -104,7 +110,7 @@ describe('interpolateWeighIns', () => {
 });
 
 describe('EWMA trend (half-life 7 days)', () => {
-  const ALPHA = 1 - 2 ** (-1 / 7);
+  const _ALPHA = 1 - 2 ** (-1 / 7);
 
   it('matches the hand-checked worked example step by step', () => {
     // The series from the interpolation test, one EWMA step per day.
@@ -133,17 +139,17 @@ describe('EWMA trend (half-life 7 days)', () => {
     );
 
     const expected = [
-      80.0, 80.018855267, 80.054788196, 80.030767698, 80.002726676, 79.97104417,
-      79.936063485, 79.890239201, 79.834593612, 79.770052635, 79.697454894,
+      80.0, 80.018855267, 80.054788196, 80.030767698, 80.002726676, 79.97104417, 79.936063485,
+      79.890239201, 79.834593612, 79.770052635, 79.697454894,
     ];
     expect(series.length).toBe(11);
     expect(trend.length).toBe(11);
     for (let i = 0; i < expected.length; i++) {
-      expect(trend[i]!.trendKg).toBeCloseTo(expected[i]!, 6);
+      expect(trend[i]?.trendKg).toBeCloseTo(expected[i]!, 6);
     }
     // raw values ride along on real weigh-in days only
-    expect(trend[1]!.rawKg).toBeUndefined();
-    expect(trend[2]!.rawKg).toBeCloseTo(80.4, 9);
+    expect(trend[1]?.rawKg).toBeUndefined();
+    expect(trend[2]?.rawKg).toBeCloseTo(80.4, 9);
   });
 
   it('moves exactly halfway to a new level after one half-life', () => {
@@ -153,7 +159,7 @@ describe('EWMA trend (half-life 7 days)', () => {
       ...[...Array(7).keys()].map((i) => ({ date: days(i + 1), kg: 81 })),
     ];
     const trend = computeWeightTrend(weighIns, 7);
-    expect(trend[7]!.trendKg).toBeCloseTo(80.5, 9);
+    expect(trend[7]?.trendKg).toBeCloseTo(80.5, 9);
   });
 
   it('property: matches the closed form for any v0, v1, half-life, and duration', () => {
@@ -170,7 +176,7 @@ describe('EWMA trend (half-life 7 days)', () => {
           ];
           const trend = computeWeightTrend(weighIns, halfLife);
           const closedForm = v0 + (v1 - v0) * (1 - 2 ** (-n / halfLife));
-          expect(trend[trend.length - 1]!.trendKg).toBeCloseTo(closedForm, 9);
+          expect(trend[trend.length - 1]?.trendKg).toBeCloseTo(closedForm, 9);
         },
       ),
       { numRuns: 300 },
@@ -248,6 +254,15 @@ describe('trendRateKgPerWeek', () => {
     expect(trendRateKgPerWeek([], 14)).toBeNull();
     expect(trendRateKgPerWeek([{ date: days(0), trendKg: 80 }], 14)).toBeNull();
     // single-day series (duplicate dates collapsed) also has no span
-    expect(weightTrend([{ date: days(0), kg: 80 }, { date: days(0), kg: 80.2 }], 7, 14).rateKgPerWeek).toBeNull();
+    expect(
+      weightTrend(
+        [
+          { date: days(0), kg: 80 },
+          { date: days(0), kg: 80.2 },
+        ],
+        7,
+        14,
+      ).rateKgPerWeek,
+    ).toBeNull();
   });
 });

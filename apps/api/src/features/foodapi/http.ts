@@ -59,7 +59,11 @@ async function fetchOnce(
   fetchImpl: typeof fetch,
 ): Promise<JsonOutcome> {
   const startedAt = Date.now();
-  const fetchInit: RequestInit = { method: init.method, headers: init.headers, signal: AbortSignal.timeout(timeoutMs) };
+  const fetchInit: RequestInit = {
+    method: init.method,
+    headers: init.headers,
+    signal: AbortSignal.timeout(timeoutMs),
+  };
   if (init.body !== undefined) fetchInit.body = init.body;
   try {
     const res = await fetchImpl(url, fetchInit);
@@ -71,20 +75,52 @@ async function fetchOnce(
         ? null
         : `non-JSON response (HTTP ${res.status})`;
     if (reason !== null) {
-      log.record({ source, method: init.method, url, status: res.status, ok: false, durationMs, error: reason });
+      log.record({
+        source,
+        method: init.method,
+        url,
+        status: res.status,
+        ok: false,
+        durationMs,
+        error: reason,
+      });
       return { ok: false, status: res.status, reason };
     }
     try {
       const json: unknown = JSON.parse(text);
-      log.record({ source, method: init.method, url, status: res.status, ok: true, durationMs, error: null });
+      log.record({
+        source,
+        method: init.method,
+        url,
+        status: res.status,
+        ok: true,
+        durationMs,
+        error: null,
+      });
       return { ok: true, status: res.status, json };
     } catch {
-      log.record({ source, method: init.method, url, status: res.status, ok: false, durationMs, error: 'invalid JSON' });
+      log.record({
+        source,
+        method: init.method,
+        url,
+        status: res.status,
+        ok: false,
+        durationMs,
+        error: 'invalid JSON',
+      });
       return { ok: false, status: res.status, reason: 'invalid JSON' };
     }
   } catch (err) {
     const reason = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
-    log.record({ source, method: init.method, url, status: null, ok: false, durationMs: Date.now() - startedAt, error: reason });
+    log.record({
+      source,
+      method: init.method,
+      url,
+      status: null,
+      ok: false,
+      durationMs: Date.now() - startedAt,
+      error: reason,
+    });
     return { ok: false, status: null, reason };
   }
 }
@@ -113,7 +149,7 @@ export async function fetchJson(
 }
 
 function lookupWithDohFallback(doh: DoHResolver): LookupFunction {
-  return (hostname, options, callback) => {
+  return (hostname, _options, callback) => {
     dnsLookup(hostname, { family: 0 }, (err, address, family) => {
       if (!err && address) {
         callback(null, address, family);
@@ -124,10 +160,10 @@ function lookupWithDohFallback(doh: DoHResolver): LookupFunction {
         .then((ips) => {
           const ip = ips?.[0];
           if (ip) callback(null, ip, 4);
-          else callback(new Error(`unresolvable host: ${hostname}`));
+          else callback(new Error(`unresolvable host: ${hostname}`), '', 4);
         })
         .catch((dohErr: unknown) => {
-          callback(dohErr instanceof Error ? dohErr : new Error(String(dohErr)));
+          callback(dohErr instanceof Error ? dohErr : new Error(String(dohErr)), '', 4);
         });
     });
   };
@@ -167,16 +203,40 @@ function nodeJsonOnce(
               ? null
               : `non-JSON response (HTTP ${status})`;
           if (reason !== null) {
-            log.record({ source, method: init.method, url, status, ok: false, durationMs, error: reason });
+            log.record({
+              source,
+              method: init.method,
+              url,
+              status,
+              ok: false,
+              durationMs,
+              error: reason,
+            });
             resolve({ ok: false, status, reason });
             return;
           }
           try {
             const json: unknown = JSON.parse(text);
-            log.record({ source, method: init.method, url, status, ok: true, durationMs, error: null });
+            log.record({
+              source,
+              method: init.method,
+              url,
+              status,
+              ok: true,
+              durationMs,
+              error: null,
+            });
             resolve({ ok: true, status, json });
           } catch {
-            log.record({ source, method: init.method, url, status, ok: false, durationMs, error: 'invalid JSON' });
+            log.record({
+              source,
+              method: init.method,
+              url,
+              status,
+              ok: false,
+              durationMs,
+              error: 'invalid JSON',
+            });
             resolve({ ok: false, status, reason: 'invalid JSON' });
           }
         });

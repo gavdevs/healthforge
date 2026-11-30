@@ -1,12 +1,12 @@
-import type { Hono } from 'hono';
 import { readFileSync } from 'node:fs';
+import type { Hono } from 'hono';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from './app';
-import { createFoodApi } from './features/foodapi';
-import { jsonResponse, startMockServer, type MockServer } from './features/foodapi/testHelpers';
 import { createDb, type Db, migrateDb } from './db/client';
 import type { DayView } from './features/diary/service';
+import { createFoodApi } from './features/foodapi';
+import { jsonResponse, type MockServer, startMockServer } from './features/foodapi/testHelpers';
 
 const FIXTURES = new URL('./features/foodapi/fixtures', import.meta.url).pathname;
 
@@ -40,7 +40,11 @@ async function trpcMutate<T>(app: Hono, path: string, input: unknown): Promise<T
   return body.result.data;
 }
 
-async function expectTrpcError(app: Hono, path: string, input: unknown): Promise<{ status: number; message: string }> {
+async function expectTrpcError(
+  app: Hono,
+  path: string,
+  input: unknown,
+): Promise<{ status: number; message: string }> {
   const res = await app.request(`/trpc/${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -54,21 +58,36 @@ async function expectTrpcError(app: Hono, path: string, input: unknown): Promise
 const MIGRATIONS = new URL('./db/migrations', import.meta.url).pathname;
 
 /** A FoodApi whose both sources sit behind local mock servers (real sockets). */
-async function mockBackedApp(): Promise<{ app: Hono; db: Db; usda: MockServer; off: MockServer; teardown(): Promise<void> }> {
+async function mockBackedApp(): Promise<{
+  app: Hono;
+  db: Db;
+  usda: MockServer;
+  off: MockServer;
+  teardown(): Promise<void>;
+}> {
   const db = createDb(':memory:');
   migrateDb(db, MIGRATIONS);
   const usda = await startMockServer((req) => {
     if (req.url.startsWith('/fdc/v1/foods/search')) {
       const body = JSON.parse(req.body ?? '{}') as { query?: string };
-      return jsonResponse(200, body.query === 'nutella' ? fixture('usda-search-branded.json') : fixture('usda-search-foundation.json'));
+      return jsonResponse(
+        200,
+        body.query === 'nutella'
+          ? fixture('usda-search-branded.json')
+          : fixture('usda-search-foundation.json'),
+      );
     }
-    if (req.url.startsWith('/fdc/v1/food/2026852')) return jsonResponse(200, fixture('usda-detail-branded.json'));
-    if (req.url.startsWith('/fdc/v1/food/')) return jsonResponse(200, fixture('usda-detail-foundation.json'));
+    if (req.url.startsWith('/fdc/v1/food/2026852'))
+      return jsonResponse(200, fixture('usda-detail-branded.json'));
+    if (req.url.startsWith('/fdc/v1/food/'))
+      return jsonResponse(200, fixture('usda-detail-foundation.json'));
     return { status: 404, body: '{}' };
   });
   const off = await startMockServer((req) => {
-    if (req.url.startsWith('/api/v2/search')) return jsonResponse(200, fixture('off-search-v2.json'));
-    if (req.url.startsWith('/api/v3/product/')) return jsonResponse(200, fixture('off-product-v3.json'));
+    if (req.url.startsWith('/api/v2/search'))
+      return jsonResponse(200, fixture('off-search-v2.json'));
+    if (req.url.startsWith('/api/v3/product/'))
+      return jsonResponse(200, fixture('off-product-v3.json'));
     return { status: 404, body: '{}' };
   });
   const app = buildApp(db, {
@@ -108,37 +127,56 @@ describe('tRPC integration: search → select → cache → log', () => {
     const { app, db } = ctx;
 
     // live search answers from both sources
-    const live = await trpcQuery<Array<{ source: string; available: boolean; results: Array<{ sourceRef: string; cached: boolean; provenance: string; nutrientCount: number }> }>>(
-      app,
-      'foods.searchLive',
-      { query: 'chicken breast' },
-    );
+    const live = await trpcQuery<
+      Array<{
+        source: string;
+        available: boolean;
+        results: Array<{
+          sourceRef: string;
+          cached: boolean;
+          provenance: string;
+          nutrientCount: number;
+        }>;
+      }>
+    >(app, 'foods.searchLive', { query: 'chicken breast' });
     const usda = live.find((s) => s.source === 'usda')!;
     expect(usda.available).toBe(true);
     expect(usda.results.length).toBeGreaterThan(0);
     expect(usda.results.every((r) => !r.cached)).toBe(true);
 
     // selecting caches the authoritative detail (full nutrient vector)
-    const selected = await trpcMutate<{ id: number; provenance: string; nutrientCount: number; per100g: { kcal: number | null }; micros: unknown }>(
-      app,
-      'foods.select',
-      { source: 'usda', sourceRef: '2759004' },
-    );
+    const selected = await trpcMutate<{
+      id: number;
+      provenance: string;
+      nutrientCount: number;
+      per100g: { kcal: number | null };
+      micros: unknown;
+    }>(app, 'foods.select', { source: 'usda', sourceRef: '2759004' });
     expect(selected.provenance).toBe('lab');
     expect(selected.nutrientCount).toBeGreaterThan(50);
     expect(selected.per100g.kcal).toBeCloseTo(100.296, 3);
 
     // re-select is idempotent: one row, cached, no re-fetch
-    const again = await trpcMutate<{ id: number }>(app, 'foods.select', { source: 'usda', sourceRef: '2759004' });
+    const again = await trpcMutate<{ id: number }>(app, 'foods.select', {
+      source: 'usda',
+      sourceRef: '2759004',
+    });
     expect(again.id).toBe(selected.id);
-    const detailCalls = ctx.usda.requests.filter((r) => r.url.startsWith('/fdc/v1/food/2759004')).length;
+    const detailCalls = ctx.usda.requests.filter((r) =>
+      r.url.startsWith('/fdc/v1/food/2759004'),
+    ).length;
     expect(detailCalls).toBe(1);
 
     // logging captures a snapshot and computes entry totals
     const entry = await trpcMutate<{ id: number; kcal: number; proteinG: number; grams: number }>(
       app,
       'diary.logFood',
-      { date: '2026-11-29', mealType: 'lunch', foodId: selected.id, quantity: { kind: 'grams', grams: 150 } },
+      {
+        date: '2026-11-29',
+        mealType: 'lunch',
+        foodId: selected.id,
+        quantity: { kind: 'grams', grams: 150 },
+      },
     );
     // 100.296 kcal and 16.4375 g protein per 100g × 1.5
     expect(entry.kcal).toBeCloseTo(150.444, 2);
@@ -158,36 +196,40 @@ describe('tRPC integration: search → select → cache → log', () => {
 
     // the repeat search is instant from cache: zero new external calls
     const logBefore = (await trpcQuery<Array<{ ts: number }>>(app, 'foods.externalLog')).length;
-    const local = await trpcQuery<{ results: Array<{ id: number; provenance: string }> }>(app, 'foods.searchLocal', { query: 'chicken breast' });
+    const local = await trpcQuery<{ results: Array<{ id: number; provenance: string }> }>(
+      app,
+      'foods.searchLocal',
+      { query: 'chicken breast' },
+    );
     expect(local.results.some((r) => r.id === selected.id)).toBe(true);
     const logAfter = await trpcQuery<Array<{ ts: number }>>(app, 'foods.externalLog');
     expect(logAfter.length).toBe(logBefore);
 
     // snapshot rule: editing the food's values does not rewrite the entry
-    await db.$client
-      .prepare('UPDATE foods SET kcal = 999 WHERE id = ?')
-      .run(selected.id);
+    await db.$client.prepare('UPDATE foods SET kcal = 999 WHERE id = ?').run(selected.id);
     const dayAfter = await trpcQuery<DayView>(app, 'diary.getDay', { date: '2026-11-29' });
     expect(dayAfter.totals.kcal).toBeCloseTo(150.444, 2);
   });
 
   it('barcode path: OFF product caches with label provenance and logs', async () => {
     const { app } = ctx;
-    const live = await trpcQuery<Array<{ source: string; available: boolean; results: Array<{ sourceRef: string; barcode: string | null; provenance: string }> }>>(
-      app,
-      'foods.searchLive',
-      { query: '3017620422003' },
-    );
+    const live = await trpcQuery<
+      Array<{
+        source: string;
+        available: boolean;
+        results: Array<{ sourceRef: string; barcode: string | null; provenance: string }>;
+      }>
+    >(app, 'foods.searchLive', { query: '3017620422003' });
     const off = live.find((s) => s.source === 'off')!;
     expect(off.available).toBe(true);
     const nutella = off.results.find((r) => r.sourceRef === '3017620422003')!;
     expect(nutella.provenance).toBe('label');
 
-    const selected = await trpcMutate<{ id: number; provenance: string; per100g: { kcal: number | null; sodiumMg: number | null } }>(
-      app,
-      'foods.select',
-      { source: 'off', sourceRef: '3017620422003' },
-    );
+    const selected = await trpcMutate<{
+      id: number;
+      provenance: string;
+      per100g: { kcal: number | null; sodiumMg: number | null };
+    }>(app, 'foods.select', { source: 'off', sourceRef: '3017620422003' });
     expect(selected.provenance).toBe('label');
     expect(selected.per100g.kcal).toBeCloseTo(539, 6);
     // OFF sodium arrives in grams — the client converts to mg
@@ -201,24 +243,28 @@ describe('tRPC integration: search → select → cache → log', () => {
     });
     const day = await trpcQuery<DayView>(app, 'diary.getDay', { date: '2026-11-29' });
     expect(day.meals.snack.length).toBe(1);
-    expect(day.meals.snack[0]!.kcal).toBeCloseTo(539 * 0.3, 2);
+    expect(day.meals.snack[0]?.kcal).toBeCloseTo(539 * 0.3, 2);
   });
 
   it('custom foods: create with portions, search locally, log by portion, edit', async () => {
     const { app } = ctx;
-    const created = await trpcMutate<{ id: number; provenance: string; portions: Array<{ name: string; grams: number }> }>(
-      app,
-      'foods.createCustom',
-      {
-        name: 'Thai green curry (restaurant)',
-        brand: 'Local spot',
-        per100g: { kcal: 145, proteinG: 8, carbsG: 12, fatG: 7 },
-        portions: [{ name: '1 bowl', grams: 400 }],
-      },
-    );
+    const created = await trpcMutate<{
+      id: number;
+      provenance: string;
+      portions: Array<{ name: string; grams: number }>;
+    }>(app, 'foods.createCustom', {
+      name: 'Thai green curry (restaurant)',
+      brand: 'Local spot',
+      per100g: { kcal: 145, proteinG: 8, carbsG: 12, fatG: 7 },
+      portions: [{ name: '1 bowl', grams: 400 }],
+    });
     expect(created.provenance).toBe('user');
 
-    const local = await trpcQuery<{ results: Array<{ id: number; source: string }> }>(app, 'foods.searchLocal', { query: 'thai green curry' });
+    const local = await trpcQuery<{ results: Array<{ id: number; source: string }> }>(
+      app,
+      'foods.searchLocal',
+      { query: 'thai green curry' },
+    );
     expect(local.results.some((r) => r.id === created.id && r.source === 'user')).toBe(true);
 
     // a second search for it makes zero network calls
@@ -226,23 +272,31 @@ describe('tRPC integration: search → select → cache → log', () => {
     await trpcQuery(app, 'foods.searchLocal', { query: 'thai green' });
     expect((await trpcQuery<Array<unknown>>(app, 'foods.externalLog')).length).toBe(logBefore);
 
-    const entry = await trpcMutate<{ kcal: number; grams: number; portionName: string }>(app, 'diary.logFood', {
-      date: '2026-11-29',
-      mealType: 'dinner',
-      foodId: created.id,
-      quantity: { kind: 'portion', portionName: '1 bowl' },
-    });
+    const entry = await trpcMutate<{ kcal: number; grams: number; portionName: string }>(
+      app,
+      'diary.logFood',
+      {
+        date: '2026-11-29',
+        mealType: 'dinner',
+        foodId: created.id,
+        quantity: { kind: 'portion', portionName: '1 bowl' },
+      },
+    );
     expect(entry.grams).toBe(400);
     expect(entry.portionName).toBe('1 bowl');
     expect(entry.kcal).toBeCloseTo(145 * 4, 2);
 
     // edit the custom food (label-entry foods are editable per FR-3)
-    const updated = await trpcMutate<{ id: number; per100g: { kcal: number | null } }>(app, 'foods.updateCustom', {
-      id: created.id,
-      name: 'Thai green curry (restaurant)',
-      per100g: { kcal: 150, proteinG: 8, carbsG: 12, fatG: 7 },
-      portions: [{ name: '1 bowl', grams: 400 }],
-    });
+    const updated = await trpcMutate<{ id: number; per100g: { kcal: number | null } }>(
+      app,
+      'foods.updateCustom',
+      {
+        id: created.id,
+        name: 'Thai green curry (restaurant)',
+        per100g: { kcal: 150, proteinG: 8, carbsG: 12, fatG: 7 },
+        portions: [{ name: '1 bowl', grams: 400 }],
+      },
+    );
     expect(updated.per100g.kcal).toBe(150);
     // history untouched by the edit (snapshot rule)
     const day = await trpcQuery<DayView>(app, 'diary.getDay', { date: '2026-11-29' });
@@ -266,31 +320,46 @@ describe('tRPC integration: search → select → cache → log', () => {
     expect(day.totals.kcal).toBe(800);
 
     // copy the whole previous day into the 29th
-    const copied = await trpcMutate<{ copied: number }>(app, 'diary.copyDay', { fromDate: '2026-11-28', toDate: '2026-11-29' });
+    const copied = await trpcMutate<{ copied: number }>(app, 'diary.copyDay', {
+      fromDate: '2026-11-28',
+      toDate: '2026-11-29',
+    });
     expect(copied.copied).toBe(1);
     const day29 = await trpcQuery<DayView>(app, 'diary.getDay', { date: '2026-11-29' });
     expect(day29.meals.dinner.some((e) => e.name === 'Restaurant pizza')).toBe(true);
 
     // copy a meal
-    await trpcMutate(app, 'diary.copyMeal', { fromDate: '2026-11-28', mealType: 'dinner', toDate: '2026-11-30' });
+    await trpcMutate(app, 'diary.copyMeal', {
+      fromDate: '2026-11-28',
+      mealType: 'dinner',
+      toDate: '2026-11-30',
+    });
     const day30 = await trpcQuery<DayView>(app, 'diary.getDay', { date: '2026-11-30' });
     expect(day30.meals.dinner.length).toBe(1);
 
     // settings-level goals feed the day view's totals bar
-    await trpcMutate(app, 'settings.setGoals', { kcal: 2500, proteinG: 140, carbsG: 250, fatG: 80 });
+    await trpcMutate(app, 'settings.setGoals', {
+      kcal: 2500,
+      proteinG: 140,
+      carbsG: 250,
+      fatG: 80,
+    });
     const dayWithGoals = await trpcQuery<DayView>(app, 'diary.getDay', { date: '2026-11-29' });
     expect(dayWithGoals.goals.kcal).toBe(2500);
 
     // weight upsert per date, trend computed from the shared module
     await trpcMutate(app, 'weight.log', { date: '2026-11-28', kg: 80.0 });
     await trpcMutate(app, 'weight.log', { date: '2026-11-29', kg: 79.8 });
-    const again = await trpcMutate<{ kg: number }>(app, 'weight.log', { date: '2026-11-29', kg: 79.6 });
+    const again = await trpcMutate<{ kg: number }>(app, 'weight.log', {
+      date: '2026-11-29',
+      kg: 79.6,
+    });
     expect(again.kg).toBe(79.6);
-    const series = await trpcQuery<{ unit: string; entries: Array<{ kg: number }>; trend: { points: unknown[]; rateKgPerWeek: number | null } }>(
-      app,
-      'weight.series',
-      { days: 30 },
-    );
+    const series = await trpcQuery<{
+      unit: string;
+      entries: Array<{ kg: number }>;
+      trend: { points: unknown[]; rateKgPerWeek: number | null };
+    }>(app, 'weight.series', { days: 30 });
     expect(series.unit).toBe('kg');
     expect(series.entries.length).toBe(2);
     expect(series.trend.points.length).toBe(2);
@@ -312,14 +381,21 @@ describe('tRPC integration: search → select → cache → log', () => {
     });
     expect(entry.kcal).toBeCloseTo(89, 6);
 
-    const updated = await trpcMutate<{ id: number; kcal: number; grams: number }>(app, 'diary.updateEntry', {
-      id: entry.id,
-      quantity: { kind: 'grams', grams: 250 },
-    });
+    const updated = await trpcMutate<{ id: number; kcal: number; grams: number }>(
+      app,
+      'diary.updateEntry',
+      {
+        id: entry.id,
+        quantity: { kind: 'grams', grams: 250 },
+      },
+    );
     expect(updated.kcal).toBeCloseTo(89 * 2.5, 4);
 
     // moving occasions works too
-    const moved = await trpcMutate<{ mealType: string }>(app, 'diary.updateEntry', { id: entry.id, mealType: 'snack' });
+    const moved = await trpcMutate<{ mealType: string }>(app, 'diary.updateEntry', {
+      id: entry.id,
+      mealType: 'snack',
+    });
     expect(moved.mealType).toBe('snack');
 
     await trpcMutate(app, 'diary.deleteEntry', { id: entry.id });
@@ -338,7 +414,11 @@ describe('tRPC integration: offline resilience (both external APIs unreachable)'
     // port 9 (discard) refuses connections instantly: "both APIs down"
     app = buildApp(db, {
       foodApi: createFoodApi({
-        env: { USDA_API_KEY: 'TEST_KEY', USDA_API_BASE: 'http://127.0.0.1:9', OFF_BASE: 'http://127.0.0.1:9' },
+        env: {
+          USDA_API_KEY: 'TEST_KEY',
+          USDA_API_BASE: 'http://127.0.0.1:9',
+          OFF_BASE: 'http://127.0.0.1:9',
+        },
         doh: { resolve: async () => null, cachedFor: () => undefined },
       }),
     });
@@ -353,18 +433,25 @@ describe('tRPC integration: offline resilience (both external APIs unreachable)'
     });
 
     // local search answers instantly with zero live dependencies
-    const local = await trpcQuery<{ results: Array<{ name: string }> }>(app, 'foods.searchLocal', { query: 'cottage cheese' });
+    const local = await trpcQuery<{ results: Array<{ name: string }> }>(app, 'foods.searchLocal', {
+      query: 'cottage cheese',
+    });
     expect(local.results.length).toBe(1);
     // ...and typos still work offline (trigram + edit distance, all local)
-    const typo = await trpcQuery<{ results: Array<{ name: string }> }>(app, 'foods.searchLocal', { query: 'cottage chese' });
+    const typo = await trpcQuery<{ results: Array<{ name: string }> }>(app, 'foods.searchLocal', {
+      query: 'cottage chese',
+    });
     expect(typo.results.length).toBe(1);
 
     // live search degrades to unavailable flags — never throws into the UI
-    const live = await trpcQuery<Array<{ source: string; available: boolean; unavailableReason: string | null; results: Array<unknown> }>>(
-      app,
-      'foods.searchLive',
-      { query: 'chicken breast' },
-    );
+    const live = await trpcQuery<
+      Array<{
+        source: string;
+        available: boolean;
+        unavailableReason: string | null;
+        results: Array<unknown>;
+      }>
+    >(app, 'foods.searchLive', { query: 'chicken breast' });
     expect(live.length).toBe(2);
     for (const s of live) {
       expect(s.available).toBe(false);
@@ -382,10 +469,13 @@ describe('tRPC integration: offline resilience (both external APIs unreachable)'
     });
     expect(entry.kcal).toBeCloseTo(98 * 2.26, 2);
     const day = await trpcQuery<DayView>(app, 'diary.getDay', { date: '2026-11-29' });
-    expect(day.meals.breakfast[0]!.name).toBe(custom.name);
+    expect(day.meals.breakfast[0]?.name).toBe(custom.name);
 
     // selecting something NOT cached fails honestly with a reason, not a hang
-    const failure = await expectTrpcError(app, 'foods.select', { source: 'usda', sourceRef: '2759004' });
+    const failure = await expectTrpcError(app, 'foods.select', {
+      source: 'usda',
+      sourceRef: '2759004',
+    });
     expect(failure.status).toBeGreaterThanOrEqual(400);
     expect(failure.message).toMatch(/unavailable/i);
   });
@@ -397,11 +487,9 @@ describe('tRPC integration: offline resilience (both external APIs unreachable)'
         doh: { resolve: async () => null, cachedFor: () => undefined },
       }),
     });
-    const live = await trpcQuery<Array<{ source: string; available: boolean; unavailableReason: string | null }>>(
-      noUsda,
-      'foods.searchLive',
-      { query: 'chicken breast' },
-    );
+    const live = await trpcQuery<
+      Array<{ source: string; available: boolean; unavailableReason: string | null }>
+    >(noUsda, 'foods.searchLive', { query: 'chicken breast' });
     const usda = live.find((s) => s.source === 'usda')!;
     expect(usda.available).toBe(false);
     expect(usda.unavailableReason).toMatch(/USDA_API_KEY/);

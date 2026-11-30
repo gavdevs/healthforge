@@ -2,9 +2,9 @@
 // the trend is always computed via the shared implementation — never stored
 // as truth. One weigh-in per day (unique profile+date, upsert on re-weigh).
 
-import { eq } from 'drizzle-orm';
-import { addDays, todayKey, weightTrend, type WeightTrend } from '@healthforge/shared/utils';
 import type { WeightLogInput, WeightUnit } from '@healthforge/shared/schemas';
+import { addDays, todayKey, type WeightTrend, weightTrend } from '@healthforge/shared/utils';
+import { eq } from 'drizzle-orm';
 
 import type { Db } from '../../db/client';
 import { weightEntries } from '../../db/schema';
@@ -47,9 +47,7 @@ export async function logWeight(db: Db, input: WeightLogInput): Promise<WeightEn
 export async function weightSeries(db: Db, days: number): Promise<WeightSeries> {
   const cutoff = addDays(todayKey(), -days);
   const rows = await db.select().from(weightEntries);
-  const inRange = rows
-    .filter((r) => r.date >= cutoff)
-    .sort((a, b) => a.date.localeCompare(b.date));
+  const inRange = rows.filter((r) => r.date >= cutoff).sort((a, b) => a.date.localeCompare(b.date));
   const entries: WeightEntryView[] = inRange.map((r) => ({
     id: r.id,
     date: r.date,
