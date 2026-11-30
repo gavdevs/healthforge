@@ -35,5 +35,10 @@
       "sugars_100g": 56.3,
       "sugars_unit": "g"
     }
+  },
+  "status": "success",
+  "result": {
+    "id": "3017620422003",
+    "rev": 0
   }
 }

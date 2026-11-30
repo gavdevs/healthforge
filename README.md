@@ -13,9 +13,15 @@ container, your server — nothing leaves it.
 The pairing is the identity: **Chef → mealforge, Coach → healthforge.** One agent mesh, two
 purpose-built apps.
 
-**P0 status:** this repo is the runnable scaffold — dashboard shell, tRPC + MCP endpoints, database
-machinery, Docker, CI. Features land phase by phase (P1 diary + food search → P2 Coach tools +
-engine → P3 workouts → P4 photos → P5 mealforge bridge → P6 small trackers) per the
+**P1 status — the tracker stands alone.** The food diary, food search, custom foods, and the
+weight trend line are live: search runs **cache-first** (SQLite FTS5 over everything you've
+ever picked — instant, offline-safe), live USDA FoodData Central + Open Food Facts results
+merge in after (debounced, per-source timeouts), and every food you select is cached with its
+full nutrient vector — provenance badge (`lab`/`label`/`you`) and nutrient count included —
+so the everyday stuff is one tap forever. Grams-first logging, meal occasions, quick-add,
+copy meal/day, recents/favorites, micronutrient day totals, and an interpolated-EWMA weight
+trend with a kg/week rate readout. Still landing phase by phase (P2 Coach tools + engine →
+P3 workouts → P4 photos → P5 mealforge bridge → P6 small trackers) per the
 [master spec](docs/healthforge-spec-2026-11-29.md), the source of truth for every decision;
 [`openspec/`](openspec/) holds the repo-native distillation.
 
@@ -59,9 +65,12 @@ backed up everything. Progress photos will live on disk next to it and are never
 
 Set `APP_URL` (in a `.env` next to `docker-compose.yml`) to the URL your household reaches, e.g.
 `APP_URL=https://healthforge.your-tailnet.ts.net` — MCP tools return it so the model can link you
-to the app. See [`.env.example`](.env.example) for the full list: `USDA_API_KEY` (free data.gov key,
-enables USDA live search from P1), `OFF_COUNTRY` (default `us`), `MEALFORGE_URL` (enables the
-recipe bridge from P5).
+to the app. See [`.env.example`](.env.example) for the full list: `USDA_API_KEY` (free data.gov
+key, enables USDA live search; the public `DEMO_KEY` works for dev), `OFF_COUNTRY` (default
+`us`), `MEALFORGE_URL` (enables the recipe bridge from P5). Without a USDA key the app is
+OFF-only for live search and fully functional from its cache — a down or absent API never
+blocks logging. Local search p95 measured at ~1.7 ms over a 2,000-food cache
+(`scripts/bench-local-search.ts`).
 
 ### Verify your install
 

@@ -33,16 +33,19 @@ const ProductSchema = z.object({
   nutriments: z.record(z.string(), z.unknown()).default({}),
 });
 
-// v2 search and the legacy cgi endpoint agree on {products: [...]}; v2 adds
-// a status field. Barcode v3/v2 share {product} with v3 carrying `errors`.
+// v2/v3 search and the legacy cgi endpoint agree on {products: [...]}; v2 adds
+// a status field. Barcode v3/v2 share {product} — note v3's status is a
+// string ("success"/"product_not_found") where v2's is a number, and v3
+// carries `errors`.
 const SearchResponseSchema = z.object({
-  status: z.number().nullish(),
+  status: z.unknown().nullish(),
   products: z.array(ProductSchema).default([]),
 });
 
 const BarcodeResponseSchema = z.object({
   code: z.string().nullish(),
-  status: z.number().nullish(),
+  // v2: number; v3: string — presence is what matters, not the type
+  status: z.union([z.number(), z.string()]).nullish(),
   errors: z.array(z.unknown()).nullish(),
   product: ProductSchema.nullish(),
 });
