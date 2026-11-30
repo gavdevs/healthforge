@@ -20,6 +20,7 @@ import type { Db } from '../../db/client';
 import { diaryEntries, type EntrySnapshot } from '../../db/schema';
 
 import { bumpUsage, type FoodProvenance, type FoodRow, getFoodRow } from '../foods/service';
+import { getActiveNutritionPlan, planTargetsForDate } from '../plans/service';
 import { getGoals } from '../settings/service';
 
 type MealTotalsMap = Record<MealType, MacroTotals>;
@@ -48,6 +49,9 @@ export interface DiaryEntryView {
 export interface DayView {
   date: string;
   goals: Goals;
+  /** where the day's goals came from — the active plan wins (FR-8) */
+  goalSource: 'plan' | 'settings';
+  planName: string | null;
   meals: Record<MealType, DiaryEntryView[]>;
   totals: MacroTotals;
   mealTotals: MealTotalsMap;
@@ -170,9 +174,26 @@ export async function getDay(db: Db, date: string): Promise<DayView> {
     }
   }
 
+  // the day's bar: the active plan's targets when it covers the date (FR-8),
+  // else the settings-level goals (the P1 fallback)
+  const plan = getActiveNutritionPlan(db);
+  const planTargets = planTargetsForDate(plan, date);
+  const settingsGoals = await getGoals(db);
+  const goals: Goals =
+    planTargets !== null
+      ? {
+          kcal: planTargets.kcal,
+          proteinG: planTargets.proteinG,
+          carbsG: planTargets.carbsG,
+          fatG: planTargets.fatG,
+        }
+      : settingsGoals;
+
   return {
     date,
-    goals: await getGoals(db),
+    goals,
+    goalSource: planTargets !== null ? 'plan' : 'settings',
+    planName: planTargets !== null ? (plan?.name ?? `Plan ${plan?.id}`) : null,
     meals,
     totals: sumTotals(Object.values(mealTotals)),
     mealTotals,

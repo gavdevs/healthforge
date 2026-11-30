@@ -2,7 +2,10 @@
 // schemas), so a fresh database needs no seeding step.
 
 import {
+  DEFAULT_ENGINE_CONFIG,
   DEFAULT_TREND_CONFIG,
+  type EngineConfig,
+  EngineConfigSchema,
   type Goals,
   GoalsSchema,
   type SetGoalsInput,
@@ -56,6 +59,21 @@ export async function getTrendConfig(db: Db): Promise<TrendConfig> {
 export async function setTrendConfig(db: Db, input: TrendConfig): Promise<TrendConfig> {
   const merged = TrendConfigSchema.parse({ ...DEFAULT_TREND_CONFIG, ...input });
   await setSetting(db, 'trend', merged);
+  return merged;
+}
+
+// ---- engine tunables (spec §7/§10.3: defaults, owner-tunable) ----
+
+export async function getEngineConfig(db: Db): Promise<EngineConfig> {
+  return (await getSetting(db, 'engine', EngineConfigSchema)) ?? DEFAULT_ENGINE_CONFIG;
+}
+
+export async function setEngineConfig(
+  db: Db,
+  input: { [K in keyof EngineConfig]?: EngineConfig[K] | undefined },
+): Promise<EngineConfig> {
+  const merged = EngineConfigSchema.parse({ ...DEFAULT_ENGINE_CONFIG, ...input });
+  await setSetting(db, 'engine', merged);
   return merged;
 }
 

@@ -22,6 +22,13 @@
       "when": 1796003251452,
       "tag": "0002_fts_search",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796008767824,
+      "tag": "0003_plans_timeoff",
+      "breakpoints": true
     }
   ]
 }

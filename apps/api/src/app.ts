@@ -27,7 +27,7 @@ export function buildApp(db: Db, opts: BuildAppOptions = {}): Hono {
   // request so concurrent client calls can't interleave.
   app.all('/mcp', async (c) => {
     const transport = new StreamableHTTPTransport();
-    await createMcpServer(db).connect(transport);
+    await createMcpServer(db, foodApi).connect(transport);
     return transport.handleRequest(c);
   });
 

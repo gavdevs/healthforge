@@ -6,7 +6,9 @@
 // migration 0002 alongside this drizzle-managed schema — drizzle does not
 // manage virtual tables (spec §4).
 
+import type { MacroTargets, PerDayTargets } from '@healthforge/shared/schemas';
 import type { MicroVector, Per100gValues } from '@healthforge/shared/utils';
+import { sql } from 'drizzle-orm';
 import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /** Snapshot captured at log time (spec §5 snapshot rule). */
@@ -134,6 +136,60 @@ export const weightEntries = sqliteTable(
     uniqueIndex('weight_entries_profile_date_unique').on(t.profileId, t.date),
   ],
 );
+
+// FR-8 nutrition plan lifecycle: Coach pushes a weekly plan; exactly one is
+// active (partial unique index, mealforge's meal_plans pattern); history is
+// preserved with a per-day planned-vs-actual adherence overlay.
+export const nutritionPlans = sqliteTable(
+  'nutrition_plans',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id').notNull().default(1),
+    // null = unnamed; the UI shows "Plan {id}"
+    name: text('name'),
+    // 'active' | 'completed'
+    status: text('status').notNull().default('active'),
+    // user-local date key the targets start applying from
+    weekStart: text('week_start').notNull(),
+    // JSON: { kcal, proteinG, carbsG, fatG }
+    targets: text('targets', { mode: 'json' }).$type<MacroTargets>().notNull(),
+    // JSON: date → partial targets inside the plan week
+    perDay: text('per_day', { mode: 'json' }).$type<PerDayTargets>().notNull().default({}),
+    proteinFloorG: real('protein_floor_g'),
+    // signed goal rate the engine suggests around (kg/week)
+    rateGoalKgPerWeek: real('rate_goal_kg_per_week'),
+    // plain-language reasoning, stored verbatim (FR-8)
+    rationale: text('rationale').notNull(),
+    // 'coach' (MCP) | 'manual' (web/tRPC) | 'auto' (future engine mode)
+    pushedBy: text('pushed_by').notNull().default('coach'),
+    completedAt: integer('completed_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [
+    // the household tracks against exactly one active plan at a time —
+    // pushNutritionPlan archives the prior active row in the same tx
+    uniqueIndex('nutrition_plans_one_active').on(t.status).where(sql`${t.status} = 'active'`),
+  ],
+);
+
+// Time-off windows (spec §7 guardrails): excluded from the engine's averages
+// and flagged in the weekly summary instead of dragging the estimate.
+export const timeOffWindows = sqliteTable('time_off_windows', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  profileId: integer('profile_id').notNull().default(1),
+  startDate: text('start_date').notNull(),
+  endDate: text('end_date').notNull(),
+  label: text('label').notNull(),
+  notes: text('notes'),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
 
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),

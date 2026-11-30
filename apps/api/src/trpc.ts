@@ -4,7 +4,9 @@
 
 import { diaryRouter } from './features/diary/router';
 import { foodsRouter } from './features/foods/router';
+import { plansRouter } from './features/plans/router';
 import { settingsRouter } from './features/settings/router';
+import { weeklyRouter } from './features/weekly/router';
 import { weightRouter } from './features/weight/router';
 import { publicProcedure, router } from './trpcInit';
 
@@ -22,6 +24,8 @@ export const appRouter = router({
   diary: diaryRouter,
   weight: weightRouter,
   settings: settingsRouter,
+  plans: plansRouter,
+  weekly: weeklyRouter,
   // forge:feature-routers — the feature generator registers feature routers above this line
 });
 

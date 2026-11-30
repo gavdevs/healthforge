@@ -1,8 +1,13 @@
+import { addDays, todayKey } from '@healthforge/shared/utils';
 import type { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../app';
 import { createDb, type Db, migrateDb } from '../db/client';
+import { logQuickAdd } from '../features/diary/service';
+import { createCustomFood, setFavorite } from '../features/foods/service';
+import { logWeight } from '../features/weight/service';
+import { COACH_INSTRUCTIONS } from './server';
 
 const MCP_HEADERS = {
   'content-type': 'application/json',
@@ -46,7 +51,63 @@ function payloadOf<T>(result: ToolCallResult): T {
   return JSON.parse(result.content[0]?.text ?? 'null') as T;
 }
 
-describe('MCP endpoint', () => {
+async function callOk<T>(app: Hono, name: string, args: unknown): Promise<T> {
+  const result = await callTool(app, name, args);
+  expect(result.isError).toBeFalsy();
+  return payloadOf<T>(result);
+}
+
+async function callErr(app: Hono, name: string, args: unknown): Promise<string> {
+  const result = await callTool(app, name, args);
+  expect(result.isError).toBe(true);
+  return result.content[0]?.text ?? '';
+}
+
+const MIGRATIONS = new URL('../db/migrations', import.meta.url).pathname;
+
+const V1_TOOLS = [
+  'get_app_info',
+  'push_nutrition_plan',
+  'get_active_nutrition_plan',
+  'get_nutrition_plans',
+  'complete_nutrition_plan',
+  'get_weekly_summary',
+  'get_day_status',
+  'get_next_best_action',
+  'get_weight_trend',
+  'log_weight',
+  'search_foods',
+  'get_food',
+  'log_food',
+].sort();
+
+// the hand-checked synthetic week (AC4): flat 80.0 kg weigh-ins every day and
+// 2,500 kcal logged each day of the trailing 14-day window, relative to the
+// real today — the same week scripts/seed-synthetic-week.ts writes.
+const TODAY = todayKey();
+const WIN_START = addDays(TODAY, -13);
+
+async function seedSyntheticWeek(db: Db): Promise<void> {
+  for (let i = 0; i <= 14; i++) {
+    await logWeight(db, { date: addDays(TODAY, -14 + i), kg: 80 });
+  }
+  for (let i = 0; i < 14; i++) {
+    await logQuickAdd(db, {
+      date: addDays(WIN_START, i),
+      mealType: 'dinner',
+      name: 'synthetic day',
+      kcal: 2_500,
+      proteinG: 0,
+      carbsG: 0,
+      fatG: 0,
+      fiberG: 0,
+      sugarG: 0,
+      sodiumMg: 0,
+    });
+  }
+}
+
+describe('MCP v1 surface', () => {
   let db: Db;
   let app: Hono;
 
@@ -56,27 +117,312 @@ describe('MCP endpoint', () => {
     app = buildApp(db);
   });
 
-  it('answers initialize with the healthforge server info', async () => {
+  it('answers initialize with server info and the coach instructions block', async () => {
     const result = (await rpc(app, 'initialize', {
       protocolVersion: '2025-06-18',
       capabilities: {},
       clientInfo: { name: 'vitest', version: '0.0.0' },
-    })) as { serverInfo: { name: string; version: string } };
+    })) as { serverInfo: { name: string; version: string }; instructions?: string };
     expect(result.serverInfo.name).toBe('healthforge');
-    expect(result.serverInfo.version).toBe('0.1.0');
+    expect(result.serverInfo.version).toBe('0.2.0');
+    expect(result.instructions).toBe(COACH_INSTRUCTIONS);
   });
 
-  it('lists the P0 placeholder tool', async () => {
+  it('keeps the instructions block under the 2,000-char budget and covers the conventions', () => {
+    // AC1: the Almanac-audit craft item — a unit test owns the budget
+    expect(COACH_INSTRUCTIONS.length).toBeLessThan(2_000);
+    expect(COACH_INSTRUCTIONS).toContain('YYYY-MM-DD'); // date convention
+    expect(COACH_INSTRUCTIONS).toContain('today/nowLocal'); // trust the server clock
+    expect(COACH_INSTRUCTIONS).toContain('log_weight retries are safe'); // idempotency list
+    expect(COACH_INSTRUCTIONS).toContain('NOT retry-safe'); // log_food double-log warning
+    expect(COACH_INSTRUCTIONS).toContain('never invent kcal'); // refusal boundary
+    expect(COACH_INSTRUCTIONS).toContain("hasn't confirmed"); // two-step push
+    expect(COACH_INSTRUCTIONS).toContain('No medical advice'); // refusal boundary
+  });
+
+  it('lists the v1 tool surface exactly', async () => {
     const result = (await rpc(app, 'tools/list')) as { tools: Array<{ name: string }> };
-    expect(result.tools.map((t) => t.name)).toEqual(['get_app_info']);
+    expect(result.tools.map((t) => t.name).sort()).toEqual(V1_TOOLS);
   });
 
-  it('get_app_info answers a tools/call round trip with the app url', async () => {
-    const result = await callTool(app, 'get_app_info', {});
-    expect(result.isError).toBeFalsy();
-    const payload = payloadOf<{ name: string; phase: string; appUrl: string }>(result);
+  it('get_app_info still shares the app url', async () => {
+    const payload = await callOk<{ name: string; phase: string; appUrl: string }>(
+      app,
+      'get_app_info',
+      {},
+    );
     expect(payload.name).toBe('healthforge');
-    expect(payload.phase).toBe('P0 scaffold');
     expect(payload.appUrl).toContain('http');
+  });
+
+  it('log_weight is idempotent per day; get_weight_trend reads the series', async () => {
+    // two calls for the same date — one weigh-in, the second replaces
+    await callOk(app, 'log_weight', { kg: 79.9 });
+    await callOk(app, 'log_weight', { kg: 80.1 });
+    const rows = db.$client.prepare('SELECT COUNT(*) AS c FROM weight_entries').get() as {
+      c: number;
+    };
+    expect(rows.c).toBe(1);
+
+    const series = await callOk<{
+      entries: Array<{ kg: number }>;
+      trend: { rateKgPerWeek: number | null };
+      latest: { kg: number } | null;
+    }>(app, 'get_weight_trend', { days: 90 });
+    expect(series.entries).toHaveLength(1);
+    expect(series.latest?.kg).toBe(80.1);
+  });
+
+  it('get_day_status flags a fresh install: no plan, no weigh-ins', async () => {
+    const status = await callOk<{
+      today: string;
+      targets: unknown;
+      codes: Array<{ code: string; severity: string }>;
+    }>(app, 'get_day_status', {});
+    expect(status.today).toBe(TODAY);
+    expect(status.targets).toBeNull();
+    const codes = status.codes.map((c) => c.code);
+    expect(codes).toContain('no_active_plan');
+    expect(codes).toContain('stale_weight_log');
+  });
+
+  it('get_next_best_action starts with the baseline weight', async () => {
+    const action = await callOk<{ nextAction: string; ready: boolean }>(
+      app,
+      'get_next_best_action',
+      {},
+    );
+    expect(action.nextAction).toBe('log_baseline_weight');
+    expect(action.ready).toBe(false);
+  });
+
+  it('search_foods local-only mode finds a cached custom food with zero network', async () => {
+    const created = await createCustomFood(db, {
+      name: 'Cottage cheese pure',
+      brand: null,
+      per100g: { kcal: 98, proteinG: 11, carbsG: 3.4, fatG: 4.3 },
+      portions: [{ name: 'serving', grams: 125 }],
+    });
+    await setFavorite(db, created.id, true);
+
+    const result = await callOk<{
+      local: Array<{ id: number; name: string; per100g: { kcal: number | null } }>;
+      live?: unknown;
+      note?: string;
+    }>(app, 'search_foods', { query: 'cottage', live: false });
+    expect(result.local.length).toBeGreaterThanOrEqual(1);
+    expect(result.local[0]?.name).toContain('Cottage cheese');
+    expect(result.live).toBeUndefined(); // offline-safe: no live call attempted
+  });
+
+  it('get_food returns full detail with portions and micros', async () => {
+    await createCustomFood(db, {
+      name: 'Test yogurt',
+      brand: null,
+      per100g: { kcal: 59, proteinG: 10, carbsG: 3.6, fatG: 0.4 },
+      portions: [{ name: 'cup', grams: 226 }],
+    });
+    const food = await callOk<{
+      id: number;
+      portions: Array<{ name: string; grams: number }>;
+      per100g: { kcal: number | null };
+    }>(app, 'get_food', { id: 1 });
+    expect(food.portions).toEqual([{ name: 'cup', grams: 226 }]);
+    expect(food.per100g.kcal).toBe(59);
+  });
+
+  it('log_food: cached food in grams, quick add, and the refusal errors', async () => {
+    const created = await createCustomFood(db, {
+      name: 'Chicken breast test',
+      brand: null,
+      per100g: { kcal: 165, proteinG: 31, carbsG: 0, fatG: 3.6 },
+      portions: [],
+    });
+
+    const entry = await callOk<{ name: string; kcal: number; grams: number }>(app, 'log_food', {
+      mealType: 'dinner',
+      foodId: created.id,
+      grams: 150,
+    });
+    // 165 kcal/100g × 150 g — hand-checked
+    expect(entry.kcal).toBeCloseTo(247.5, 6);
+    expect(entry.grams).toBe(150);
+
+    const quick = await callOk<{ name: string; kcal: number }>(app, 'log_food', {
+      mealType: 'snack',
+      name: 'Restaurant ramen',
+      kcal: 650,
+      proteinG: 25,
+    });
+    expect(quick.kcal).toBe(650);
+
+    // never guess a quantity
+    const noQuantity = await callErr(app, 'log_food', {
+      mealType: 'dinner',
+      foodId: created.id,
+    });
+    expect(noQuantity).toContain('explicit quantity');
+
+    // exactly one of the three modes
+    const twoModes = await callErr(app, 'log_food', {
+      mealType: 'dinner',
+      foodId: created.id,
+      kcal: 500,
+      grams: 100,
+    });
+    expect(twoModes).toContain('exactly one');
+  });
+
+  it('the Sunday loop: seeded week → hand-checked summary → push → one active enforced', async () => {
+    await seedSyntheticWeek(db);
+
+    // --- before any plan: adherence shows actuals only, suggestion defaults
+    // to maintenance around the flat-trend expenditure (2,500 exactly) ---
+    const before = await callOk<{
+      adherence: Array<{ planned: unknown; actual: { kcal: number } }>;
+      expenditure: { kcalPerDay: number | null; completeness: number };
+      suggested: { reason: string; rawKcal: number | null; targets: { kcal: number } | null };
+      flags: Array<{ code: string }>;
+    }>(app, 'get_weekly_summary', {});
+    expect(before.adherence).toHaveLength(7);
+    expect(before.adherence.every((r) => r.planned === null)).toBe(true);
+    expect(before.expenditure.kcalPerDay).toBe(2_500);
+    expect(before.expenditure.completeness).toBe(1);
+    expect(before.suggested.reason).toBe('ok');
+    // no plan → rateGoal 0 → raw == expenditure; protein 1.6 g/kg × 80 kg
+    expect(before.suggested.rawKcal).toBeCloseTo(2_500, 6);
+    expect(before.suggested.targets?.kcal).toBeCloseTo(2_500, 6);
+    expect(before.flags.map((f) => f.code)).toContain('no_active_plan');
+
+    // --- push the plan the user confirmed in chat (two-step rule) ---
+    const pushed = await callOk<{
+      plan: { id: number; status: string; name: string };
+      archivedPlanId: number | null;
+    }>(app, 'push_nutrition_plan', {
+      name: 'Cut week 1',
+      weekStart: WIN_START,
+      targets: { kcal: 2_400, proteinG: 150, carbsG: 200, fatG: 70 },
+      rationale: ' Moderate deficit from the flat-trend expenditure estimate.',
+      rateGoalKgPerWeek: -0.5,
+    });
+    expect(pushed.plan.status).toBe('active');
+    expect(pushed.archivedPlanId).toBeNull();
+
+    // --- exactly one active, and it answers with its own week's adherence ---
+    const active = await callOk<{
+      plan: { id: number; name: string; targets: { kcal: number } };
+      adherence: Array<{ planned: { kcal: number } | null }>;
+    }>(app, 'get_active_nutrition_plan', {});
+    expect(active.plan.id).toBe(pushed.plan.id);
+    expect(active.plan.targets.kcal).toBe(2_400);
+    expect(active.adherence.length).toBe(7);
+    // the plan week starts WIN_START, so every adherence day is planned
+    expect(active.adherence.every((r) => r.planned !== null)).toBe(true);
+
+    // --- the hand-checked weekly summary against the synthetic week ---
+    //
+    // flat 80 kg trend (Δtrend 0) → expenditure = mean intake = 2,500 exactly.
+    // suggestion at rateGoal −0.5 kg/wk, bw 80: goal density = 80,000/13
+    // kcal/kg → raw = 2500 − 0.5×(80000/13)/7 = 2060.4396; the ±300 cap from
+    // the active 2400 clamps it to 2100; protein held 150; remaining
+    // 2100−600 = 1500 split by the plan's 800:630 carb:fat energy ratio →
+    // carbs 209.79, fat 73.43.
+    const summary = await callOk<{
+      window: { start: string; end: string; days: number };
+      adherence: Array<{
+        planned: { kcal: number } | null;
+        actual: { kcal: number } | null;
+        kcalDelta: number | null;
+      }>;
+      weight: { trendKg: number | null; rateKgPerWeek: number | null };
+      expenditure: {
+        kcalPerDay: number | null;
+        meanDailyIntakeKcal: number | null;
+        completeness: number;
+        bodyweightKg: number | null;
+      };
+      suggested: {
+        reason: string;
+        rawKcal: number | null;
+        targets: { kcal: number; proteinG: number; carbsG: number; fatG: number } | null;
+      };
+      flags: Array<{ code: string; detail: string }>;
+      rateGoalKgPerWeek: number;
+      timeOffExcluded: Array<{ date: string }>;
+    }>(app, 'get_weekly_summary', {});
+
+    expect(summary.window.start).toBe(WIN_START);
+    expect(summary.adherence).toHaveLength(7);
+    for (const row of summary.adherence) {
+      expect(row.planned?.kcal).toBe(2_400);
+      expect(row.actual?.kcal).toBe(2_500);
+      expect(row.kcalDelta).toBe(100);
+    }
+    expect(summary.weight.trendKg).toBe(80);
+    expect(summary.weight.rateKgPerWeek).toBe(0);
+    expect(summary.expenditure.kcalPerDay).toBe(2_500);
+    expect(summary.expenditure.meanDailyIntakeKcal).toBe(2_500);
+    expect(summary.expenditure.bodyweightKg).toBe(80);
+    expect(summary.suggested.reason).toBe('ok');
+    expect(summary.suggested.rawKcal).toBeCloseTo(2_060.4396, 3);
+    expect(summary.suggested.targets?.kcal).toBe(2_100);
+    expect(summary.suggested.targets?.proteinG).toBe(150);
+    expect(summary.suggested.targets?.carbsG).toBeCloseTo(((800 / 1_430) * 1_500) / 4, 3);
+    expect(summary.suggested.targets?.fatG).toBeCloseTo(((630 / 1_430) * 1_500) / 9, 3);
+    expect(summary.rateGoalKgPerWeek).toBe(-0.5);
+    const codes = summary.flags.map((f) => f.code);
+    expect(codes).toContain('adjustment_cap_applied');
+    expect(codes).not.toContain('insufficient_data');
+    expect(summary.timeOffExcluded).toEqual([]);
+
+    // --- the second push archives the first: one active, history preserved ---
+    const second = await callOk<{
+      plan: { id: number; status: string };
+      archivedPlanId: number | null;
+    }>(app, 'push_nutrition_plan', {
+      name: 'Cut week 2',
+      weekStart: addDays(TODAY, 1),
+      targets: { kcal: 2_500, proteinG: 160, carbsG: 210, fatG: 75 },
+      rationale: 'Slightly higher after the estimate moved.',
+      rateGoalKgPerWeek: -0.25,
+    });
+    expect(second.archivedPlanId).toBe(pushed.plan.id);
+
+    const activeRows = db.$client
+      .prepare("SELECT COUNT(*) AS c FROM nutrition_plans WHERE status = 'active'")
+      .get() as { c: number };
+    expect(activeRows.c).toBe(1);
+
+    const history = await callOk<{
+      plans: Array<{ id: number; status: string; rationale: string }>;
+    }>(app, 'get_nutrition_plans', {});
+    expect(history.plans).toHaveLength(2);
+    expect(history.plans[0]?.status).toBe('active');
+    expect(history.plans[1]?.status).toBe('completed');
+    expect(history.plans[1]?.rationale).toContain('flat-trend expenditure');
+
+    // --- validation refuses a per-day override outside the plan week ---
+    const badPerDay = await callErr(app, 'push_nutrition_plan', {
+      weekStart: WIN_START,
+      targets: { kcal: 2_400, proteinG: 150, carbsG: 200, fatG: 70 },
+      rationale: 'per-day override lands outside the week',
+      perDay: { [addDays(WIN_START, 7)]: { kcal: 1_800 } },
+    });
+    expect(badPerDay).toContain('outside the plan week');
+
+    // --- complete: the active plan closes out; a repeat is an error ---
+    const completed = await callOk<{ id: number; status: string }>(
+      app,
+      'complete_nutrition_plan',
+      {},
+    );
+    expect(completed.status).toBe('completed');
+    expect(completed.id).toBe(second.plan.id);
+
+    const afterComplete = await callOk<{ plan: unknown }>(app, 'get_active_nutrition_plan', {});
+    expect(afterComplete.plan).toBeNull();
+
+    const repeat = await callErr(app, 'complete_nutrition_plan', {});
+    expect(repeat).toContain('no active plan');
   });
 });

@@ -1,39 +1,403 @@
+// The Coach MCP surface, v1 (master spec §6 + card deliverables).
+//
+// Craft notes adopted from the Almanac audit (§6):
+//   • initialize returns an instructions block (<2,000 chars, unit-tested):
+//     timezone + day-start conventions, the idempotency/retry list, and the
+//     refusal boundaries.
+//   • get_day_status nudge codes with severities (low_intake_today,
+//     stale_weight_log) for mid-week check-ins.
+//   • get_next_best_action reports the next unmet setup step so the bot
+//     never infers onboarding state.
+//
+// A fresh server is created per request (stateless streamable-http); every
+// handler is a thin wrapper over the same service functions the tRPC routes
+// call — one implementation, two surfaces.
+
+import type {
+  LogFoodInput,
+  PushNutritionPlanInput,
+  WeightLogInput,
+} from '@healthforge/shared/schemas';
+import {
+  DateKeySchema,
+  MealTypeSchema,
+  PushNutritionPlanSchema,
+} from '@healthforge/shared/schemas';
+import { todayKey } from '@healthforge/shared/utils';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
 
 import type { Db } from '../db/client';
+import { logFood as diaryLogFood, logQuickAdd } from '../features/diary/service';
+import type { FoodApi } from '../features/foodapi/types';
+import {
+  getFoodRow,
+  rowToCard,
+  searchLive,
+  searchLocal,
+  selectFood,
+} from '../features/foods/service';
+import {
+  completeNutritionPlan,
+  getActiveNutritionPlan,
+  getNutritionPlans,
+  planWeekAdherence,
+  pushNutritionPlan,
+} from '../features/plans/service';
+import { listTimeOffWindows } from '../features/timeoff/service';
+import { dayStatus, nextBestAction, weeklySummary } from '../features/weekly/service';
+import { logWeight, weightSeries } from '../features/weight/service';
 
 function appUrl(): string {
   return process.env.APP_URL ?? 'http://localhost:3000';
 }
 
-function textResult(payload: unknown): { content: [{ type: 'text'; text: string }] } {
+// The instructions block (§6 craft notes). Kept under 2,000 chars — a unit
+// test enforces the budget so coach context stays cheap.
+const COACH_INSTRUCTIONS = `HealthForge coach loop — the app records; you decide.
+
+DATES: everything runs on the user's local calendar day ("YYYY-MM-DD"). Every status/summary response carries today/nowLocal from the server — trust them, never compute dates from your own clock. Map "today"/"yesterday" through the response's today. Never log a date the user did not mention.
+
+IDEMPOTENCY: log_weight retries are safe (one weigh-in per day; a repeat replaces it). push_nutrition_plan archives the previous active plan, so a retry creates a new row — push only on explicit confirmation. log_food is NOT retry-safe; a repeat double-logs. get_* tools are read-only.
+
+REFUSALS: never invent kcal or macros — search_foods first and pick a real food; if you can't find it, say so and ask. Never edit or delete history without explicit confirmation. Never push a plan the user hasn't confirmed in chat: propose the targets, push on their yes (two-step). No medical advice — you coach a healthy adult's nutrition; refer medical questions to a professional. Progress photos are deliberately unreachable over MCP.
+
+REVIEW: get_weekly_summary returns adherence, weight trend + rate, an expenditure estimate, and suggested targets with flags. When it says insufficient data, don't push a number — ask for logging instead. The engine's numbers are suggestions; your rationale is stored with the plan.`;
+
+type ToolResult = {
+  [x: string]: unknown;
+  content: Array<{ type: 'text'; text: string }>;
+  isError?: boolean;
+};
+
+function ok(payload: unknown): ToolResult {
   return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }] };
 }
 
-// A fresh server is created per request (stateless streamable-http), so
-// registration cost must stay trivial. P0 registers a single placeholder tool
-// proving the tools/call path; the real Coach surface (push_nutrition_plan,
-// push_workout_plan, get_weekly_summary, …) lands in P2+ per master spec §6.
-export function createMcpServer(db: Db): McpServer {
-  const server = new McpServer({ name: 'healthforge', version: '0.1.0' });
+function fail(message: string): ToolResult {
+  return { content: [{ type: 'text', text: message }], isError: true };
+}
 
+/** Run a tool body: JSON out, thrown errors as isError text results. */
+async function toolCall(body: () => unknown): Promise<ToolResult> {
+  try {
+    return ok(await body());
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return fail(`healthforge: ${message}`);
+  }
+}
+
+const MacroTargetsShape = {
+  kcal: z.number().finite().positive().max(20_000),
+  proteinG: z.number().finite().nonnegative().max(1_000),
+  carbsG: z.number().finite().nonnegative().max(2_000),
+  fatG: z.number().finite().nonnegative().max(1_000),
+};
+
+const Kgs = z.number().finite().positive().min(20).max(400);
+
+export function createMcpServer(db: Db, foodApi: FoodApi): McpServer {
+  const server = new McpServer(
+    { name: 'healthforge', version: '0.2.0' },
+    {
+      instructions: COACH_INSTRUCTIONS,
+    },
+  );
+
+  // ---- app info (kept from P0: the model shares this URL with the user) ----
   server.registerTool(
     'get_app_info',
     {
       title: 'Get app info',
       description:
-        'P0 placeholder: proves the MCP surface end-to-end (used by scripts/verify-mcp.sh). ' +
-        'Returns the app name, phase, and the APP_URL to share with the user. ' +
-        'The real Coach tools — push_nutrition_plan, push_workout_plan, get_weekly_summary, log_weight, … — land in P2+.',
+        'App name, phase, and the APP_URL to share with the user when they want to see the dashboard.',
       inputSchema: {},
     },
-    () => {
-      // the db handle is unused until real tools exist; keep it in scope so the
-      // per-request signature matches what P2 will need
-      void db;
-      return textResult({ name: 'healthforge', phase: 'P0 scaffold', appUrl: appUrl() });
+    () => toolCall(() => ({ name: 'healthforge', phase: 'P2 coach + engine', appUrl: appUrl() })),
+  );
+
+  // ---- plan lifecycle (FR-8) ----
+  server.registerTool(
+    'push_nutrition_plan',
+    {
+      title: 'Push a weekly nutrition plan',
+      description:
+        'Push the week the user just confirmed: daily kcal + protein/carb/fat targets, a plain-language rationale (stored verbatim), optional per-day overrides (date → partial targets inside the plan week), a protein floor, and the signed rate goal (kg/week) the engine should suggest around. The previously active plan is archived and preserved in history. Two-step rule: only call this after the user confirms the targets in chat.',
+      inputSchema: {
+        name: z.string().trim().min(1).max(120).optional(),
+        weekStart: DateKeySchema,
+        targets: z.object(MacroTargetsShape),
+        perDay: z.record(z.string(), z.object(MacroTargetsShape).partial()).optional(),
+        proteinFloorG: z.number().finite().nonnegative().max(1_000).optional(),
+        rateGoalKgPerWeek: z.number().finite().min(-2).max(2).optional(),
+        rationale: z.string().trim().min(1).max(2_000),
+      },
     },
+    (args) =>
+      toolCall(async () => {
+        // re-parse through the shared schema for the perDay-in-week refinement
+        const input = PushNutritionPlanSchema.parse(args) as PushNutritionPlanInput;
+        const { plan, archived } = await pushNutritionPlan(db, input, 'coach');
+        return {
+          plan,
+          archivedPlanId: archived?.id ?? null,
+          note:
+            archived !== null
+              ? `previous plan ${archived.id} archived and preserved in history`
+              : 'no prior plan — this is the first',
+        };
+      }),
+  );
+
+  server.registerTool(
+    'get_active_nutrition_plan',
+    {
+      title: 'Get the active nutrition plan',
+      description:
+        "The one active plan (null when none) with its targets, rationale, and the plan week's per-day planned-vs-actual adherence.",
+      inputSchema: {},
+    },
+    () =>
+      toolCall(async () => {
+        const plan = getActiveNutritionPlan(db);
+        if (plan === null) return { plan: null, adherence: [], note: 'no active plan' };
+        const windows = await listTimeOffWindows(db);
+        return { plan, adherence: planWeekAdherence(db, plan, windows) };
+      }),
+  );
+
+  server.registerTool(
+    'get_nutrition_plans',
+    {
+      title: 'List nutrition plan history',
+      description:
+        'Plans newest first with status, week start, targets, and rationale. The web UI renders the per-day adherence overlay for history rows.',
+      inputSchema: { limit: z.number().int().positive().max(50).optional() },
+    },
+    (args) =>
+      toolCall(async () => {
+        const plans = await getNutritionPlans(db, args.limit ?? 20);
+        return { plans };
+      }),
+  );
+
+  server.registerTool(
+    'complete_nutrition_plan',
+    {
+      title: 'Complete a nutrition plan',
+      description:
+        'Close out a plan week (omitted id = the active plan). Completing leaves no active plan — push the next week when the user is ready.',
+      inputSchema: { id: z.number().int().positive().optional() },
+    },
+    (args) =>
+      toolCall(() => completeNutritionPlan(db, typeof args.id === 'number' ? args.id : undefined)),
+  );
+
+  // ---- the review surface (FR-9) ----
+  server.registerTool(
+    'get_weekly_summary',
+    {
+      title: 'Read the weekly summary',
+      description:
+        "The Sunday review in one call: 7-day planned-vs-actual adherence, weight trend + kg/week rate, the expenditure estimate with confidence (logging completeness, trend span, tissue blend), suggested next-week targets with guardrail flags, and time-off days excluded from the math. 'insufficient data' means do not push a number — ask for logging instead. rateGoalKgPerWeek (signed) overrides the active plan's goal for this read.",
+      inputSchema: {
+        rateGoalKgPerWeek: z.number().finite().min(-2).max(2).optional(),
+        windowDays: z.number().int().positive().max(60).optional(),
+      },
+    },
+    (args) =>
+      toolCall(() =>
+        weeklySummary(db, {
+          ...(args.rateGoalKgPerWeek !== undefined
+            ? { rateGoalKgPerWeek: args.rateGoalKgPerWeek }
+            : {}),
+          ...(args.windowDays !== undefined ? { windowDays: args.windowDays } : {}),
+        }),
+      ),
+  );
+
+  // ---- mid-week nudges + onboarding (§6 craft notes) ----
+  server.registerTool(
+    'get_day_status',
+    {
+      title: 'Get a day status with nudge codes',
+      description:
+        "Light mid-week check-in: the day's totals vs the plan's targets plus nudge codes with severities — low_intake_today (weigh against the time of day in nowLocal), stale_weight_log, no_active_plan. Defaults to today.",
+      inputSchema: { date: DateKeySchema.optional() },
+    },
+    (args) => toolCall(() => dayStatus(db, args.date)),
+  );
+
+  server.registerTool(
+    'get_next_best_action',
+    {
+      title: 'Get the next best onboarding action',
+      description:
+        'Reports the next unmet setup step (baseline weight → first logged meals → first pushed plan → weekly review) so onboarding state is never inferred. ready=true means the Sunday loop has everything it needs.',
+      inputSchema: {},
+    },
+    () => toolCall(() => nextBestAction(db)),
+  );
+
+  // ---- weight (FR-4 surface for chat) ----
+  server.registerTool(
+    'get_weight_trend',
+    {
+      title: 'Get the weight trend series',
+      description:
+        'Raw weigh-ins plus the interpolated-EWMA trend and the kg/week rate for a trailing window (default 90 days). The trend, not the scale, is the canonical weight.',
+      inputSchema: { days: z.number().int().positive().max(1095).optional() },
+    },
+    (args) => toolCall(() => weightSeries(db, args.days ?? 90)),
+  );
+
+  server.registerTool(
+    'log_weight',
+    {
+      title: 'Log a weigh-in',
+      description:
+        'Log a weigh-in in kg (storage is metric — convert lb before calling). One per day: a repeat for the same date replaces it, so retries are safe. Defaults to today; only pass a date the user actually mentioned.',
+      inputSchema: {
+        kg: Kgs,
+        date: DateKeySchema.optional(),
+        notes: z.string().max(500).optional(),
+      },
+    },
+    (args) =>
+      toolCall(() => {
+        const input: WeightLogInput = {
+          date: args.date ?? todayKey(),
+          kg: Kgs.parse(args.kg),
+          notes: args.notes ?? null,
+        };
+        return logWeight(db, input);
+      }),
+  );
+
+  // ---- foods (FR-2 surface for chat) ----
+  server.registerTool(
+    'search_foods',
+    {
+      title: 'Search foods',
+      description:
+        "Cache-first food search: local FTS results (instant, loggable by foodId) plus optional live USDA/Open-Food-Facts results (live: true by default; set false for an offline-safe read). Local rows carry per-100g values; live rows carry source + sourceRef for log_food's select-then-log. Never invent a food that isn't here.",
+      inputSchema: {
+        query: z.string().trim().min(1).max(200),
+        live: z.boolean().optional(),
+      },
+    },
+    (args) =>
+      toolCall(async () => {
+        const local = await searchLocal(db, args.query);
+        const live = args.live !== false ? await searchLive(db, foodApi, args.query) : null;
+        return {
+          query: args.query,
+          today: todayKey(),
+          local: local.results,
+          ...(live !== null ? { live } : { note: 'live search skipped (live: false)' }),
+        };
+      }),
+  );
+
+  server.registerTool(
+    'get_food',
+    {
+      title: 'Get one food',
+      description:
+        'Full detail for a cached food by id: per-100g values, named portions, micronutrients.',
+      inputSchema: { id: z.number().int().positive() },
+    },
+    (args) =>
+      toolCall(() => {
+        const row = getFoodRow(db, args.id);
+        return { ...rowToCard(row), micros: row.micros };
+      }),
+  );
+
+  server.registerTool(
+    'log_food',
+    {
+      title: 'Log a food to the diary',
+      description:
+        'Log what the user actually ate to a meal occasion (breakfast/lunch/dinner/snack), in grams by default. Three ways, exactly one: (1) foodId from search/get_food + grams or portionName; (2) source+sourceRef from a live search result — the food is fetched and cached first, then logged; (3) quick: name + kcal (+ optional macros) for a restaurant meal the user knows the numbers for. Quantity is required — never guess grams. NOT retry-safe: a repeated call double-logs.',
+      inputSchema: {
+        date: DateKeySchema.optional(),
+        mealType: MealTypeSchema,
+        foodId: z.number().int().positive().optional(),
+        source: z.enum(['usda', 'off']).optional(),
+        sourceRef: z.string().trim().min(1).max(64).optional(),
+        grams: z.number().finite().positive().max(100_000).optional(),
+        portionName: z.string().trim().min(1).max(64).optional(),
+        name: z.string().trim().min(1).max(120).optional(),
+        kcal: z.number().finite().nonnegative().max(20_000).optional(),
+        proteinG: z.number().finite().nonnegative().max(1_000).optional(),
+        carbsG: z.number().finite().nonnegative().max(2_000).optional(),
+        fatG: z.number().finite().nonnegative().max(1_000).optional(),
+        fiberG: z.number().finite().nonnegative().max(2_000).optional(),
+        sugarG: z.number().finite().nonnegative().max(2_000).optional(),
+        sodiumMg: z.number().finite().nonnegative().max(100_000).optional(),
+      },
+    },
+    (args) =>
+      toolCall(async () => {
+        const date = args.date ?? todayKey();
+        const mealType = args.mealType;
+        const hasCached = args.foodId !== undefined;
+        const hasLive = args.source !== undefined && args.sourceRef !== undefined;
+        const hasQuick = args.kcal !== undefined;
+
+        if (Number(hasCached) + Number(hasLive) + Number(hasQuick) !== 1) {
+          throw new Error(
+            'log_food needs exactly one of: foodId, source+sourceRef, or a quick kcal entry',
+          );
+        }
+        if (args.grams === undefined && args.portionName === undefined && !hasQuick) {
+          throw new Error(
+            'log_food needs an explicit quantity — grams or portionName (never guess)',
+          );
+        }
+        if (args.grams !== undefined && args.portionName !== undefined) {
+          throw new Error('pass either grams or portionName, not both');
+        }
+
+        if (hasQuick) {
+          return logQuickAdd(db, {
+            date,
+            mealType,
+            name: args.name ?? 'Quick add',
+            kcal: args.kcal ?? 0,
+            proteinG: args.proteinG ?? 0,
+            carbsG: args.carbsG ?? 0,
+            fatG: args.fatG ?? 0,
+            fiberG: args.fiberG ?? 0,
+            sugarG: args.sugarG ?? 0,
+            sodiumMg: args.sodiumMg ?? 0,
+          });
+        }
+
+        // resolve the cached food — selecting a live result caches it first
+        // (cache-on-selection, FR-2), then log against it
+        let foodId: number;
+        if (args.foodId !== undefined) {
+          foodId = args.foodId;
+        } else {
+          const selected = await selectFood(db, foodApi, {
+            source: args.source as 'usda' | 'off',
+            sourceRef: args.sourceRef ?? '',
+          });
+          foodId = selected.id;
+        }
+
+        const quantity: LogFoodInput['quantity'] =
+          args.grams !== undefined
+            ? { kind: 'grams', grams: args.grams }
+            : { kind: 'portion', portionName: args.portionName ?? '' };
+        return diaryLogFood(db, { date, mealType, foodId, quantity });
+      }),
   );
 
   return server;
 }
+
+export { COACH_INSTRUCTIONS };

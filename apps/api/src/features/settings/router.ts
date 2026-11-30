@@ -1,8 +1,14 @@
-// tRPC surface for settings: the diary's goals bar, trend tunables, and the
-// weight display unit. (The Coach-pushed plan lifecycle is P2 — this stays a
-// simple settings level.)
+// tRPC surface for settings: the diary's fallback goals bar, trend +
+// engine tunables (spec §7/§10.3 — owner dials, not claims), and the weight
+// display unit. When an active plan covers the day, the diary measures
+// against the plan instead (plans service, FR-8).
 
-import { SetGoalsSchema, TrendConfigSchema, WeightUnitSchema } from '@healthforge/shared/schemas';
+import {
+  EngineConfigPartialSchema,
+  SetGoalsSchema,
+  TrendConfigSchema,
+  WeightUnitSchema,
+} from '@healthforge/shared/schemas';
 import { z } from 'zod';
 
 import { publicProcedure, router } from '../../trpcInit';
@@ -20,6 +26,12 @@ export const settingsRouter = router({
   setTrendConfig: publicProcedure
     .input(TrendConfigSchema)
     .mutation(({ ctx, input }) => svc.setTrendConfig(ctx.db, input)),
+
+  getEngineConfig: publicProcedure.query(({ ctx }) => svc.getEngineConfig(ctx.db)),
+
+  setEngineConfig: publicProcedure
+    .input(EngineConfigPartialSchema)
+    .mutation(({ ctx, input }) => svc.setEngineConfig(ctx.db, input)),
 
   getUnits: publicProcedure.query(({ ctx }) => svc.getWeightUnit(ctx.db)),
 
