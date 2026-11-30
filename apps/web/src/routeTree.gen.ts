@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CheckinRouteImport } from './routes/checkin'
 import { Route as DiaryRouteImport } from './routes/diary'
 import { Route as PlansRouteImport } from './routes/plans'
 import { Route as ProgressRouteImport } from './routes/progress'
@@ -18,6 +19,11 @@ import { Route as RecipesRouteImport } from './routes/recipes'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CheckinRoute = CheckinRouteImport.update({
+  id: '/checkin',
+  path: '/checkin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DiaryRoute = DiaryRouteImport.update({
@@ -43,6 +49,7 @@ const RecipesRoute = RecipesRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/checkin': typeof CheckinRoute
   '/diary': typeof DiaryRoute
   '/plans': typeof PlansRoute
   '/progress': typeof ProgressRoute
@@ -50,6 +57,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/checkin': typeof CheckinRoute
   '/diary': typeof DiaryRoute
   '/plans': typeof PlansRoute
   '/progress': typeof ProgressRoute
@@ -58,6 +66,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/checkin': typeof CheckinRoute
   '/diary': typeof DiaryRoute
   '/plans': typeof PlansRoute
   '/progress': typeof ProgressRoute
@@ -65,14 +74,22 @@ export interface FileRoutesById {
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/diary' | '/plans' | '/progress' | '/recipes'
+  fullPaths: '/' | '/checkin' | '/diary' | '/plans' | '/progress' | '/recipes'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/diary' | '/plans' | '/progress' | '/recipes'
-  id: '__root__' | '/' | '/diary' | '/plans' | '/progress' | '/recipes'
+  to: '/' | '/checkin' | '/diary' | '/plans' | '/progress' | '/recipes'
+  id:
+    | '__root__'
+    | '/'
+    | '/checkin'
+    | '/diary'
+    | '/plans'
+    | '/progress'
+    | '/recipes'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CheckinRoute: typeof CheckinRoute
   DiaryRoute: typeof DiaryRoute
   PlansRoute: typeof PlansRoute
   ProgressRoute: typeof ProgressRoute
@@ -86,6 +103,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/checkin': {
+      id: '/checkin'
+      path: '/checkin'
+      fullPath: '/checkin'
+      preLoaderRoute: typeof CheckinRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/diary': {
@@ -121,6 +145,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CheckinRoute: CheckinRoute,
   DiaryRoute: DiaryRoute,
   PlansRoute: PlansRoute,
   ProgressRoute: ProgressRoute,

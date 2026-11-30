@@ -1,11 +1,11 @@
-// The dashboard's placeholder navigation — one entry per P0 page. Real pages
-// replace the placeholder content in place; this list is the single source
-// for the bottom nav.
+// The dashboard's bottom navigation — one entry per live page. P2 adds the
+// weekly Check-in (the review surface); Recipes stays a placeholder until P5.
 export const NAV_PAGES = [
   { to: '/diary', label: 'Diary' },
-  { to: '/recipes', label: 'Recipes' },
+  { to: '/checkin', label: 'Check-in' },
   { to: '/plans', label: 'Plans' },
   { to: '/progress', label: 'Progress' },
+  { to: '/recipes', label: 'Recipes' },
 ] as const;
 
 export type NavPage = (typeof NAV_PAGES)[number];

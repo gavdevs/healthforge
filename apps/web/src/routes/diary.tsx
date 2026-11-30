@@ -135,7 +135,8 @@ function DiaryPage(): React.ReactElement {
         </div>
       </div>
 
-      {/* totals vs goals */}
+      {/* totals vs goals — the active plan's targets when one covers the day
+          (FR-8), else the settings-level goals */}
       <button
         type="button"
         onClick={() => setGoalsOpen(true)}
@@ -143,7 +144,11 @@ function DiaryPage(): React.ReactElement {
       >
         <div className="flex items-baseline justify-between">
           <span className="text-xs font-semibold tracking-wide text-ink-soft uppercase">today</span>
-          <span className="text-[0.65rem] text-ink-soft">tap to set goals</span>
+          <span className="text-[0.65rem] text-ink-soft">
+            {day.data?.goalSource === 'plan'
+              ? `plan: ${day.data.planName} · tap for fallback goals`
+              : 'tap to set goals'}
+          </span>
         </div>
         <div className="mt-1 flex items-baseline gap-2">
           <span className="font-quant text-3xl font-semibold">{Math.round(totals?.kcal ?? 0)}</span>
