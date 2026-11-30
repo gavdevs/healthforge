@@ -1,6 +1,8 @@
 # Tasks: add-healthforge-foundation
 
-P0 scaffold — verified by execution; each box records the check that ran.
+P0 scaffold — verified by execution for AC1–3, 5, 6; AC4 (docker compose) was not
+verified on this card and is deferred to follow-up card `t_9f10edfd`. Each box
+records the check that ran, or the explicit deferral.
 
 ## 1. Monorepo workspace
 
@@ -36,7 +38,8 @@ P0 scaffold — verified by execution; each box records the check that ran.
 
 ## 5. Repo hygiene
 
-- [x] LICENSE: canonical AGPL-3.0 (gnu.org, 34,523 bytes) + mealforge header pattern
+- [x] LICENSE: canonical AGPL-3.0 (gnu.org) + mealforge header pattern — 34,678
+      bytes on disk, body byte-identical to mealforge's
 - [x] README: what it is, architecture, quick start, master-spec link, license
 - [x] Master spec snapshotted into `docs/healthforge-spec-2026-11-29.md`
 - [x] Git initialized on `main` with atomic conventional commits
@@ -50,4 +53,8 @@ P0 scaffold — verified by execution; each box records the check that ran.
 - `pnpm build` — api tsup + web tsc/vite builds succeed
 - `bash scripts/verify-mcp.sh http://localhost:3000` — all checks passed (dev)
 - Browser: dashboard renders Diary/Recipes/Plans/Progress nav + live tRPC hello message
-- `docker compose up -d --build` → host curls dashboard + `/mcp` on :8091
+- Docker compose — NOT verified on this card: `docker compose up -d --build` never
+  ran (daemon inaccessible to the worker: `/var/run/docker.sock` is root:docker,
+  group empty; no sudo/podman). AC4 is deferred to follow-up card `t_9f10edfd`
+  (owner: `sudo usermod -aG docker gav` + fresh session); no :8091 host-curl
+  evidence exists on this card.
