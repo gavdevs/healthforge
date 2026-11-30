@@ -100,10 +100,11 @@ for tool in get_app_info push_nutrition_plan get_active_nutrition_plan get_nutri
 done
 # the P4 fence holds on every surface: no photo tool, ever
 # the P5 fence: exactly 16 base tools, or exactly 18 with BOTH bridge tools —
-# never a partial bridge, never photo vocabulary
+# never a partial bridge, never photo vocabulary. (Single-level comprehensions
+# only: eval's locals don't reach nested generator scopes.)
 assert_json "$TOOLS" "not any('photo' in t['name'] or 'photo' in t.get('description','').lower() for t in d['tools'])" \
   "the photo fence holds: zero photo tools"
-assert_json "$TOOLS" "(len(d['tools']) == 16 and not any('mealforge' in t['name'] for t in d['tools'])) or (len(d['tools']) == 18 and all(any(t['name'] == n for t in d['tools']) for n in ('import_mealforge_recipe', 'log_mealforge_recipe')))" \
+assert_json "$TOOLS" "(len(d['tools']) == 16 and not any('mealforge' in t['name'] for t in d['tools'])) or (len(d['tools']) == 18 and 'import_mealforge_recipe' in [t['name'] for t in d['tools']] and 'log_mealforge_recipe' in [t['name'] for t in d['tools']])" \
   "the bridge fence holds: 16 tools without MEALFORGE_URL, 18 with both bridge tools, never 17"
 if command -v python3 >/dev/null 2>&1; then
   BRIDGE=$(echo "$TOOLS" | python3 -c 'import json,sys; d=json.load(sys.stdin)["result"]["tools"]; print("yes" if any(t["name"]=="import_mealforge_recipe" for t in d) else "no")')
