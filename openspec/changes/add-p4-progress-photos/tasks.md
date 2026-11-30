@@ -29,8 +29,7 @@ check that ran. AC numbers refer to the board card `t_bdec0ba4`.
 
 ## 4. Photo pipeline + services + routes (apps/api)
 
-- [ ] `features/progress/photoStore.ts`: sharp re-encode (auto-orient, no metadata, 2048 px cap)
-      + thumbnail at ingest, UUID filenames, delete helpers
+- [ ] `features/progress/photoStore.ts`: sharp re-encode (auto-orient, no metadata, 2048 px cap) + thumbnail at ingest, UUID filenames, delete helpers
 - [ ] `features/progress/service.ts`: ingest (entry auto-create, pose upsert replacing the old
       files), list newest-first with photos + metrics joined by date, entry-notes upsert, metric
       upsert/delete, photo delete, entry delete (photos removed, metrics kept — documented)

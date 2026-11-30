@@ -27,10 +27,10 @@ describe('domain migrations', () => {
     const applied = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
       c: number;
     };
-    expect(applied.c).toBe(5);
+    expect(applied.c).toBe(6);
 
-    // the P3 schema generation marker
-    expect(db.$client.pragma('user_version', { simple: true })).toBe(4);
+    // the P4 schema generation marker
+    expect(db.$client.pragma('user_version', { simple: true })).toBe(5);
 
     const names = tableNames(db);
     // P1 domain tables
@@ -43,6 +43,10 @@ describe('domain migrations', () => {
     }
     // P3 workout half: plan lifecycle, actuals, the exercise library
     for (const t of ['workout_plans', 'workout_logs', 'exercises']) {
+      expect(names).toContain(t);
+    }
+    // P4 progress half: dated entries, pose-tagged photos, tape metrics
+    for (const t of ['progress_entries', 'progress_photos', 'body_metrics']) {
       expect(names).toContain(t);
     }
     // FTS5 virtual tables + sync triggers (raw SQL migration 0002)
@@ -97,6 +101,59 @@ describe('domain migrations', () => {
       db.$client
         .prepare(
           `INSERT INTO workout_logs (date, plan_id, week_index, session_index, session_title, exercises, created_at, updated_at) VALUES ('2026-11-09', 1, 0, 0, 'Push', '[]', ${ts}, ${ts})`,
+        )
+        .run(),
+    ).toThrow(/UNIQUE/);
+  });
+
+  it('enforces the progress-half uniques at the raw level (P4)', () => {
+    const db = createDb(':memory:');
+    migrateDb(db, MIGRATIONS);
+    const ts = 'unixepoch() * 1000';
+
+    // one progress entry per date
+    db.$client
+      .prepare(
+        `INSERT INTO progress_entries (date, created_at, updated_at) VALUES ('2026-11-29', ${ts}, ${ts})`,
+      )
+      .run();
+    expect(() =>
+      db.$client
+        .prepare(
+          `INSERT INTO progress_entries (date, created_at, updated_at) VALUES ('2026-11-29', ${ts}, ${ts})`,
+        )
+        .run(),
+    ).toThrow(/UNIQUE/);
+
+    // one photo per (entry, pose) — a second pose is fine, a repeat is not
+    db.$client
+      .prepare(
+        `INSERT INTO progress_photos (entry_id, pose, path, thumb_path, created_at, updated_at) VALUES (1, 'front', 'a.jpg', 'a-thumb.jpg', ${ts}, ${ts})`,
+      )
+      .run();
+    db.$client
+      .prepare(
+        `INSERT INTO progress_photos (entry_id, pose, path, thumb_path, created_at, updated_at) VALUES (1, 'side', 'b.jpg', 'b-thumb.jpg', ${ts}, ${ts})`,
+      )
+      .run();
+    expect(() =>
+      db.$client
+        .prepare(
+          `INSERT INTO progress_photos (entry_id, pose, path, thumb_path, created_at, updated_at) VALUES (1, 'front', 'c.jpg', 'c-thumb.jpg', ${ts}, ${ts})`,
+        )
+        .run(),
+    ).toThrow(/UNIQUE/);
+
+    // one reading per (date, metric)
+    db.$client
+      .prepare(
+        `INSERT INTO body_metrics (date, metric, value, created_at, updated_at) VALUES ('2026-11-29', 'waist', 96.5, ${ts}, ${ts})`,
+      )
+      .run();
+    expect(() =>
+      db.$client
+        .prepare(
+          `INSERT INTO body_metrics (date, metric, value, created_at, updated_at) VALUES ('2026-11-29', 'waist', 97.0, ${ts}, ${ts})`,
         )
         .run(),
     ).toThrow(/UNIQUE/);

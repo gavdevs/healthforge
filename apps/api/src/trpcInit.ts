@@ -8,6 +8,8 @@ export type Context = {
   db: Db;
   /** external food-API clients — injectable so tests run fully offline */
   foodApi: FoodApi;
+  /** where progress photos live on disk (spec §2.8: next to the SQLite file) */
+  photosDir: string;
 };
 
 const t = initTRPC.context<Context>().create();

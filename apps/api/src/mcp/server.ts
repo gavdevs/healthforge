@@ -106,7 +106,7 @@ const Kgs = z.number().finite().positive().min(20).max(400);
 
 export function createMcpServer(db: Db, foodApi: FoodApi): McpServer {
   const server = new McpServer(
-    { name: 'healthforge', version: '0.3.0' },
+    { name: 'healthforge', version: '0.4.0' },
     {
       instructions: COACH_INSTRUCTIONS,
     },
@@ -121,7 +121,10 @@ export function createMcpServer(db: Db, foodApi: FoodApi): McpServer {
         'App name, phase, and the APP_URL to share with the user when they want to see the dashboard.',
       inputSchema: {},
     },
-    () => toolCall(() => ({ name: 'healthforge', phase: 'P3 workouts', appUrl: appUrl() })),
+    // the phase label says "progress" rather than "photos" on purpose: no
+    // MCP output should so much as mention photos (the P4 fence) — the
+    // instructions block's refusal sentence is the one allowed mention
+    () => toolCall(() => ({ name: 'healthforge', phase: 'P4 progress', appUrl: appUrl() })),
   );
 
   // ---- plan lifecycle (FR-8) ----

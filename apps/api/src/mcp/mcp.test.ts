@@ -127,7 +127,7 @@ describe('MCP v1 surface', () => {
       clientInfo: { name: 'vitest', version: '0.0.0' },
     })) as { serverInfo: { name: string; version: string }; instructions?: string };
     expect(result.serverInfo.name).toBe('healthforge');
-    expect(result.serverInfo.version).toBe('0.3.0');
+    expect(result.serverInfo.version).toBe('0.4.0');
     expect(result.instructions).toBe(COACH_INSTRUCTIONS);
   });
 
@@ -149,6 +149,20 @@ describe('MCP v1 surface', () => {
   it('lists the v1 tool surface exactly', async () => {
     const result = (await rpc(app, 'tools/list')) as { tools: Array<{ name: string }> };
     expect(result.tools.map((t) => t.name).sort()).toEqual(V1_TOOLS);
+  });
+
+  it('the P4 fence: the surface stays photo-free', async () => {
+    // photos never gain an MCP surface (spec §2.8) — pinned here so a future
+    // tool accidentally drifts into the fence and fails loudly
+    const result = (await rpc(app, 'tools/list')) as {
+      tools: Array<{ name: string; description?: string }>;
+    };
+    expect(result.tools.map((t) => t.name).join()).not.toMatch(/photo|image|picture/i);
+    for (const tool of result.tools) {
+      expect(`${tool.name} ${tool.description ?? ''}`).not.toMatch(/photo|picture/i);
+    }
+    // the refusal boundary stays taught in the instructions block
+    expect(COACH_INSTRUCTIONS).toContain('unreachable over MCP');
   });
 
   it('get_app_info still shares the app url', async () => {

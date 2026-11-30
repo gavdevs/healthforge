@@ -288,6 +288,84 @@ export const workoutLogs = sqliteTable(
   ],
 );
 
+// FR-5 progress entries (spec §2.8/§5): a dated entry per day holding up to
+// three pose-tagged photos (one per pose — a re-upload replaces the pose's
+// row and its files) plus optional tape metrics via body_metrics, joined by
+// date. Photos live on disk next to the SQLite file; these rows carry bare
+// filenames only.
+export const progressEntries = sqliteTable(
+  'progress_entries',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id').notNull().default(1),
+    // user-local calendar date, "YYYY-MM-DD" — one entry per day
+    date: text('date').notNull(),
+    notes: text('notes'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [
+    // a day is the record (MacroFactor's dated Body-Metrics entry)
+    uniqueIndex('progress_entries_profile_date_unique').on(t.profileId, t.date),
+  ],
+);
+
+export const progressPhotos = sqliteTable(
+  'progress_photos',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id').notNull().default(1),
+    entryId: integer('entry_id')
+      .notNull()
+      .references(() => progressEntries.id, { onDelete: 'cascade' }),
+    // 'front' | 'side' | 'back'
+    pose: text('pose').notNull(),
+    // bare filename inside the photos dir (UUID-named; original names never stored)
+    path: text('path').notNull(),
+    thumbPath: text('thumb_path').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [
+    // up to one photo per pose per entry — re-upload replaces in place
+    uniqueIndex('progress_photos_entry_pose_unique').on(t.entryId, t.pose),
+  ],
+);
+
+// Tape/% metrics (spec §5: date, metric, value — "joined with photos" by
+// date, not by entry id, so they survive an entry's photos being deleted).
+export const bodyMetrics = sqliteTable(
+  'body_metrics',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id').notNull().default(1),
+    date: text('date').notNull(),
+    // catalog key (shared BODY_METRICS): waist, hip, chest, arm, thigh, calf,
+    // neck, bodyFatPct — display units live with the catalog, not here
+    metric: text('metric').notNull(),
+    // cm or %, always positive
+    value: real('value').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [
+    // one reading per metric per date — a repeat replaces (retry-safe)
+    uniqueIndex('body_metrics_profile_date_metric_unique').on(t.profileId, t.date, t.metric),
+  ],
+);
+
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),
   // JSON value; typed accessors validate per key
