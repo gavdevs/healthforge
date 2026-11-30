@@ -249,10 +249,18 @@ function RecipeMappingSheet({
 
   // build the row states once per view: existing mappings first, then the
   // client-side prefills (top local hit + mass-unit grams guess) for the
-  // unmapped lines — suggestions the owner confirms, changes, or clears
+  // unmapped lines — suggestions the owner confirms, changes, or clears.
+  // The alive-ref (not the effect cleanup) guards the in-flight prefill: the
+  // cleanup would fire on this effect's own setRows and cancel it.
+  const alive = useRef(true);
+  useEffect(
+    () => () => {
+      alive.current = false;
+    },
+    [],
+  );
   useEffect(() => {
     if (!view.data || rows !== null) return;
-    let cancelled = false;
     const initial: RowState[] = view.data.rows.map((row) => ({
       mapId: row.id,
       food:
@@ -270,9 +278,9 @@ function RecipeMappingSheet({
     setRows(initial);
 
     // prefill pass: top local FTS hit + parsed grams, per unmapped line
-    const prefill = async (): Promise<void> => {
+    const prefill = async (data: NonNullable<typeof view.data>): Promise<void> => {
       const updates = await Promise.all(
-        view.data.rows.map(async (row, index) => {
+        data.rows.map(async (row, index) => {
           if (row.mappedFood !== null) return null; // the owner already mapped it
           const seed = seedOf(row);
           const guess = parseQuantityToGrams(row.quantity, row.unit);
@@ -288,7 +296,7 @@ function RecipeMappingSheet({
           return { index, top, guess };
         }),
       );
-      if (cancelled) return;
+      if (!alive.current) return;
       setRows((prev) => {
         if (prev === null) return prev;
         return prev.map((state, index) => {
@@ -312,10 +320,7 @@ function RecipeMappingSheet({
         });
       });
     };
-    void prefill();
-    return () => {
-      cancelled = true;
-    };
+    void prefill(view.data);
   }, [view.data, rows, utils]);
 
   const recipe: RecipeMirrorCard | undefined = view.data?.recipe;
