@@ -186,9 +186,11 @@ describe('P6 small trackers', () => {
     const futureIso = isoLocal(Date.now() + 3_600_000 * 5);
     await expect(startFast(db, { startedAt: futureIso })).rejects.toThrow(/future/);
 
-    // explicit timestamps: start 08:00, end 16:00 = 480 min
-    const dayStart = dateKeyToLocalMs(TODAY) + 8 * 3_600_000;
-    const dayEnd = dateKeyToLocalMs(TODAY) + 16 * 3_600_000;
+    // explicit timestamps: start 08:00, end 16:00 = 480 min — on a PRIOR day,
+    // past by construction at any wall-clock hour (a today-anchored start is
+    // in the future before ~08:00 and trips the refusal above)
+    const dayStart = dateKeyToLocalMs(addDays(TODAY, -1)) + 8 * 3_600_000;
+    const dayEnd = dateKeyToLocalMs(addDays(TODAY, -1)) + 16 * 3_600_000;
     const s = await startFast(db, { protocol: '16-8', startedAt: isoLocal(dayStart) });
     expect(s.alreadyOpen).toBe(false);
 
