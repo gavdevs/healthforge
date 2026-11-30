@@ -27,10 +27,10 @@ describe('domain migrations', () => {
     const applied = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
       c: number;
     };
-    expect(applied.c).toBe(7);
+    expect(applied.c).toBe(8);
 
-    // the P5 schema generation marker
-    expect(db.$client.pragma('user_version', { simple: true })).toBe(6);
+    // the P6 schema generation marker
+    expect(db.$client.pragma('user_version', { simple: true })).toBe(7);
 
     const names = tableNames(db);
     // P1 domain tables
@@ -51,6 +51,10 @@ describe('domain migrations', () => {
     }
     // P5 mealforge bridge: the recipe mirror + the owner's ingredient map
     for (const t of ['recipes', 'recipe_ingredient_map']) {
+      expect(names).toContain(t);
+    }
+    // P6 small trackers: the fast log + the water append log
+    for (const t of ['fasts', 'water_entries']) {
       expect(names).toContain(t);
     }
     // FTS5 virtual tables + sync triggers (raw SQL migration 0002)
@@ -178,6 +182,40 @@ describe('domain migrations', () => {
     insertMirror(58);
     expect(() => insertMirror(58)).toThrow(/UNIQUE/); // re-import upserts, never duplicates
     insertMirror(59); // a different recipe is fine
+  });
+
+  it('enforces the one-open fast unique (P6) — null end = the running timer', () => {
+    const db = createDb(':memory:');
+    migrateDb(db, MIGRATIONS);
+    const ts = 'unixepoch() * 1000';
+
+    const insertFast = (endedAt: string | null): void => {
+      db.$client
+        .prepare(
+          `INSERT INTO fasts (started_at, ended_at, protocol, created_at, updated_at) VALUES (${ts}, ${endedAt}, '16-8', ${ts}, ${ts})`,
+        )
+        .run();
+    };
+    insertFast(null); // the open fast
+    // a second open fast trips the partial unique — the timer is singular
+    expect(() => insertFast(null)).toThrow(/UNIQUE/);
+    // a closed fast is always fine
+    insertFast(ts);
+    // water is a pure append log: repeats are the honest semantics
+    db.$client
+      .prepare(
+        `INSERT INTO water_entries (date, ml, created_at, updated_at) VALUES ('2026-11-29', 500, ${ts}, ${ts})`,
+      )
+      .run();
+    db.$client
+      .prepare(
+        `INSERT INTO water_entries (date, ml, created_at, updated_at) VALUES ('2026-11-29', 500, ${ts}, ${ts})`,
+      )
+      .run();
+    const waterRows = db.$client.prepare('SELECT COUNT(*) AS c FROM water_entries').get() as {
+      c: number;
+    };
+    expect(waterRows.c).toBe(2);
   });
 
   it('keeps both FTS indexes in sync through insert, update, and delete', async () => {

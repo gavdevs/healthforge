@@ -22,6 +22,8 @@ import type {
 } from '@healthforge/shared/schemas';
 import {
   DateKeySchema,
+  FastProtocolSchema,
+  LocalIsoSchema,
   LogMealforgeRecipeSchema,
   MealTypeSchema,
   PushNutritionPlanSchema,
@@ -51,6 +53,7 @@ import {
 } from '../features/plans/service';
 import { importRecipe, logRecipe } from '../features/recipes/service';
 import { listTimeOffWindows } from '../features/timeoff/service';
+import { endFast, logWater, startFast } from '../features/trackers/service';
 import { dayStatus, nextBestAction, weeklySummary } from '../features/weekly/service';
 import { logWeight, weightSeries } from '../features/weight/service';
 import {
@@ -69,17 +72,17 @@ function appUrl(): string {
 // bridge is hidden entirely and the block stays the base text (FR-11).
 const COACH_INSTRUCTIONS_BASE = `HealthForge coach loop — the app records; you decide.
 
-DATES: everything runs on the user's local calendar day ("YYYY-MM-DD"). Every status/summary response carries today/nowLocal from the server — trust them, never compute dates from your own clock. Map "today"/"yesterday" through the response's today. Never log a date the user did not mention.
+DATES: everything runs on the user's local calendar day ("YYYY-MM-DD"). Every status/summary response carries today/nowLocal — trust them, never compute dates from your own clock. Map "today"/"yesterday" through the response's today. Never log a date the user did not mention.
 
-IDEMPOTENCY: log_weight retries are safe (one weigh-in per day; a repeat replaces it). push_nutrition_plan and push_workout_plan each archive the previous active plan, so a retry creates a new row — push only on explicit confirmation. log_food is NOT retry-safe; a repeat double-logs. get_* tools are read-only.
+IDEMPOTENCY: log_weight retries are safe (one weigh-in per day; a repeat replaces it). push_nutrition_plan and push_workout_plan each archive the previous active plan, so a retry creates a new row — push only on explicit confirmation. log_food and log_water are NOT retry-safe — a repeat double-logs (water: another glass); confirm amounts first. log_fast start is idempotent: a repeat returns the running fast unchanged. log_fast end closes the open fast; none open → an honest error. get_* tools are read-only.
 
-REFUSALS: never invent kcal or macros — search_foods first and pick a real food; if you can't find it, say so and ask. Never edit or delete history without explicit confirmation. Never push a plan the user hasn't confirmed in chat: propose the targets, push on their yes (two-step). No medical advice — you coach a healthy adult's nutrition; refer medical questions to a professional. Progress photos are deliberately unreachable over MCP.
+REFUSALS: never invent kcal or macros — search_foods first; if you can't find it, say so and ask. Never edit or delete history without explicit confirmation. Never push a plan the user hasn't confirmed in chat: propose the targets, push on their yes (two-step). No medical advice — you coach a healthy adult; refer medical questions to a professional. Progress photos are deliberately unreachable over MCP.
 
-REVIEW: get_weekly_summary returns adherence, weight trend + rate, an expenditure estimate, suggested targets with flags, and workout completion (sessions done vs planned this week). When it says insufficient data, don't push a number — ask for logging instead. The engine's numbers are suggestions; your rationale is stored with the plan.`;
+REVIEW: get_weekly_summary returns adherence, weight trend + rate, an expenditure estimate, suggested targets with flags, workout completion, and the week's water + fasting roll-ups. When it says insufficient data, don't push a number — ask for logging instead. The engine's numbers are suggestions; your rationale is stored with the plan.`;
 
 const BRIDGE_INSTRUCTIONS = `
 
-RECIPES: import_mealforge_recipe(recipeId) mirrors a chef recipe needs-mapping — the owner maps its ingredients in the web app's Recipes section; never guess or offer a mapping yourself. Import is retry-safe: a repeat re-syncs the mirror in place (his mapping and logged history untouched). log_mealforge_recipe logs grams off the scale or portions of a MAPPED recipe to a meal occasion and is NOT retry-safe — a repeat double-logs, so confirm the amount before calling.`;
+RECIPES: import_mealforge_recipe(recipeId) mirrors a chef recipe needs-mapping — the owner maps its ingredients in the web Recipes section; never guess or offer a mapping. Import is retry-safe: a repeat re-syncs the mirror in place (mapping + history untouched). log_mealforge_recipe logs grams or portions of a MAPPED recipe to a meal occasion (NOT retry-safe — the idempotency rule).`;
 
 export function coachInstructions(opts: { mealforge: boolean }): string {
   return opts.mealforge
@@ -139,7 +142,7 @@ export function createMcpServer(
 ): McpServer {
   const mealforge = opts.mealforge !== undefined ? opts.mealforge : defaultMealforgeClient();
   const server = new McpServer(
-    { name: 'healthforge', version: '0.5.0' },
+    { name: 'healthforge', version: '0.6.0' },
     {
       instructions: coachInstructions({ mealforge: mealforge !== null }),
     },
@@ -154,10 +157,10 @@ export function createMcpServer(
         'App name, phase, and the APP_URL to share with the user when they want to see the dashboard.',
       inputSchema: {},
     },
-    // the phase label says "bridge" — no photo vocabulary anywhere near the
-    // MCP surface (the P4 fence), and the instructions block's refusal
+    // the phase label says "trackers" — no photo vocabulary anywhere near
+    // the MCP surface (the P4 fence), and the instructions block's refusal
     // sentence stays the one allowed mention
-    () => toolCall(() => ({ name: 'healthforge', phase: 'P5 bridge', appUrl: appUrl() })),
+    () => toolCall(() => ({ name: 'healthforge', phase: 'P6 trackers', appUrl: appUrl() })),
   );
 
   // ---- plan lifecycle (FR-8) ----
@@ -557,9 +560,54 @@ export function createMcpServer(
       }),
   );
 
+  // ---- the small trackers (FR-6/FR-7, §6) — the same services tRPC calls ----
+  server.registerTool(
+    'log_water',
+    {
+      title: 'Log water',
+      description:
+        "Log the water the user just drank, in ml (defaults to today; pass a date only when the user named one). NOT retry-safe: a repeat adds another glass — confirm the amount before repeating. The daily goal comes from settings; get_day_status carries today's total against it.",
+      inputSchema: {
+        ml: z.number().finite().positive().max(10_000),
+        date: DateKeySchema.optional(),
+      },
+    },
+    (args) => toolCall(() => logWater(db, args)),
+  );
+
+  server.registerTool(
+    'log_fast',
+    {
+      title: 'Start or end a fast',
+      description:
+        "action 'start' opens a fast — protocol optional (16-8, 18-6, 20-4, circadian, 36h, or custom; 'custom' when the user didn't name one), startedAt optional (naked local time = server-local; Z/±HH:MM honored). Idempotent per open fast: a repeat returns the running fast unchanged. action 'end' closes the open fast (endedAt optional); with none open it errors instead of inventing one.",
+      inputSchema: {
+        action: z.enum(['start', 'end']),
+        protocol: FastProtocolSchema.optional(),
+        startedAt: LocalIsoSchema.optional(),
+        endedAt: LocalIsoSchema.optional(),
+        notes: z.string().max(500).optional(),
+      },
+    },
+    (args) =>
+      toolCall(() => {
+        if (args.action === 'start') {
+          return startFast(db, {
+            ...(args.protocol !== undefined ? { protocol: args.protocol } : {}),
+            ...(args.notes !== undefined ? { notes: args.notes } : {}),
+            ...(args.startedAt !== undefined ? { startedAt: args.startedAt } : {}),
+          });
+        }
+        return endFast(db, {
+          ...(args.endedAt !== undefined ? { endedAt: args.endedAt } : {}),
+          ...(args.notes !== undefined ? { notes: args.notes } : {}),
+        });
+      }),
+  );
+
   // ---- the mealforge bridge (FR-11) — registered only when MEALFORGE_URL
   // is configured; unset, the entire bridge is hidden and the surface stays
-  // exactly the 16-tool base. Neither tool can touch photos, plans, or the
+  // exactly the 18-tool base. Neither tool can touch photos, plans, or the
   // engine — mapping is a human-in-the-loop web job by design (§8).
   if (mealforge !== null) {
     server.registerTool(

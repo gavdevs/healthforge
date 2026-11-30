@@ -17,3 +17,14 @@ export const SetGoalsSchema = GoalsSchema.refine(
   'at least one goal value is required',
 );
 export type SetGoalsInput = z.infer<typeof SetGoalsSchema>;
+
+// The water tracker's daily goal (FR-7): a settings-level tunable, defaulting
+// in code so a fresh database needs no seeding step.
+
+export const WaterConfigSchema = z.object({
+  /** ml per day the goal bar measures against */
+  goalMl: z.number().finite().positive().max(10_000),
+});
+export type WaterConfig = z.infer<typeof WaterConfigSchema>;
+
+export const DEFAULT_WATER_CONFIG: WaterConfig = { goalMl: 2_500 };

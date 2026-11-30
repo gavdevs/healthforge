@@ -4,6 +4,7 @@
 import {
   DEFAULT_ENGINE_CONFIG,
   DEFAULT_TREND_CONFIG,
+  DEFAULT_WATER_CONFIG,
   type EngineConfig,
   EngineConfigSchema,
   type Goals,
@@ -12,6 +13,8 @@ import {
   SetGoalsSchema,
   type TrendConfig,
   TrendConfigSchema,
+  type WaterConfig,
+  WaterConfigSchema,
   type WeightUnit,
   WeightUnitSchema,
 } from '@healthforge/shared/schemas';
@@ -90,4 +93,16 @@ export async function setWeightUnit(db: Db, unit: WeightUnit): Promise<WeightUni
   const merged = UnitsSchema.parse({ ...current, weight: unit });
   await setSetting(db, 'units', merged);
   return merged.weight;
+}
+
+// ---- water goal (FR-7 — the daily bar's target) ----
+
+export async function getWaterConfig(db: Db): Promise<WaterConfig> {
+  return (await getSetting(db, 'water', WaterConfigSchema)) ?? DEFAULT_WATER_CONFIG;
+}
+
+export async function setWaterConfig(db: Db, input: WaterConfig): Promise<WaterConfig> {
+  const validated = WaterConfigSchema.parse(input);
+  await setSetting(db, 'water', validated);
+  return validated;
 }

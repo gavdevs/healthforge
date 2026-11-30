@@ -2,12 +2,17 @@
 // engine's deterministic summary, plus the light mid-week companions —
 // get_day_status nudge codes (Almanac pattern, §6) and the
 // get_next_best_action onboarding report. Only components that exist feed
-// the summary: diary, weight, plans, time-off (water/fasting arrive P6).
+// the summary: diary, weight, plans, time-off, workouts — and, since P6,
+// the water/fasting roll-ups (assembly only; the engine never sees them).
 
 import type {
+  DayFastStatus,
+  DayWaterStatus,
+  FastingWeekRollup,
   MacroTargets,
   NutritionPlanView,
   TimeOffWindowView,
+  WaterWeekRollup,
   WorkoutsSummaryBlock,
 } from '@healthforge/shared/schemas';
 import {
@@ -26,6 +31,12 @@ import { diaryEntries, weightEntries } from '../../db/schema';
 import { getActiveNutritionPlan } from '../plans/service';
 import { getEngineConfig, getTrendConfig } from '../settings/service';
 import { listTimeOffWindows } from '../timeoff/service';
+import {
+  dayFastStatus,
+  dayWaterStatus,
+  fastingWeekRollup,
+  waterWeekRollup,
+} from '../trackers/service';
 import { workoutsSummaryBlock } from '../workouts/service';
 
 export interface WeeklySummaryOptions {
@@ -48,6 +59,13 @@ export interface WeeklySummaryPayload extends WeeklyEngineOutput {
    * engine's intake/weight math never sees workout data (P3 non-goal).
    */
   workouts: WorkoutsSummaryBlock;
+  /**
+   * The P6 roll-ups over the 7-day review week (the P2 card's deferred
+   * piece): water avg vs goal and the week's fasting windows. Same rule —
+   * assembly only, the engine's math never sees them.
+   */
+  water: WaterWeekRollup;
+  fasting: FastingWeekRollup;
 }
 
 export function serverTimezone(): string {
@@ -136,6 +154,9 @@ export async function weeklySummary(
     nowLocal: nowLocalIso(),
     activePlan,
     workouts: workoutsSummaryBlock(db, today),
+    // the review week is the adherence week (7 days ending today)
+    water: await waterWeekRollup(db, addDays(today, -6), today),
+    fasting: await fastingWeekRollup(db, addDays(today, -6), today),
   };
 }
 
@@ -158,6 +179,10 @@ export interface DayStatusPayload {
   targets: MacroTargets | null;
   totals: DayIntake & { entryCount: number };
   lastWeighIn: { date: string; kg: number } | null;
+  /** P6: the day's water against the goal (FR-7's chat surface) */
+  water: DayWaterStatus;
+  /** P6: the running fast, if one is open (FR-6's chat surface, AC2) */
+  fast: DayFastStatus | null;
   codes: NudgeCode[];
 }
 
@@ -234,6 +259,8 @@ export async function dayStatus(db: Db, date?: string): Promise<DayStatusPayload
     targets,
     totals,
     lastWeighIn: lastWeighIn !== null ? { date: lastWeighIn.date, kg: lastWeighIn.kg } : null,
+    water: await dayWaterStatus(db, day),
+    fast: await dayFastStatus(db),
     codes,
   };
 }

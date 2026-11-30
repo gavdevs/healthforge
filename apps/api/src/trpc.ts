@@ -2,12 +2,15 @@
 // here without a circular-evaluation trap: the trpcInit import below runs
 // before any feature router, and the re-exports resolve through to it.
 
+import { coverageRouter } from './features/coverage/router';
+import { dataRouter } from './features/data/router';
 import { diaryRouter } from './features/diary/router';
 import { foodsRouter } from './features/foods/router';
 import { plansRouter } from './features/plans/router';
 import { progressRouter } from './features/progress/router';
 import { recipesRouter } from './features/recipes/router';
 import { settingsRouter } from './features/settings/router';
+import { trackersRouter } from './features/trackers/router';
 import { weeklyRouter } from './features/weekly/router';
 import { weightRouter } from './features/weight/router';
 import { workoutsRouter } from './features/workouts/router';
@@ -31,6 +34,9 @@ export const appRouter = router({
   progress: progressRouter,
   recipes: recipesRouter,
   workouts: workoutsRouter,
+  coverage: coverageRouter,
+  data: dataRouter,
+  trackers: trackersRouter,
   weekly: weeklyRouter,
   // forge:feature-routers — the feature generator registers feature routers above this line
 });

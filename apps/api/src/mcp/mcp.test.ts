@@ -82,6 +82,8 @@ const V1_TOOLS = [
   'search_foods',
   'get_food',
   'log_food',
+  'log_water',
+  'log_fast',
 ].sort();
 
 // the hand-checked synthetic week (AC4): flat 80.0 kg weigh-ins every day and
@@ -127,7 +129,7 @@ describe('MCP v1 surface', () => {
       clientInfo: { name: 'vitest', version: '0.0.0' },
     })) as { serverInfo: { name: string; version: string }; instructions?: string };
     expect(result.serverInfo.name).toBe('healthforge');
-    expect(result.serverInfo.version).toBe('0.5.0');
+    expect(result.serverInfo.version).toBe('0.6.0');
     expect(result.instructions).toBe(COACH_INSTRUCTIONS);
   });
 
@@ -137,13 +139,17 @@ describe('MCP v1 surface', () => {
     expect(COACH_INSTRUCTIONS).toContain('YYYY-MM-DD'); // date convention
     expect(COACH_INSTRUCTIONS).toContain('today/nowLocal'); // trust the server clock
     expect(COACH_INSTRUCTIONS).toContain('log_weight retries are safe'); // idempotency list
-    expect(COACH_INSTRUCTIONS).toContain('NOT retry-safe'); // log_food double-log warning
+    expect(COACH_INSTRUCTIONS).toContain('NOT retry-safe'); // log_food/water double-log warning
     expect(COACH_INSTRUCTIONS).toContain('never invent kcal'); // refusal boundary
     expect(COACH_INSTRUCTIONS).toContain("hasn't confirmed"); // two-step push
     expect(COACH_INSTRUCTIONS).toContain('No medical advice'); // refusal boundary
     // P3: the workout push rides the same idempotency + review rails
     expect(COACH_INSTRUCTIONS).toContain('push_workout_plan');
     expect(COACH_INSTRUCTIONS).toContain('workout completion');
+    // P6: the small trackers' honest retry semantics + the summary roll-ups
+    expect(COACH_INSTRUCTIONS).toContain('log_food and log_water are NOT retry-safe');
+    expect(COACH_INSTRUCTIONS).toContain('log_fast start is idempotent');
+    expect(COACH_INSTRUCTIONS).toContain('water + fasting roll-ups');
   });
 
   it('lists the v1 tool surface exactly', async () => {
@@ -193,14 +199,19 @@ describe('MCP v1 surface', () => {
     expect(series.latest?.kg).toBe(80.1);
   });
 
-  it('get_day_status flags a fresh install: no plan, no weigh-ins', async () => {
+  it('get_day_status flags a fresh install: no plan, no weigh-ins, empty trackers', async () => {
     const status = await callOk<{
       today: string;
       targets: unknown;
+      water: { ml: number; goalMl: number };
+      fast: { startedAtMs: number } | null;
       codes: Array<{ code: string; severity: string }>;
     }>(app, 'get_day_status', {});
     expect(status.today).toBe(TODAY);
     expect(status.targets).toBeNull();
+    // P6: the day status speaks the trackers' honest zero state
+    expect(status.water).toEqual({ ml: 0, goalMl: 2_500 });
+    expect(status.fast).toBeNull();
     const codes = status.codes.map((c) => c.code);
     expect(codes).toContain('no_active_plan');
     expect(codes).toContain('stale_weight_log');
@@ -291,6 +302,79 @@ describe('MCP v1 surface', () => {
       grams: 100,
     });
     expect(twoModes).toContain('exactly one');
+  });
+
+  it('log_water logs 500 ml; a repeat honestly double-logs; the day status carries the total', async () => {
+    // AC1's chat half: log_water over MCP logs 500 ml
+    const first = await callOk<{ id: number; ml: number; date: string }>(app, 'log_water', {
+      ml: 500,
+    });
+    expect(first.ml).toBe(500);
+    expect(first.date).toBe(TODAY);
+
+    // NOT retry-safe, honestly: a repeated call adds another glass
+    const second = await callOk<{ id: number; ml: number }>(app, 'log_water', { ml: 500 });
+    expect(second.id).not.toBe(first.id);
+    const rows = db.$client.prepare('SELECT COUNT(*) AS c FROM water_entries').get() as {
+      c: number;
+    };
+    expect(rows.c).toBe(2);
+
+    // the day status carries today's total against the settings goal
+    const status = await callOk<{ water: { ml: number; goalMl: number } }>(
+      app,
+      'get_day_status',
+      {},
+    );
+    expect(status.water.ml).toBe(1_000);
+    expect(status.water.goalMl).toBe(2_500); // the code default
+  });
+
+  it('log_fast round-trips: idempotent start, open fast in day status, end → history with duration', async () => {
+    // AC2's chat half: start with a named protocol
+    const started = await callOk<{
+      fast: { id: number; protocol: string; endedAtMs: number | null };
+      alreadyOpen: boolean;
+      note: string;
+    }>(app, 'log_fast', { action: 'start', protocol: '16-8' });
+    expect(started.fast.protocol).toBe('16-8');
+    expect(started.fast.endedAtMs).toBeNull();
+    expect(started.alreadyOpen).toBe(false);
+
+    // idempotent per open fast: a repeat (even with another protocol)
+    // returns the SAME running fast, unchanged
+    const repeat = await callOk<{
+      fast: { id: number; protocol: string };
+      alreadyOpen: boolean;
+    }>(app, 'log_fast', { action: 'start', protocol: '36h' });
+    expect(repeat.fast.id).toBe(started.fast.id);
+    expect(repeat.fast.protocol).toBe('16-8'); // unchanged, not overwritten
+    expect(repeat.alreadyOpen).toBe(true);
+    const fastRows = db.$client.prepare('SELECT COUNT(*) AS c FROM fasts').get() as { c: number };
+    expect(fastRows.c).toBe(1);
+
+    // the open fast is visible in get_day_status (AC2)
+    const mid = await callOk<{
+      fast: { protocol: string; elapsedMin: number } | null;
+    }>(app, 'get_day_status', {});
+    expect(mid.fast).not.toBeNull();
+    expect(mid.fast?.protocol).toBe('16-8');
+    expect(mid.fast?.elapsedMin).toBeGreaterThanOrEqual(0);
+
+    // end → a history entry with a duration
+    const ended = await callOk<{
+      id: number;
+      endedAtMs: number;
+      durationMin: number | null;
+    }>(app, 'log_fast', { action: 'end' });
+    expect(ended.endedAtMs).toBeGreaterThan(0);
+    expect(ended.durationMin).toBeGreaterThanOrEqual(0);
+
+    // no open fast remains; a double-end is an honest error, never an invention
+    const after = await callOk<{ fast: null }>(app, 'get_day_status', {});
+    expect(after.fast).toBeNull();
+    const doubleEnd = await callErr(app, 'log_fast', { action: 'end' });
+    expect(doubleEnd).toContain('no open fast');
   });
 
   it('the Sunday loop: seeded week → hand-checked summary → push → one active enforced', async () => {

@@ -8,6 +8,7 @@
 // manage virtual tables (spec §4).
 
 import type {
+  FastProtocol,
   LoggedExercise,
   MacroTargets,
   PerDayTargets,
@@ -445,4 +446,57 @@ export const recipeIngredientMap = sqliteTable(
       .$defaultFn(() => new Date()),
   },
   (t) => [index('recipe_ingredient_map_recipe_idx').on(t.recipeId)],
+);
+
+// ---- the P6 small trackers (FR-6/FR-7, spec §5/§2.9) ----
+//
+// Deliberately tiny: fasting is a log with a live timer (null end = running,
+// enforced one-open by a partial unique index — the plans' pattern), water
+// is a pure append log (daily total derived, never stored as truth). No
+// streaks, no badges, no zone screens.
+
+export const fasts = sqliteTable(
+  'fasts',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id').notNull().default(1),
+    // timestamp_ms — the live timer is now − startedAt
+    startedAt: integer('started_at', { mode: 'timestamp_ms' }).notNull(),
+    // null = the fast is running (spec §5: "Null end = running timer")
+    endedAt: integer('ended_at', { mode: 'timestamp_ms' }),
+    // a preset key or 'custom' — informational label only, nothing enforces
+    // the duration (FAST_PROTOCOLS in shared/schemas/trackers.ts)
+    protocol: text('protocol').$type<FastProtocol>().notNull().default('custom'),
+    notes: text('notes'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [
+    // one running fast at a time — startFast's idempotency is backed by the
+    // DB, not just the service (the mealforge one-active pattern)
+    uniqueIndex('fasts_one_open').on(t.profileId).where(sql`${t.endedAt} IS NULL`),
+    index('fasts_profile_started_idx').on(t.profileId, t.startedAt),
+  ],
+);
+
+export const waterEntries = sqliteTable(
+  'water_entries',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id').notNull().default(1),
+    // user-local calendar date, "YYYY-MM-DD" — the day the glass counts on
+    date: text('date').notNull(),
+    ml: real('ml').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [index('water_entries_date_idx').on(t.date)],
 );
