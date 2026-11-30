@@ -10,11 +10,10 @@
 //   3. typo net — trigram-OR recall of the query's trigrams, then a bounded
 //      edit-distance filter ("chikcen" → "chicken breast")
 
-import type { FoodProvenance } from '@healthforge/shared/schemas';
+import type { FoodProvenance, FoodSource } from '@healthforge/shared/schemas';
 import type { Db } from '../../db/client';
 
-export type FoodSource = 'usda' | 'off' | 'user';
-export type { FoodProvenance };
+export type { FoodProvenance, FoodSource };
 
 export interface FoodRow {
   id: number;

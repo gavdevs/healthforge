@@ -10,6 +10,7 @@ import { bodyLimit } from 'hono/body-limit';
 import type { Db } from './db/client';
 import { createFoodApi } from './features/foodapi';
 import type { FoodApi } from './features/foodapi/types';
+import { defaultMealforgeClient, type MealforgeClient } from './features/mealforge/client';
 import { resolveStoredPath } from './features/progress/photoStore';
 import { ingestPhoto } from './features/progress/service';
 import { createMcpServer } from './mcp/server';
@@ -19,8 +20,14 @@ import { appRouter, type Context } from './trpc';
 export interface BuildAppOptions {
   /** injected in tests; defaults to the env-configured live clients */
   foodApi?: FoodApi;
-  /** where progress photos land (spec §2.8: next to the SQLite file) */
+  /** where progress photos live (spec §2.8: next to the SQLite file) */
   photosDir?: string;
+  /**
+   * The mealforge bridge client (FR-11): defaults to MEALFORGE_URL's client,
+   * null when unset. Pass a stub in tests; pass null to force-disable even
+   * when the environment carries a URL.
+   */
+  mealforge?: MealforgeClient | null;
 }
 
 /** Content types the media route serves — stored files are re-encoded JPEGs,
@@ -40,6 +47,9 @@ export function buildApp(db: Db, opts: BuildAppOptions = {}): Hono {
   const app = new Hono();
   const foodApi = opts.foodApi ?? createFoodApi();
   const photosDir = opts.photosDir ?? defaultPhotosDir();
+  // FR-11's config gate: MEALFORGE_URL set → the bridge exists (tools, routes,
+  // web); unset → null and the whole bridge is hidden
+  const mealforge = opts.mealforge !== undefined ? opts.mealforge : defaultMealforgeClient();
 
   app.onError(errorHandler);
 
@@ -47,7 +57,7 @@ export function buildApp(db: Db, opts: BuildAppOptions = {}): Hono {
   // request so concurrent client calls can't interleave.
   app.all('/mcp', async (c) => {
     const transport = new StreamableHTTPTransport();
-    await createMcpServer(db, foodApi).connect(transport);
+    await createMcpServer(db, foodApi, { mealforge }).connect(transport);
     return transport.handleRequest(c);
   });
 
@@ -56,7 +66,13 @@ export function buildApp(db: Db, opts: BuildAppOptions = {}): Hono {
     '/trpc/*',
     trpcServer({
       router: appRouter,
-      createContext: async ({ req }): Promise<Context> => ({ req, db, foodApi, photosDir }),
+      createContext: async ({ req }): Promise<Context> => ({
+        req,
+        db,
+        foodApi,
+        photosDir,
+        mealforge,
+      }),
     }),
   );
 

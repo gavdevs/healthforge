@@ -5,6 +5,8 @@
 import type {
   CustomFoodInput,
   FoodCard,
+  FoodProvenance,
+  FoodSource,
   LiveFood,
   LiveSourceResult,
   Per100gValuesInput,
@@ -16,7 +18,6 @@ import { TRPCError } from '@trpc/server';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client';
 import { foods } from '../../db/schema';
-
 import type { ApiFoodDraft, FoodApi, SourceOutcome } from '../foodapi/types';
 import {
   BARCODE_RE,
@@ -28,8 +29,7 @@ import {
 } from './fts';
 
 export type { FoodRow } from './fts';
-export type FoodSource = 'usda' | 'off' | 'user';
-export type FoodProvenance = 'lab' | 'label' | 'user';
+export type { FoodProvenance, FoodSource };
 
 // ---- row mapping ----
 

@@ -21,7 +21,7 @@ import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-or
 export interface EntrySnapshot {
   name: string;
   brand: string | null;
-  provenance: 'lab' | 'label' | 'user';
+  provenance: 'lab' | 'label' | 'user' | 'recipe';
   nutrientCount: number;
   /** per-100g values the entry was computed from; null for quick entries */
   per100g: Per100gValues | null;
@@ -374,3 +374,75 @@ export const settings = sqliteTable('settings', {
     .notNull()
     .$defaultFn(() => new Date()),
 });
+
+// ---- the mealforge bridge (FR-11, spec §5/§8) ----
+//
+// mealforge stays the recipe base, unchanged; `recipes` is HealthForge's
+// read-only mirror of one chef recipe plus the mapping state. Nutrition does
+// NOT live here — a completed mapping upserts a `foods` row (source
+// 'recipe', sourceRef 'mealforge:<id>', provenance 'recipe') and this table
+// links to it via foodId.
+
+export const recipes = sqliteTable(
+  'recipes',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id').notNull().default(1),
+    // the mealforge recipe id — the bridge's stable join key (Coach quotes
+    // this id in chat; re-imports upsert on it)
+    mealforgeRecipeId: integer('mealforge_recipe_id').notNull(),
+    title: text('title').notNull(),
+    servings: integer('servings').notNull(),
+    // the owner's one-time finished-pot weigh-in — his measurement, not
+    // Chef's data, so re-syncs preserve it (spec §8.3)
+    cookedWeightGrams: real('cooked_weight_grams'),
+    // 'needs-mapping' | 'mapped' — mapped only when every line carries a
+    // food + grams; recomputed on every save and re-sync
+    matchState: text('match_state').notNull().default('needs-mapping'),
+    syncedAt: integer('synced_at', { mode: 'timestamp_ms' }).notNull(),
+    // the computed recipe-provenance food (set by the first completed
+    // mapping; re-maps upsert the same foods row)
+    foodId: integer('food_id').references(() => foods.id),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [
+    // one mirror per mealforge recipe per profile — import is retry-safe and
+    // re-import re-syncs in place
+    uniqueIndex('recipes_profile_mealforge_unique').on(t.profileId, t.mealforgeRecipeId),
+  ],
+);
+
+// One row per mealforge ingredient line — the owner's manual mapping (spec
+// §5 `recipe_ingredient_map`). ingredientText is the rendered line mealforge
+// serves ("1.5 lb ground beef") and doubles as the re-sync reconciliation
+// key: unchanged text keeps its mapping, changed text re-maps (spec §8.5).
+export const recipeIngredientMap = sqliteTable(
+  'recipe_ingredient_map',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    recipeId: integer('recipe_id')
+      .notNull()
+      .references(() => recipes.id, { onDelete: 'cascade' }),
+    ingredientText: text('ingredient_text').notNull(),
+    // mealforge's quantity + unit verbatim ("1.5", "lb") — the mapping
+    // screen's grams parser consumes these; null quantity = "to taste"
+    quantity: real('quantity'),
+    unit: text('unit'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    // the owner's mapping — both null until he saves one
+    foodId: integer('food_id').references(() => foods.id),
+    grams: real('grams'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [index('recipe_ingredient_map_recipe_idx').on(t.recipeId)],
+);

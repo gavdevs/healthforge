@@ -27,10 +27,10 @@ describe('domain migrations', () => {
     const applied = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
       c: number;
     };
-    expect(applied.c).toBe(6);
+    expect(applied.c).toBe(7);
 
-    // the P4 schema generation marker
-    expect(db.$client.pragma('user_version', { simple: true })).toBe(5);
+    // the P5 schema generation marker
+    expect(db.$client.pragma('user_version', { simple: true })).toBe(6);
 
     const names = tableNames(db);
     // P1 domain tables
@@ -47,6 +47,10 @@ describe('domain migrations', () => {
     }
     // P4 progress half: dated entries, pose-tagged photos, tape metrics
     for (const t of ['progress_entries', 'progress_photos', 'body_metrics']) {
+      expect(names).toContain(t);
+    }
+    // P5 mealforge bridge: the recipe mirror + the owner's ingredient map
+    for (const t of ['recipes', 'recipe_ingredient_map']) {
       expect(names).toContain(t);
     }
     // FTS5 virtual tables + sync triggers (raw SQL migration 0002)
@@ -157,6 +161,23 @@ describe('domain migrations', () => {
         )
         .run(),
     ).toThrow(/UNIQUE/);
+  });
+
+  it('enforces the bridge mirror unique (P5) — one row per mealforge recipe', () => {
+    const db = createDb(':memory:');
+    migrateDb(db, MIGRATIONS);
+    const ts = 'unixepoch() * 1000';
+
+    const insertMirror = (mealforgeId: number): void => {
+      db.$client
+        .prepare(
+          `INSERT INTO recipes (mealforge_recipe_id, title, servings, synced_at, created_at, updated_at) VALUES (${mealforgeId}, 'Chili', 4, ${ts}, ${ts}, ${ts})`,
+        )
+        .run();
+    };
+    insertMirror(58);
+    expect(() => insertMirror(58)).toThrow(/UNIQUE/); // re-import upserts, never duplicates
+    insertMirror(59); // a different recipe is fine
   });
 
   it('keeps both FTS indexes in sync through insert, update, and delete', async () => {

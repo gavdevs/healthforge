@@ -127,7 +127,7 @@ describe('MCP v1 surface', () => {
       clientInfo: { name: 'vitest', version: '0.0.0' },
     })) as { serverInfo: { name: string; version: string }; instructions?: string };
     expect(result.serverInfo.name).toBe('healthforge');
-    expect(result.serverInfo.version).toBe('0.4.0');
+    expect(result.serverInfo.version).toBe('0.5.0');
     expect(result.instructions).toBe(COACH_INSTRUCTIONS);
   });
 

@@ -5,10 +5,12 @@ import { isValidDateKey } from '../utils/dates';
 // Food domain schemas — consumed by the API's tRPC inputs and shared by the
 // web for result-shaping (spec §5 `foods` row, §2.1 provenance tiers).
 
-export const FoodSourceSchema = z.enum(['usda', 'off', 'user']);
+// 'recipe' arrives with the P5 bridge: a mapped mealforge recipe becomes a
+// food row keyed by sourceRef 'mealforge:<id>'
+export const FoodSourceSchema = z.enum(['usda', 'off', 'user', 'recipe']);
 export type FoodSource = z.infer<typeof FoodSourceSchema>;
 
-export const FoodProvenanceSchema = z.enum(['lab', 'label', 'user']);
+export const FoodProvenanceSchema = z.enum(['lab', 'label', 'user', 'recipe']);
 export type FoodProvenance = z.infer<typeof FoodProvenanceSchema>;
 
 /** Nonneg, finite, and not NaN — guard against API junk before it hits SQLite. */

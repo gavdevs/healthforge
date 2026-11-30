@@ -15,12 +15,14 @@
 
 import type {
   LogFoodInput,
+  LogMealforgeRecipeInput,
   PushNutritionPlanInput,
   PushWorkoutPlanInput,
   WeightLogInput,
 } from '@healthforge/shared/schemas';
 import {
   DateKeySchema,
+  LogMealforgeRecipeSchema,
   MealTypeSchema,
   PushNutritionPlanSchema,
   PushWorkoutPlanSchema,
@@ -39,6 +41,7 @@ import {
   searchLocal,
   selectFood,
 } from '../features/foods/service';
+import { defaultMealforgeClient, type MealforgeClient } from '../features/mealforge/client';
 import {
   completeNutritionPlan,
   getActiveNutritionPlan,
@@ -46,6 +49,7 @@ import {
   planWeekAdherence,
   pushNutritionPlan,
 } from '../features/plans/service';
+import { importRecipe, logRecipe } from '../features/recipes/service';
 import { listTimeOffWindows } from '../features/timeoff/service';
 import { dayStatus, nextBestAction, weeklySummary } from '../features/weekly/service';
 import { logWeight, weightSeries } from '../features/weight/service';
@@ -60,8 +64,10 @@ function appUrl(): string {
 }
 
 // The instructions block (§6 craft notes). Kept under 2,000 chars — a unit
-// test enforces the budget so coach context stays cheap.
-const COACH_INSTRUCTIONS = `HealthForge coach loop — the app records; you decide.
+// test enforces the budget so coach context stays cheap. The bridge variant
+// (MEALFORGE_URL set) appends the recipe-tool retry semantics; unset, the
+// bridge is hidden entirely and the block stays the base text (FR-11).
+const COACH_INSTRUCTIONS_BASE = `HealthForge coach loop — the app records; you decide.
 
 DATES: everything runs on the user's local calendar day ("YYYY-MM-DD"). Every status/summary response carries today/nowLocal from the server — trust them, never compute dates from your own clock. Map "today"/"yesterday" through the response's today. Never log a date the user did not mention.
 
@@ -70,6 +76,19 @@ IDEMPOTENCY: log_weight retries are safe (one weigh-in per day; a repeat replace
 REFUSALS: never invent kcal or macros — search_foods first and pick a real food; if you can't find it, say so and ask. Never edit or delete history without explicit confirmation. Never push a plan the user hasn't confirmed in chat: propose the targets, push on their yes (two-step). No medical advice — you coach a healthy adult's nutrition; refer medical questions to a professional. Progress photos are deliberately unreachable over MCP.
 
 REVIEW: get_weekly_summary returns adherence, weight trend + rate, an expenditure estimate, suggested targets with flags, and workout completion (sessions done vs planned this week). When it says insufficient data, don't push a number — ask for logging instead. The engine's numbers are suggestions; your rationale is stored with the plan.`;
+
+const BRIDGE_INSTRUCTIONS = `
+
+RECIPES: import_mealforge_recipe(recipeId) mirrors a chef recipe needs-mapping — the owner maps its ingredients in the web app's Recipes section; never guess or offer a mapping yourself. Import is retry-safe: a repeat re-syncs the mirror in place (his mapping and logged history untouched). log_mealforge_recipe logs grams off the scale or portions of a MAPPED recipe to a meal occasion and is NOT retry-safe — a repeat double-logs, so confirm the amount before calling.`;
+
+export function coachInstructions(opts: { mealforge: boolean }): string {
+  return opts.mealforge
+    ? `${COACH_INSTRUCTIONS_BASE}${BRIDGE_INSTRUCTIONS}`
+    : COACH_INSTRUCTIONS_BASE;
+}
+
+/** The base (bridge-disabled) block — the variant tests pin against. */
+export const COACH_INSTRUCTIONS = coachInstructions({ mealforge: false });
 
 type ToolResult = {
   [x: string]: unknown;
@@ -104,11 +123,25 @@ const MacroTargetsShape = {
 
 const Kgs = z.number().finite().positive().min(20).max(400);
 
-export function createMcpServer(db: Db, foodApi: FoodApi): McpServer {
+export interface CreateMcpServerOptions {
+  /**
+   * The mealforge bridge client (FR-11): defaults to MEALFORGE_URL's client,
+   * null when unset — and null hides the bridge tools entirely. Injectable
+   * like foodApi so the test suite never touches the network.
+   */
+  mealforge?: MealforgeClient | null;
+}
+
+export function createMcpServer(
+  db: Db,
+  foodApi: FoodApi,
+  opts: CreateMcpServerOptions = {},
+): McpServer {
+  const mealforge = opts.mealforge !== undefined ? opts.mealforge : defaultMealforgeClient();
   const server = new McpServer(
-    { name: 'healthforge', version: '0.4.0' },
+    { name: 'healthforge', version: '0.5.0' },
     {
-      instructions: COACH_INSTRUCTIONS,
+      instructions: coachInstructions({ mealforge: mealforge !== null }),
     },
   );
 
@@ -121,10 +154,10 @@ export function createMcpServer(db: Db, foodApi: FoodApi): McpServer {
         'App name, phase, and the APP_URL to share with the user when they want to see the dashboard.',
       inputSchema: {},
     },
-    // the phase label says "progress" rather than "photos" on purpose: no
-    // MCP output should so much as mention photos (the P4 fence) — the
-    // instructions block's refusal sentence is the one allowed mention
-    () => toolCall(() => ({ name: 'healthforge', phase: 'P4 progress', appUrl: appUrl() })),
+    // the phase label says "bridge" — no photo vocabulary anywhere near the
+    // MCP surface (the P4 fence), and the instructions block's refusal
+    // sentence stays the one allowed mention
+    () => toolCall(() => ({ name: 'healthforge', phase: 'P5 bridge', appUrl: appUrl() })),
   );
 
   // ---- plan lifecycle (FR-8) ----
@@ -524,7 +557,64 @@ export function createMcpServer(db: Db, foodApi: FoodApi): McpServer {
       }),
   );
 
+  // ---- the mealforge bridge (FR-11) — registered only when MEALFORGE_URL
+  // is configured; unset, the entire bridge is hidden and the surface stays
+  // exactly the 16-tool base. Neither tool can touch photos, plans, or the
+  // engine — mapping is a human-in-the-loop web job by design (§8).
+  if (mealforge !== null) {
+    server.registerTool(
+      'import_mealforge_recipe',
+      {
+        title: 'Import a mealforge recipe',
+        description:
+          "Mirror a chef recipe from mealforge (read-only) so it becomes trackable: it lands needs-mapping with every ingredient line, and the owner maps the lines to foods + grams once in the web app's Recipes section. Retry-safe: a repeat re-syncs the same mirror in place — his mapping and every logged entry stay untouched; a changed ingredient line alone returns to needs-mapping. Returns the mirror, the lines, and the match state.",
+        inputSchema: {
+          mealforgeRecipeId: z.number().int().positive(),
+        },
+      },
+      (args) =>
+        toolCall(async () => {
+          const result = await importRecipe(db, mealforge, {
+            mealforgeRecipeId: args.mealforgeRecipeId,
+          });
+          return {
+            recipe: result.recipe,
+            resynced: result.resynced,
+            ingredients: result.rows.map((r) => ({
+              line: r.ingredientText,
+              mappedFood: r.mappedFood?.name ?? null,
+              grams: r.grams,
+            })),
+            note:
+              result.recipe.matchState === 'mapped'
+                ? "already mapped — this re-sync preserved the owner's mapping (any changed ingredient line is needs-mapping again)"
+                : 'needs-mapping — the owner maps its ingredients in the web Recipes section once; logging stays closed until then',
+          };
+        }),
+    );
+
+    server.registerTool(
+      'log_mealforge_recipe',
+      {
+        title: 'Log a mapped recipe by grams or portions',
+        description:
+          'Log what the user actually ate from a mealforge recipe: grams off the kitchen scale or portions, to a meal occasion. recipeId is the mealforge recipe id (the same id import_mealforge_recipe takes). The recipe must be mapped first — an unmapped recipe refuses with a pointer to the web mapping screen. NOT retry-safe: a repeated call double-logs.',
+        inputSchema: {
+          date: DateKeySchema.optional(),
+          mealType: MealTypeSchema,
+          recipeId: z.number().int().positive(),
+          grams: z.number().finite().positive().max(100_000).optional(),
+          portions: z.number().finite().positive().max(100).optional(),
+        },
+      },
+      (args) =>
+        toolCall(async () => {
+          // re-parse through the shared schema for the grams/portions xor
+          const input = LogMealforgeRecipeSchema.parse(args) as LogMealforgeRecipeInput;
+          return logRecipe(db, input);
+        }),
+    );
+  }
+
   return server;
 }
-
-export { COACH_INSTRUCTIONS };

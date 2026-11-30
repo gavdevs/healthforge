@@ -5,6 +5,7 @@ export * from './engine';
 export * from './foods';
 export * from './plans';
 export * from './progress';
+export * from './recipes';
 export * from './settings';
 export * from './timeoff';
 export * from './weight';

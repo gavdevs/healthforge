@@ -6,6 +6,7 @@ import { diaryRouter } from './features/diary/router';
 import { foodsRouter } from './features/foods/router';
 import { plansRouter } from './features/plans/router';
 import { progressRouter } from './features/progress/router';
+import { recipesRouter } from './features/recipes/router';
 import { settingsRouter } from './features/settings/router';
 import { weeklyRouter } from './features/weekly/router';
 import { weightRouter } from './features/weight/router';
@@ -28,6 +29,7 @@ export const appRouter = router({
   settings: settingsRouter,
   plans: plansRouter,
   progress: progressRouter,
+  recipes: recipesRouter,
   workouts: workoutsRouter,
   weekly: weeklyRouter,
   // forge:feature-routers — the feature generator registers feature routers above this line
