@@ -253,12 +253,16 @@ function RecipeMappingSheet({
   // The alive-ref (not the effect cleanup) guards the in-flight prefill: the
   // cleanup would fire on this effect's own setRows and cancel it.
   const alive = useRef(true);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // restored in the mount body: dev's React.StrictMode runs every effect's
+    // cleanup once right after the first mount (the simulated remount) —
+    // without this restore the ref would sit false and each in-flight
+    // prefill would bail, leaving the sheet bare in the dev stack
+    alive.current = true;
+    return () => {
       alive.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
   useEffect(() => {
     if (!view.data || rows !== null) return;
     const initial: RowState[] = view.data.rows.map((row) => ({
