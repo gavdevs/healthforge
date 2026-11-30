@@ -6,12 +6,20 @@ import { trpcServer } from '@hono/trpc-server';
 import { Hono } from 'hono';
 
 import type { Db } from './db/client';
+import { createFoodApi } from './features/foodapi';
+import type { FoodApi } from './features/foodapi/types';
 import { createMcpServer } from './mcp/server';
 import { errorHandler } from './middleware/errorHandler';
 import { appRouter, type Context } from './trpc';
 
-export function buildApp(db: Db): Hono {
+export interface BuildAppOptions {
+  /** injected in tests; defaults to the env-configured live clients */
+  foodApi?: FoodApi;
+}
+
+export function buildApp(db: Db, opts: BuildAppOptions = {}): Hono {
   const app = new Hono();
+  const foodApi = opts.foodApi ?? createFoodApi();
 
   app.onError(errorHandler);
 
@@ -28,7 +36,7 @@ export function buildApp(db: Db): Hono {
     '/trpc/*',
     trpcServer({
       router: appRouter,
-      createContext: async ({ req }): Promise<Context> => ({ req, db }),
+      createContext: async ({ req }): Promise<Context> => ({ req, db, foodApi }),
     }),
   );
 

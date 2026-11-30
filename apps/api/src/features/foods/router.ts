@@ -1,0 +1,71 @@
+// tRPC surface for foods: cache-first search, live merge, cache-on-selection,
+// custom foods, recents/favorites, and the external request log.
+
+import { z } from 'zod';
+
+import { BarcodeSchema, CustomFoodInputSchema, UpdateCustomFoodSchema } from '@healthforge/shared/schemas';
+
+import { publicProcedure, router } from '../../trpcInit';
+import * as svc from './service';
+
+const SearchQueryInput = z.object({ query: z.string().trim().min(1).max(200) });
+
+const LimitInput = z.object({ limit: z.number().int().positive().max(100).optional() });
+
+export const foodsRouter = router({
+  /** instant, zero-network: FTS + barcode over everything you've picked */
+  searchLocal: publicProcedure.input(SearchQueryInput).query(({ ctx, input }) =>
+    svc.searchLocal(ctx.db, input.query),
+  ),
+
+  /** USDA + OFF in parallel; per-source availability flags, never throws */
+  searchLive: publicProcedure.input(SearchQueryInput).query(({ ctx, input }) =>
+    svc.searchLive(ctx.db, ctx.foodApi, input.query),
+  ),
+
+  /** cache-on-selection: authoritative re-fetch, idempotent upsert */
+  select: publicProcedure
+    .input(
+      z.object({
+        source: z.enum(['usda', 'off']),
+        sourceRef: z.string().trim().min(1).max(64),
+      }),
+    )
+    .mutation(({ ctx, input }) => svc.selectFood(ctx.db, ctx.foodApi, input)),
+
+  get: publicProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .query(({ ctx, input }) => {
+      const row = svc.getFoodRow(ctx.db, input.id);
+      return { ...svc.rowToCard(row), micros: row.micros };
+    }),
+
+  recents: publicProcedure.input(LimitInput).query(({ ctx, input }) =>
+    svc.recents(ctx.db, input.limit ?? 12),
+  ),
+
+  favorites: publicProcedure.input(LimitInput).query(({ ctx, input }) =>
+    svc.favorites(ctx.db, input.limit ?? 24),
+  ),
+
+  setFavorite: publicProcedure
+    .input(z.object({ id: z.number().int().positive(), favorite: z.boolean() }))
+    .mutation(({ ctx, input }) => svc.setFavorite(ctx.db, input.id, input.favorite)),
+
+  createCustom: publicProcedure.input(CustomFoodInputSchema).mutation(({ ctx, input }) =>
+    svc.createCustomFood(ctx.db, input),
+  ),
+
+  updateCustom: publicProcedure.input(UpdateCustomFoodSchema).mutation(({ ctx, input }) =>
+    svc.updateCustomFood(ctx.db, input),
+  ),
+
+  /** every external attempt, newest first (NFR-3 transparency + AC evidence) */
+  externalLog: publicProcedure.query(({ ctx }) => ctx.foodApi.externalCalls()),
+
+  /** manual barcode entry field uses the same resolution path as scanning will */
+  barcode: publicProcedure.input(z.object({ barcode: BarcodeSchema })).query(async ({ ctx, input }) => {
+    const local = await svc.searchLocal(ctx.db, input.barcode);
+    return { cached: local.results, barcode: input.barcode };
+  }),
+});

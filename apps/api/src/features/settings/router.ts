@@ -1,0 +1,28 @@
+// tRPC surface for settings: the diary's goals bar, trend tunables, and the
+// weight display unit. (The Coach-pushed plan lifecycle is P2 — this stays a
+// simple settings level.)
+
+import { z } from 'zod';
+
+import { SetGoalsSchema, TrendConfigSchema, WeightUnitSchema } from '@healthforge/shared/schemas';
+
+import { publicProcedure, router } from '../../trpcInit';
+import * as svc from './service';
+
+export const settingsRouter = router({
+  getGoals: publicProcedure.query(({ ctx }) => svc.getGoals(ctx.db)),
+
+  setGoals: publicProcedure.input(SetGoalsSchema).mutation(({ ctx, input }) => svc.setGoals(ctx.db, input)),
+
+  getTrendConfig: publicProcedure.query(({ ctx }) => svc.getTrendConfig(ctx.db)),
+
+  setTrendConfig: publicProcedure.input(TrendConfigSchema).mutation(({ ctx, input }) =>
+    svc.setTrendConfig(ctx.db, input),
+  ),
+
+  getUnits: publicProcedure.query(({ ctx }) => svc.getWeightUnit(ctx.db)),
+
+  setWeightUnit: publicProcedure.input(z.object({ unit: WeightUnitSchema })).mutation(({ ctx, input }) =>
+    svc.setWeightUnit(ctx.db, input.unit),
+  ),
+});

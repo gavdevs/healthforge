@@ -2,7 +2,13 @@
 // here without a circular-evaluation trap: the trpcInit import below runs
 // before any feature router, and the re-exports resolve through to it.
 
+import { diaryRouter } from './features/diary/router';
+import { foodsRouter } from './features/foods/router';
+import { settingsRouter } from './features/settings/router';
+import { weightRouter } from './features/weight/router';
 import { publicProcedure, router } from './trpcInit';
+
+// forge:feature-imports — the feature generator inserts router imports above this line
 
 export type { Context } from './trpcInit';
 export { publicProcedure, router } from './trpcInit';
@@ -12,14 +18,11 @@ export const appRouter = router({
   health: publicProcedure.query((): { status: string } => {
     return { status: 'ok' };
   }),
-  // P0 placeholder proving the typed client wiring end-to-end — the web
-  // dashboard renders its response. Replaced by real procedures from P1.
-  hello: publicProcedure.query((): { app: string; message: string } => {
-    return {
-      app: 'healthforge',
-      message: 'HealthForge is alive — tRPC client wiring works.',
-    };
-  }),
+  foods: foodsRouter,
+  diary: diaryRouter,
+  weight: weightRouter,
+  settings: settingsRouter,
+  // forge:feature-routers — the feature generator registers feature routers above this line
 });
 
 export type AppRouter = typeof appRouter;

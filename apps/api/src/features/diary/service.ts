@@ -1,0 +1,397 @@
+// The food diary (FR-1): day view, occasions, grams-first logging with the
+// snapshot rule, quick-add, copy meal/day. Entries capture nutrition at log
+// time — later food-DB edits never rewrite history (spec §5).
+
+import { eq } from 'drizzle-orm';
+import { TRPCError } from '@trpc/server';
+
+import type { Db } from '../../db/client';
+import { diaryEntries, type EntrySnapshot } from '../../db/schema';
+import type {
+  CopyDayInput,
+  CopyMealInput,
+  LogFoodInput,
+  MealType,
+  QuickAddInput,
+  UpdateEntryInput,
+} from '@healthforge/shared/schemas';
+import { MEAL_TYPES } from '@healthforge/shared/schemas';
+import type { Goals } from '@healthforge/shared/schemas';
+import type { MacroTotals, MicroVector } from '@healthforge/shared/utils';
+import { scaleMicros, scalePer100g, sumMicroVectors, sumTotals } from '@healthforge/shared/utils';
+
+import { bumpUsage, getFoodRow, type FoodProvenance, type FoodRow } from '../foods/service';
+import { getGoals } from '../settings/service';
+
+type MealTotalsMap = Record<MealType, MacroTotals>;
+
+export interface DiaryEntryView {
+  id: number;
+  date: string;
+  mealType: MealType;
+  foodId: number | null;
+  quantityKind: 'grams' | 'portion' | 'quick';
+  grams: number | null;
+  portionName: string | null;
+  name: string;
+  brand: string | null;
+  provenance: FoodProvenance;
+  nutrientCount: number;
+  kcal: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  fiberG: number;
+  sugarG: number;
+  sodiumMg: number;
+}
+
+export interface DayView {
+  date: string;
+  goals: Goals;
+  meals: Record<MealType, DiaryEntryView[]>;
+  totals: MacroTotals;
+  mealTotals: MealTotalsMap;
+  microTotals: MicroVector;
+  entryCount: number;
+}
+
+interface EntryRow {
+  id: number;
+  date: string;
+  meal_type: MealType;
+  food_id: number | null;
+  quantity_kind: 'grams' | 'portion' | 'quick';
+  grams: number | null;
+  portion_name: string | null;
+  snapshot: EntrySnapshot;
+  kcal: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  fiber_g: number;
+  sugar_g: number;
+  sodium_mg: number;
+}
+
+const ENTRY_COLUMNS =
+  'id, date, meal_type, food_id, quantity_kind, grams, portion_name, snapshot, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sodium_mg';
+
+function entryRows(db: Db, where: string, params: unknown[]): EntryRow[] {
+  const raw = db.$client
+    .prepare(`SELECT ${ENTRY_COLUMNS} FROM diary_entries WHERE ${where} ORDER BY created_at ASC, id ASC`)
+    .all(...params) as Array<EntryRow & { snapshot: unknown }>;
+  // raw better-sqlite3 reads do not apply drizzle's JSON-mode parsing
+  return raw.map((r) => ({ ...r, snapshot: parseSnapshot(r.snapshot) }));
+}
+
+function parseSnapshot(value: unknown): EntrySnapshot {
+  if (typeof value !== 'string') return value as EntrySnapshot;
+  try {
+    return JSON.parse(value) as EntrySnapshot;
+  } catch {
+    return { name: '?', brand: null, provenance: 'user', nutrientCount: 0, per100g: null, micros: {} };
+  }
+}
+
+function toView(row: EntryRow): DiaryEntryView {
+  return {
+    id: row.id,
+    date: row.date,
+    mealType: row.meal_type,
+    foodId: row.food_id,
+    quantityKind: row.quantity_kind,
+    grams: row.grams,
+    portionName: row.portion_name,
+    name: row.snapshot.name,
+    brand: row.snapshot.brand,
+    provenance: row.snapshot.provenance,
+    nutrientCount: row.snapshot.nutrientCount,
+    kcal: row.kcal,
+    proteinG: row.protein_g,
+    carbsG: row.carbs_g,
+    fatG: row.fat_g,
+    fiberG: row.fiber_g,
+    sugarG: row.sugar_g,
+    sodiumMg: row.sodium_mg,
+  };
+}
+
+function macroOf(row: EntryRow): MacroTotals {
+  return {
+    kcal: row.kcal,
+    proteinG: row.protein_g,
+    carbsG: row.carbs_g,
+    fatG: row.fat_g,
+    fiberG: row.fiber_g,
+    sugarG: row.sugar_g,
+    sodiumMg: row.sodium_mg,
+  };
+}
+
+function emptyMeals(): Record<MealType, DiaryEntryView[]> {
+  return {
+    breakfast: [],
+    lunch: [],
+    dinner: [],
+    snack: [],
+  };
+}
+
+function emptyTotals(): MacroTotals {
+  return { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fiberG: 0, sugarG: 0, sodiumMg: 0 };
+}
+
+export async function getDay(db: Db, date: string): Promise<DayView> {
+  const rows = entryRows(db, 'date = ?', [date]);
+  const meals = emptyMeals();
+  const mealTotals: MealTotalsMap = {
+    breakfast: emptyTotals(),
+    lunch: emptyTotals(),
+    dinner: emptyTotals(),
+    snack: emptyTotals(),
+  };
+  const micros: MicroVector[] = [];
+
+  for (const row of rows) {
+    meals[row.meal_type].push(toView(row));
+    mealTotals[row.meal_type] = sumTotals([mealTotals[row.meal_type]!, macroOf(row)]);
+    // micros scale by grams from the log-time snapshot; quick entries have none
+    if (row.quantity_kind !== 'quick' && row.grams !== null && row.snapshot.per100g !== null) {
+      micros.push(scaleMicros(row.snapshot.micros, row.grams));
+    }
+  }
+
+  return {
+    date,
+    goals: await getGoals(db),
+    meals,
+    totals: sumTotals(Object.values(mealTotals)),
+    mealTotals,
+    microTotals: sumMicroVectors(micros),
+    entryCount: rows.length,
+  };
+}
+
+function snapshotOfFood(food: FoodRow): EntrySnapshot {
+  return {
+    name: food.name,
+    brand: food.brand,
+    provenance: food.provenance,
+    nutrientCount: food.nutrient_count,
+    per100g: {
+      kcal: food.kcal,
+      proteinG: food.protein_g,
+      carbsG: food.carbs_g,
+      fatG: food.fat_g,
+      fiberG: food.fiber_g,
+      sugarG: food.sugar_g,
+      sodiumMg: food.sodium_mg,
+    },
+    micros: food.micros,
+  };
+}
+
+/** Resolve a portion name (case-insensitive) against the food's portions. */
+function resolvePortion(food: FoodRow, portionName: string): { name: string; grams: number } {
+  const wanted = portionName.trim().toLowerCase();
+  const portion = food.portions.find((p) => p.name.toLowerCase() === wanted);
+  if (!portion) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: `"${portionName}" is not one of this food's portions (${food.portions.map((p) => p.name).join(', ') || 'none'})`,
+    });
+  }
+  return portion;
+}
+
+export async function logFood(db: Db, input: LogFoodInput): Promise<DiaryEntryView> {
+  const food = getFoodRow(db, input.foodId);
+
+  let grams: number;
+  let portionName: string | null = null;
+  if (input.quantity.kind === 'grams') {
+    grams = input.quantity.grams;
+  } else {
+    const portion = resolvePortion(food, input.quantity.portionName);
+    grams = portion.grams;
+    portionName = portion.name;
+  }
+
+  const snapshot = snapshotOfFood(food);
+  const totals = scalePer100g(snapshot.per100g ?? {}, grams);
+  const result = await db
+    .insert(diaryEntries)
+    .values({
+      date: input.date,
+      mealType: input.mealType,
+      foodId: food.id,
+      quantityKind: input.quantity.kind,
+      grams,
+      portionName,
+      snapshot,
+      kcal: totals.kcal,
+      proteinG: totals.proteinG,
+      carbsG: totals.carbsG,
+      fatG: totals.fatG,
+      fiberG: totals.fiberG,
+      sugarG: totals.sugarG,
+      sodiumMg: totals.sodiumMg,
+    })
+    .returning({ id: diaryEntries.id });
+
+  await bumpUsage(db, food.id); // recents follow what you actually log
+
+  const row = entryRows(db, 'id = ?', [result[0]!.id])[0]!;
+  return toView(row);
+}
+
+export async function logQuickAdd(db: Db, input: QuickAddInput): Promise<DiaryEntryView> {
+  const snapshot: EntrySnapshot = {
+    name: input.name,
+    brand: null,
+    provenance: 'user',
+    nutrientCount: 0,
+    per100g: null,
+    micros: {},
+  };
+  const result = await db
+    .insert(diaryEntries)
+    .values({
+      date: input.date,
+      mealType: input.mealType,
+      foodId: null,
+      quantityKind: 'quick',
+      grams: null,
+      portionName: null,
+      snapshot,
+      kcal: input.kcal,
+      proteinG: input.proteinG,
+      carbsG: input.carbsG,
+      fatG: input.fatG,
+      fiberG: input.fiberG,
+      sugarG: input.sugarG,
+      sodiumMg: input.sodiumMg,
+    })
+    .returning({ id: diaryEntries.id });
+  const row = entryRows(db, 'id = ?', [result[0]!.id])[0]!;
+  return toView(row);
+}
+
+function entryById(db: Db, id: number): EntryRow {
+  const row = entryRows(db, 'id = ?', [id])[0];
+  if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: `diary entry ${id} not found` });
+  return row;
+}
+
+export async function updateEntry(db: Db, input: UpdateEntryInput): Promise<DiaryEntryView> {
+  const entry = entryById(db, input.id);
+  if (input.mealType === undefined && input.quantity === undefined) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: 'nothing to update' });
+  }
+
+  let quantityKind = entry.quantity_kind;
+  let grams = entry.grams;
+  let portionName = entry.portion_name;
+  let totals = macroOf(entry);
+
+  if (input.quantity !== undefined) {
+    if (entry.quantity_kind === 'quick') {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'quick entries carry totals directly — delete and re-add instead of editing a quantity',
+      });
+    }
+    if (input.quantity.kind === 'grams') {
+      quantityKind = 'grams';
+      grams = input.quantity.grams;
+      portionName = null;
+    } else {
+      const food = entry.food_id !== null ? getFoodRow(db, entry.food_id) : null;
+      if (!food) throw new TRPCError({ code: 'BAD_REQUEST', message: 'entry has no food to resolve portions from' });
+      const portion = resolvePortion(food, input.quantity.portionName);
+      quantityKind = 'portion';
+      grams = portion.grams;
+      portionName = portion.name;
+    }
+    // recompute from the LOG-TIME snapshot — current food values never
+    // rewrite what the entry was logged against (snapshot rule)
+    totals = scalePer100g(entry.snapshot.per100g ?? {}, grams ?? 0);
+  }
+
+  await db
+    .update(diaryEntries)
+    .set({
+      mealType: input.mealType ?? entry.meal_type,
+      quantityKind,
+      grams,
+      portionName,
+      kcal: totals.kcal,
+      proteinG: totals.proteinG,
+      carbsG: totals.carbsG,
+      fatG: totals.fatG,
+      fiberG: totals.fiberG,
+      sugarG: totals.sugarG,
+      sodiumMg: totals.sodiumMg,
+      updatedAt: new Date(),
+    })
+    .where(eq(diaryEntries.id, input.id));
+
+  return toView(entryById(db, input.id));
+}
+
+export async function deleteEntry(db: Db, id: number): Promise<void> {
+  const entry = entryById(db, id);
+  await db.delete(diaryEntries).where(eq(diaryEntries.id, entry.id));
+}
+
+async function copyEntries(
+  db: Db,
+  rows: EntryRow[],
+  toDate: string,
+  toMealType: MealType,
+): Promise<number> {
+  if (rows.length === 0) return 0;
+  await db.insert(diaryEntries).values(
+    rows.map((r) => ({
+      date: toDate,
+      mealType: toMealType,
+      foodId: r.food_id,
+      quantityKind: r.quantity_kind,
+      grams: r.grams,
+      portionName: r.portion_name,
+      snapshot: r.snapshot,
+      kcal: r.kcal,
+      proteinG: r.protein_g,
+      carbsG: r.carbs_g,
+      fatG: r.fat_g,
+      fiberG: r.fiber_g,
+      sugarG: r.sugar_g,
+      sodiumMg: r.sodium_mg,
+    })),
+  );
+  return rows.length;
+}
+
+export async function copyMeal(db: Db, input: CopyMealInput): Promise<{ copied: number }> {
+  const rows = entryRows(db, 'date = ? AND meal_type = ?', [input.fromDate, input.mealType]);
+  const copied = await copyEntries(db, rows, input.toDate, input.mealType);
+  return { copied };
+}
+
+export async function copyDay(db: Db, input: CopyDayInput): Promise<{ copied: number }> {
+  const rows = entryRows(db, 'date = ?', [input.fromDate]);
+  let copied = 0;
+  for (const mealType of MEAL_TYPES) {
+    const mealRows = rows.filter((r) => r.meal_type === mealType);
+    copied += await copyEntries(db, mealRows, input.toDate, mealType);
+  }
+  return { copied };
+}
+
+export async function entryCountForDate(db: Db, date: string): Promise<number> {
+  const row = db.$client
+    .prepare('SELECT COUNT(*) AS c FROM diary_entries WHERE date = ?')
+    .get(date) as { c: number };
+  return row.c;
+}

@@ -98,6 +98,7 @@ export type CustomFoodInput = z.infer<typeof CustomFoodInputSchema>;
 export const UpdateCustomFoodSchema = CustomFoodInputSchema.extend({
   id: z.number().int().positive(),
 });
+export type UpdateCustomFoodInput = z.infer<typeof UpdateCustomFoodSchema>;
 
 export const BarcodeSchema = z
   .string()
