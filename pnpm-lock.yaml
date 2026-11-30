@@ -152,6 +152,13 @@ importers:
       zod:
         specifier: ^4.4.3
         version: 4.6.7
+    devDependencies:
+      fast-check:
+        specifier: ^4.8.0
+        version: 4.11.0
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.12(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/ui: {}
 

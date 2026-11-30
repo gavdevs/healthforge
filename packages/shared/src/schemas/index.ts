@@ -1,4 +1,6 @@
-// Shared Zod schemas go here — domain schemas (foods, diary entries, plans,
-// workouts) arrive with the phases that need them. P0 ships the export
-// surface only, so both apps already import from '@healthforge/shared/schemas'.
-export {};
+// Shared Zod schemas — the API's tRPC inputs and the web's result shapes both
+// import from here (spec §5 row shapes, FR-1/2/3/4 inputs).
+export * from './diary';
+export * from './foods';
+export * from './settings';
+export * from './weight';

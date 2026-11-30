@@ -1,0 +1,106 @@
+import { z } from 'zod';
+
+import { isValidDateKey } from '../utils/dates';
+
+// Food domain schemas — consumed by the API's tRPC inputs and shared by the
+// web for result-shaping (spec §5 `foods` row, §2.1 provenance tiers).
+
+export const FoodSourceSchema = z.enum(['usda', 'off', 'user']);
+export type FoodSource = z.infer<typeof FoodSourceSchema>;
+
+export const FoodProvenanceSchema = z.enum(['lab', 'label', 'user']);
+export type FoodProvenance = z.infer<typeof FoodProvenanceSchema>;
+
+/** Nonneg, finite, and not NaN — guard against API junk before it hits SQLite. */
+const nutr = z.number().finite().nonnegative();
+
+/** Per-100g core values; label data legitimately lacks fields. */
+export const Per100gSchema = z.object({
+  kcal: nutr.nullish(),
+  proteinG: nutr.nullish(),
+  carbsG: nutr.nullish(),
+  fatG: nutr.nullish(),
+  fiberG: nutr.nullish(),
+  sugarG: nutr.nullish(),
+  sodiumMg: nutr.nullish(),
+});
+export type Per100gValuesInput = z.infer<typeof Per100gSchema>;
+
+export const PortionSchema = z.object({
+  name: z.string().min(1).max(64),
+  grams: z.number().finite().positive().max(100_000),
+});
+export type Portion = z.infer<typeof PortionSchema>;
+
+export const MicroEntrySchema = z.object({
+  name: z.string().min(1),
+  unit: z.string().min(1).max(16),
+  value: z.number().finite().nonnegative(),
+});
+
+/** A food row as the UI consumes it (search results, recents, detail). */
+export const FoodCardSchema = z.object({
+  id: z.number().int(),
+  source: FoodSourceSchema,
+  sourceRef: z.string().nullable(),
+  barcode: z.string().nullable(),
+  name: z.string(),
+  brand: z.string().nullable(),
+  provenance: FoodProvenanceSchema,
+  nutrientCount: z.number().int().nonnegative(),
+  per100g: Per100gSchema,
+  portions: z.array(PortionSchema),
+  isFavorite: z.boolean(),
+  verified: z.boolean(),
+  /** only set on detail fetches, not list rows */
+  micros: z.record(z.string(), MicroEntrySchema).optional(),
+});
+export type FoodCard = z.infer<typeof FoodCardSchema>;
+
+/**
+ * A live (uncached) search result. Enough to badge the row and, on selection,
+ * re-fetch the authoritative detail — selection always re-fetches, so this
+ * preview never becomes the stored nutrition data.
+ */
+export const LiveFoodSchema = z.object({
+  source: z.enum(['usda', 'off']),
+  sourceRef: z.string(),
+  name: z.string(),
+  brand: z.string().nullable(),
+  barcode: z.string().nullable(),
+  provenance: FoodProvenanceSchema,
+  nutrientCount: z.number().int().nonnegative(),
+  per100g: Per100gSchema,
+  portions: z.array(PortionSchema),
+  /** true when the same source+ref is already in the local cache */
+  cached: z.boolean(),
+});
+export type LiveFood = z.infer<typeof LiveFoodSchema>;
+
+export const LiveSourceResultSchema = z.object({
+  source: z.enum(['usda', 'off']),
+  available: z.boolean(),
+  /** human-readable reason when unavailable (timeout, 503, DNS, disabled) */
+  unavailableReason: z.string().nullable(),
+  results: z.array(LiveFoodSchema),
+});
+export type LiveSourceResult = z.infer<typeof LiveSourceResultSchema>;
+
+/** A food the user creates in-app (FR-3). */
+export const CustomFoodInputSchema = z.object({
+  name: z.string().min(1).max(200),
+  brand: z.string().max(120).nullish(),
+  per100g: Per100gSchema,
+  portions: z.array(PortionSchema).max(20).default([]),
+});
+export type CustomFoodInput = z.infer<typeof CustomFoodInputSchema>;
+
+export const UpdateCustomFoodSchema = CustomFoodInputSchema.extend({
+  id: z.number().int().positive(),
+});
+
+export const BarcodeSchema = z
+  .string()
+  .regex(/^\d{8,14}$/, 'barcode is 8–14 digits');
+
+export const DateKeySchema = z.string().refine(isValidDateKey, 'expected YYYY-MM-DD');

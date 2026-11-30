@@ -1,4 +1,7 @@
-// Shared utility functions go here. Engine math (trend weight, expenditure,
-// guardrails — master spec §7) will live in this package so the web, MCP,
-// and tests all use the identical implementation.
-export {};
+// Shared utility functions. Trend-weight math (spec §7, trend only — the
+// expenditure engine is P2), calendar-date helpers, and per-100g nutrient
+// math live here so the API, the web, and the tests all use the identical
+// implementation.
+export * from './dates';
+export * from './nutrition';
+export * from './trendWeight';
