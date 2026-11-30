@@ -55,8 +55,8 @@ P2.
   injectable food-clients object (tests inject fakes).
 - **Explicitly out of scope (P2+ non-goals):** new MCP tools, plan lifecycle, the
   expenditure engine and its guardrails, workouts, photos, the mealforge bridge, camera
-  barcode scanning, the LP3 app, multi-user auth, and the micronutrient *coverage* (DV/DRI)
-  view — P1 ships the micronutrient *day totals* panel only.
+  barcode scanning, the LP3 app, multi-user auth, and the micronutrient _coverage_ (DV/DRI)
+  view — P1 ships the micronutrient _day totals_ panel only.
 
 ## Verification stance
 

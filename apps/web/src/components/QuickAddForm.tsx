@@ -10,13 +10,11 @@ function NumField({
   value,
   onChange,
   unit,
-  autoFocus,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   unit: string;
-  autoFocus?: boolean;
 }): React.ReactElement {
   return (
     <label className="flex items-center gap-2 rounded-xl border border-line bg-card px-3 py-2">
@@ -26,7 +24,6 @@ function NumField({
         inputMode="decimal"
         min={0}
         step="any"
-        autoFocus={autoFocus}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="w-full bg-transparent text-right font-quant focus:outline-none"
@@ -84,7 +81,7 @@ export function QuickAddForm({
         maxLength={120}
         className="w-full rounded-xl border border-line bg-card px-3 py-2.5 text-sm focus:border-pulse focus:outline-none"
       />
-      <NumField label="kcal" value={kcal} onChange={setKcal} unit="kcal" autoFocus />
+      <NumField label="kcal" value={kcal} onChange={setKcal} unit="kcal" />
       <NumField label="protein" value={protein} onChange={setProtein} unit="g" />
       <NumField label="carbs" value={carbs} onChange={setCarbs} unit="g" />
       <NumField label="fat" value={fat} onChange={setFat} unit="g" />
