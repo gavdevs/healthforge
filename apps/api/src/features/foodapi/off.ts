@@ -162,11 +162,35 @@ export function productToDraft(p: z.infer<typeof ProductSchema>): ApiFoodDraft |
 }
 
 export interface OffClientDeps {
-  /** e.g. https://us.openfoodfacts.org */
+  /** country host, e.g. https://us.openfoodfacts.org */
   baseUrl: string;
+  /** last-resort host when the country host is having a 503 wave */
+  fallbackBase?: string;
   timeoutMs: number;
   log: RequestLog;
   fetchImpl?: typeof fetch;
+}
+
+/**
+ * OFF's endpoints flap host-by-host (observed live 2026-11-29: the country
+ * host 503-waved while world answered, and an hour earlier the reverse), so
+ * search walks a host × endpoint chain, one attempt per rung — the next rung
+ * IS the retry. Barcode walks the same shape over the product endpoints.
+ */
+function searchUrls(query: string, hosts: string[]): string[] {
+  const terms = encodeURIComponent(query);
+  return hosts.flatMap((base) => [
+    `${base}/api/v2/search?search_terms=${terms}&fields=${SEARCH_FIELDS}&page_size=8`,
+    `${base}/cgi/search.pl?search_terms=${terms}&json=1&page_size=8`,
+  ]);
+}
+
+function barcodeUrls(code: string, hosts: string[]): string[] {
+  const enc = encodeURIComponent(code);
+  return hosts.flatMap((base) => [
+    `${base}/api/v3/product/${enc}.json?fields=${SEARCH_FIELDS}`,
+    `${base}/api/v2/product/${enc}.json?fields=${SEARCH_FIELDS}`,
+  ]);
 }
 
 export class OffClient {
@@ -176,76 +200,60 @@ export class OffClient {
     return this.deps.fetchImpl ?? fetch;
   }
 
+  private get hosts(): string[] {
+    const world = this.deps.fallbackBase ?? 'https://world.openfoodfacts.org';
+    return this.deps.baseUrl === world ? [world] : [this.deps.baseUrl, world];
+  }
+
   async search(query: string): Promise<SourceOutcome<ApiFoodDraft[]>> {
-    const v2Url =
-      `${this.deps.baseUrl}/api/v2/search?search_terms=${encodeURIComponent(query)}` +
-      `&fields=${SEARCH_FIELDS}&page_size=8`;
-    const v2 = await fetchJson(v2Url, {
-      source: 'off',
-      log: this.deps.log,
-      timeoutMs: this.deps.timeoutMs,
-      fetchImpl: this.fetchImpl,
-    });
-
-    let payload: unknown = v2.ok ? v2.json : null;
-    let failure: string | null = v2.ok ? null : v2.reason;
-
-    if (!v2.ok) {
-      // legacy fallback — battle-tested endpoint, observed carrying the load
-      // while the modern search endpoints 503'd (2026-11-29)
-      const legacyUrl =
-        `${this.deps.baseUrl}/cgi/search.pl?search_terms=${encodeURIComponent(query)}` +
-        `&json=1&page_size=8`;
-      const legacy = await fetchJson(legacyUrl, {
+    let lastReason = 'OFF search unavailable';
+    for (const url of searchUrls(query, this.hosts)) {
+      const res = await fetchJson(url, {
         source: 'off',
         log: this.deps.log,
         timeoutMs: this.deps.timeoutMs,
         fetchImpl: this.fetchImpl,
+        maxRetries: 0, // the next rung in the chain is the retry
       });
-      if (legacy.ok) {
-        payload = legacy.json;
-        failure = null;
+      if (res.ok) {
+        const parsed = SearchResponseSchema.safeParse(res.json);
+        if (parsed.success) {
+          const drafts = parsed.data.products
+            .map(productToDraft)
+            .filter((d): d is ApiFoodDraft => d !== null);
+          return { ok: true, value: drafts };
+        }
+        lastReason = 'unrecognized OFF search response';
       } else {
-        failure = `v2 search: ${v2.reason}; legacy search: ${legacy.reason}`;
+        lastReason = res.reason;
       }
     }
-
-    if (payload === null) return { ok: false, reason: failure ?? 'OFF search unavailable' };
-    const parsed = SearchResponseSchema.safeParse(payload);
-    if (!parsed.success) return { ok: false, reason: 'unrecognized OFF search response' };
-    const drafts = parsed.data.products
-      .map(productToDraft)
-      .filter((d): d is ApiFoodDraft => d !== null);
-    return { ok: true, value: drafts };
+    return { ok: false, reason: `OFF search endpoints all failed (last: ${lastReason})` };
   }
 
   async barcode(code: string): Promise<SourceOutcome<ApiFoodDraft | null>> {
-    const v3Url = `${this.deps.baseUrl}/api/v3/product/${encodeURIComponent(code)}.json?fields=${SEARCH_FIELDS}`;
-    const v3 = await fetchJson(v3Url, {
-      source: 'off',
-      log: this.deps.log,
-      timeoutMs: this.deps.timeoutMs,
-      fetchImpl: this.fetchImpl,
-    });
-
-    let payload: unknown | null = v3.ok ? v3.json : null;
-    if (!v3.ok) {
-      const v2Url = `${this.deps.baseUrl}/api/v2/product/${encodeURIComponent(code)}.json?fields=${SEARCH_FIELDS}`;
-      const v2 = await fetchJson(v2Url, {
+    let lastReason = 'OFF barcode lookup unavailable';
+    for (const url of barcodeUrls(code, this.hosts)) {
+      const res = await fetchJson(url, {
         source: 'off',
         log: this.deps.log,
         timeoutMs: this.deps.timeoutMs,
         fetchImpl: this.fetchImpl,
+        maxRetries: 0,
       });
-      if (v2.ok) payload = v2.json;
-      else return { ok: false, reason: `v3: ${v3.reason}; v2: ${v2.reason}` };
+      if (!res.ok) {
+        lastReason = res.reason;
+        continue;
+      }
+      const parsed = BarcodeResponseSchema.safeParse(res.json);
+      if (!parsed.success) {
+        lastReason = 'unrecognized OFF product response';
+        continue;
+      }
+      const product = parsed.data.product;
+      if (!product) return { ok: true, value: null }; // not found is an answer
+      return { ok: true, value: productToDraft(product) }; // thin products yield null honestly
     }
-
-    const parsed = BarcodeResponseSchema.safeParse(payload);
-    if (!parsed.success) return { ok: false, reason: 'unrecognized OFF product response' };
-    const product = parsed.data.product;
-    if (!product) return { ok: true, value: null }; // not found is an answer
-    const draft = productToDraft(product);
-    return { ok: true, value: draft }; // thin products yield null honestly
+    return { ok: false, reason: `OFF product endpoints all failed (last: ${lastReason})` };
   }
 }

@@ -91,6 +91,57 @@ describe('OFF client (mock server, real sockets)', () => {
     expect(draft.micros['off:salt']?.unit).toBe('g');
   });
 
+  it('walks the host chain: country 503s fall through to the world host', async () => {
+    // the country host 503s every search rung; the world host answers
+    const country = await startMockServer(() => HTML_503);
+    const world = await startMockServer((req) => {
+      if (req.url.startsWith('/api/v2/search'))
+        return jsonResponse(200, fixture('off-search-v2.json'));
+      return HTML_503;
+    });
+    try {
+      const chained = new OffClient({
+        baseUrl: country.url,
+        fallbackBase: world.url,
+        timeoutMs: 1000,
+        log,
+      });
+      const res = await chained.search('chicken breast');
+      expect(res.ok).toBe(true);
+      if (!res.ok) return;
+      expect(res.value.length).toBeGreaterThan(0);
+      // two rungs burned on the country host before world answered
+      expect(country.requests.length).toBe(2);
+      const worldPaths = world.requests.map((r) => r.url.split('?')[0]);
+      expect(worldPaths).toContain('/api/v2/search');
+    } finally {
+      await country.close();
+      await world.close();
+    }
+  });
+
+  it('reports honestly when every rung in the chain fails', async () => {
+    const deadA = await startMockServer(() => HTML_503);
+    const deadB = await startMockServer(() => HTML_503);
+    try {
+      const deadClient = new OffClient({
+        baseUrl: deadA.url,
+        fallbackBase: deadB.url,
+        timeoutMs: 300,
+        log,
+      });
+      const res = await deadClient.search('chicken breast');
+      expect(res.ok).toBe(false);
+      if (res.ok) return;
+      expect(res.reason).toMatch(/all failed/i);
+      // one attempt per rung: v2 + legacy on each of the two hosts
+      expect(deadA.requests.length + deadB.requests.length).toBe(4);
+    } finally {
+      await deadA.close();
+      await deadB.close();
+    }
+  });
+
   it('barcode not found is a valid null, not an error', async () => {
     const res = await client.barcode('9999999999999');
     expect(res.ok).toBe(true);

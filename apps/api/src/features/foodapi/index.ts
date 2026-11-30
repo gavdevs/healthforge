@@ -49,6 +49,8 @@ export function createFoodApi(opts: FoodApiOptions = {}): FoodApi {
     timeoutMs: timeoutMs('OFF_TIMEOUT_MS'),
     log,
   };
+  if (env.OFF_FALLBACK_BASE?.trim())
+    offDeps.fallbackBase = env.OFF_FALLBACK_BASE.trim().replace(/\/$/, '');
   if (opts.fetchImpl) offDeps.fetchImpl = opts.fetchImpl;
   const off = new OffClient(offDeps);
 

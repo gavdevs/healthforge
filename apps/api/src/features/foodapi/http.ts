@@ -22,7 +22,9 @@ export type JsonOutcome =
   | { ok: true; status: number; json: unknown }
   | { ok: false; status: number | null; reason: string };
 
-const RETRY_STATUS = new Set([503, 429]);
+/** 503 gets one backoff retry (OFF's maintenance pages, FDC blips). 429
+ * does not — retrying a rate limit inside the same window only burns quota. */
+const RETRY_STATUS = new Set([503]);
 const RETRY_DELAY_MS = 350;
 
 function isJsonBody(text: string): boolean {
@@ -125,7 +127,7 @@ async function fetchOnce(
   }
 }
 
-/** Global-fetch JSON with timeout, one 503/429 retry, and request logging. */
+/** Global-fetch JSON with timeout, backoff retries on 503, request logging. */
 export async function fetchJson(
   url: string,
   opts: {
@@ -136,16 +138,25 @@ export async function fetchJson(
     headers?: Record<string, string>;
     timeoutMs: number;
     fetchImpl?: typeof fetch;
+    /** extra attempts after the first when the status is retryable */
+    maxRetries?: number;
   },
 ): Promise<JsonOutcome> {
   const method = opts.method ?? 'GET';
   const init = buildInit(method, opts.headers, opts.body);
   const fetchImpl = opts.fetchImpl ?? fetch;
+  const maxRetries = opts.maxRetries ?? 1;
 
-  const first = await fetchOnce(url, init, opts.timeoutMs, opts.source, opts.log, fetchImpl);
-  if (first.ok || !RETRY_STATUS.has(first.status ?? 0)) return first;
-  await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
-  return fetchOnce(url, init, opts.timeoutMs, opts.source, opts.log, fetchImpl);
+  let outcome = await fetchOnce(url, init, opts.timeoutMs, opts.source, opts.log, fetchImpl);
+  for (
+    let attempt = 0;
+    attempt < maxRetries && !outcome.ok && RETRY_STATUS.has(outcome.status ?? 0);
+    attempt++
+  ) {
+    await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+    outcome = await fetchOnce(url, init, opts.timeoutMs, opts.source, opts.log, fetchImpl);
+  }
+  return outcome;
 }
 
 function lookupWithDohFallback(doh: DoHResolver): LookupFunction {
@@ -262,9 +273,9 @@ function nodeJsonOnce(
 }
 
 /**
- * node:http(s) JSON with the DoH-aware lookup, timeout, one 503/429 retry,
- * and request logging. `http://` bases work too (local mock servers in tests,
- * proxies in the field).
+ * node:http(s) JSON with the DoH-aware lookup, timeout, backoff retries on
+ * 503, and request logging. `http://` bases work too (local mock servers in
+ * tests, proxies in the field).
  */
 export async function nodeJson(
   url: string,
@@ -276,13 +287,21 @@ export async function nodeJson(
     body?: unknown;
     headers?: Record<string, string>;
     timeoutMs: number;
+    maxRetries?: number;
   },
 ): Promise<JsonOutcome> {
   const method = opts.method ?? 'GET';
   const init = buildInit(method, opts.headers, opts.body);
+  const maxRetries = opts.maxRetries ?? 1;
 
-  const first = await nodeJsonOnce(url, init, opts.timeoutMs, opts.source, opts.log, opts.doh);
-  if (first.ok || !RETRY_STATUS.has(first.status ?? 0)) return first;
-  await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
-  return nodeJsonOnce(url, init, opts.timeoutMs, opts.source, opts.log, opts.doh);
+  let outcome = await nodeJsonOnce(url, init, opts.timeoutMs, opts.source, opts.log, opts.doh);
+  for (
+    let attempt = 0;
+    attempt < maxRetries && !outcome.ok && RETRY_STATUS.has(outcome.status ?? 0);
+    attempt++
+  ) {
+    await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+    outcome = await nodeJsonOnce(url, init, opts.timeoutMs, opts.source, opts.log, opts.doh);
+  }
+  return outcome;
 }
