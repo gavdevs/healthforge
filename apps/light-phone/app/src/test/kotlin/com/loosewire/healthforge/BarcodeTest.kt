@@ -99,7 +99,7 @@ class BarcodeTest {
     }
 
     @Test
-    fun aMissIsAnAnswerWithAnoteAndAttemptsNotAnError() = runBlocking {
+    fun aMissIsAnAnswerWithANoteAndAttemptsNotAnError() = runBlocking {
         HealthForgeClient(server.baseUrl).use { client ->
             val answer = client.lookupBarcode("2000000000011")
             assertTrue(!answer.found)

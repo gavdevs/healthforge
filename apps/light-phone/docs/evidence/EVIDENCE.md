@@ -1,8 +1,10 @@
 # Evidence index — com.loosewire.healthforge on the LP3 AVD (P10 client, P13 scanning)
 
 Device: `mealforge_lpi3_ui_test_v1`, 1080×1240 px @ 420 dpi = **411×472 dp**, Android 14 (API 34),
-stock AOSP image. App installed from `app/build/outputs/apk/debug/app-debug.apk`
-(sha256 `b3261cb12fb736c22ae3885521d6f177f37a336b6e12d1084f86807238201bb7`, Android Debug cert).
+stock AOSP image. App installed from `app/build/outputs/apk/debug/app-debug.apk`; the P10 captures
+below came from the build whose sha256 is
+`b3261cb12fb736c22ae3885521d6f177f37a336b6e12d1084f86807238201bb7`, and each later section pins the
+sha256 of the build it was captured on (Android Debug cert throughout).
 
 Server: live `http://isengard:8091`, reached from the emulator through
 `adb reverse tcp:8091 tcp:8091` → host `socat` → isengard (a stock AVD has no MagicDNS, so the
