@@ -114,6 +114,29 @@ describe('rankLive (P9 source order)', () => {
     expect(ranked[0]?.cached).toBe(true);
   });
 
+  it('places bundled on-device rows at the USDA rank position, collapsing the same fdcId', () => {
+    const bundled = {
+      ...row('usda', 'u1', 'lab', { name: 'chicken breast (bundled)', nutrientCount: 9 }),
+      bundled: true,
+    };
+    const ranked = rankLive(
+      [
+        section('off', [row('off', 'o1', 'label', { name: 'off chicken' })]),
+        section('usda', [row('usda', 'u1', 'lab', { name: 'chicken breast (live)' })]),
+        section('fatsecret', [row('fatsecret', 'f1', 'label', { name: 'fs chicken' })]),
+      ],
+      [bundled],
+    );
+    // FatSecret still first; the bundled USDA row answers for its own fdcId
+    // instead of the live duplicate; OFF still last.
+    expect(ranked.map((r) => `${r.source}:${r.sourceRef}`)).toEqual([
+      'fatsecret:f1',
+      'usda:u1',
+      'off:o1',
+    ]);
+    expect(ranked[1]?.bundled).toBe(true);
+  });
+
   it('tolerates an empty/undefined result set', () => {
     expect(rankLive(undefined)).toEqual([]);
     expect(rankLive([])).toEqual([]);

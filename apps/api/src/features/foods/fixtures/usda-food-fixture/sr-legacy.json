@@ -1,0 +1,19 @@
+[
+  {
+    "fdcId": 2001,
+    "description": "Pork chop, cooked, pan-fried",
+    "dataType": "SR Legacy",
+    "foodCategory": { "id": 7, "description": "Pork Products" },
+    "foodNutrients": [
+      { "nutrient": { "id": 1008, "name": "Energy", "unitName": "kcal" }, "amount": 231 },
+      { "nutrient": { "id": 1003, "name": "Protein", "unitName": "g" }, "amount": 29.4 },
+      { "nutrient": { "id": 1004, "name": "Total lipid (fat)", "unitName": "g" }, "amount": 11.1 },
+      {
+        "nutrient": { "id": 1005, "name": "Carbohydrate, by difference", "unitName": "g" },
+        "amount": 0
+      },
+      { "nutrient": { "id": 1093, "name": "Sodium, Na", "unitName": "mg" }, "amount": 81 }
+    ],
+    "foodPortions": [{ "portionDescription": "1 chop", "gramWeight": 145 }]
+  }
+]

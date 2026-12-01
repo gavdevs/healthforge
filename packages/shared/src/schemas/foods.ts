@@ -81,6 +81,17 @@ export const LiveFoodSchema = z.object({
   portions: z.array(PortionSchema),
   /** true when the same source+ref is already in the local cache */
   cached: z.boolean(),
+  /**
+   * P14: answered from the bundled on-device index instead of the network.
+   * Same identity as a live row (source + sourceRef), different lane.
+   */
+  bundled: z.boolean().optional(),
+  /**
+   * P14: the full micro vector a bundled row carries (the artifact is the
+   * same sourced data the live detail call returns). Live preview rows still
+   * leave this absent — they carry only the search response's nutrients.
+   */
+  micros: z.record(z.string(), MicroEntrySchema).optional(),
 });
 export type LiveFood = z.infer<typeof LiveFoodSchema>;
 

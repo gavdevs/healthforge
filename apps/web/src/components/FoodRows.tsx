@@ -1,4 +1,10 @@
-import type { FoodCard, LiveFood, Per100gValuesInput, Portion } from '@healthforge/shared/schemas';
+import type {
+  FoodCard,
+  LiveFood,
+  PackBarcodeHit,
+  Per100gValuesInput,
+  Portion,
+} from '@healthforge/shared/schemas';
 import { formatPortionLabel } from '@healthforge/shared/utils';
 import { useState } from 'react';
 
@@ -210,6 +216,9 @@ export function LiveFoodRow({
               {food.cached && (
                 <span className="ml-2 text-xs text-pulse-deep">cached — still pickable</span>
               )}
+              {food.bundled === true && (
+                <span className="ml-2 text-xs text-pulse-deep">bundled — on-device</span>
+              )}
             </p>
             <p className="truncate text-xs text-ink-soft">
               <span className="mr-1.5 rounded border border-line bg-paper px-1 py-px text-[0.6rem] font-semibold tracking-wide text-ink-soft uppercase">
@@ -234,6 +243,62 @@ export function LiveFoodRow({
       {portionsOpen && onPickPortion !== undefined && (
         <LiveRowPortions food={food} onPick={(p) => onPickPortion(food, p)} />
       )}
+    </div>
+  );
+}
+
+/**
+ * P14: a barcode answered by the offline GTIN pack. It carries a name, a brand,
+ * kcal per serving and the serving description — nothing else, and never zeros
+ * for macros a label did not state. Two explicit exits: a quick entry with the
+ * known numbers, or continuing the live chain for full macros.
+ */
+export function PackFoodRow({
+  hit,
+  onQuickEntry,
+  onFetchMacros,
+}: {
+  hit: PackBarcodeHit;
+  onQuickEntry: () => void;
+  onFetchMacros?: () => void;
+}): React.ReactElement {
+  return (
+    <div className="flex flex-col rounded-xl border border-dashed border-line bg-card">
+      <div className="flex items-center gap-3 px-3 py-2.5">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{hit.name}</p>
+          <p className="truncate text-xs text-ink-soft">
+            <span className="mr-1.5 rounded border border-line bg-paper px-1 py-px text-[0.6rem] font-semibold tracking-wide text-ink-soft uppercase">
+              USDA pack
+            </span>
+            {[hit.brand, hit.servingDescription]
+              .filter((p) => p !== null && p.length > 0)
+              .join(' · ')}
+          </p>
+        </div>
+        <span className="shrink-0 font-quant text-xs text-ink-soft">
+          {Math.round(hit.kcalPerServing)} kcal/serving
+        </span>
+      </div>
+      <p className="px-3 pb-2 text-[0.7rem] text-ember">kcal only — no macro data</p>
+      <div className="flex flex-wrap gap-1.5 px-3 pb-2.5">
+        <button
+          type="button"
+          onClick={onQuickEntry}
+          className="rounded-full border border-line bg-paper px-2.5 py-1 text-xs text-pulse-deep active:bg-pulse/5"
+        >
+          quick entry with these kcal
+        </button>
+        {onFetchMacros !== undefined && (
+          <button
+            type="button"
+            onClick={onFetchMacros}
+            className="rounded-full border border-line bg-paper px-2.5 py-1 text-xs text-ink-soft active:bg-pulse/5"
+          >
+            fetch full macros
+          </button>
+        )}
+      </div>
     </div>
   );
 }

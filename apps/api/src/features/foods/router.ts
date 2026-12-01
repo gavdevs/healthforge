@@ -16,15 +16,18 @@ const SearchQueryInput = z.object({ query: z.string().trim().min(1).max(200) });
 const LimitInput = z.object({ limit: z.number().int().positive().max(100).optional() });
 
 export const foodsRouter = router({
-  /** instant, zero-network: FTS + barcode over everything you've picked */
+  /**
+   * instant, zero-network: FTS + barcode over everything you've picked, then
+   * P14's verified on-device catalog (`bundled`, badged "bundled — on-device")
+   */
   searchLocal: publicProcedure
     .input(SearchQueryInput)
-    .query(({ ctx, input }) => svc.searchLocal(ctx.db, input.query)),
+    .query(({ ctx, input }) => svc.searchLocal(ctx.db, input.query, 20, ctx.packs)),
 
   /** USDA + OFF in parallel; per-source availability flags, never throws */
   searchLive: publicProcedure
     .input(SearchQueryInput)
-    .query(({ ctx, input }) => svc.searchLive(ctx.db, ctx.foodApi, input.query)),
+    .query(({ ctx, input }) => svc.searchLive(ctx.db, ctx.foodApi, input.query, ctx.packs)),
 
   /** cache-on-selection: authoritative re-fetch, idempotent upsert */
   select: publicProcedure
@@ -34,7 +37,7 @@ export const foodsRouter = router({
         sourceRef: z.string().trim().min(1).max(64),
       }),
     )
-    .mutation(({ ctx, input }) => svc.selectFood(ctx.db, ctx.foodApi, input)),
+    .mutation(({ ctx, input }) => svc.selectFood(ctx.db, ctx.foodApi, input, ctx.packs)),
 
   /**
    * P12: one food's household portions, lazily fetched (cache first, one
@@ -47,7 +50,7 @@ export const foodsRouter = router({
         sourceRef: z.string().trim().min(1).max(64),
       }),
     )
-    .query(({ ctx, input }) => svc.foodPortions(ctx.db, ctx.foodApi, input)),
+    .query(({ ctx, input }) => svc.foodPortions(ctx.db, ctx.foodApi, input, ctx.packs)),
 
   /**
    * P11: exact name+brand cached foods from other sources, offered after a
@@ -106,6 +109,24 @@ export const foodsRouter = router({
    * note that offers a custom food, never an error.
    */
   lookupBarcode: publicProcedure
-    .input(z.object({ barcode: BarcodeSchema }))
-    .query(({ ctx, input }) => svc.resolveBarcode(ctx.db, ctx.foodApi, input.barcode)),
+    .input(
+      z.object({
+        barcode: BarcodeSchema,
+        /** P14: skip the GTIN-pack rung and continue to the live sources */
+        skipPack: z.boolean().optional(),
+      }),
+    )
+    .query(({ ctx, input }) =>
+      svc.resolveBarcode(ctx.db, ctx.foodApi, input.barcode, {
+        packs: ctx.packs,
+        ...(input.skipPack ? { skipPack: true } : {}),
+      }),
+    ),
+
+  /**
+   * P14: the on-device artifacts' state — serving/missing/corrupt, build
+   * date, and dataset versions. The Data page renders this so staleness is
+   * visible, never silent.
+   */
+  packStatus: publicProcedure.query(({ ctx }) => ctx.packs?.status ?? null),
 });
