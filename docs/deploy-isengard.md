@@ -177,6 +177,9 @@ ssh isengard "docker exec dockge sh -c 'cd /mnt/user/appdata/dockge/stacks/healt
 | Container (current digest) | `ghcr.io/gavdevs/healthforge:latest` = `sha256:0ccf5176…` (P12), `Up (healthy)`, restart count 0, `TZ=America/Denver` (`docker exec healthforge date` → MST) |
 | Data mount | bind `/mnt/cache/appdata/healthforge/data → /app/data` (DB + WAL + `photos/`) |
 | `verify-mcp.sh` on the deployed digest | **exit 0, 55 checks PASS** — run against a scratch container of the same image (`--network dockernet`, port 8092, `--tmpfs /app/data`, torn down) so production's diary stayed untouched |
+| Live MCP write over https | `log_food` "Deploy verify — https front door" (120 kcal, snack) → `diary.getDay` returns it and the browser Diary renders **120 kcal / 1,500 ml** on 2026-11-30 |
+| Export round-trip, re-run on the deployed digest | `data.export` over https (28.8 KB, `format: healthforge-export`, `version: 1`, photo-metadata fence) → `data.import` into a scratch container of the same image: 15 foods, 1 diary entry, 1 weigh-in, 3 nutrition plans, 3 workout blocks, 1 fast, 4 water rows restored; that container's day view renders the 120 kcal entry |
+| Data page over https | `/data` renders export + import with the three-source attribution |
 | `http://isengard:8091` | still 200 — the port path remains a working LAN entry point |
 
 `verify-mcp.sh` **writes**, so it was run against production only after the DB
@@ -187,12 +190,13 @@ leftover glass makes it fail on totals, not on a bug).
 
 ## Current contents / resetting to empty
 
-The production DB currently holds verification rows only, all dated **2026-11-30**
-(the `TZ` fix is live, so nothing leaks onto tomorrow's diary day): the
-`verify-mcp.sh` cold run (quick entry "verify ramen" 500 kcal, a weigh-in, two
-nutrition plans + history, two workout blocks, one fast, 2 × 500 ml water) plus
-one `log_food` smoke entry ("Deploy smoke test oats", 320 kcal) and one 250 ml
-`log_water` — 820 kcal and 1,250 ml on today's diary.
+The production DB currently holds verification residue only, all dated
+**2026-11-30** (the `TZ` fix is live, so nothing leaks onto tomorrow's diary
+day): 1 diary entry ("Deploy verify — https front door", 120 kcal, snack,
+id 5), 1 weigh-in (79.9 kg), 4 water rows (1,500 ml), 3 nutrition plans and 3
+workout blocks in history, 1 fast, 15 cached foods, 1 recipe + 12 ingredient
+mappings. Earlier `verify-mcp.sh` rows were cleared when the DB was last reset;
+the entries above are what remain.
 
 To start the owner's real diary from empty:
 
