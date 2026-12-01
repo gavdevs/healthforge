@@ -1,0 +1,13 @@
+{
+  "code": "0009999999999",
+  "errors": [],
+  "product": {
+    "code": "0009999999999",
+    "product_name": "Duschgel - Iris",
+    "brands": "Test Pflege",
+    "nutriments": {},
+    "categories_tags": ["en:non-food-products"]
+  },
+  "status": "success",
+  "status_verbose": "product found"
+}

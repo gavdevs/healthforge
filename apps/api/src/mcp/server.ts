@@ -38,6 +38,7 @@ import { logFood as diaryLogFood, logQuickAdd } from '../features/diary/service'
 import type { FoodApi } from '../features/foodapi/types';
 import {
   getFoodRow,
+  resolveBarcode,
   rowToCard,
   searchLive,
   searchLocal,
@@ -72,13 +73,15 @@ function appUrl(): string {
 // bridge is hidden entirely and the block stays the base text (FR-11).
 const COACH_INSTRUCTIONS_BASE = `HealthForge coach loop — the app records; you decide.
 
-DATES: everything runs on the user's local calendar day ("YYYY-MM-DD"). Every status/summary response carries today/nowLocal — trust them, never compute dates from your own clock. Map "today"/"yesterday" through the response's today. Never log a date the user did not mention.
+DATES: everything runs on the user's local calendar day ("YYYY-MM-DD"). Every status/summary response carries today/nowLocal — trust them, never compute dates from your clock. Never log a date the user did not mention.
 
-IDEMPOTENCY: log_weight retries are safe (one weigh-in per day; a repeat replaces it). push_nutrition_plan and push_workout_plan each archive the previous active plan, so a retry creates a new row — push only on explicit confirmation. log_food and log_water are NOT retry-safe — a repeat double-logs (water: another glass); confirm amounts first. log_fast start is idempotent: a repeat returns the running fast unchanged. log_fast end closes the open fast; none open → an honest error. get_* tools are read-only.
+IDEMPOTENCY: log_weight retries are safe (one per day; a repeat replaces it). push_nutrition_plan and push_workout_plan archive the previous active plan, so a retry creates a new row — push only on explicit confirmation. log_food and log_water are NOT retry-safe — a repeat double-logs (water: another glass); confirm amounts first. log_fast start is idempotent: a repeat returns the running fast unchanged; end closes it, none open → an honest error. get_* tools are read-only.
 
-REFUSALS: never invent kcal or macros — search_foods first; if you can't find it, say so and ask. Never edit or delete history without explicit confirmation. Never push a plan the user hasn't confirmed in chat: propose the targets, push on their yes (two-step). No medical advice — you coach a healthy adult; refer medical questions to a professional. Progress photos are deliberately unreachable over MCP.
+REFUSALS: never invent kcal or macros — search_foods first; if you can't find it, say so and ask. Never edit history without explicit confirmation. Never push a plan the user hasn't confirmed in chat: propose the targets, push on their yes (two-step). No medical advice — refer medical questions to a professional. Progress photos are unreachable over MCP.
 
-REVIEW: get_weekly_summary returns adherence, weight trend + rate, an expenditure estimate, suggested targets with flags, workout completion, and the week's water + fasting roll-ups. When it says insufficient data, don't push a number — ask for logging instead. The engine's numbers are suggestions; your rationale is stored with the plan.`;
+BARCODES: a product code or scan → lookup_barcode (cache → Open Food Facts → FatSecret): one product, per-100 g, portions. A miss means no source knows it — offer a custom food or quick entry, never a guessed label.
+
+REVIEW: get_weekly_summary returns adherence, weight trend + rate, expenditure estimate, suggested targets with flags, workout completion, and water + fasting roll-ups. Insufficient data: don't push a number — ask for logging. Engine numbers are suggestions; rationale rides along.`;
 
 const BRIDGE_INSTRUCTIONS = `
 
@@ -475,6 +478,42 @@ export function createMcpServer(
       toolCall(() => {
         const row = getFoodRow(db, args.id);
         return { ...rowToCard(row), micros: row.micros };
+      }),
+  );
+
+  server.registerTool(
+    'lookup_barcode',
+    {
+      title: 'Look up a product by barcode',
+      description:
+        'Resolve ONE product from a barcode (8–14 digits; UPC-A and EAN-13 both work). Chain: local cache (zero network) → Open Food Facts → FatSecret GTIN-13. Returns the same food shape get_food does — id, per-100g values, named portions, source, sourceRef, provenance, micros — plus which hop answered (via) and any source that could not answer. found: false is an answer, not an error: no source knows that product, so offer a custom food (web: Add food → custom food) or a quick entry instead of guessing. For name searches use search_foods.',
+      inputSchema: {
+        barcode: z.string().trim().min(8).max(14).regex(/^\d+$/, 'barcode is 8–14 digits'),
+      },
+    },
+    (args) =>
+      toolCall(async () => {
+        const resolved = await resolveBarcode(db, foodApi, args.barcode);
+        if (!resolved.found || resolved.food === null) {
+          return {
+            found: false,
+            barcode: resolved.barcode,
+            gtin13: resolved.gtin13,
+            attempts: resolved.attempts,
+            note: resolved.note,
+          };
+        }
+        // exactly get_food's payload under `food`, so the two tools are
+        // interchangeable for anything that logs by id
+        const row = getFoodRow(db, resolved.food.id);
+        return {
+          found: true,
+          barcode: resolved.barcode,
+          gtin13: resolved.gtin13,
+          via: resolved.via,
+          attempts: resolved.attempts,
+          food: { ...rowToCard(row), micros: row.micros },
+        };
       }),
   );
 

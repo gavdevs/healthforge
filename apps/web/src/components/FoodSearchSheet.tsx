@@ -1,7 +1,10 @@
 import type { FoodCard, LiveFood, MealType, Portion } from '@healthforge/shared/schemas';
-import { useEffect, useMemo, useState } from 'react';
+import { BarcodeSchema } from '@healthforge/shared/schemas';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { barcodeScanSupport } from '../lib/barcodeScan';
 import { rankLive } from '../lib/rankLive';
 import { trpc } from '../lib/trpc';
+import { BarcodeScanSheet } from './BarcodeScanSheet';
 import { CustomFoodForm } from './CustomFoodForm';
 import { CachedFoodRow, LiveFoodRow, SourceUnavailableNote } from './FoodRows';
 import { QuantitySheet } from './QuantitySheet';
@@ -39,6 +42,11 @@ export function FoodSearchSheet({
   const [view, setView] = useState<View>({ kind: 'search' });
   const [selectError, setSelectError] = useState<string | null>(null);
   const [alternatives, setAlternatives] = useState<FoodCard[]>([]);
+  const [scanning, setScanning] = useState(false);
+
+  // P9: capability detection, not user-agent sniffing — Chromium answers true,
+  // Safari/Firefox false, and the button simply does not exist there
+  const scanSupport = useMemo(() => barcodeScanSupport(window), []);
 
   // debounce the live half only — local search runs on every keystroke
   useEffect(() => {
@@ -47,18 +55,30 @@ export function FoodSearchSheet({
   }, [query]);
 
   const trimmed = query.trim();
+  // a typed barcode is resolved by the same procedure a scanned one is: the
+  // scan button writes its result into this field, it does not call anything else
+  const barcodeInput = useMemo(() => BarcodeSchema.safeParse(trimmed), [trimmed]);
+  const barcode = barcodeInput.success ? barcodeInput.data : null;
+
   const local = trpc.foods.searchLocal.useQuery(
     { query: trimmed },
-    { enabled: trimmed.length > 0 },
+    { enabled: trimmed.length > 0 && barcode === null },
   );
   // cache-first with live merge after (spec §2.2) — except a barcode that
   // already resolves locally: the cached product IS the answer, so repeat
   // barcode searches make zero network calls
   const settled = trimmed === debounced;
-  const liveEnabled = debounced.length >= 2 && !(settled && (local.data?.barcodeExact ?? false));
+  const liveEnabled =
+    barcode === null && debounced.length >= 2 && !(settled && (local.data?.barcodeExact ?? false));
   const live = trpc.foods.searchLive.useQuery(
     { query: debounced },
     { enabled: liveEnabled, placeholderData: (prev) => prev },
+  );
+  // P9: one product, cache → Open Food Facts → FatSecret. The scanned code and
+  // the typed code land on this exact query.
+  const barcodeLookup = trpc.foods.lookupBarcode.useQuery(
+    { barcode: barcode ?? '' },
+    { enabled: barcode !== null },
   );
   const recents = trpc.foods.recents.useQuery({ limit: 8 }, { enabled: trimmed.length === 0 });
   const favorites = trpc.foods.favorites.useQuery({ limit: 8 }, { enabled: trimmed.length === 0 });
@@ -97,6 +117,16 @@ export function FoodSearchSheet({
   // P11: tier-ordered, source-badged, never deduped across sources. A failing
   // source's cached rows are included so a rate limit cannot empty the list.
   const rankedLive = useMemo(() => rankLive(liveSections), [liveSections]);
+
+  /**
+   * P9 — the single landing place for a barcode, scanned or typed. The scanner
+   * does not call a lookup of its own: it writes the digits into the field, so
+   * a scan and a manual keypad entry hit the same query (and the same cache).
+   */
+  const acceptScanned = useCallback((code: string): void => {
+    setScanning(false);
+    setQuery(code);
+  }, []);
 
   const close = (): void => {
     // callers invalidate the day query on mutation success; this just closes
@@ -159,7 +189,26 @@ export function FoodSearchSheet({
             placeholder="Search your foods, USDA, Open Food Facts — or a barcode"
             className="w-full rounded-xl border border-line bg-card px-3 py-2.5 text-sm focus:border-pulse focus:outline-none"
           />
+          {/* P9: present only where the browser can actually decode. No API →
+              no button (the typed field is the fallback), never a dead control. */}
+          {scanSupport.supported && (
+            <button
+              type="button"
+              onClick={() => setScanning(true)}
+              aria-label="Scan a barcode with the camera"
+              className="shrink-0 rounded-xl border border-line bg-card px-3 py-2.5 text-sm text-ink-soft"
+            >
+              ▣ scan
+            </button>
+          )}
         </div>
+
+        {scanning && (
+          <BarcodeScanSheet onDetected={acceptScanned} onCancel={() => setScanning(false)} />
+        )}
+        {!scanSupport.supported && scanSupport.reason !== null && trimmed.length === 0 && (
+          <p className="px-1 text-[0.7rem] text-ink-soft">{scanSupport.reason}</p>
+        )}
 
         <div className="flex gap-2 text-xs">
           <button
@@ -210,7 +259,61 @@ export function FoodSearchSheet({
           </div>
         )}
 
-        {trimmed.length === 0 ? (
+        {barcode !== null ? (
+          <section className="flex flex-col gap-2">
+            <h3 className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
+              barcode {barcode}
+            </h3>
+            {barcodeLookup.isFetching && barcodeLookup.data === undefined && (
+              <p className="px-1 text-sm text-ink-soft">
+                looking it up in Open Food Facts and FatSecret…
+              </p>
+            )}
+            {barcodeLookup.isError && (
+              <p className="px-1 text-sm text-rose">{barcodeLookup.error.message}</p>
+            )}
+            {barcodeLookup.data?.found === true && barcodeLookup.data.food !== null && (
+              <>
+                <CachedFoodRow
+                  food={barcodeLookup.data.food}
+                  onPick={(f) => setView({ kind: 'quantity', food: f })}
+                  onToggleFavorite={(id, favorite) => setFavorite.mutate({ id, favorite })}
+                  onPickPortion={(f, p: Portion) =>
+                    setView({ kind: 'quantity', food: f, portionName: p.name })
+                  }
+                />
+                <p className="px-1 text-xs text-ink-soft">
+                  {barcodeLookup.data.via === 'cache'
+                    ? 'cached — instant, offline-safe'
+                    : barcodeLookup.data.via === null
+                      ? 'resolved'
+                      : `found via ${SOURCE_TAGS[barcodeLookup.data.via]}`}{' '}
+                  · one product for that code
+                </p>
+              </>
+            )}
+            {barcodeLookup.data !== undefined && !barcodeLookup.data.found && (
+              <div className="flex flex-col gap-2 rounded-xl border border-dashed border-line bg-card px-3 py-2">
+                <p className="text-sm text-ink-soft">{barcodeLookup.data.note}</p>
+                {barcodeLookup.data.attempts
+                  .filter((attempt) => !attempt.available)
+                  .map((attempt) => (
+                    <SourceUnavailableNote
+                      key={attempt.source}
+                      reason={attempt.reason ?? `${SOURCE_TAGS[attempt.source]} unavailable`}
+                    />
+                  ))}
+                <button
+                  type="button"
+                  onClick={() => setView({ kind: 'customFood' })}
+                  className="self-start rounded-full border border-line bg-paper px-3 py-1.5 text-xs text-pulse-deep"
+                >
+                  ✎ add it as a custom food
+                </button>
+              </div>
+            )}
+          </section>
+        ) : trimmed.length === 0 ? (
           <div className="flex flex-col gap-3">
             {favorites.data && favorites.data.length > 0 && (
               <section>

@@ -2,21 +2,23 @@
 // FATSECRET_CLIENT_KEY / FATSECRET_CLIENT_SECRET. Empty keys = the source is
 // disabled, not broken — exactly the USDA_API_KEY pattern.
 //
-// Documented shape (platform.fatsecret.com/docs, read 2026-11-30):
+// Documented shape (platform.fatsecret.com/docs, read 2026-11-30; Premier
+// Free granted 2026-12-01 and re-probed live from the dev box):
 //   * OAuth 2.0 client-credentials: POST oauth.fatsecret.com/connect/token with
 //     HTTP Basic client_id:client_secret and a form body of
-//     `grant_type=client_credentials&scope=basic`; the token lives 24 h.
-//     fatsecret requires token requests from a pre-registered IP, so this is a
-//     server-side source only (never a browser call).
-//   * food search: GET /rest/foods/search/v3?search_expression=…&format=json.
-//     v4 (the version this round was briefed on) is marked deprecated upstream
-//     and v5 only adds a food_type filter; v3/v4/v5 share the response shape,
-//     so the default path is v3 and FATSECRET_SEARCH_PATH overrides it.
+//     `grant_type=client_credentials&scope=premier barcode`; the token lives
+//     24 h. Premier features ride on the `premier` scope — `autocomplete` and
+//     `categories` are *not* scopes (they answer 400 invalid_scope); a Basic
+//     token cannot request `barcode` at all. fatsecret requires token requests
+//     from a pre-registered IP, so this is a server-side source only (never a
+//     browser call).
+//   * food search: GET /rest/foods/search/v2|v3?search_expression=…&format=json.
+//     v3 is the default (P9, live-probed 2026-12-01); FATSECRET_SEARCH_PATH
+//     overrides it, including back to v1.
 //   * one food: GET /rest/food/v3?food_id=… — the full serving vector.
-//   * barcode: GET /rest/food/barcode/find-by-id/v3?barcode=<GTIN-13>. This
-//     method is Premier-scoped upstream: on a Basic (free) key it answers
-//     error 14 "Missing scope", which this client reports as an honest
-//     unavailable reason — the barcode chain stays OFF-first for that reason.
+//   * barcode: GET /rest/food/barcode/find-by-id/v3?barcode=<GTIN-13>. Premier-
+//     scoped: on a Basic key this answers error 14 "Missing scope", which this
+//     client reports as an honest unavailable reason rather than a result.
 //
 // Data quirks handled here: JSON collapses single-element arrays into bare
 // objects (`food`, `serving`) — every collection goes through oneOrMany; every
@@ -36,10 +38,19 @@ import type { ApiFoodDraft, SourceOutcome } from './types';
 
 const DEFAULT_BASE = 'https://platform.fatsecret.com';
 const DEFAULT_TOKEN_URL = 'https://oauth.fatsecret.com/connect/token';
-// v1 is the Basic-compatible search: v2+ answer error 14 "Missing scope:
-// scope 'premier'" on a free key (probed live 2026-11-30), and v1 returns the
-// compact {foods:{food:[…]}} list with a per-100 g `food_description`.
-const DEFAULT_SEARCH_PATH = '/rest/foods/search/v1';
+// P9 search-path decision (live-probed 2026-12-01 on a Premier key): default
+// to v3, not v1. v1 is Basic-only and its `food_description` is a serving-basis
+// string ("Per 1 can - Calories: 140kcal …"), which is deliberately never
+// rescaled — so on a 4-query × 5-row sample none of 20 v1 rows carried a
+// per-100 g value, while 18 of 20 v3 rows carried a gram/oz serving that maps.
+// v3 therefore gives the search row real per-100 g values, named portions and
+// micros, which also answers the P12 "+ portions" expand without a detail call.
+// The `food.get` detail call on selection STAYS: the search payload is the
+// search-page serving subset (often a single serving, sometimes ml-only, where
+// no gram basis exists), so it is a preview, not the authoritative vector.
+const DEFAULT_SEARCH_PATH = '/rest/foods/search/v3';
+/** fatsecret's own scope name for the barcode + Premier dataset features */
+const TOKEN_SCOPE = 'premier barcode';
 const DEFAULT_FOOD_PATH = '/rest/food/v3';
 const DEFAULT_BARCODE_PATH = '/rest/food/barcode/find-by-id/v3';
 const MAX_RESULTS = 8;
@@ -480,7 +491,10 @@ export class FatSecretClient {
         authorization: `Basic ${basic}`,
         'content-type': 'application/x-www-form-urlencoded',
       },
-      body: new URLSearchParams({ grant_type: 'client_credentials', scope: 'basic' }).toString(),
+      body: new URLSearchParams({
+        grant_type: 'client_credentials',
+        scope: TOKEN_SCOPE,
+      }).toString(),
     });
     if (!res.ok) {
       const err = apiError(res.json);
@@ -543,8 +557,9 @@ export class FatSecretClient {
   }
 
   async search(query: string): Promise<SourceOutcome<ApiFoodDraft[]>> {
-    // v1 takes search_expression/max_results/format (page_number optional) —
-    // no region parameter, no servings in the response
+    // v3 takes the same search_expression/max_results/format as v1 (live-probed)
+    // and adds the `servings` block; v1 remains reachable via
+    // FATSECRET_SEARCH_PATH for a Basic key
     const url = this.url(this.deps.searchPath ?? DEFAULT_SEARCH_PATH, {
       search_expression: query,
       max_results: String(MAX_RESULTS),

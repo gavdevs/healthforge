@@ -99,11 +99,13 @@ export const foodsRouter = router({
   /** every external attempt, newest first (NFR-3 transparency + AC evidence) */
   externalLog: publicProcedure.query(({ ctx }) => ctx.foodApi.externalCalls()),
 
-  /** manual barcode entry field uses the same resolution path as scanning will */
-  barcode: publicProcedure
+  /**
+   * P9: one barcode → one best food (cache → OFF → FatSecret GTIN-13).
+   * The web scan affordance and the typed field both call this; the same
+   * procedure backs the MCP `lookup_barcode` tool. A miss is an answer with a
+   * note that offers a custom food, never an error.
+   */
+  lookupBarcode: publicProcedure
     .input(z.object({ barcode: BarcodeSchema }))
-    .query(async ({ ctx, input }) => {
-      const local = await svc.searchLocal(ctx.db, input.barcode);
-      return { cached: local.results, barcode: input.barcode };
-    }),
+    .query(({ ctx, input }) => svc.resolveBarcode(ctx.db, ctx.foodApi, input.barcode)),
 });

@@ -32,9 +32,23 @@ result list, rows sort by provenance tier:
 
 ## The one exception — barcode
 
-A barcode identifies a single product, so the chain is **OFF → FatSecret**
-(FatSecret only when OFF has no answer; a Basic FatSecret key has no `barcode`
-scope anyway). No interleaving, no duplicate rows.
+A barcode identifies a single product, so the resolution is **one best food**,
+never a list: the local cache first (`foods.barcode`, zero network), then
+**OFF → FatSecret GTIN-13** (FatSecret only when OFF has no answer; UPC-A is
+padded to GTIN-13 so both sources agree on the code). No interleaving, no
+duplicate rows, no third source. A miss is an answer — the UI offers a custom
+food rather than an error.
+
+Since P9 the FatSecret rung is live (Premier Free granted 2026-12-01, barcode
+scope on the token), so a product OFF does not know can still resolve. The same
+procedure backs the web scan button, typed barcode entry, the `foods.lookupBarcode`
+route and the MCP `lookup_barcode` tool.
+
+A rung only answers when it has nutrition: OFF carries non-food barcodes (a
+shower gel has a code and an empty `nutriments` block), and such a row is skipped
+rather than returned — the chain continues, and if nothing carries nutrition the
+answer is an honest miss that names the product it saw and offers a custom food.
+A product with no numbers cannot be logged, so it is not a found product.
 
 ## Resilience (P11)
 

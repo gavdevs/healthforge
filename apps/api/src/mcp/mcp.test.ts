@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../app';
 import { createDb, type Db, migrateDb } from '../db/client';
 import { logQuickAdd } from '../features/diary/service';
+import type { ApiFoodDraft, FoodApi } from '../features/foodapi/types';
 import { createCustomFood, setFavorite } from '../features/foods/service';
 import { logWeight } from '../features/weight/service';
 import { COACH_INSTRUCTIONS } from './server';
@@ -81,6 +82,7 @@ const V1_TOOLS = [
   'log_weight',
   'search_foods',
   'get_food',
+  'lookup_barcode',
   'log_food',
   'log_water',
   'log_fast',
@@ -759,5 +761,186 @@ describe('MCP v1 surface', () => {
     expect(summary.workouts.sessionsDone).toBe(2);
     expect(summary.workouts.completionPct).toBe(50);
     expect(summary.workouts.note).toContain('2 of 4');
+  });
+});
+
+// ---- P9: lookup_barcode over MCP ----
+
+/** The OFF-shaped product a stub source returns for the barcode tests. */
+const OFF_PRODUCT: ApiFoodDraft = {
+  source: 'off',
+  sourceRef: '012345678905',
+  name: 'Sparkling water, lime',
+  brand: 'Test Brand',
+  barcode: '012345678905',
+  provenance: 'label',
+  per100g: { kcal: 21, proteinG: 0.79, carbsG: 4.37, fatG: 0.16, sodiumMg: 9 },
+  micros: { potassium: { name: 'Potassium, K', unit: 'mg', value: 189 } },
+  portions: [{ name: '1 can', grams: 330 }],
+  nutrientCount: 6,
+  searchText: 'Test Brand',
+};
+
+interface StubApi {
+  api: FoodApi;
+  calls: string[];
+}
+
+/**
+ * A FoodApi stub: OFF and FatSecret answer from the arguments, nothing touches
+ * the network. `off` / `fatsecret` say what each rung returns.
+ */
+function stubApi(opts: {
+  off?: ApiFoodDraft | null;
+  offFails?: string;
+  fatsecret?: ApiFoodDraft | null;
+  fatsecretEnabled?: boolean;
+}): StubApi {
+  const calls: string[] = [];
+  const enabled = opts.fatsecretEnabled ?? true;
+  const api: FoodApi = {
+    usdaEnabled: false,
+    searchUsda: async () => ({ ok: true, value: [] }),
+    detailUsda: async () => ({ ok: false, reason: 'USDA is disabled' }),
+    searchOff: async () => ({ ok: true, value: [] }),
+    barcodeOff: async (code) => {
+      calls.push(`off:${code}`);
+      if (opts.offFails) return { ok: false, reason: opts.offFails };
+      return { ok: true, value: opts.off ?? null };
+    },
+    fatsecretEnabled: enabled,
+    searchFatsecret: async () => ({ ok: true, value: [] }),
+    detailFatsecret: async () => ({ ok: false, reason: 'no detail' }),
+    barcodeFatsecret: async (code) => {
+      calls.push(`fatsecret:${code}`);
+      if (!enabled) return { ok: false, reason: 'FatSecret is disabled' };
+      return { ok: true, value: opts.fatsecret ?? null };
+    },
+    externalCalls: () => [],
+  };
+  return { api, calls };
+}
+
+interface LookupPayload {
+  found: boolean;
+  barcode: string;
+  gtin13: string | null;
+  via?: 'cache' | 'off' | 'fatsecret';
+  attempts?: Array<{ source: string; available: boolean; reason: string | null }>;
+  note?: string | null;
+  food?: {
+    id: number;
+    source: string;
+    sourceRef: string | null;
+    barcode: string | null;
+    name: string;
+    brand: string | null;
+    provenance: string;
+    nutrientCount: number;
+    per100g: { kcal?: number | null; proteinG?: number | null; sodiumMg?: number | null };
+    portions: Array<{ name: string; grams: number }>;
+    micros: Record<string, { value: number }>;
+  };
+}
+
+describe('lookup_barcode (P9)', () => {
+  let db: Db;
+
+  beforeEach(() => {
+    db = createDb(':memory:');
+    migrateDb(db, new URL('../db/migrations', import.meta.url).pathname);
+  });
+
+  it('returns one product in get_food shape, caches it, and answers from cache next time', async () => {
+    const stub = stubApi({ off: OFF_PRODUCT });
+    const app = buildApp(db, { foodApi: stub.api, mealforge: null });
+
+    const payload = await callOk<LookupPayload>(app, 'lookup_barcode', {
+      barcode: '012345678905',
+    });
+    expect(payload.found).toBe(true);
+    expect(payload.via).toBe('off');
+    expect(payload.gtin13).toBe('0012345678905');
+    expect(payload.food?.source).toBe('off');
+    expect(payload.food?.provenance).toBe('label');
+    expect(payload.food?.per100g.kcal).toBeCloseTo(21, 6);
+    expect(payload.food?.per100g.sodiumMg).toBeCloseTo(9, 6);
+    expect(payload.food?.portions).toEqual([{ name: '1 can', grams: 330 }]);
+    expect(payload.food?.micros.potassium?.value).toBeCloseTo(189, 6);
+    // the code is stored in GTIN-13 form so a UPC-A scan and an EAN-13 scan agree
+    expect(payload.food?.barcode).toBe('0012345678905');
+
+    // the same shape get_food answers: the row is loggable by id
+    const byId = await callOk<{ id: number; name: string }>(app, 'get_food', {
+      id: payload.food!.id,
+    });
+    expect(byId.id).toBe(payload.food!.id);
+    expect(byId.name).toBe('Sparkling water, lime');
+
+    // second lookup of the same box: zero network, cache hop
+    const again = await callOk<LookupPayload>(app, 'lookup_barcode', {
+      barcode: '012345678905',
+    });
+    expect(again.via).toBe('cache');
+    expect(again.food?.id).toBe(payload.food!.id);
+    expect(stub.calls).toEqual(['off:012345678905']);
+  });
+
+  it('falls through to FatSecret as GTIN-13 when OFF has no product', async () => {
+    const stub = stubApi({
+      off: null,
+      fatsecret: { ...OFF_PRODUCT, source: 'fatsecret', sourceRef: '1477908', barcode: null },
+    });
+    const app = buildApp(db, { foodApi: stub.api, mealforge: null });
+
+    const payload = await callOk<LookupPayload>(app, 'lookup_barcode', {
+      barcode: '5449000000996',
+    });
+    expect(payload.found).toBe(true);
+    expect(payload.via).toBe('fatsecret');
+    expect(payload.food?.source).toBe('fatsecret');
+    expect(payload.attempts?.map((a) => a.source)).toEqual(['off', 'fatsecret']);
+    // FatSecret's own draft carries no barcode; the code the owner scanned is kept
+    expect(payload.food?.barcode).toBe('5449000000996');
+  });
+
+  it('answers an honest not-found that offers a custom food — never an error', async () => {
+    const stub = stubApi({ off: null, fatsecret: null });
+    const app = buildApp(db, { foodApi: stub.api, mealforge: null });
+
+    const payload = await callOk<LookupPayload>(app, 'lookup_barcode', {
+      barcode: '0009999999999',
+    });
+    expect(payload.found).toBe(false);
+    expect(payload.note).toContain('custom food');
+    expect(payload.attempts?.map((a) => [a.source, a.available])).toEqual([
+      ['off', true],
+      ['fatsecret', true],
+    ]);
+  });
+
+  it('reports a failing source as an unavailable rung, not as not-found-in-the-world', async () => {
+    const stub = stubApi({ offFails: 'Open Food Facts is unavailable right now: HTTP 503' });
+    const app = buildApp(db, { foodApi: stub.api, mealforge: null });
+
+    const payload = await callOk<LookupPayload>(app, 'lookup_barcode', {
+      barcode: '0009999999999',
+    });
+    expect(payload.found).toBe(false);
+    const off = payload.attempts?.find((a) => a.source === 'off');
+    expect(off?.available).toBe(false);
+    expect(off?.reason).toContain('503');
+  });
+
+  it('does not consult FatSecret when its keys are absent', async () => {
+    const stub = stubApi({ off: null, fatsecretEnabled: false });
+    const app = buildApp(db, { foodApi: stub.api, mealforge: null });
+
+    const payload = await callOk<LookupPayload>(app, 'lookup_barcode', {
+      barcode: '0009999999999',
+    });
+    expect(payload.found).toBe(false);
+    expect(payload.attempts?.map((a) => a.source)).toEqual(['off']);
+    expect(stub.calls).toEqual(['off:0009999999999']);
   });
 });

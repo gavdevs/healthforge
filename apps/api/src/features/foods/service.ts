@@ -20,6 +20,9 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client';
 import { foods } from '../../db/schema';
 import { describeUnavailable, isRateLimit } from '../foodapi/availability';
+// the GTIN-13 padding helper lives with the adapter that needs it upstream;
+// barcode resolution reuses it so both agree on the canonical form
+import { toGtin13 } from '../foodapi/fatsecret';
 import type { ApiFoodDraft, FoodApi, SourceOutcome } from '../foodapi/types';
 import {
   BARCODE_RE,
@@ -264,6 +267,161 @@ export async function selectFood(
   }
   const row = await upsertFood(db, draftToInsertValues(outcome.value));
   return rowToCard(row);
+}
+
+// ---- barcode resolution, one product (P9) ----
+
+/**
+ * One rung of the barcode chain as it actually answered. `available: false`
+ * means the source was configured but could not answer (rate limit, outage,
+ * missing scope) — distinct from "not attempted", which never gets a rung.
+ */
+export interface BarcodeAttempt {
+  source: 'off' | 'fatsecret';
+  available: boolean;
+  reason: string | null;
+}
+
+/**
+ * P9: a barcode resolves to ONE best food, not a list.
+ *
+ *   local cache (foods.barcode, zero network) → OFF (full nutrients) →
+ *   FatSecret GTIN-13 (UPC-A padded; the barcode rung it needed Premier for).
+ *
+ * A miss is an answer, not an error: `found: false` carries the honest note
+ * that offers a custom food. No third source is invented.
+ *
+ * `cache: true` (web scan, typed barcode, MCP lookup_barcode) writes the found
+ * product through the same idempotent upsert as cache-on-selection, so the row
+ * is loggable by id at once and the next scan of that box is offline-instant.
+ * `cache: false` is the read-only shape `searchLive` needs for its barcode
+ * section — a search must not write.
+ */
+export interface BarcodeResolution {
+  barcode: string;
+  /** the GTIN-13 sent upstream (8- and 12-digit codes are padded) */
+  gtin13: string | null;
+  found: boolean;
+  via: 'cache' | 'off' | 'fatsecret' | null;
+  /** the cached row: always set on a cache hit, and on a live hit with cache: true */
+  food: FoodCard | null;
+  /** the live product when cache: false — the caller decides whether to write */
+  draft: ApiFoodDraft | null;
+  attempts: BarcodeAttempt[];
+  note: string | null;
+}
+
+const BARCODE_NOT_FOUND_NOTE =
+  'no product for that barcode in Open Food Facts or FatSecret — add it as a custom food from its label, or log a quick entry with the numbers you know';
+
+/**
+ * A product with no nutrition at all is not an answer you can log: OFF carries
+ * non-food items (a shower gel has a barcode and no nutriments), and a sparse
+ * label entry can be all nulls. The rung is skipped and the next one tried;
+ * `nutrientCount` is the honest test (a real all-zero food — water, diet soda —
+ * still counts its zero values).
+ */
+function hasNutrition(draft: ApiFoodDraft | null): draft is ApiFoodDraft {
+  return draft !== null && draft.nutrientCount > 0;
+}
+
+/**
+ * The barcode chain shared by the web scan affordance, typed barcode entry and
+ * the MCP `lookup_barcode` tool. `searchLive` keeps its own section-shaped
+ * barcode view (P8): same rungs, same adapters, but a search returns sections
+ * and never writes.
+ */
+export async function resolveBarcode(
+  db: Db,
+  foodApi: FoodApi,
+  barcode: string,
+  opts: { cache?: boolean } = {},
+): Promise<BarcodeResolution> {
+  const shouldCache = opts.cache ?? true;
+  const digits = barcode.replace(/\D/g, '');
+  const empty: BarcodeResolution = {
+    barcode: digits,
+    gtin13: null,
+    found: false,
+    via: null,
+    food: null,
+    draft: null,
+    attempts: [],
+    note: null,
+  };
+
+  if (!BARCODE_RE.test(digits)) {
+    return { ...empty, note: `not a barcode — a product code is 8–14 digits` };
+  }
+  // the same padding the adapter applies for FatSecret; GTIN-13 is also the
+  // canonical form stored in foods.barcode, so UPC-A and EAN-13 agree
+  const gtin13 = toGtin13(digits);
+
+  // hop 0: the local cache — repeat scans must never hit the network
+  const exact = searchFoodRows(db, digits);
+  const cachedRows = exact.barcodeExact
+    ? exact.rows
+    : gtin13 !== null && gtin13 !== digits
+      ? searchFoodRows(db, gtin13).rows
+      : [];
+  const cached = cachedRows[0];
+  if (cached) {
+    return {
+      ...empty,
+      gtin13,
+      found: true,
+      via: 'cache',
+      food: rowToCard(cached),
+    };
+  }
+
+  const attempts: BarcodeAttempt[] = [];
+  const done = async (
+    draft: ApiFoodDraft,
+    via: 'off' | 'fatsecret',
+  ): Promise<BarcodeResolution> => {
+    // the product code IS the identity here, so it is stored even when the
+    // source's own draft left the column empty (FatSecret's food.get does)
+    const withBarcode: ApiFoodDraft = { ...draft, barcode: gtin13 ?? digits };
+    if (!shouldCache) {
+      return { ...empty, gtin13, found: true, via, draft: withBarcode, attempts };
+    }
+    const row = await upsertFood(db, draftToInsertValues(withBarcode));
+    return { ...empty, gtin13, found: true, via, food: rowToCard(row), attempts };
+  };
+
+  // hop 1: Open Food Facts — the source that carries full nutrients
+  const off = await foodApi.barcodeOff(digits);
+  attempts.push({
+    source: 'off',
+    available: off.ok,
+    reason: off.ok ? null : describeUnavailable('off', off),
+  });
+  if (off.ok && hasNutrition(off.value)) return done(off.value, 'off');
+  // OFF knows the code but carries no nutrition for it — often a non-food item
+  const offShell = off.ok && off.value !== null ? off.value : null;
+
+  // hop 2: FatSecret, GTIN-13 padded. Absent keys are not a failed rung.
+  let fatsecretShell: ApiFoodDraft | null = null;
+  if (foodApi.fatsecretEnabled) {
+    const fatsecret = await foodApi.barcodeFatsecret(digits);
+    attempts.push({
+      source: 'fatsecret',
+      available: fatsecret.ok,
+      reason: fatsecret.ok ? null : describeUnavailable('fatsecret', fatsecret),
+    });
+    if (fatsecret.ok && hasNutrition(fatsecret.value)) return done(fatsecret.value, 'fatsecret');
+    if (fatsecret.ok && fatsecret.value !== null) fatsecretShell = fatsecret.value;
+  }
+
+  // a product exists but nobody has its nutrition: name it, and offer the label
+  const shell = offShell ?? fatsecretShell;
+  const note =
+    shell === null
+      ? BARCODE_NOT_FOUND_NOTE
+      : `a product matches that barcode (${shell.name}${shell.brand ? ` — ${shell.brand}` : ''}) but no source carries its nutrition — add it as a custom food from the label, or log a quick entry with the numbers you know`;
+
+  return { ...empty, gtin13, attempts, note };
 }
 
 /**

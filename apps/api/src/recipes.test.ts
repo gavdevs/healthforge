@@ -9,7 +9,7 @@
 //   AC4  bridge vs manual food-by-food logging differ < 20 kcal
 //   AC5  an edited-recipe re-sync leaves logged entries untouched and
 //        re-maps only the changed lines
-//   AC6  fences: 20 tools with the bridge, 18 without, never photos
+//   AC6  fences: 21 tools with the bridge, 19 without (+P9 lookup_barcode), never photos
 //        (P6 widened the base surface by log_water + log_fast)
 
 import type { MealforgeRecipeDetail, MealforgeRecipeSummary } from '@healthforge/shared/schemas';
@@ -709,12 +709,13 @@ describe('mealforge bridge — import, mapping, logging (the P5 acceptance)', ()
     expect(ghost).toContain('no recipe 999');
   });
 
-  it('AC6 — the MCP surface with the bridge: exactly 20 tools, never photos', async () => {
+  it('AC6 — the MCP surface with the bridge: exactly 21 tools, never photos', async () => {
     const tools = (await rpc(app, 'tools/list')) as {
       tools: Array<{ name: string; description?: string }>;
     };
     const names = tools.tools.map((t) => t.name).sort();
-    expect(tools.tools).toHaveLength(20);
+    expect(tools.tools).toHaveLength(21);
+    expect(names).toContain('lookup_barcode');
     expect(names).toContain('import_mealforge_recipe');
     expect(names).toContain('log_mealforge_recipe');
     // the P6 trackers ride the base surface

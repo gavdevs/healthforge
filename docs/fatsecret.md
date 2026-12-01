@@ -14,7 +14,7 @@ what shipped before it), and nothing else changes.
 | `FATSECRET_REGION`        | region sent with barcode lookups, default `US` (the Basic dataset)                                                                                                   |
 | `FATSECRET_BASE`          | API host override (default `https://platform.fatsecret.com`)                                                                                                         |
 | `FATSECRET_OAUTH_URL`     | token endpoint override (default `https://oauth.fatsecret.com/connect/token` — **not** the platform host; `platform.fatsecret.com/oauth/token` 302s to `/error/404`) |
-| `FATSECRET_SEARCH_PATH`   | search path override (default `/rest/foods/search/v1`)                                                                                                               |
+| `FATSECRET_SEARCH_PATH`   | search path override (default `/rest/foods/search/v3`; set `/rest/foods/search/v1` for a Basic-only key)                                                             |
 | `FATSECRET_TIMEOUT_MS`    | per-request timeout, default 3000                                                                                                                                    |
 
 Both key halves must be present; a half-configured pair is treated as disabled,
@@ -66,6 +66,40 @@ the docs (which are ambiguous about which versions need which scope):
 - **Attribution is mandatory on Basic** — the app carries a "Data sources" block
   on the Data page crediting fatsecret, USDA FDC, and Open Food Facts.
 
+## Premier Free (granted 2026-12-01) — what changed in P9
+
+FatSecret provisioned Premier Free on the existing key. Re-probed live from the
+dev box the same day (values never printed; read from the deploy `.env`):
+
+- **Token scopes.** `scope=premier barcode` → `barcode premier`. Premier features
+  ride on `premier`: `basic autocomplete` and `basic categories` answer
+  `400 invalid_scope`, so they are _not_ scopes. The adapter now asks for
+  `premier barcode` on every token request (`scope=basic` was the one-line bug
+  that kept the barcode leg failing open).
+- **Barcode.** `food.find_id_for_barcode&barcode=5449000000996` →
+  `{"food_id":"1477908"}` (Coca-Cola Classic), with the full serving vector in
+  the barcode response. The Basic-tier `error 14 Missing scope: barcode` is gone.
+- **Search version — v3 is now the default.** v2/v3 answered on the Premier key
+  and return `servings`, where v1 returns only `food_description`. Across a
+  4-query × 5-row sample, **0 of 20 v1 rows** carried a per-100 g value (every
+  description was serving-basis — "Per 1 can" — which the app deliberately never
+  rescales) while **18 of 20 v3 rows** carried a gram/oz serving that maps. So
+  v3 gives search rows real per-100 g values, named portions and micros, and the
+  P12 "+ portions" expand no longer needs a detail call. `food.get` stays the
+  authority on selection: the v3 search payload is the search-page serving subset
+  (often one serving, sometimes `ml`-only, where no gram basis exists — the
+  fixture `fatsecret-search-ml.json` pins that honest gap). v1 is still reachable
+  through `FATSECRET_SEARCH_PATH` for a Basic-only key.
+- **Barcode resolution (server + web + MCP)** is one procedure:
+  `resolveBarcode` in `features/foods/service.ts` (cache → OFF → FatSecret
+  GTIN-13), shared by `foods.lookupBarcode`, MCP `lookup_barcode`, and therefore
+  the web scan button and the typed field. A hit is cached immediately (the code
+  is the identity), so the next scan is a zero-network hop; a miss returns an
+  honest note offering a custom food.
+
+Attribution stays mandatory and unchanged: the Data page credit block (P8) is
+still accurate on Premier.
+
 ## What the adapter does (`apps/api/src/features/foodapi/fatsecret.ts`)
 
 - One OAuth 2.0 token per process, cached until a minute before `expires_in`
@@ -85,7 +119,8 @@ the docs (which are ambiguous about which versions need which scope):
 ## Verification in this repo
 
 - `apps/api/src/features/foodapi/fatsecret.test.ts` — mock-server tests for the
-  token exchange shape, the v1 search / detail / barcode request shapes, the
+  token exchange shape (`scope=premier barcode`), the v3 default search and the
+  v1 override, the detail / barcode request shapes, the
   per-100 g preview parser, per-serving rescaling, the single-object JSON
   collapse, error 14 / 21 / HTML-page handling, and token caching.
 - `apps/api/src/food-data-quality.test.ts` — three-source merge, the
@@ -105,8 +140,9 @@ environment runs `food-data-quality.test.ts`'s live case, which skips in CI).
 
 ## Not built here (deliberately)
 
-FatSecret's **native MCP server** is Premier-only. The owner's idea to give
-Chef/Coach nutrition lookups over MCP needs either Premier Free (verification
-required, includes MCP and unlimited calls) or the community MIT servers with
-FatSecret's separate OAuth 1.0 consumer pair — a separate owner action and a
-later card, not part of P8.
+FatSecret's **native MCP server** is not used. It authenticates per human seat
+(invitation email, a password set by the seat holder, interactive OAuth sign-in)
+and is read-only with no recipe search — wrong for two server-side bots. The
+owner chose option B on 2026-12-01: HealthForge's own MCP is the agents' single
+nutrition surface, with FatSecret reached server-side through the REST adapter
+documented here. See `docs/nutrition-surface-for-agents.md`.

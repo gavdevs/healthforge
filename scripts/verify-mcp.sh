@@ -99,17 +99,18 @@ TOOLS=$(rpc tools/list '{}')
 for tool in get_app_info push_nutrition_plan get_active_nutrition_plan get_nutrition_plans \
   complete_nutrition_plan push_workout_plan get_active_workout_plan complete_workout_plan \
   get_weekly_summary get_day_status get_next_best_action \
-  get_weight_trend log_weight search_foods get_food log_food log_water log_fast; do
+  get_weight_trend log_weight search_foods get_food lookup_barcode log_food log_water log_fast; do
   assert_json "$TOOLS" "any(t['name'] == '$tool' for t in d['tools'])" "tool $tool listed"
 done
 # the P4 fence holds on every surface: no photo tool, ever
-# the P5 fence: exactly 18 base tools, or exactly 20 with BOTH bridge tools —
-# never a partial bridge, never photo vocabulary. (Single-level comprehensions
-# only: eval's locals don't reach nested generator scopes.)
+# the P5 fence: exactly 19 base tools, or exactly 21 with BOTH bridge tools —
+# never a partial bridge, never photo vocabulary. (P9 added lookup_barcode to
+# both counts; single-level comprehensions only: eval's locals don't reach
+# nested generator scopes.)
 assert_json "$TOOLS" "not any('photo' in t['name'] or 'photo' in t.get('description','').lower() for t in d['tools'])" \
   "the photo fence holds: zero photo tools"
-assert_json "$TOOLS" "(len(d['tools']) == 18 and not any('mealforge' in t['name'] for t in d['tools'])) or (len(d['tools']) == 20 and 'import_mealforge_recipe' in [t['name'] for t in d['tools']] and 'log_mealforge_recipe' in [t['name'] for t in d['tools']])" \
-  "the bridge fence holds: 18 tools without MEALFORGE_URL, 20 with both bridge tools, never 19"
+assert_json "$TOOLS" "(len(d['tools']) == 19 and not any('mealforge' in t['name'] for t in d['tools'])) or (len(d['tools']) == 21 and 'import_mealforge_recipe' in [t['name'] for t in d['tools']] and 'log_mealforge_recipe' in [t['name'] for t in d['tools']])" \
+  "the bridge fence holds: 19 tools without MEALFORGE_URL, 21 with both bridge tools, never 20"
 if command -v python3 >/dev/null 2>&1; then
   BRIDGE=$(echo "$TOOLS" | python3 -c 'import json,sys; d=json.load(sys.stdin)["result"]["tools"]; print("yes" if any(t["name"]=="import_mealforge_recipe" for t in d) else "no")')
 else
@@ -143,6 +144,29 @@ assert_json "$TREND" "d['latest']['kg'] == 79.9" "trend series sees the weigh-in
 echo "==> search_foods (live: false — zero network)"
 SEARCH=$(calltool search_foods '{"query":"oat","live":false}')
 assert_json "$SEARCH" "isinstance(d['local'], list) and 'live' not in d" "local search answers offline-safe"
+
+echo "==> lookup_barcode (P9) — one product, cache → OFF → FatSecret GTIN-13"
+LOOKUP=$(calltool lookup_barcode '{"barcode":"051500255162"}')
+assert_json "$LOOKUP" "'found' in d and ('food' in d or 'note' in d)" \
+  "barcode answers with a product or an honest note"
+if command -v python3 >/dev/null 2>&1; then
+  FOUND=$(echo "$LOOKUP" | python3 -c 'import json,sys; print("yes" if json.load(sys.stdin).get("found") is True else "no")')
+else
+  FOUND=$(echo "$LOOKUP" | grep -q '"found": true' && echo yes || echo no)
+fi
+if [ "$FOUND" = "yes" ]; then
+  assert_json "$LOOKUP" "d['food']['id'] > 0 and d['food']['source'] in ('off','fatsecret') and isinstance(d['food']['per100g'], dict)" \
+    "a real product with per-100 g values and its source"
+  assert_json "$LOOKUP" "isinstance(d['food']['portions'], list) and d['food']['provenance'] in ('lab','label')" \
+    "portions and provenance ride along (the get_food shape)"
+  LOOKUP_ID=$(echo "$LOOKUP" | python3 -c 'import json,sys; print(json.load(sys.stdin)["food"]["id"])')
+  AGAIN=$(calltool lookup_barcode '{"barcode":"051500255162"}')
+  assert_json "$AGAIN" "d['via'] == 'cache' and d['food']['id'] == $LOOKUP_ID" \
+    "the second scan is the local cache hop — zero network"
+else
+  assert_json "$LOOKUP" "'custom food' in (d.get('note') or '') and isinstance(d.get('attempts'), list)" \
+    "a miss offers a custom food and names every rung it tried"
+fi
 
 echo "==> log_food (quick entry) → get_day_status"
 QUICK=$(calltool log_food "{\"mealType\":\"breakfast\",\"name\":\"verify ramen\",\"kcal\":500}")

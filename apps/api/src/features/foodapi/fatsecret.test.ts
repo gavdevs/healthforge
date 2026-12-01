@@ -50,6 +50,21 @@ describe('FatSecret client (mock server, real sockets)', () => {
           expires_in: 86400,
         });
       }
+      if (req.url.startsWith('/rest/foods/search/v3')) {
+        if (req.url.includes('search_expression=single')) {
+          return jsonResponse(200, fixture('fatsecret-search-single.json'));
+        }
+        if (req.url.includes('search_expression=mlonly')) {
+          return jsonResponse(200, fixture('fatsecret-search-ml.json'));
+        }
+        if (req.url.includes('search_expression=blocked')) {
+          return jsonResponse(200, ERROR_IP);
+        }
+        if (req.url.includes('search_expression=html')) {
+          return { status: 200, body: HTML_ERROR, headers: { 'content-type': 'text/html' } };
+        }
+        return jsonResponse(200, fixture('fatsecret-search-v3.json'));
+      }
       if (req.url.startsWith('/rest/foods/search/v1')) {
         if (req.url.includes('search_expression=single')) {
           return jsonResponse(200, fixture('fatsecret-search-single.json'));
@@ -101,39 +116,79 @@ describe('FatSecret client (mock server, real sockets)', () => {
     expect(tokenCalls.length).toBe(1);
     const [call] = tokenCalls;
     expect(call?.method).toBe('POST');
-    expect(call?.body).toBe('grant_type=client_credentials&scope=basic');
+    // P9 AC1: the token body asks for the Premier + barcode scopes; 'basic'
+    // never appears — that was the one-line bug that kept the barcode leg
+    // failing open on a key that already had Premier.
+    expect(call?.body).toBe('grant_type=client_credentials&scope=premier+barcode');
+    expect(call?.body).not.toContain('scope=basic');
     // Basic auth of client_id:client_secret — never a query parameter
     expect(call?.url).not.toContain('test-secret');
   });
 
-  it('searches with the Basic-compatible v1 shape and parses the per-100 g preview', async () => {
+  it('searches v3 by default and maps the serving it returns (P9 search-path decision)', async () => {
     const res = await client.search('canned diced tomatoes');
     expect(res.ok).toBe(true);
     if (!res.ok) return;
 
-    const search = server.requests.find((r) => r.url.startsWith('/rest/foods/search/v1'));
+    const search = server.requests.find((r) => r.url.startsWith('/rest/foods/search/v3'));
     expect(search).toBeDefined();
     expect(search?.method).toBe('GET');
     expect(search?.url).toContain('search_expression=canned+diced+tomatoes');
     expect(search?.url).toContain('format=json');
     expect(search?.url).toContain('max_results=8');
+    // the v1 path is NOT what the default client asks for any more
+    expect(server.requests.some((r) => r.url.startsWith('/rest/foods/search/v1'))).toBe(false);
 
-    const [generic, brand] = res.value;
+    const [tomatoes] = res.value;
+    expect(tomatoes?.source).toBe('fatsecret');
+    expect(tomatoes?.sourceRef).toBe('34121');
+    expect(tomatoes?.provenance).toBe('label');
+    // v3 carries servings, so the search row itself has a per-100 g basis and
+    // a named portion — v1's serving-basis food_description could not give this
+    expect(tomatoes?.per100g.kcal).toBeCloseTo(21, 6);
+    expect(tomatoes?.per100g.proteinG).toBeCloseTo(0.79, 6);
+    expect(tomatoes?.per100g.sodiumMg).toBeCloseTo(9, 6);
+    expect(tomatoes?.nutrientCount).toBeGreaterThan(7);
+    expect(tomatoes?.portions.map((p) => p.name)).toContain('100 g');
+  });
+
+  it('keeps v1 reachable through FATSECRET_SEARCH_PATH for a Basic key', async () => {
+    // the documented fallback: a Basic key cannot call v2+, so the env override
+    // still selects the v1 shape and its per-100 g food_description preview
+    const v1 = new FatSecretClient({
+      clientKey: 'test-key',
+      clientSecret: 'test-secret',
+      baseUrl: server.url,
+      tokenUrl: `${server.url}/connect/token`,
+      searchPath: '/rest/foods/search/v1',
+      timeoutMs: 1000,
+      log,
+    });
+    const res = await v1.search('canned diced tomatoes');
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
     expect(res.value.length).toBe(2);
-    expect(generic?.source).toBe('fatsecret');
-    expect(generic?.sourceRef).toBe('34121');
-    expect(generic?.name).toBe('Canned Diced Tomatoes');
-    expect(generic?.provenance).toBe('label');
-    // v1 has no servings — the per-100 g preview comes from food_description
-    expect(generic?.per100g.kcal).toBeCloseTo(21, 6);
-    expect(generic?.per100g.proteinG).toBeCloseTo(0.79, 6);
-    expect(generic?.per100g.fatG).toBeCloseTo(0.16, 6);
-    expect(generic?.nutrientCount).toBe(4);
-
+    expect(res.value[0]?.sourceRef).toBe('34121');
+    expect(res.value[0]?.per100g.kcal).toBeCloseTo(21, 6);
+    expect(res.value[0]?.nutrientCount).toBe(4);
     // a "Per 1/2 cup" description is a serving, not per 100 g — never rescaled
-    expect(brand?.brand).toBe('Muir Glen');
-    expect(brand?.per100g.kcal).toBeUndefined();
-    expect(brand?.nutrientCount).toBe(0);
+    expect(res.value[1]?.brand).toBe('Muir Glen');
+    expect(res.value[1]?.per100g.kcal).toBeUndefined();
+    expect(res.value[1]?.nutrientCount).toBe(0);
+    expect(server.requests.some((r) => r.url.startsWith('/rest/foods/search/v1'))).toBe(true);
+  });
+
+  it('a v3 row whose only serving is ml has no gram basis — the detail call stays authoritative', async () => {
+    const res = await client.search('mlonly');
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    const [dietCoke] = res.value;
+    expect(dietCoke?.sourceRef).toBe('90946');
+    // 240 ml is not convertible to grams without a density we do not have:
+    // an empty preview, never an invented per-100 g value
+    expect(dietCoke?.per100g.kcal).toBeUndefined();
+    expect(dietCoke?.nutrientCount).toBe(0);
+    expect(dietCoke?.portions).toEqual([]);
   });
 
   it('maps a servings-carrying search response fully (per-100 g + micros)', async () => {
