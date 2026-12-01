@@ -48,9 +48,10 @@ nothing and displays as planned-only.
 ### Requirement: Plan targets record their provenance
 
 A plan push MAY carry `targetProvenance` — `formula` (computed from intake
-and weight trend), `measured`, or `user_asserted` — stored with the plan and
-returned by the plan reads and the weekly summary, so a number can say where
-it came from instead of implying authority it lacks.
+and weight trend), `measured`, or `user_asserted`. When present it SHALL be
+stored with the plan and returned by the plan reads and the weekly summary,
+so a number can say where it came from instead of implying authority
+it lacks.
 
 #### Scenario: an asserted target is labeled as such
 
