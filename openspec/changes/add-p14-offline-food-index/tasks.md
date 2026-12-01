@@ -1,0 +1,60 @@
+# Tasks: add-p14-offline-food-index
+
+Fixture-driven; CI builds a tiny fixture artifact with the script itself and
+makes no live calls and no USDA downloads. Gated on D-v2-1.
+
+## 1. Build pipeline + manifest
+
+- [ ] `scripts/build-food-index.ts` (nx target): reads pinned USDA
+      Foundation/SR Legacy/FNDDS archive files from a configurable directory,
+      and emits `food-index.sqlite.gz` (rows: fdcId, name, searchText,
+      per-100g core + micros, portions `{name,grams}` + a trigram FTS5 table)
+      and `usda-gtins.sqlite.gz` (GTIN, name, brand, kcal/serving, serving
+      description — nothing else).
+- [ ] Committed `pack-manifest.json`: USDA dataset versions, row counts,
+      sha256, byte size per artifact; the loader consumes the same file.
+- [ ] Build-script unit tests over a fixture dataset (a handful of rows per
+      type), asserting the emitted schema, the kcal-only pack columns, and the
+      manifest's digests match the files.
+
+## 2. Loader + search layer
+
+- [ ] `features/foods/bundled-loader.ts`: read-only better-sqlite3 open,
+      manifest sha256/size verification, one honest log line on
+      absent/corrupt/stale, server runs without the layer.
+- [ ] `foodService.searchLocal` extended: cache/custom/recipe rows first
+      (unchanged), bundled rows after, zero network while the artifact answers.
+- [ ] Identity collapse: same `source + sourceRef` bundled/live USDA row shown
+      once, marked bundled; cross-source no-dedupe retained (P11).
+- [ ] Portions ride the P12 semantics verbatim — empty list stays an honest
+      "no household portions — type grams".
+
+## 3. Barcode pack rung
+
+- [ ] Barcode chain: cache → pack → FatSecret → OFF; pack answers only on a
+      cache miss; "one best food" rule retained.
+- [ ] Pack row labeled "kcal only — no macro data"; quick-entry log path; no
+      nutrient zeros synthesized; "fetch full macros" continues the live chain.
+- [ ] Pack rung skipped silently when the artifact is missing/unverified.
+
+## 4. Web + MCP surfaces
+
+- [ ] `FoodSearchSheet`/`FoodRows`: "bundled — on-device" badge; scan and
+      typed-barcode flows render the pack label + quick entry.
+- [ ] `lookup_barcode` (MCP) reflects the pack rung + labeling in its payload
+      and description; refusal prose unchanged.
+
+## 5. Docs + deploy
+
+- [ ] `docs/sources-and-weighting.md`: the offline layer section (USDA-bundled
+      index as the offline/fast fallback; FatSecret still the live primary).
+- [ ] `.env.example`, deploy doc, `docker-compose.yml`: `./data/packs/` mount
+      and the artifact build step (host/CI job — CI tests never download).
+
+## 6. Gates
+
+- [ ] Whole-repo acceptance over the fixture artifact: the four proposal
+      scenarios (airplane-mode search, tamper degradation, chain rung,
+      kcal-only honesty) as tests.
+- [ ] `nx run-many --target=test` no-cache; `biome check .`; `tsc --noEmit`
+      api + web; `openspec validate --all --strict`; `kanban_request_review`.
