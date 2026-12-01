@@ -30,7 +30,7 @@ export const foodsRouter = router({
   select: publicProcedure
     .input(
       z.object({
-        source: z.enum(['usda', 'off']),
+        source: z.enum(['usda', 'off', 'fatsecret']),
         sourceRef: z.string().trim().min(1).max(64),
       }),
     )

@@ -102,6 +102,10 @@ const h = vi.hoisted(() => {
   const mirrorCards = [...views.values()].map((view) => view.recipe);
 
   const searchCalls: string[] = [];
+  const liveFetches: string[] = [];
+  const selectCalls: Array<{ source: string; sourceRef: string }> = [];
+  // the live sections the mocked searchLive returns (P8 tests set this)
+  const live: { sections: unknown[] } = { sections: [] };
 
   const utils = {
     recipes: {
@@ -115,11 +119,19 @@ const h = vi.hoisted(() => {
           const hit = hits[query];
           return { results: hit === undefined ? [] : [hit] };
         },
+        invalidate: (): void => undefined,
       },
+      searchLive: {
+        fetch: async ({ query }: { query: string }): Promise<unknown> => {
+          liveFetches.push(query);
+          return live.sections;
+        },
+      },
+      recents: { invalidate: (): void => undefined },
     },
   };
 
-  return { views, mirrorCards, searchCalls, utils };
+  return { views, mirrorCards, searchCalls, liveFetches, selectCalls, live, hits, utils };
 });
 
 vi.mock('../lib/trpc', () => {
@@ -150,7 +162,38 @@ vi.mock('../lib/trpc', () => {
         map: { useMutation: mutation },
         setCookedWeight: { useMutation: mutation },
       },
-      foods: { searchLocal: { useQuery: () => query({ results: [] }) } },
+      foods: {
+        searchLocal: { useQuery: () => query({ results: [] }) },
+        searchLive: {
+          useQuery: () => query(h.live.sections),
+        },
+        select: {
+          useMutation: () => ({
+            isPending: false,
+            variables: undefined,
+            mutate: (
+              args: { source: string; sourceRef: string },
+              opts?: { onSuccess?: (card: unknown) => void; onError?: (err: Error) => void },
+            ) => {
+              h.selectCalls.push(args);
+              opts?.onSuccess?.({
+                id: 900,
+                source: args.source,
+                sourceRef: args.sourceRef,
+                barcode: null,
+                name: 'Canned diced tomatoes',
+                brand: 'Muir Glen',
+                provenance: 'label',
+                nutrientCount: 19,
+                per100g: { kcal: 21, proteinG: 0.79, carbsG: 4.37, fatG: 0.16 },
+                portions: [],
+                isFavorite: false,
+                verified: false,
+              });
+            },
+          }),
+        },
+      },
     },
   };
 });
@@ -214,5 +257,65 @@ describe('the mapping sheet across a recipe switch', () => {
 
     expect(await screen.findByText('Duck legs, roasted')).toBeTruthy();
     expect(screen.getByLabelText('Grams for 400 g duck legs')).toHaveProperty('value', '400');
+  });
+});
+
+// P8: the fresh-install mapping gap. With nothing in the local store the sheet
+// used to come up bare (the diary could find the same food live). Now the
+// prefill pass falls through to the merged live stack, holds the hit as an
+// unpersisted suggestion, and tapping it caches the food (cache-on-select)
+// exactly like the diary's sheet.
+describe('the mapping sheet on a fresh install (P8)', () => {
+  const fatsecretSections = [
+    {
+      source: 'fatsecret',
+      available: true,
+      unavailableReason: null,
+      results: [
+        {
+          source: 'fatsecret',
+          sourceRef: '34121',
+          name: 'Canned Diced Tomatoes',
+          brand: 'Muir Glen',
+          barcode: null,
+          provenance: 'label',
+          nutrientCount: 19,
+          per100g: { kcal: 21, proteinG: 0.79, carbsG: 4.37, fatG: 0.16 },
+          portions: [],
+          cached: false,
+        },
+      ],
+    },
+  ];
+
+  it('prefills from the live stack and caches the food on tap', async () => {
+    const savedHits = { ...h.hits };
+    const savedLive = h.live.sections;
+    for (const key of Object.keys(h.hits)) delete h.hits[key];
+    h.live.sections = fatsecretSections;
+    try {
+      render(<RecipesPage />);
+      fireEvent.click(mirrorButton('Duck confit'));
+
+      // nothing local, so the live stack answered that line
+      const [suggestion] = await screen.findAllByRole('button', {
+        name: /Canned Diced Tomatoes/,
+      });
+      expect(suggestion).toBeDefined();
+      expect(h.liveFetches).toContain('duck legs');
+      expect(screen.getAllByText('FatSecret · TAP').length).toBeGreaterThan(0);
+
+      fireEvent.click(suggestion!);
+
+      await waitFor(() =>
+        expect(h.selectCalls).toEqual([{ source: 'fatsecret', sourceRef: '34121' }]),
+      );
+      // the row now wears the cached food, and the mass guess survived
+      expect(await screen.findByText('Canned diced tomatoes')).toBeTruthy();
+      expect(screen.getByLabelText('Grams for 400 g duck legs')).toHaveProperty('value', '400');
+    } finally {
+      Object.assign(h.hits, savedHits);
+      h.live.sections = savedLive;
+    }
   });
 });

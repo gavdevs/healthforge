@@ -31,6 +31,9 @@ import {
 export type { FoodRow } from './fts';
 export type { FoodProvenance, FoodSource };
 
+/** The external sources a live result / cache-on-selection can name. */
+export type LiveSource = 'usda' | 'off' | 'fatsecret';
+
 // ---- row mapping ----
 
 function rowToPer100g(row: FoodRow): Per100gValues {
@@ -159,7 +162,7 @@ export function getFoodRow(db: Db, id: number): FoodRow {
 
 export async function getCachedByRef(
   db: Db,
-  source: 'usda' | 'off',
+  source: LiveSource,
   sourceRef: string,
 ): Promise<FoodRow | null> {
   const rows = await db
@@ -221,15 +224,19 @@ export async function bumpUsage(db: Db, id: number): Promise<void> {
 export async function selectFood(
   db: Db,
   foodApi: FoodApi,
-  input: { source: 'usda' | 'off'; sourceRef: string },
+  input: { source: LiveSource; sourceRef: string },
 ): Promise<FoodCard> {
   const cached = await getCachedByRef(db, input.source, input.sourceRef);
   if (cached) return rowToCard(cached); // instant, zero network
 
+  // USDA has a dedicated detail endpoint; OFF's product endpoint is both its
+  // detail and its barcode lookup; FatSecret's food.get is its detail.
   const outcome: SourceOutcome<ApiFoodDraft | null> =
     input.source === 'usda'
       ? await foodApi.detailUsda(input.sourceRef)
-      : await foodApi.barcodeOff(input.sourceRef);
+      : input.source === 'off'
+        ? await foodApi.barcodeOff(input.sourceRef)
+        : await foodApi.detailFatsecret(input.sourceRef);
 
   if (!outcome.ok) {
     throw new TRPCError({
@@ -276,30 +283,42 @@ async function cachedRefs(db: Db, drafts: ApiFoodDraft[]): Promise<Set<string>> 
   return out;
 }
 
+/** A barcode lookup, shaped as a draft list (null = not found, still an answer). */
+async function barcodeDrafts(
+  lookup: (code: string) => Promise<SourceOutcome<ApiFoodDraft | null>>,
+  barcode: string,
+): Promise<SourceOutcome<ApiFoodDraft[]>> {
+  const res = await lookup(barcode);
+  return res.ok
+    ? { ok: true, value: res.value ? [res.value] : [] }
+    : { ok: false, reason: res.reason };
+}
+
 export async function searchLive(
   db: Db,
   foodApi: FoodApi,
   query: string,
 ): Promise<LiveSourceResult[]> {
   const barcode = BARCODE_RE.test(query.trim());
+  const trimmed = query.trim();
   const usdaPromise: Promise<SourceOutcome<ApiFoodDraft[]>> = barcode
     ? Promise.resolve({ ok: true as const, value: [] as ApiFoodDraft[] })
     : foodApi.searchUsda(query);
 
   const offPromise: Promise<SourceOutcome<ApiFoodDraft[]>> = barcode
-    ? foodApi
-        .barcodeOff(query.trim())
-        .then((res) =>
-          res.ok
-            ? { ok: true as const, value: res.value ? [res.value] : [] }
-            : { ok: false as const, reason: res.reason },
-        )
+    ? barcodeDrafts((code) => foodApi.barcodeOff(code), trimmed)
     : foodApi.searchOff(query);
+
+  // FatSecret joins the text lane in parallel (it is keyed: absent = the
+  // section never appears). A barcode is a *chain*: OFF first, FatSecret only
+  // when OFF has no answer — never a duplicate lookup for a found product.
+  const fatsecretPromise: Promise<SourceOutcome<ApiFoodDraft[]>> | null =
+    foodApi.fatsecretEnabled && !barcode ? foodApi.searchFatsecret(query) : null;
 
   const [usda, off] = await Promise.all([usdaPromise, offPromise]);
 
   const shape = async (
-    source: 'usda' | 'off',
+    source: LiveSource,
     outcome: SourceOutcome<ApiFoodDraft[]>,
   ): Promise<LiveSourceResult> => {
     if (!outcome.ok) {
@@ -316,7 +335,18 @@ export async function searchLive(
     };
   };
 
-  return [await shape('usda', usda), await shape('off', off)];
+  const results = [await shape('usda', usda), await shape('off', off)];
+
+  if (fatsecretPromise !== null) {
+    results.push(await shape('fatsecret', await fatsecretPromise));
+  } else if (barcode && foodApi.fatsecretEnabled && (off.ok ? off.value.length === 0 : true)) {
+    // OFF could not answer — the FatSecret rung of the chain gets a try and
+    // reports honestly (a Basic key answers "missing scope" here).
+    const fallback = await barcodeDrafts((code) => foodApi.barcodeFatsecret(code), trimmed);
+    results.push(await shape('fatsecret', fallback));
+  }
+
+  return results;
 }
 
 // ---- custom foods (FR-3) ----

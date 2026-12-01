@@ -6,9 +6,14 @@ import { isValidDateKey } from '../utils/dates';
 // web for result-shaping (spec §5 `foods` row, §2.1 provenance tiers).
 
 // 'recipe' arrives with the P5 bridge: a mapped mealforge recipe becomes a
-// food row keyed by sourceRef 'mealforge:<id>'
-export const FoodSourceSchema = z.enum(['usda', 'off', 'user', 'recipe']);
+// food row keyed by sourceRef 'mealforge:<id>'; 'fatsecret' is the P8 third
+// live source (label-tier data behind optional keys)
+export const FoodSourceSchema = z.enum(['usda', 'off', 'fatsecret', 'user', 'recipe']);
 export type FoodSource = z.infer<typeof FoodSourceSchema>;
+
+/** The live (API) sources a search result can come from. */
+export const LiveSourceSchema = z.enum(['usda', 'off', 'fatsecret']);
+export type LiveSource = z.infer<typeof LiveSourceSchema>;
 
 export const FoodProvenanceSchema = z.enum(['lab', 'label', 'user', 'recipe']);
 export type FoodProvenance = z.infer<typeof FoodProvenanceSchema>;
@@ -65,7 +70,7 @@ export type FoodCard = z.infer<typeof FoodCardSchema>;
  * preview never becomes the stored nutrition data.
  */
 export const LiveFoodSchema = z.object({
-  source: z.enum(['usda', 'off']),
+  source: LiveSourceSchema,
   sourceRef: z.string(),
   name: z.string(),
   brand: z.string().nullable(),
@@ -80,7 +85,7 @@ export const LiveFoodSchema = z.object({
 export type LiveFood = z.infer<typeof LiveFoodSchema>;
 
 export const LiveSourceResultSchema = z.object({
-  source: z.enum(['usda', 'off']),
+  source: LiveSourceSchema,
   available: z.boolean(),
   /** human-readable reason when unavailable (timeout, 503, DNS, disabled) */
   unavailableReason: z.string().nullable(),

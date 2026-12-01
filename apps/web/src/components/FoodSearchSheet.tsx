@@ -16,8 +16,14 @@ type View =
 const DEBOUNCE_MS = 350;
 
 // The add-food sheet (FR-2): cache-first — local FTS results render
-// immediately, live USDA/OFF results merge in after the debounce, and a
-// barcode typed into the same field routes to OFF's product lookup.
+// immediately, live USDA/OFF/FatSecret results merge in after the debounce,
+// and a barcode typed into the same field routes to the product chain.
+
+const SOURCE_TAGS: Record<'usda' | 'off' | 'fatsecret', string> = {
+  usda: 'USDA FDC',
+  off: 'Open Food Facts',
+  fatsecret: 'FatSecret',
+};
 export function FoodSearchSheet({
   date,
   mealType,
@@ -238,7 +244,7 @@ export function FoodSearchSheet({
             <section>
               <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-ink-soft uppercase">
                 live search{' '}
-                {live.isFetching && <span className="normal-case">(asking USDA + OFF…)</span>}
+                {live.isFetching && <span className="normal-case">(asking the live sources…)</span>}
               </h3>
               <div className="flex flex-col gap-2">
                 {!liveEnabled && settled && (local.data?.barcodeExact ?? false) && (
@@ -256,7 +262,7 @@ export function FoodSearchSheet({
                           <LiveFoodRow
                             key={`${s.source}:${r.sourceRef}`}
                             food={r}
-                            sourceTag={s.source === 'usda' ? 'USDA FDC' : 'Open Food Facts'}
+                            sourceTag={SOURCE_TAGS[s.source]}
                             onPick={pickLive}
                           />
                         )),

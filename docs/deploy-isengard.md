@@ -31,6 +31,8 @@ services:
       - TZ=${TZ:-America/Denver}
       - APP_URL=${APP_URL}
       - USDA_API_KEY=${USDA_API_KEY:-}
+      - FATSECRET_CLIENT_ID=${FATSECRET_CLIENT_ID:-}
+      - FATSECRET_CLIENT_SECRET=${FATSECRET_CLIENT_SECRET:-}
       - OFF_COUNTRY=${OFF_COUNTRY:-us}
       - MEALFORGE_URL=${MEALFORGE_URL}
     volumes:
@@ -49,9 +51,17 @@ networks:
 APP_URL=http://isengard:8091
 TZ=America/Denver
 USDA_API_KEY=<free data.gov key>
+FATSECRET_CLIENT_ID=<client id from platform.fatsecret.com>
+FATSECRET_CLIENT_SECRET=<client secret — shown once>
 OFF_COUNTRY=us
 MEALFORGE_URL=http://mealforge:3000
 ```
+
+The three food-data key slots are independent: `USDA_API_KEY` (generic foods,
+lab data), `FATSECRET_CLIENT_ID`/`FATSECRET_CLIENT_SECRET` (the third source,
+label data), and no key at all for Open Food Facts. Empty FatSecret keys remove
+the source entirely — the app runs exactly as it did before P8. See
+`docs/fatsecret.md` for the whitelist/Premier caveats.
 
 ## Exact commands
 
@@ -80,10 +90,10 @@ CI → `compose pull && up -d`.
 
 1. **`TZ` is load-bearing.** The image has no timezone, so a UTC container
    dates diary entries by UTC — an evening Denver log (after 17:00 MST) lands
-   on *tomorrow's* diary day. `TZ=America/Denver` in the stack env is the fix;
+   on _tomorrow's_ diary day. `TZ=America/Denver` in the stack env is the fix;
    verified live (`docker exec healthforge date` → MST, `log_food` → today's
    date). This artifact is visible in the dev-verification rows left behind on
-   2026-12-01 (see *Current contents* below).
+   2026-12-01 (see _Current contents_ below).
 2. **An empty `USDA_API_KEY` means "USDA disabled", not "use the default".**
    The app deliberately treats a blank key as off; live USDA search then
    returns nothing and looks broken. Ship a real key (free data.gov) or
@@ -103,6 +113,13 @@ CI → `compose pull && up -d`.
    `appdata.backup` plugin covers it, and the documented story stays "copy the
    data dir" (DB + `photos/` in one folder). A DB directly on `/mnt/user`
    (FUSE) would be a corruption risk — never move it there.
+7. **FatSecret needs its IP whitelisted** — tokens are only issued to IPs on the
+   application's list, and the first API call from anywhere else answers
+   `error 21: Invalid IP address detected`. Whitelist Isengard's public egress
+   IP in the FatSecret console; the app names the missing whitelist in the UI
+   rather than failing silently. Barcode lookup is Premier-scoped, so on Basic
+   the barcode lane stays OFF-first and FatSecret reports "missing scope" as an
+   unavailable source (not an error into the diary).
 
 ## Front door: TSDProxy (owner action outstanding)
 
@@ -125,15 +142,15 @@ page. Flip it to the https tailnet URL in the same step the node goes live.
 
 ## Verification performed (2026-11-30)
 
-| Check | Result |
-|---|---|
-| `docker compose up -d` (image lane), container health | `Up (healthy)` |
-| Dashboard `/` and `/trpc/health` | 200 / 200 |
-| `scripts/verify-mcp.sh http://isengard:8091` | **full suite PASS** — 20-tool surface, bridge tools live, plan lifecycle, week gate |
-| 18-tool surface with `MEALFORGE_URL` unset | proved on a scratch container of the same image (port 8099, tmpfs data, torn down): 18 tools, no bridge tools |
-| Live MCP write → diary | `log_food` "Deploy smoke test oats" (320 kcal) → `/trpc/diary.getDay` and the web Diary render it |
-| Export round-trip | `data.export` from production (v1 envelope, photo-metadata fence) imported into a scratch container: 2 diary entries + weight/plans/water/fasts restored, day view renders 820 kcal |
-| Bridge reachability | `mealforge:3000` from inside the container → 200 |
+| Check                                                 | Result                                                                                                                                                                              |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `docker compose up -d` (image lane), container health | `Up (healthy)`                                                                                                                                                                      |
+| Dashboard `/` and `/trpc/health`                      | 200 / 200                                                                                                                                                                           |
+| `scripts/verify-mcp.sh http://isengard:8091`          | **full suite PASS** — 20-tool surface, bridge tools live, plan lifecycle, week gate                                                                                                 |
+| 18-tool surface with `MEALFORGE_URL` unset            | proved on a scratch container of the same image (port 8099, tmpfs data, torn down): 18 tools, no bridge tools                                                                       |
+| Live MCP write → diary                                | `log_food` "Deploy smoke test oats" (320 kcal) → `/trpc/diary.getDay` and the web Diary render it                                                                                   |
+| Export round-trip                                     | `data.export` from production (v1 envelope, photo-metadata fence) imported into a scratch container: 2 diary entries + weight/plans/water/fasts restored, day view renders 820 kcal |
+| Bridge reachability                                   | `mealforge:3000` from inside the container → 200                                                                                                                                    |
 
 `verify-mcp.sh` **writes**, so it was run against production only after the DB
 was confirmed empty. Note: it is not safely repeatable against a used DB — its

@@ -9,7 +9,7 @@ import type { ExternalCall } from './requestLog';
  * search nutrients are a subset); `detail*` drafts carry the full vector.
  */
 export interface ApiFoodDraft {
-  source: 'usda' | 'off';
+  source: 'usda' | 'off' | 'fatsecret';
   sourceRef: string;
   name: string;
   brand: string | null;
@@ -33,6 +33,12 @@ export interface FoodApi {
   searchOff(query: string): Promise<SourceOutcome<ApiFoodDraft[]>>;
   /** null = product not found (a valid outcome for a barcode) */
   barcodeOff(barcode: string): Promise<SourceOutcome<ApiFoodDraft | null>>;
+  /** false when FATSECRET_CLIENT_ID/SECRET are unset — disabled, not broken */
+  fatsecretEnabled: boolean;
+  searchFatsecret(query: string): Promise<SourceOutcome<ApiFoodDraft[]>>;
+  detailFatsecret(foodId: string): Promise<SourceOutcome<ApiFoodDraft>>;
+  /** Premier-scoped upstream: a Basic key answers "missing scope" honestly */
+  barcodeFatsecret(barcode: string): Promise<SourceOutcome<ApiFoodDraft | null>>;
   externalCalls(): ExternalCall[];
 }
 

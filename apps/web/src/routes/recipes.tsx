@@ -1,6 +1,8 @@
 import type {
-  FoodCard,
   FoodProvenance,
+  LiveFood,
+  LiveSource,
+  LiveSourceResult,
   MealforgeRecipeSummary,
   RecipeMapRow,
   RecipeMirrorCard,
@@ -8,7 +10,7 @@ import type {
 } from '@healthforge/shared/schemas';
 import { parseQuantityToGrams } from '@healthforge/shared/utils';
 import { createFileRoute } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { SheetFrame } from '../components/FoodSearchSheet';
 import { Placeholder } from '../components/Placeholder';
 import { ProvenanceBadge } from '../components/ProvenanceBadge';
@@ -20,9 +22,15 @@ import { trpc } from '../lib/trpc';
 // optional cooked-pot weight, and from then on the recipe is a
 // recipe-provenance food the diary's food search logs by grams.
 //
-// The prefills are client-side convenience ONLY: the top local FTS hit per
-// line and a mass-unit grams guess, both overridable, none persisted until
-// the owner saves. No auto-matching engine exists anywhere in this flow —
+// P8: the per-line food search and the prefill pass run the SAME merged stack
+// the diary's sheet does (searchLocal ∪ live APIs, debounced, cache-on-select).
+// Before this, a fresh install's empty local store left every mapping row bare
+// while the diary could find the same food live — the owner's bug report.
+//
+// The prefills are client-side convenience ONLY: the top local hit (or, when
+// the local store has nothing, the top live hit held as an uncached
+// suggestion), plus a mass-unit grams guess — all overridable, none persisted
+// until the owner saves. No auto-matching engine exists anywhere in this flow —
 // by the owner's explicit design.
 
 export const Route = createFileRoute('/recipes')({
@@ -207,12 +215,51 @@ function MirrorList({
 
 // ---- the mapping screen (the heart — one row per ingredient line) ----
 
+interface RowFood {
+  id: number;
+  name: string;
+  provenance: FoodProvenance;
+  nutrientCount: number;
+}
+
+/**
+ * A live (uncached) prefill. Held as a suggestion, not written to `foods`,
+ * until the owner accepts it — accepting caches it (cache-on-select) and the
+ * row then carries a real food id, exactly like the diary's sheet.
+ */
+interface LiveSuggestion {
+  source: LiveSource;
+  sourceRef: string;
+  name: string;
+  provenance: FoodProvenance;
+  nutrientCount: number;
+  kcal: number | null;
+}
+
 interface RowState {
   mapId: number;
-  food: { id: number; name: string; provenance: FoodProvenance; nutrientCount: number } | null;
+  food: RowFood | null;
+  liveSuggestion: LiveSuggestion | null;
   grams: number | null;
   /** true while the row still carries its untouched client-side suggestion */
   suggested: boolean;
+}
+
+/** spec §2.1: lab above label above user above recipe; ties keep API order. */
+const TIER: Record<FoodProvenance, number> = { lab: 0, label: 1, user: 2, recipe: 3 };
+
+const SOURCE_TAGS: Record<LiveSource, string> = {
+  usda: 'USDA FDC',
+  off: 'Open Food Facts',
+  fatsecret: 'FatSecret',
+};
+
+/** Flatten the per-source sections, drop cached rows, rank by provenance tier. */
+function rankLive(sections: LiveSourceResult[] | undefined): LiveFood[] {
+  const flat = (sections ?? [])
+    .filter((s) => s.available)
+    .flatMap((s) => s.results.filter((r) => !r.cached));
+  return flat.sort((a, b) => TIER[a.provenance] - TIER[b.provenance]);
 }
 
 /** The search seed: the line's food name, quantity prefix stripped. */
@@ -283,28 +330,47 @@ function RecipeMappingSheet({
               nutrientCount: row.mappedFood.nutrientCount,
             }
           : null,
+      liveSuggestion: null,
       grams: row.grams,
       suggested: false,
     }));
     setRows(initial);
 
-    // prefill pass: top local FTS hit + parsed grams, per unmapped line
+    // prefill pass: local FTS first, then the live stack for a line the local
+    // store cannot answer (a fresh install has nothing cached) + parsed grams
     const prefill = async (data: NonNullable<typeof view.data>): Promise<void> => {
       const updates = await Promise.all(
         data.rows.map(async (row, index) => {
           if (row.mappedFood !== null) return null; // the owner already mapped it
           const seed = seedOf(row);
           const guess = parseQuantityToGrams(row.quantity, row.unit);
-          let top: FoodCard | null = null;
+          let top: RowFood | null = null;
+          let suggestion: LiveSuggestion | null = null;
           if (seed.trim().length > 0) {
             try {
               const local = await utils.foods.searchLocal.fetch({ query: seed });
               top = local.results[0] ?? null;
+              if (top === null) {
+                // the mapping gap this round fixes: ask the live sources too
+                const sections = await utils.foods.searchLive.fetch({ query: seed });
+                const best = rankLive(sections)[0] ?? null;
+                if (best !== null) {
+                  suggestion = {
+                    source: best.source,
+                    sourceRef: best.sourceRef,
+                    name: best.name,
+                    provenance: best.provenance,
+                    nutrientCount: best.nutrientCount,
+                    kcal: best.per100g.kcal ?? null,
+                  };
+                }
+              }
             } catch {
-              top = null; // prefill is convenience — never blocks the flow
+              // prefill is convenience — never blocks the flow
+              top = null;
             }
           }
-          return { index, top, guess };
+          return { index, top, suggestion, guess };
         }),
       );
       if (!alive.current) return;
@@ -313,20 +379,13 @@ function RecipeMappingSheet({
         return prev.map((state, index) => {
           const update = updates.find((u) => u !== null && u.index === index);
           if (update === undefined || update === null) return state;
-          if (state.food !== null || state.grams !== null) return state;
+          if (state.food !== null || state.liveSuggestion !== null) return state;
           return {
             ...state,
-            food:
-              update.top !== null
-                ? {
-                    id: update.top.id,
-                    name: update.top.name,
-                    provenance: update.top.provenance,
-                    nutrientCount: update.top.nutrientCount,
-                  }
-                : null,
+            food: update.top,
+            liveSuggestion: update.suggestion,
             grams: update.guess,
-            suggested: update.top !== null || update.guess !== null,
+            suggested: update.top !== null || update.suggestion !== null || update.guess !== null,
           };
         });
       });
@@ -448,7 +507,7 @@ function RecipeMappingSheet({
                 state={rows[index]}
                 onSelect={(food) => updateRow(index, { food })}
                 onGrams={(grams) => updateRow(index, { grams })}
-                onClear={() => updateRow(index, { food: null, grams: null })}
+                onClear={() => updateRow(index, { food: null, liveSuggestion: null, grams: null })}
               />
             ))}
         </div>
@@ -489,23 +548,61 @@ function MapRow({
 }: {
   row: RecipeMapRow;
   state: RowState | undefined;
-  onSelect: (food: RowState['food']) => void;
+  onSelect: (food: RowFood | null) => void;
   onGrams: (grams: number | null) => void;
   onClear: () => void;
 }): React.ReactElement {
+  const utils = trpc.useUtils();
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState(seedOf(row));
+  const [debounced, setDebounced] = useState(seedOf(row).trim());
+  const [pickError, setPickError] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   // focus the freshly opened per-row search without the autofocus attribute
   // (the a11y rule prefers an explicit, programmatic focus)
   useEffect(() => {
     if (searchOpen) searchRef.current?.focus();
   }, [searchOpen]);
+  // debounce the live half only — local search runs on every keystroke
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(query.trim()), 350);
+    return () => clearTimeout(t);
+  }, [query]);
+
   const trimmed = query.trim();
   const local = trpc.foods.searchLocal.useQuery(
     { query: trimmed },
     { enabled: searchOpen && trimmed.length > 0 },
   );
+  // same merged stack the diary's sheet uses (P8): local first, live after
+  const live = trpc.foods.searchLive.useQuery(
+    { query: debounced },
+    { enabled: searchOpen && debounced.length >= 2, placeholderData: (prev) => prev },
+  );
+  const select = trpc.foods.select.useMutation();
+  const liveCandidates = useMemo(() => rankLive(live.data).slice(0, 6), [live.data]);
+  const unavailable = (live.data ?? []).filter((s) => !s.available);
+
+  /** Cache-on-select: the live row is written to `foods`, then the row maps it. */
+  const pickLive = (source: LiveSource, sourceRef: string): void => {
+    setPickError(null);
+    select.mutate(
+      { source, sourceRef },
+      {
+        onSuccess: (card) => {
+          onSelect({
+            id: card.id,
+            name: card.name,
+            provenance: card.provenance,
+            nutrientCount: card.nutrientCount,
+          });
+          void utils.foods.searchLocal.invalidate();
+          void utils.foods.recents.invalidate();
+        },
+        onError: (err) => setPickError(err.message),
+      },
+    );
+  };
 
   if (state === undefined) return <li className="text-xs text-ink-soft">…</li>;
 
@@ -534,6 +631,31 @@ function MapRow({
               provenance={state.food.provenance}
               nutrientCount={state.food.nutrientCount}
             />
+            <button
+              type="button"
+              onClick={onClear}
+              aria-label={`Clear mapping for ${row.ingredientText}`}
+              className="shrink-0 text-xs text-ink-soft"
+            >
+              ✕
+            </button>
+          </div>
+        ) : state.liveSuggestion !== null ? (
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            {/* a live prefill: tapping it caches (cache-on-select) and maps it */}
+            <button
+              type="button"
+              onClick={() =>
+                pickLive(state.liveSuggestion!.source, state.liveSuggestion!.sourceRef)
+              }
+              disabled={select.isPending}
+              className="min-w-0 flex-1 truncate text-left text-xs text-pulse-deep underline decoration-dashed disabled:opacity-40"
+            >
+              {state.liveSuggestion.name}
+            </button>
+            <span className="shrink-0 rounded border border-dashed border-pulse/40 px-1.5 py-px text-[0.6rem] font-semibold tracking-wide text-pulse-deep">
+              {SOURCE_TAGS[state.liveSuggestion.source]} · TAP
+            </span>
             <button
               type="button"
               onClick={onClear}
@@ -574,10 +696,10 @@ function MapRow({
             ref={searchRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="search your foods…"
+            placeholder="search your foods and the live sources…"
             className="w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm focus:border-pulse focus:outline-none"
           />
-          {local.data?.results.slice(0, 8).map((food) => (
+          {local.data?.results.slice(0, 6).map((food) => (
             <button
               key={food.id}
               type="button"
@@ -600,12 +722,41 @@ function MapRow({
               </span>
             </button>
           ))}
-          {local.isFetched && (local.data?.results.length ?? 0) === 0 && (
-            <p className="px-1 text-xs text-ink-soft">
-              nothing local — cache the food from the diary's search first, or map this line to a
-              custom food there
+          {liveCandidates.map((food) => (
+            <button
+              key={`${food.source}:${food.sourceRef}`}
+              type="button"
+              onClick={() => pickLive(food.source, food.sourceRef)}
+              disabled={select.isPending}
+              className="flex items-center gap-2 rounded-lg border border-dashed border-line px-2 py-1.5 text-left active:bg-pulse/5 disabled:opacity-40"
+            >
+              <span className="min-w-0 flex-1 truncate text-xs font-medium">{food.name}</span>
+              <span className="shrink-0 rounded border border-line bg-paper px-1.5 py-px text-[0.55rem] font-semibold tracking-wide text-ink-soft uppercase">
+                {SOURCE_TAGS[food.source]}
+              </span>
+              <ProvenanceBadge provenance={food.provenance} nutrientCount={food.nutrientCount} />
+              <span className="font-quant text-[0.65rem] text-ink-soft">
+                {Math.round(food.per100g.kcal ?? 0)}
+                <span className="text-[0.55rem]"> kcal/100g</span>
+              </span>
+            </button>
+          ))}
+          {select.isPending && <p className="px-1 text-xs text-ink-soft">caching the food…</p>}
+          {pickError && <p className="px-1 text-xs text-rose">{pickError}</p>}
+          {!local.isFetching &&
+            !live.isFetching &&
+            (local.data?.results.length ?? 0) === 0 &&
+            liveCandidates.length === 0 && (
+              <p className="px-1 text-xs text-ink-soft">
+                nothing local or live for “{trimmed}” — try a broader word, or map this line to a
+                custom food in the diary
+              </p>
+            )}
+          {unavailable.map((s) => (
+            <p key={s.source} className="px-1 text-[0.7rem] text-ink-soft">
+              {s.unavailableReason ?? `${SOURCE_TAGS[s.source]} unavailable`}
             </p>
-          )}
+          ))}
           <button
             type="button"
             onClick={() => setSearchOpen(false)}

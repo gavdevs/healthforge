@@ -1,8 +1,8 @@
-// In-process record of every external USDA/OFF/DoH attempt (NFR-3: external
-// calls happen only at search time, logged). Ring buffer, tRPC-exposed so
-// "the second search made zero network calls" is verifiable, not assumed.
+// In-process record of every external USDA/OFF/FatSecret/DoH attempt (NFR-3:
+// external calls happen only at search time, logged). Ring buffer, tRPC-exposed
+// so "the second search made zero network calls" is verifiable, not assumed.
 
-export type ExternalSource = 'usda' | 'off' | 'doh';
+export type ExternalSource = 'usda' | 'off' | 'fatsecret' | 'doh';
 
 export interface ExternalCall {
   ts: number;

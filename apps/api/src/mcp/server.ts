@@ -444,7 +444,7 @@ export function createMcpServer(
     {
       title: 'Search foods',
       description:
-        "Cache-first food search: local FTS results (instant, loggable by foodId) plus optional live USDA/Open-Food-Facts results (live: true by default; set false for an offline-safe read). Local rows carry per-100g values; live rows carry source + sourceRef for log_food's select-then-log. Never invent a food that isn't here.",
+        "Cache-first food search: local FTS results (instant, loggable by foodId) plus optional live USDA/Open-Food-Facts/FatSecret results (live: true by default; set false for an offline-safe read). Local rows carry per-100g values; live rows carry source + sourceRef for log_food's select-then-log. Never invent a food that isn't here.",
       inputSchema: {
         query: z.string().trim().min(1).max(200),
         live: z.boolean().optional(),
@@ -488,7 +488,7 @@ export function createMcpServer(
         date: DateKeySchema.optional(),
         mealType: MealTypeSchema,
         foodId: z.number().int().positive().optional(),
-        source: z.enum(['usda', 'off']).optional(),
+        source: z.enum(['usda', 'off', 'fatsecret']).optional(),
         sourceRef: z.string().trim().min(1).max(64).optional(),
         grams: z.number().finite().positive().max(100_000).optional(),
         portionName: z.string().trim().min(1).max(64).optional(),
@@ -546,7 +546,7 @@ export function createMcpServer(
           foodId = args.foodId;
         } else {
           const selected = await selectFood(db, foodApi, {
-            source: args.source as 'usda' | 'off',
+            source: args.source as 'usda' | 'off' | 'fatsecret',
             sourceRef: args.sourceRef ?? '',
           });
           foodId = selected.id;

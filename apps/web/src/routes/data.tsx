@@ -1,6 +1,7 @@
 import { type ExportEnvelope, ExportEnvelopeSchema } from '@healthforge/shared/schemas';
 import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
+import { DataSourcesNote } from '../components/DataSourcesNote';
 import { trpc } from '../lib/trpc';
 
 // Data ownership (NFR-4): download the full JSON export, restore one into
@@ -166,6 +167,8 @@ function DataPage(): React.ReactElement {
           </p>
         )}
       </section>
+
+      <DataSourcesNote />
     </div>
   );
 }
