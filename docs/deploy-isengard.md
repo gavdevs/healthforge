@@ -6,11 +6,15 @@ a direct-NVMe appdata mount, tailnet-only. Deployed 2026-11-30.
 **Where:** Isengard (Unraid, `192.168.68.60`), Dockge stack
 `/mnt/user/appdata/dockge/stacks/healthforge/` (compose file is
 `docker-compose.yml` — Dockge accepts either name).
-**Image:** `ghcr.io/gavdevs/healthforge:latest`
-(`sha256:dc353645bcb8fbb0185ee66ada84a0abaee7e81ebeae6e90b9837416590c9d71`,
-built by the checks-gated publish lane added in `6799e13`).
-**Reach:** `http://isengard:8091` (tailnet MagicDNS + host port). No public URL,
-no Cloudflare tunnel — deliberate, unlike mealforge.
+**Image:** `ghcr.io/gavdevs/healthforge:latest` — built by the checks-gated
+publish lane added in `6799e13`. First deploy `sha256:dc353645…`; the live
+digest moves with each promoted release (P12, 2026-11-30:
+`sha256:0ccf517609583bfb65dc6e1d30144338f9bedc184575f244744aa9ed5e0c8e70`).
+**Reach:** `https://healthforge.chameleon-chimaera.ts.net` — the TSDProxy tsnet
+node, publicly-trusted Let's Encrypt cert, reachable from any tailnet device
+(Light Phone included). `http://isengard:8091` (MagicDNS + host port) keeps
+serving the same container on the LAN. No public URL, no Cloudflare tunnel —
+deliberate, unlike mealforge.
 **Data:** `/mnt/cache/appdata/healthforge/data` → `/app/data` (DB + `photos/`).
 
 ## The stack file (`docker-compose.yml`)
@@ -127,24 +131,29 @@ CI → `compose pull && up -d`.
    the barcode lane stays OFF-first and FatSecret reports "missing scope" as an
    unavailable source (not an error into the diary).
 
-## Front door: TSDProxy (owner action outstanding)
+## Front door: TSDProxy (live)
 
 The stack carries the house TSDProxy labels, so a tsnet node named
-`healthforge` exists and wants `https://healthforge.chameleon-chimaera.ts.net`.
+`healthforge` answers `https://healthforge.chameleon-chimaera.ts.net` with a
+real Let's Encrypt certificate (minted 2026-12-01, valid to 2027-03-01).
+`APP_URL` points at that https URL, so `get_app_info` hands the coach the
+secure link.
+
 **A new `tsdproxy.name` needs a one-time interactive Tailscale login** — there
-is no auth key in TSDProxy's env. Until the owner approves it, that hostname
-does not answer; `http://isengard:8091` serves the app fully in the meantime.
+is no auth key in TSDProxy's env, so adding a *new* hostname will stall until
+the owner approves it, and the proxy only picks the approval up on its next
+configuration cycle. That was the whole "https does not answer" episode: the
+labels were correct, the node was `NeedsLogin`, and one owner click plus a
+cycle fixed it. Order of operations for any future hostname:
 
 ```bash
-# the login URL (a new one appears on each attempt)
+# 1. the login URL (a new one appears on each attempt)
 ssh isengard "docker logs TSDProxy 2>&1 | grep 'login.tailscale.com' | tail -1"
-# after approval: confirm the node is up, then point APP_URL at https
+# 2. after the owner approves, confirm authentication + certificate in the log
+ssh isengard "docker logs TSDProxy 2>&1 | grep -E 'NeedsLogin|TLS certificate generated' | tail -5"
+# 3. point APP_URL at the https name and recreate (Restart does not reload env)
 ssh isengard "docker exec dockge sh -c 'cd /mnt/user/appdata/dockge/stacks/healthforge && sed -i \"s|^APP_URL=.*|APP_URL=https://healthforge.chameleon-chimaera.ts.net|\" .env && docker compose up -d'"
 ```
-
-`APP_URL` is `http://isengard:8091` today **on purpose** — it is what MCP's
-`get_app_info` hands to the coach so the chat can link the owner to a working
-page. Flip it to the https tailnet URL in the same step the node goes live.
 
 ## Verification performed (2026-11-30)
 
@@ -158,10 +167,23 @@ page. Flip it to the https tailnet URL in the same step the node goes live.
 | Export round-trip                                     | `data.export` from production (v1 envelope, photo-metadata fence) imported into a scratch container: 2 diary entries + weight/plans/water/fasts restored, day view renders 820 kcal |
 | Bridge reachability                                   | `mealforge:3000` from inside the container → 200                                                                                                                                    |
 
+### Final pass after the https front door went live (2026-12-01)
+
+| Check | Result |
+| --- | --- |
+| `https://healthforge.chameleon-chimaera.ts.net/` and `/trpc/health` | **200 / 200** |
+| TLS | `CN=healthforge.chameleon-chimaera.ts.net`, issuer `Let's Encrypt YE1`, `Dec 1 01:35:22 2026 → Mar 1 03:35:21 2027` |
+| MCP over https: `initialize` / `tools/list` | 200; **20 tools**, both bridge tools; `get_app_info.appUrl = https://healthforge.chameleon-chimaera.ts.net` |
+| Container (current digest) | `ghcr.io/gavdevs/healthforge:latest` = `sha256:0ccf5176…` (P12), `Up (healthy)`, restart count 0, `TZ=America/Denver` (`docker exec healthforge date` → MST) |
+| Data mount | bind `/mnt/cache/appdata/healthforge/data → /app/data` (DB + WAL + `photos/`) |
+| `verify-mcp.sh` on the deployed digest | **exit 0, 55 checks PASS** — run against a scratch container of the same image (`--network dockernet`, port 8092, `--tmpfs /app/data`, torn down) so production's diary stayed untouched |
+| `http://isengard:8091` | still 200 — the port path remains a working LAN entry point |
+
 `verify-mcp.sh` **writes**, so it was run against production only after the DB
-was confirmed empty. Note: it is not safely repeatable against a used DB — its
-water assertion expects a cold day (a leftover glass makes it fail on totals,
-not on a bug).
+was confirmed empty, and every re-run since has gone to a scratch container of
+the deployed image rather than to the live diary. Note: it is not safely
+repeatable against a used DB — its water assertion expects a cold day (a
+leftover glass makes it fail on totals, not on a bug).
 
 ## Current contents / resetting to empty
 
