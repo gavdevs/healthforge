@@ -1,0 +1,87 @@
+# HealthForge for the Light Phone III
+
+`com.loosewire.healthforge` — a native Kotlin/Compose client for the same HealthForge server the
+web UI and Coach use. The web app stays the big dashboard; this is the glance-and-log surface you
+carry: today's numbers, log a weighed portion, water, weight, and Coach's plan.
+
+Built on the owner's pinned Light SDK (`gavdevs/light-sdk`, provisioned by
+`scripts/bootstrap-sdk.sh`), in the shape the mealforge Light Phone app proved
+(`~/Projects/mealforge/apps/light-phone`).
+
+## Build, test, run
+
+```sh
+# 1. Java 21 + the Android SDK the plugin needs
+export JAVA_HOME=~/.local/opt/temurin21
+export ANDROID_HOME=~/android-sdk
+printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties   # git-ignored
+
+# 2. One-time: provision the pinned SDK checkout into ./.sdk (git-ignored)
+scripts/bootstrap-sdk.sh
+
+# 3. Build and test
+./gradlew :app:assembleDebug           # APK: app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:testDebugUnitTest       # JVM tests: protocol, wire, wheel mapping
+
+# 4. Install on an LP3-shaped emulator (1080x1240 @ 420 dpi = 411x472 dp)
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n com.loosewire.healthforge/com.thelightphone.sdk.LightActivity
+
+# 5. Point the emulator at the live server. The app's default origin is
+#    http://isengard:8091; a stock AVD has no MagicDNS, so either use the tailnet
+#    IP or reverse a local port onto the server and enter http://127.0.0.1:8091:
+socat TCP-LISTEN:8091,fork,reuseaddr,bind=127.0.0.1 TCP:isengard:8091 &
+adb reverse tcp:8091 tcp:8091
+```
+
+Evidence capture for a screen (PNG **and** `uiautomator` XML, into the git-ignored
+`build/emulator/evidence/`): `scripts/emulator-capture.sh <label> [serial]`.
+Design-language guard: `scripts/design-guard.sh`.
+
+## What it talks to
+
+The phone consumes the **tRPC** surface, never MCP:
+
+| Screen | Procedures |
+|---|---|
+| setup | `plans.active`-free: it only validates the origin and stores it |
+| Today | `diary.getDay`, `plans.active`, `workouts.active`, `trackers.waterDay`, `weight.series`, `recipes.list` |
+| Log food | `foods.recents`, `foods.searchLocal`, `foods.searchLive`, `foods.select`, `diary.logFood` |
+| Quick | `trackers.waterLog`, `weight.log` |
+| Recipes | `recipes.list`, `foods.searchLocal`, `diary.logFood` |
+| Coach | `plans.active`, `workouts.active` |
+
+Reads are `GET /trpc/<procedure>?input=<url-encoded json>`; every write is a `POST`. No server
+change was needed: a mapped recipe is a `recipe`-provenance food, so the phone logs it through the
+ordinary `diary.logFood` path, resolving the food id by its stable `mealforge:<id>` source ref.
+
+## Behaviour that matches the design language
+
+- **#FFF / #BBB on #000, 15 dp grid, no fills or boxes** — one 1dp rule separates; counters are
+  1dp meters, square everywhere, no rounded corners (`scripts/design-guard.sh` keeps it that way).
+- **One frame per screen, wheel-scrolled** — five sections behind the SDK bottom bar, no tabs, no
+  drawer, no cards. No spinner anywhere: a one-line status says what is happening.
+- **Cache-first** — the last known day is rendered from a bounded, server-scoped DataStore cache
+  before any network is consulted. A failed fetch with a payload on screen becomes one secondary
+  line ("Offline — showing the day saved …"), never an error surface. Nothing polls: reads happen
+  on show and on section switch.
+- **Grams first** — pick a food (or a mapped recipe), type the weight, choose the meal; the
+  snapshot rule is the server's, so the numbers stored at log time never change later.
+
+## The wheel
+
+`Wheel.PREVIOUS`/`NEXT` (key codes 317/318) are claimed in `onKeyDown`/`onKeyUp` and drive the
+screen's scroll state, so an unclaimed notch never becomes a brightness step and an unclaimed press
+never becomes the torch. Those codes exist only on LightOS's input stack: a **stock Android AVD
+reports them as `KEYCODE_UNKNOWN`**, so notch injection cannot be exercised there — the mapping is
+covered by `WheelTest` and the claim is pending a real device.
+
+**Owner, phone-only step:** BrightControl → per-app settings → `com.loosewire.healthforge` →
+wheel rule = **Off**, so the app keeps the notches.
+
+## Not in v1 (deliberately)
+
+No BLE/WHOOP pump, no barcode or label camera, no photo capture (photos stay web-only), no offline
+food-subset APK (Chompass's ~20 MiB slice — the natural v2), no charts library, no auto-pilot, no
+multi-profile UI. Coach chat stays in BrightHermes; this pane is read-only and shows what Coach
+pushed.

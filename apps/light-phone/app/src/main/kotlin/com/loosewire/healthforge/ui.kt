@@ -1,0 +1,347 @@
+package com.loosewire.healthforge
+
+import android.view.KeyEvent
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.thelightphone.sdk.SealedLightActivity
+import com.thelightphone.sdk.SimpleLightScreen
+import com.thelightphone.sdk.ui.LightBarButton
+import com.thelightphone.sdk.ui.LightBottomBar
+import com.thelightphone.sdk.ui.LightIcons
+import com.thelightphone.sdk.ui.LightText
+import com.thelightphone.sdk.ui.LightTextVariant
+import com.thelightphone.sdk.ui.LightTheme
+import com.thelightphone.sdk.ui.LightThemeColors
+import com.thelightphone.sdk.ui.LightThemeTokens
+import com.thelightphone.sdk.ui.LightTopBar
+import com.thelightphone.sdk.ui.LightTopBarCenter
+import com.thelightphone.sdk.ui.gridUnitsAsDp
+import com.thelightphone.sdk.ui.lightClickable
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelChildren
+
+/**
+ * The hardware wheel. LightOS delivers each notch as a key event (317 = up,
+ * 318 = down); claiming both actions is what keeps an unclaimed notch from
+ * becoming a brightness step and an unclaimed press from becoming the torch.
+ * Those two codes exist only on LightOS's input stack — a stock AVD reports
+ * them as KEYCODE_UNKNOWN, so they cannot be injected there.
+ */
+internal object Wheel {
+    const val PREVIOUS = 317
+    const val NEXT = 318
+    const val NOTCH_PX = 150f
+
+    fun delta(keyCode: Int): Float? = when (keyCode) {
+        PREVIOUS -> -NOTCH_PX
+        NEXT -> NOTCH_PX
+        else -> null
+    }
+}
+
+/** The five wheel-scrolled sections this app has. No tabs, no drawer, no cards. */
+enum class MainSection(val label: String) {
+    Today("Today"),
+    Log("Log"),
+    Quick("Quick"),
+    Recipes("Recipes"),
+    Coach("Coach"),
+}
+
+internal typealias EditNativeText = (String, String, (String) -> Unit) -> Unit
+
+/**
+ * Every screen here shares: one frame, one scroll pane, and the wheel bound to
+ * that pane. Nothing else may claim the wheel — an unclaimed notch is a
+ * brightness step and an unclaimed press is the torch.
+ */
+abstract class NativeScreen<R>(activity: SealedLightActivity) : SimpleLightScreen<R>(activity) {
+    protected val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scrolls = mutableMapOf<Any, ScrollState>()
+    private var wheelScroll: ScrollState? = null
+
+    override fun willHide() {
+        wheelScroll = null
+        scope.coroutineContext.cancelChildren()
+    }
+
+    override fun onAppPause() {
+        willHide()
+    }
+
+    override fun onScreenDestroy() {
+        willHide()
+        scope.cancel()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val delta = Wheel.delta(keyCode) ?: return false
+        val scroll = wheelScroll ?: return false
+        scroll.dispatchRawDelta(delta)
+        return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
+        wheelScroll != null && Wheel.delta(keyCode) != null
+
+    @Composable
+    protected fun Frame(
+        title: String,
+        modifier: Modifier = Modifier,
+        backLabel: String = "Back",
+        main: MainSection? = null,
+        onMain: ((MainSection) -> Unit)? = null,
+        right: LightBarButton? = null,
+        backAction: (() -> Unit)? = null,
+        scrollKey: Any = main ?: title,
+        content: @Composable ColumnScope.() -> Unit,
+    ) {
+        val scroll = scrolls.getOrPut(scrollKey) { ScrollState(0) }
+        SideEffect { wheelScroll = scroll }
+        LightTheme(colors = LightThemeColors.Dark) {
+            Column(modifier.fillMaxSize().background(LightThemeTokens.colors.background)) {
+                LightTopBar(
+                    leftButton = if (backLabel.isEmpty()) null else LightBarButton.Text(
+                        backLabel,
+                        onClick = backAction ?: { goBack(null) },
+                    ),
+                    center = LightTopBarCenter.Text(title),
+                    rightButton = right,
+                )
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
+                ) {
+                    Column(
+                        // Symmetric insets: the main sections sit 0.25 units from
+                        // each edge; a detail screen keeps the one-unit leading
+                        // inset. A left-only inset reads as a broken gutter.
+                        Modifier.fillMaxWidth().then(
+                            if (main != null) {
+                                Modifier.padding(horizontal = 0.25f.gridUnitsAsDp())
+                            } else {
+                                Modifier.padding(start = 1f.gridUnitsAsDp(), end = 1f.gridUnitsAsDp())
+                            },
+                        ).padding(bottom = 1f.gridUnitsAsDp()),
+                        verticalArrangement = Arrangement.spacedBy(0.5f.gridUnitsAsDp()),
+                        content = content,
+                    )
+                }
+                if (main != null && onMain != null) MainNavigation(main, onMain)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MainNavigation(current: MainSection, onSelect: (MainSection) -> Unit) {
+    LightBottomBar(items = MainSection.entries.map { section ->
+        LightBarButton.LightIcon(
+            icon = when (section) {
+                MainSection.Today -> LightIcons.HOME
+                MainSection.Log -> LightIcons.SEARCH
+                MainSection.Quick -> LightIcons.ADD
+                MainSection.Recipes -> LightIcons.LARGE_LIST
+                MainSection.Coach -> LightIcons.COMPOSE_MESSAGE
+            },
+            onClick = { if (section != current) onSelect(section) },
+            contentDescription = section.label,
+            sizeUnits = 1.5f,
+        )
+    })
+}
+
+/** The one separator: a 1dp rule. Nothing on this phone is boxed or filled. */
+@Composable
+internal fun Rule(modifier: Modifier = Modifier) {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(LightThemeTokens.colors.contentSecondary).then(modifier))
+}
+
+@Composable
+internal fun BodyText(text: String, secondary: Boolean = false, modifier: Modifier = Modifier) {
+    LightText(
+        text,
+        if (secondary) LightTextVariant.Detail else LightTextVariant.ParagraphWide,
+        lighten = secondary,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun Heading(text: String, modifier: Modifier = Modifier) {
+    LightText(
+        text.uppercase(),
+        LightTextVariant.Detail,
+        lighten = true,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.padding(top = 0.5f.gridUnitsAsDp()),
+    )
+}
+
+/** left label, right value: the only table this app has. */
+@Composable
+internal fun KeyValueRow(left: String, right: String, emphasised: Boolean = false) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        LightText(
+            left,
+            if (emphasised) LightTextVariant.Heading else LightTextVariant.ParagraphWide,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(0.5f.gridUnitsAsDp()))
+        LightText(
+            right,
+            if (emphasised) LightTextVariant.Heading else LightTextVariant.ParagraphWide,
+            align = TextAlign.End,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * A value against its target, drawn as the same 1dp rule the rest of the app
+ * uses: the unfilled track is secondary, the consumed segment is content.
+ */
+@Composable
+internal fun Meter(fraction: Float, modifier: Modifier = Modifier) {
+    val clamped = fraction.coerceIn(0f, 1f)
+    Box(modifier.fillMaxWidth().height(1.dp).background(LightThemeTokens.colors.contentSecondary)) {
+        Box(
+            Modifier.fillMaxHeight().fillMaxWidth(clamped).background(LightThemeTokens.colors.content),
+        )
+    }
+}
+
+@Composable
+internal fun ActionButton(
+    label: String,
+    enabled: Boolean = true,
+    selected: Boolean = false,
+    modifier: Modifier = Modifier,
+    action: () -> Unit,
+) {
+    val colors = LightThemeTokens.colors
+    Box(
+        modifier.semantics { this.selected = selected }
+            .lightClickable(enabled = enabled, role = Role.Button, onClick = action)
+            .heightIn(min = 44.dp)
+            .border(1.dp, colors.contentSecondary)
+            .background(if (selected) colors.content else colors.background)
+            .padding(horizontal = 0.5f.gridUnitsAsDp(), vertical = 0.4f.gridUnitsAsDp()),
+        contentAlignment = Alignment.Center,
+    ) {
+        LightText(
+            label,
+            LightTextVariant.Detail,
+            align = TextAlign.Center,
+            lighten = !enabled,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = if (selected) colors.background else null,
+        )
+    }
+}
+
+/** A full-width row of equal-weight pills: the only filter/setting control here. */
+@Composable
+internal fun PillRow(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(0.25f.gridUnitsAsDp())) {
+        labels.forEachIndexed { index, label ->
+            Box(Modifier.weight(1f)) {
+                Pill(label, index == selectedIndex) { onSelect(index) }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Pill(label: String, selected: Boolean, action: () -> Unit) {
+    val colors = LightThemeTokens.colors
+    Box(
+        Modifier.semantics {
+            this.selected = selected
+            contentDescription = label
+        }
+            .lightClickable(role = Role.Button, onClick = action)
+            .heightIn(min = 44.dp)
+            .fillMaxWidth()
+            .border(1.dp, colors.contentSecondary)
+            .background(if (selected) colors.content else colors.background)
+            .padding(horizontal = 0.25f.gridUnitsAsDp(), vertical = 0.4f.gridUnitsAsDp()),
+        contentAlignment = Alignment.Center,
+    ) {
+        LightText(
+            label,
+            LightTextVariant.Detail,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = if (selected) colors.background else null,
+        )
+    }
+}
+
+/** A tappable line that opens a detail screen: label left, current value right. */
+@Composable
+internal fun TapRow(label: String, value: String, action: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp)
+            .lightClickable(role = Role.Button, onClick = action)
+            .padding(vertical = 0.25f.gridUnitsAsDp()),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LightText(label, LightTextVariant.ParagraphWide, modifier = Modifier.weight(1f))
+        LightText(value, LightTextVariant.Detail, lighten = true, align = TextAlign.End, maxLines = 1)
+    }
+}
+
+internal fun List<String>.orDash(): String = if (isEmpty()) "—" else joinToString(" · ")
+
+/** Seconds-since-epoch millis → "HH:mm" in the device's zone. */
+internal fun clockOf(epochMs: Long): String {
+    val time = java.time.Instant.ofEpochMilli(epochMs).atZone(java.time.ZoneId.systemDefault())
+    return String.format(java.util.Locale.ROOT, "%02d:%02d", time.hour, time.minute)
+}
+
+/** "2026-11-30" → "Mon 30 Nov". Falls back to the raw key if it is not a date. */
+internal fun prettyDate(dateKey: String): String {
+    return runCatching {
+        val date = java.time.LocalDate.parse(dateKey)
+        date.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.UK))
+    }.getOrDefault(dateKey)
+}
