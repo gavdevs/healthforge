@@ -104,11 +104,10 @@ internal class AmountScreen(
                 onSelect = { index -> mealType = MEAL_TYPES[index] },
             )
             ActionButton(
-                if (valid) "Log " + TrpcProtocol.number(grams ?: 0.0) + " g" else "Enter grams",
+                if (grams != null) "Log " + TrpcProtocol.number(grams) + " g" else "Enter grams",
                 enabled = valid,
             ) {
-                val value = grams
-                if (value != null) onLog(value, mealType)
+                grams?.let { onLog(it, mealType) }
                 goBack(null)
             }
             if (!valid && gramsText.isNotBlank()) {
