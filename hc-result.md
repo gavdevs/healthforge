@@ -1,0 +1,133 @@
+# hc-result — add-p14-offline-food-index (P14 only)
+
+**Outcome:** done. Implemented, tested, committed on `spec/v2-research-wave`
+(commit `080cb1f`). P15/P16/P17 untouched; no archive of any openspec dir; no
+push/PR/merge.
+
+## Branch
+
+`spec/v2-research-wave` — 1 commit: `feat(p14): offline USDA food index +
+kcal-only GTIN pack`.
+
+## What shipped
+
+- **Build pipeline** `apps/api/src/features/foods/pack-build.ts` +
+  `scripts/build-food-index.ts` (nx project `tools/food-index/project.json`,
+  targets `build` / `update`). Compiles Foundation + SR Legacy + FNDDS into
+  `food-index.sqlite.gz` (fdcId, name, searchText, per-100 g core + micros,
+  sourced `{name, grams}` portions, unicode61 + trigram FTS5) and Branded GTINs
+  into `usda-gtins.sqlite.gz` (gtin, name, brand, kcal/serving, serving
+  description only). Emits `pack-manifest.json` (format/version, builtAt,
+  dataset versions, per-artifact file/sha256/bytes/rows).
+- **Committed fixture evidence** under
+  `apps/api/src/features/foods/fixtures/usda-food-fixture/`: 4 USDA-shaped
+  input JSONs plus the artifacts and manifest produced by that same script
+  (4 catalog rows, 1 GTIN row). CI downloads nothing.
+- **Loader** `bundled-loader.ts`: manifest parse → per-artifact byte-size +
+  sha256 verify → gunzip into a private temp dir → read-only better-sqlite3.
+  Absent/corrupt logs exactly one line and yields an empty layer; a verified
+  artifact older than 90 days logs a "still serving" line and keeps serving.
+  Missing manifest logs once per process.
+- **Search**: `searchLocal` returns `bundled: LiveFood[]` after cache rows
+  (deduped against cached USDA fdcIds); bundled rows carry `bundled: true` and
+  the full `micros` vector. `searchLive` drops live USDA rows whose fdcId a
+  bundled row already answers (identity collapse); web `rankLive` places
+  bundled rows at the USDA rank position and applies the same collapse. No
+  cross-source merge (P11 intact).
+- **Cache-on-selection**: `selectFood` answers a bundled USDA fdcId offline
+  through the ordinary idempotent upsert; `foodPortions` answers from the
+  artifact (empty list stays "type grams", no call, `cached: true`).
+- **Barcode chain**: `resolveBarcode` order is cache → pack → FatSecret → OFF;
+  a pack hit returns `via: 'pack'`, `packOnly: true`, `pack: {barcode, name,
+  brand, kcalPerServing, servingDescription}`, `food: null` (no synthesized
+  zeros), and a "kcal only — no macro data" note. `skipPack: true` continues
+  the live chain and caches the full row. Missing/unverified pack → rung
+  skipped silently.
+- **tRPC**: `foods.searchLocal` (+`bundled`), `select`, `portions`,
+  `lookupBarcode({barcode, skipPack?})`, new `foods.packStatus`.
+- **MCP**: `search_foods` returns `bundled`; `lookup_barcode` description
+  names the pack rung, returns `via:"pack"` / `packOnly` / `pack`, and accepts
+  `skipPack`; `log_food`'s quick path is unchanged and covers the pack entry.
+- **Web**: `LiveFoodRow` "bundled — on-device" badge (never "cached"); new
+  `PackFoodRow` ("kcal only — no macro data", quick entry, fetch full macros);
+  `QuickAddForm` prefill from the pack; recipe mapping prefers bundled rows and
+  uses the same collapse; Data page "Offline food layer" block (state, build
+  date, rows, dataset versions, reason on degradation).
+- **Freshness**: `.github/workflows/food-index.yml` — weekly cron + dispatch,
+  Node 22/pnpm mirroring `ci.yml`, pinned FDC archive filenames, versions taken
+  from the archives actually built, rolling `food-index` release with both
+  artifacts + manifest. `scripts/update-packs.ts` (`pack-update.ts`) fetches
+  manifest + assets, verifies sha256/bytes, writes `.next` temps, renames
+  artifacts then manifest; any digest failure aborts with previous packs intact.
+- **Docs/deploy**: `docs/sources-and-weighting.md` offline-layer section;
+  `.env.example` `PACKS_DIR` / `PACK_MANIFEST_URL`; `docker-compose.yml`
+  `./data` note (packs live at `./data/packs`); `docs/deploy-isengard.md`
+  update-packs step; P14 `tasks.md` checked off with the gate notes.
+
+## Checks run (after the last edit, on the committed tree)
+
+| Command | Result |
+| --- | --- |
+| `npx vitest run` in `apps/api` | 21 files, **166 passed / 3 skipped** (incl. 16 in `offline-food-index.test.ts`) |
+| `npx vitest run` in `apps/web` | 11 files, **46 passed** |
+| `npx vitest run` in `packages/shared` | 9 files, **93 passed** |
+| `npx nx run-many --target=test --skip-nx-cache` | shared/web/api green; **light-phone:test fails** — pre-existing/environmental (see below) |
+| `npx tsc --noEmit` in `apps/api` | clean |
+| `npx tsc --noEmit` in `apps/web` | clean |
+| `npx nx run-many --target=build -p @healthforge/api @healthforge/web --skip-nx-cache` | both succeed |
+| `npx openspec validate --all --strict` | **20 passed, 0 failed** |
+| `npx biome check apps/api/src apps/web/src packages/shared/src scripts tools .github --diagnostic-level=error` | no errors (warnings only, incl. pre-existing `noNonNullAssertion` in untouched files) |
+| `npx biome check . --diagnostic-level=error` | **3 pre-existing format errors** on files P14 does not touch: `docs/v2-decisions-2026-12-02.md`, `openspec/changes/add-p14…/proposal.md`, `openspec/changes/add-p15…/proposal.md` (all three identical at `HEAD~1`, verified via `git show`) |
+| `scripts/build-food-index.ts` run by hand against the fixture | 4 catalog rows / 1 GTIN row, manifest + both gz written |
+| `npx nx show projects` | now also lists `food-index`; `nx run-many --target=test` selection unchanged (no test target on it) |
+| workflow YAML parse (`python -c 'yaml.safe_load(...)'`) | ok |
+
+Notes on the two non-green items:
+
+1. **`light-phone:test`** fails before any test runs: `mise ERROR No version is
+   set for shim: java` under nx, and with a JDK forced on `PATH` Gradle then
+   stops at `SDK location not found` (no `ANDROID_HOME`/`local.properties`).
+   Environmental, untouched by P14, pre-existing on this host.
+2. **`biome check .` format errors** are pre-existing and outside P14's files.
+   I deliberately reverted a formatter run that touched
+   `docs/v2-decisions-2026-12-02.md` and did not touch the P15 proposal.
+
+## Files changed
+
+Added: `.github/workflows/food-index.yml`,
+`apps/api/src/features/foods/{bundled-loader,pack-build,pack-update}.ts`,
+`apps/api/src/features/foods/fixtures/usda-food-fixture/{foundation,sr-legacy,fndds,branded}.json`
++ `{food-index.sqlite.gz,usda-gtins.sqlite.gz,pack-manifest.json}`,
+`apps/api/src/offline-food-index.test.ts`,
+`packages/shared/src/schemas/packs.ts`, `scripts/{build-food-index,update-packs}.ts`,
+`tools/food-index/project.json`.
+
+Modified: `apps/api/src/{app,trpcInit}.ts`, `apps/api/src/mcp/server.ts`,
+`apps/api/src/features/foods/{router,service}.ts`, `apps/api/vitest.config.ts`
+(`PACKS_DIR` forced to an absent dir so ambient packs can never leak into
+tests), `packages/shared/src/schemas/{foods,index}.ts`,
+`apps/web/src/components/{FoodRows,FoodSearchSheet,QuickAddForm,DataSourcesNote}.tsx`,
+`apps/web/src/routes/{data,recipes}.tsx`, `apps/web/src/lib/rankLive.ts`,
+their tests, `.env.example`, `docker-compose.yml`,
+`docs/{sources-and-weighting,deploy-isengard}.md`,
+`openspec/changes/add-p14-offline-food-index/tasks.md`.
+
+## Owner decisions / caveats
+
+- **`kanban_request_review` does not exist in this repo** (external board
+  tool). Not run — recorded in `tasks.md` and here.
+- The GTIN pack drops Branded rows whose serving has no gram basis
+  (`servingSizeUnit` not g) or no energy value: a kcal/serving with no honest
+  basis would be a fabricated number. Fixture includes both a kept and a
+  dropped case (`9002` ml-only, `9003` no barcode).
+- The workflow pins USDA archive filenames (`env:` block). Bumping them is a
+  deliberate edit — the manifest's dataset versions come from the filenames
+  actually downloaded, never from a scraped page.
+- Packages are installed in this worktree under Node 22
+  (`/usr/sbin/node` → v22.23.3); no better-sqlite3 rebuild was attempted under
+  Node 26.
+
+## Scope guardrails honoured
+
+P15/P16/P17 not implemented, not archived. The `add-p8` / `add-p10` openspec
+state from the other agent was not touched. No push, PR, or merge.
