@@ -1,6 +1,6 @@
 import type { FoodCard, LiveFood, MealType } from '@healthforge/shared/schemas';
 import { useEffect, useMemo, useState } from 'react';
-
+import { rankLive } from '../lib/rankLive';
 import { trpc } from '../lib/trpc';
 import { CustomFoodForm } from './CustomFoodForm';
 import { CachedFoodRow, LiveFoodRow, SourceUnavailableNote } from './FoodRows';
@@ -38,6 +38,7 @@ export function FoodSearchSheet({
   const [debounced, setDebounced] = useState('');
   const [view, setView] = useState<View>({ kind: 'search' });
   const [selectError, setSelectError] = useState<string | null>(null);
+  const [alternatives, setAlternatives] = useState<FoodCard[]>([]);
 
   // debounce the live half only — local search runs on every keystroke
   useEffect(() => {
@@ -73,16 +74,28 @@ export function FoodSearchSheet({
 
   const pickLive = (food: LiveFood): void => {
     setSelectError(null);
+    setAlternatives([]);
     select.mutate(
       { source: food.source, sourceRef: food.sourceRef },
       {
         onSuccess: (card) => setView({ kind: 'quantity', food: card }),
-        onError: (err) => setSelectError(err.message),
+        onError: (err) => {
+          setSelectError(err.message);
+          // P11: the source could not answer. If the cache holds the same
+          // name+brand from another source, offer it — explicitly, to tap.
+          void utils.foods.cachedAlternatives
+            .fetch({ name: food.name, brand: food.brand, excludeSource: food.source })
+            .then((alts) => setAlternatives(alts))
+            .catch(() => setAlternatives([]));
+        },
       },
     );
   };
 
   const liveSections = useMemo(() => live.data ?? [], [live.data]);
+  // P11: tier-ordered, source-badged, never deduped across sources. A failing
+  // source's cached rows are included so a rate limit cannot empty the list.
+  const rankedLive = useMemo(() => rankLive(liveSections), [liveSections]);
 
   const close = (): void => {
     // callers invalidate the day query on mutation success; this just closes
@@ -165,6 +178,35 @@ export function FoodSearchSheet({
 
         {select.isPending && <p className="text-xs text-ink-soft">caching the selected food…</p>}
         {selectError && <p className="text-xs text-rose">{selectError}</p>}
+        {alternatives.length > 0 && (
+          <div className="flex flex-col gap-1.5 rounded-xl border border-dashed border-line bg-card px-3 py-2">
+            <p className="text-xs text-ink-soft">
+              cached from another source — tap one to use it instead (nothing is swapped for you)
+            </p>
+            {alternatives.map((alt) => (
+              <button
+                key={alt.id}
+                type="button"
+                onClick={() => {
+                  setAlternatives([]);
+                  setSelectError(null);
+                  setView({ kind: 'quantity', food: alt });
+                }}
+                className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left active:bg-pulse/5"
+              >
+                <span className="shrink-0 rounded border border-line bg-paper px-1.5 py-px text-[0.6rem] font-semibold tracking-wide text-ink-soft uppercase">
+                  {SOURCE_TAGS[alt.source as 'usda' | 'off' | 'fatsecret'] ??
+                    (alt.source === 'user' ? 'Your food' : alt.source)}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-xs font-medium">{alt.name}</span>
+                <span className="font-quant text-[0.65rem] text-ink-soft">
+                  {Math.round(alt.per100g.kcal ?? 0)}
+                  <span className="text-[0.55rem]"> kcal/100g</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {trimmed.length === 0 ? (
           <div className="flex flex-col gap-3">
@@ -253,23 +295,17 @@ export function FoodSearchSheet({
                   </p>
                 )}
                 {liveEnabled &&
-                  liveSections
-                    .filter((s) => s.available)
-                    .flatMap((s) =>
-                      s.results
-                        .filter((r) => !r.cached)
-                        .map((r) => (
-                          <LiveFoodRow
-                            key={`${s.source}:${r.sourceRef}`}
-                            food={r}
-                            sourceTag={SOURCE_TAGS[s.source]}
-                            onPick={pickLive}
-                          />
-                        )),
-                    )}
+                  rankedLive.map((r) => (
+                    <LiveFoodRow
+                      key={`${r.source}:${r.sourceRef}`}
+                      food={r}
+                      sourceTag={SOURCE_TAGS[r.source]}
+                      onPick={pickLive}
+                    />
+                  ))}
                 {liveEnabled &&
                   live.isFetched &&
-                  liveSections.every((s) => s.results.filter((r) => !r.cached).length === 0) &&
+                  rankedLive.length === 0 &&
                   debounced.length >= 2 && (
                     <p className="px-1 text-sm text-ink-soft">
                       no new live results — either it's all cached above or the sources have nothing

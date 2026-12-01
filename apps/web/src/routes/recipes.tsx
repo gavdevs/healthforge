@@ -1,8 +1,7 @@
 import type {
+  FoodCard,
   FoodProvenance,
-  LiveFood,
   LiveSource,
-  LiveSourceResult,
   MealforgeRecipeSummary,
   RecipeMapRow,
   RecipeMirrorCard,
@@ -14,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { SheetFrame } from '../components/FoodSearchSheet';
 import { Placeholder } from '../components/Placeholder';
 import { ProvenanceBadge } from '../components/ProvenanceBadge';
+import { rankLive } from '../lib/rankLive';
 import { trpc } from '../lib/trpc';
 
 // The mealforge bridge (FR-11, spec §8): mealforge stays the recipe base —
@@ -231,6 +231,7 @@ interface LiveSuggestion {
   source: LiveSource;
   sourceRef: string;
   name: string;
+  brand: string | null;
   provenance: FoodProvenance;
   nutrientCount: number;
   kcal: number | null;
@@ -245,22 +246,11 @@ interface RowState {
   suggested: boolean;
 }
 
-/** spec §2.1: lab above label above user above recipe; ties keep API order. */
-const TIER: Record<FoodProvenance, number> = { lab: 0, label: 1, user: 2, recipe: 3 };
-
 const SOURCE_TAGS: Record<LiveSource, string> = {
   usda: 'USDA FDC',
   off: 'Open Food Facts',
   fatsecret: 'FatSecret',
 };
-
-/** Flatten the per-source sections, drop cached rows, rank by provenance tier. */
-function rankLive(sections: LiveSourceResult[] | undefined): LiveFood[] {
-  const flat = (sections ?? [])
-    .filter((s) => s.available)
-    .flatMap((s) => s.results.filter((r) => !r.cached));
-  return flat.sort((a, b) => TIER[a.provenance] - TIER[b.provenance]);
-}
 
 /** The search seed: the line's food name, quantity prefix stripped. */
 function seedOf(row: RecipeMapRow): string {
@@ -359,6 +349,7 @@ function RecipeMappingSheet({
                     source: best.source,
                     sourceRef: best.sourceRef,
                     name: best.name,
+                    brand: best.brand,
                     provenance: best.provenance,
                     nutrientCount: best.nutrientCount,
                     kcal: best.per100g.kcal ?? null,
@@ -557,6 +548,7 @@ function MapRow({
   const [query, setQuery] = useState(seedOf(row));
   const [debounced, setDebounced] = useState(seedOf(row).trim());
   const [pickError, setPickError] = useState<string | null>(null);
+  const [alternatives, setAlternatives] = useState<FoodCard[]>([]);
   const searchRef = useRef<HTMLInputElement>(null);
   // focus the freshly opened per-row search without the autofocus attribute
   // (the a11y rule prefers an explicit, programmatic focus)
@@ -584,10 +576,16 @@ function MapRow({
   const unavailable = (live.data ?? []).filter((s) => !s.available);
 
   /** Cache-on-select: the live row is written to `foods`, then the row maps it. */
-  const pickLive = (source: LiveSource, sourceRef: string): void => {
+  const pickLive = (food: {
+    source: LiveSource;
+    sourceRef: string;
+    name: string;
+    brand: string | null;
+  }): void => {
     setPickError(null);
+    setAlternatives([]);
     select.mutate(
-      { source, sourceRef },
+      { source: food.source, sourceRef: food.sourceRef },
       {
         onSuccess: (card) => {
           onSelect({
@@ -599,7 +597,15 @@ function MapRow({
           void utils.foods.searchLocal.invalidate();
           void utils.foods.recents.invalidate();
         },
-        onError: (err) => setPickError(err.message),
+        onError: (err) => {
+          setPickError(err.message);
+          // P11: offer an exact-name cached food from another source — a tap,
+          // never a silent substitution.
+          void utils.foods.cachedAlternatives
+            .fetch({ name: food.name, brand: food.brand, excludeSource: food.source })
+            .then((alts) => setAlternatives(alts))
+            .catch(() => setAlternatives([]));
+        },
       },
     );
   };
@@ -645,9 +651,7 @@ function MapRow({
             {/* a live prefill: tapping it caches (cache-on-select) and maps it */}
             <button
               type="button"
-              onClick={() =>
-                pickLive(state.liveSuggestion!.source, state.liveSuggestion!.sourceRef)
-              }
+              onClick={() => pickLive(state.liveSuggestion!)}
               disabled={select.isPending}
               className="min-w-0 flex-1 truncate text-left text-xs text-pulse-deep underline decoration-dashed disabled:opacity-40"
             >
@@ -726,7 +730,7 @@ function MapRow({
             <button
               key={`${food.source}:${food.sourceRef}`}
               type="button"
-              onClick={() => pickLive(food.source, food.sourceRef)}
+              onClick={() => pickLive(food)}
               disabled={select.isPending}
               className="flex items-center gap-2 rounded-lg border border-dashed border-line px-2 py-1.5 text-left active:bg-pulse/5 disabled:opacity-40"
             >
@@ -743,6 +747,36 @@ function MapRow({
           ))}
           {select.isPending && <p className="px-1 text-xs text-ink-soft">caching the food…</p>}
           {pickError && <p className="px-1 text-xs text-rose">{pickError}</p>}
+          {alternatives.length > 0 && (
+            <div className="flex flex-col gap-1 rounded-lg border border-dashed border-line bg-card px-2 py-1.5">
+              <p className="text-[0.7rem] text-ink-soft">
+                cached from another source — tap to map it (nothing is swapped for you)
+              </p>
+              {alternatives.map((alt) => (
+                <button
+                  key={alt.id}
+                  type="button"
+                  onClick={() => {
+                    setAlternatives([]);
+                    setPickError(null);
+                    onSelect({
+                      id: alt.id,
+                      name: alt.name,
+                      provenance: alt.provenance,
+                      nutrientCount: alt.nutrientCount,
+                    });
+                    setSearchOpen(false);
+                  }}
+                  className="flex items-center gap-2 rounded-lg px-1.5 py-1 text-left active:bg-pulse/5"
+                >
+                  <span className="shrink-0 rounded border border-line bg-paper px-1.5 py-px text-[0.55rem] font-semibold tracking-wide text-ink-soft uppercase">
+                    {alt.source}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-xs font-medium">{alt.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
           {!local.isFetching &&
             !live.isFetching &&
             (local.data?.results.length ?? 0) === 0 &&

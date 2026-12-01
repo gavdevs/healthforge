@@ -20,7 +20,26 @@ import type { ExternalSource, RequestLog } from './requestLog';
 
 export type JsonOutcome =
   | { ok: true; status: number; json: unknown }
-  | { ok: false; status: number | null; reason: string };
+  | { ok: false; status: number | null; reason: string; code: string | null };
+
+/**
+ * The upstream's own error code, when the error body is JSON: USDA answers a
+ * 429 with `{"error":{"code":"OVER_RATE_LIMIT"}}`, OFF with `errors[0].code`.
+ * Never thrown — an unrecognized body simply has no code.
+ */
+function upstreamErrorCode(text: string): string | null {
+  if (!isJsonBody(text)) return null;
+  try {
+    const body = JSON.parse(text) as {
+      error?: { code?: unknown };
+      errors?: Array<{ code?: unknown }>;
+    };
+    const code = body.error?.code ?? body.errors?.[0]?.code ?? null;
+    return typeof code === 'string' ? code : null;
+  } catch {
+    return null;
+  }
+}
 
 /** 503 gets one backoff retry (OFF's maintenance pages, FDC blips). 429
  * does not — retrying a rate limit inside the same window only burns quota. */
@@ -89,7 +108,7 @@ async function fetchOnce(
         durationMs,
         error: reason,
       });
-      return { ok: false, status: res.status, reason };
+      return { ok: false, status: res.status, reason, code: upstreamErrorCode(text) };
     }
     try {
       const json: unknown = JSON.parse(text);
@@ -113,7 +132,7 @@ async function fetchOnce(
         durationMs,
         error: 'invalid JSON',
       });
-      return { ok: false, status: res.status, reason: 'invalid JSON' };
+      return { ok: false, status: res.status, reason: 'invalid JSON', code: null };
     }
   } catch (err) {
     const reason = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
@@ -126,7 +145,7 @@ async function fetchOnce(
       durationMs: Date.now() - startedAt,
       error: reason,
     });
-    return { ok: false, status: null, reason };
+    return { ok: false, status: null, reason, code: null };
   }
 }
 
@@ -229,7 +248,7 @@ function nodeJsonOnce(
               durationMs,
               error: reason,
             });
-            resolve({ ok: false, status, reason });
+            resolve({ ok: false, status, reason, code: upstreamErrorCode(text) });
             return;
           }
           try {
@@ -254,7 +273,7 @@ function nodeJsonOnce(
               durationMs,
               error: 'invalid JSON',
             });
-            resolve({ ok: false, status, reason: 'invalid JSON' });
+            resolve({ ok: false, status, reason: 'invalid JSON', code: null });
           }
         });
       },
@@ -271,7 +290,7 @@ function nodeJsonOnce(
         durationMs,
         error: `${err.name}: ${err.message}`,
       });
-      resolve({ ok: false, status: null, reason: `${err.name}: ${err.message}` });
+      resolve({ ok: false, status: null, reason: `${err.name}: ${err.message}`, code: null });
     });
     if (init.body !== undefined) req.write(init.body);
     req.end();

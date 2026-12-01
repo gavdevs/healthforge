@@ -22,7 +22,19 @@ export interface ApiFoodDraft {
   searchText: string;
 }
 
-export type SourceOutcome<T> = { ok: true; value: T } | { ok: false; reason: string };
+/**
+ * A failure, with enough structure to tell a rate limit from a network error.
+ * `status` is the HTTP status when the upstream answered; `code` is the
+ * upstream's own error code when its body carried one (USDA's
+ * `{"error":{"code":"OVER_RATE_LIMIT"}}`).
+ */
+export interface SourceFailure {
+  reason: string;
+  status?: number | null;
+  code?: string | null;
+}
+
+export type SourceOutcome<T> = { ok: true; value: T } | ({ ok: false } & SourceFailure);
 
 export interface FoodApi {
   /** false when USDA_API_KEY is unset — the source is disabled, not broken */

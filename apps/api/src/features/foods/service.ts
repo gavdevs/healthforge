@@ -18,6 +18,7 @@ import { TRPCError } from '@trpc/server';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client';
 import { foods } from '../../db/schema';
+import { describeUnavailable, isRateLimit } from '../foodapi/availability';
 import type { ApiFoodDraft, FoodApi, SourceOutcome } from '../foodapi/types';
 import {
   BARCODE_RE,
@@ -239,9 +240,19 @@ export async function selectFood(
         : await foodApi.detailFatsecret(input.sourceRef);
 
   if (!outcome.ok) {
+    // P11: a failing source must not take the cache down with it. The row may
+    // have been written by a concurrent select (or the pre-check raced a write);
+    // if it is there now, it is still the owner's food.
+    const fallback = await getCachedByRef(db, input.source, input.sourceRef);
+    if (fallback) return rowToCard(fallback);
     throw new TRPCError({
-      code: 'BAD_GATEWAY',
-      message: `${input.source.toUpperCase()} is unavailable right now: ${outcome.reason}`,
+      // a 429 is its own condition: the owner can act on it (wait / swap key),
+      // unlike a generic upstream failure
+      code: isRateLimit(outcome) ? 'TOO_MANY_REQUESTS' : 'BAD_GATEWAY',
+      message: `${input.source} food ${input.sourceRef} is not cached locally and ${describeUnavailable(
+        input.source,
+        outcome,
+      )}`,
     });
   }
   if (outcome.value === null) {
@@ -252,6 +263,35 @@ export async function selectFood(
   }
   const row = await upsertFood(db, draftToInsertValues(outcome.value));
   return rowToCard(row);
+}
+
+/**
+ * P11: an exact name+brand cached food from a DIFFERENT source. Surfaced only
+ * after a select fails, so the owner can pick it explicitly — the no-auto-
+ * matching fence stands: a suggestion, never a substitution. No fuzzy or
+ * alias matching; case-insensitive equality only.
+ */
+export async function cachedAlternatives(
+  db: Db,
+  input: { name: string; brand?: string | null; excludeSource?: LiveSource; limit?: number },
+): Promise<FoodCard[]> {
+  const limit = input.limit ?? 3;
+  const brand = input.brand?.trim() ?? '';
+  const exclude = input.excludeSource ?? '';
+  const raw = db.$client
+    .prepare(
+      `SELECT ${FOOD_COLUMNS} FROM foods f
+       WHERE lower(trim(f.name)) = lower(trim(?))
+         AND (
+           (? <> '' AND lower(coalesce(f.brand, '')) = lower(?))
+           OR (? = '' AND (f.brand IS NULL OR trim(f.brand) = ''))
+         )
+         AND (? = '' OR f.source <> ?)
+       ORDER BY CASE f.provenance WHEN 'lab' THEN 0 WHEN 'label' THEN 1 WHEN 'recipe' THEN 2 ELSE 3 END, f.name
+       LIMIT ?`,
+    )
+    .all(input.name.trim(), brand, brand, brand, exclude, exclude, limit) as unknown[];
+  return raw.map(parseFoodRow).map(rowToCard);
 }
 
 // ---- live search merge (FR-2) ----
@@ -269,6 +309,39 @@ function draftToLiveFood(draft: ApiFoodDraft, cached: boolean): LiveFood {
     portions: draft.portions,
     cached,
   };
+}
+
+function rowToLiveFood(row: FoodRow): LiveFood {
+  return {
+    // callers filter to a live source; a user/recipe row never reaches here
+    source: row.source as LiveSource,
+    sourceRef: row.source_ref ?? '',
+    name: row.name,
+    brand: row.brand,
+    barcode: row.barcode,
+    provenance: row.provenance,
+    nutrientCount: row.nutrient_count,
+    per100g: rowToPer100g(row),
+    portions: row.portions,
+    cached: true,
+  };
+}
+
+/**
+ * P11: a source that cannot answer right now still owns its cached rows. The
+ * local FTS index answers for it, marked `cached: true`, so a rate-limited
+ * source never vanishes from the merged list — the owner can still pick and
+ * log what they picked before.
+ */
+async function localFallbackForSource(
+  db: Db,
+  source: LiveSource,
+  query: string,
+): Promise<LiveFood[]> {
+  const found = searchFoodRows(db, query, 20);
+  return found.rows
+    .filter((row) => row.source === source && row.source_ref !== null)
+    .map(rowToLiveFood);
 }
 
 async function cachedRefs(db: Db, drafts: ApiFoodDraft[]): Promise<Set<string>> {
@@ -322,7 +395,16 @@ export async function searchLive(
     outcome: SourceOutcome<ApiFoodDraft[]>,
   ): Promise<LiveSourceResult> => {
     if (!outcome.ok) {
-      return { source, available: false, unavailableReason: outcome.reason, results: [] };
+      // P11: the section stays, filled from the cache, and says why it is
+      // degraded. A source vanishing behind a 429 is what made the mapping
+      // sheet look broken.
+      const fallback = await localFallbackForSource(db, source, query);
+      return {
+        source,
+        available: false,
+        unavailableReason: describeUnavailable(source, outcome),
+        results: fallback,
+      };
     }
     const cached = await cachedRefs(db, outcome.value);
     return {

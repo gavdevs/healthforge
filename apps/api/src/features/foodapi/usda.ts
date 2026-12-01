@@ -217,7 +217,7 @@ export class UsdaClient {
       },
       timeoutMs: this.deps.timeoutMs,
     });
-    if (!res.ok) return { ok: false, reason: res.reason };
+    if (!res.ok) return { ok: false, reason: res.reason, status: res.status, code: res.code };
     const parsed = SearchResponseSchema.safeParse(res.json);
     if (!parsed.success) return { ok: false, reason: 'unrecognized USDA search response' };
 
@@ -270,7 +270,7 @@ export class UsdaClient {
       doh: this.deps.doh,
       timeoutMs: this.deps.timeoutMs,
     });
-    if (!res.ok) return { ok: false, reason: res.reason };
+    if (!res.ok) return { ok: false, reason: res.reason, status: res.status, code: res.code };
     const parsed = DetailResponseSchema.safeParse(res.json);
     if (!parsed.success) return { ok: false, reason: 'unrecognized USDA detail response' };
     const d = parsed.data;

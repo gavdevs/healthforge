@@ -100,6 +100,12 @@ CI → `compose pull && up -d`.
    `DEMO_KEY`. Open Food Facts is a separate upstream and was 503ing on its
    own side during the deploy — the app degrades to cache-only search, by
    design, so a dead OFF is not a broken install.
+   **Key tiers matter (P11):** `DEMO_KEY` allows 30 requests/hour and 50/day;
+   a free data.gov key allows 1,000 requests/hour. Under DEMO_KEY a day of
+   browsing exhausts the budget, FDC answers `HTTP 429 OVER_RATE_LIMIT`, and
+   the UI says so instead of hiding the source. Cached USDA foods keep
+   searching and selecting from the local cache; only uncached USDA picks
+   fail, with the rate-limit message. Ship a real data.gov key for daily use.
 3. **`MEALFORGE_URL` is container-to-container over `dockernet`** —
    `http://mealforge:3000`, not the public `https://meals.loosewire.dev`.
    Set → the MCP surface is 20 tools (both bridge tools); unset → 18, never 19.

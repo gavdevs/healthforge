@@ -36,6 +36,26 @@ export const foodsRouter = router({
     )
     .mutation(({ ctx, input }) => svc.selectFood(ctx.db, ctx.foodApi, input)),
 
+  /**
+   * P11: exact name+brand cached foods from other sources, offered after a
+   * failed select. A suggestion the owner picks — never an automatic swap.
+   */
+  cachedAlternatives: publicProcedure
+    .input(
+      z.object({
+        name: z.string().trim().min(1).max(200),
+        brand: z.string().trim().max(120).nullish(),
+        excludeSource: z.enum(['usda', 'off', 'fatsecret']).optional(),
+      }),
+    )
+    .query(({ ctx, input }) =>
+      svc.cachedAlternatives(ctx.db, {
+        name: input.name,
+        brand: input.brand ?? null,
+        ...(input.excludeSource ? { excludeSource: input.excludeSource } : {}),
+      }),
+    ),
+
   get: publicProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .query(({ ctx, input }) => {

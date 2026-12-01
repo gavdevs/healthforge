@@ -69,7 +69,8 @@ export function CachedFoodRow({
   );
 }
 
-/** A live (uncached) search result row. */
+/** A live (uncached) search result row. The source badge is always visible —
+ *  the tier decides the order, the badge keeps the provenance honest. */
 export function LiveFoodRow({
   food,
   sourceTag,
@@ -88,10 +89,15 @@ export function LiveFoodRow({
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">
           {food.name}
-          {food.cached && <span className="ml-2 text-xs text-pulse-deep">already cached</span>}
+          {food.cached && (
+            <span className="ml-2 text-xs text-pulse-deep">cached — still pickable</span>
+          )}
         </p>
         <p className="truncate text-xs text-ink-soft">
-          {[sourceTag, subtitleOf(food)].filter(Boolean).join(' · ')}
+          <span className="mr-1.5 rounded border border-line bg-paper px-1 py-px text-[0.6rem] font-semibold tracking-wide text-ink-soft uppercase">
+            {sourceTag}
+          </span>
+          {subtitleOf(food)}
         </p>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
