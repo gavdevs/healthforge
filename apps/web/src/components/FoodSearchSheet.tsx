@@ -1,4 +1,4 @@
-import type { FoodCard, LiveFood, MealType } from '@healthforge/shared/schemas';
+import type { FoodCard, LiveFood, MealType, Portion } from '@healthforge/shared/schemas';
 import { useEffect, useMemo, useState } from 'react';
 import { rankLive } from '../lib/rankLive';
 import { trpc } from '../lib/trpc';
@@ -9,7 +9,7 @@ import { QuickAddForm } from './QuickAddForm';
 
 type View =
   | { kind: 'search' }
-  | { kind: 'quantity'; food: FoodCard }
+  | { kind: 'quantity'; food: FoodCard; portionName?: string }
   | { kind: 'quickAdd' }
   | { kind: 'customFood'; editing?: FoodCard };
 
@@ -72,13 +72,14 @@ export function FoodSearchSheet({
   });
   const select = trpc.foods.select.useMutation();
 
-  const pickLive = (food: LiveFood): void => {
+  const pickLive = (food: LiveFood, portionName?: string): void => {
     setSelectError(null);
     setAlternatives([]);
     select.mutate(
       { source: food.source, sourceRef: food.sourceRef },
       {
-        onSuccess: (card) => setView({ kind: 'quantity', food: card }),
+        onSuccess: (card) =>
+          setView({ kind: 'quantity', food: card, ...(portionName ? { portionName } : {}) }),
         onError: (err) => {
           setSelectError(err.message);
           // P11: the source could not answer. If the cache holds the same
@@ -109,6 +110,7 @@ export function FoodSearchSheet({
           food={view.food}
           mealType={mealType}
           date={date}
+          {...(view.portionName !== undefined ? { initialPortionName: view.portionName } : {})}
           onLogged={() => onDone()}
           onBack={() => setView({ kind: 'search' })}
         />
@@ -223,6 +225,9 @@ export function FoodSearchSheet({
                       onPick={(f) => setView({ kind: 'quantity', food: f })}
                       onToggleFavorite={(id, favorite) => setFavorite.mutate({ id, favorite })}
                       onEdit={(f) => setView({ kind: 'customFood', editing: f })}
+                      onPickPortion={(f, p: Portion) =>
+                        setView({ kind: 'quantity', food: f, portionName: p.name })
+                      }
                     />
                   ))}
                 </div>
@@ -241,6 +246,9 @@ export function FoodSearchSheet({
                       onPick={(f) => setView({ kind: 'quantity', food: f })}
                       onToggleFavorite={(id, favorite) => setFavorite.mutate({ id, favorite })}
                       onEdit={(f) => setView({ kind: 'customFood', editing: f })}
+                      onPickPortion={(f, p: Portion) =>
+                        setView({ kind: 'quantity', food: f, portionName: p.name })
+                      }
                     />
                   ))}
                 </div>
@@ -270,6 +278,9 @@ export function FoodSearchSheet({
                       onPick={(f) => setView({ kind: 'quantity', food: f })}
                       onToggleFavorite={(id, favorite) => setFavorite.mutate({ id, favorite })}
                       onEdit={(f) => setView({ kind: 'customFood', editing: f })}
+                      onPickPortion={(f, p: Portion) =>
+                        setView({ kind: 'quantity', food: f, portionName: p.name })
+                      }
                     />
                   ))}
                 </div>
@@ -301,6 +312,7 @@ export function FoodSearchSheet({
                       food={r}
                       sourceTag={SOURCE_TAGS[r.source]}
                       onPick={pickLive}
+                      onPickPortion={(f, p: Portion) => pickLive(f, p.name)}
                     />
                   ))}
                 {liveEnabled &&

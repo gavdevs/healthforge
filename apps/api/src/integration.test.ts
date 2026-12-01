@@ -397,7 +397,9 @@ describe('tRPC integration: search → select → cache → log', () => {
       entries: Array<{ kg: number }>;
       trend: { points: unknown[]; rateKgPerWeek: number | null };
     }>(app, 'weight.series', { days: 30 });
-    expect(series.unit).toBe('kg');
+    // P12: the display preference defaults to `us`, so the weigh-in unit reports
+    // pounds; the stored values above stay kg either way
+    expect(series.unit).toBe('lb');
     expect(series.entries.length).toBe(2);
     expect(series.trend.points.length).toBe(2);
     expect(series.trend.rateKgPerWeek).not.toBeNull();

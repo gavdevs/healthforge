@@ -2,6 +2,9 @@
 // history list's clock ranges, and the water card's numbers. Client-clock
 // display only: the DB stores server timestamps; these never touch state.
 
+import type { UnitsDisplay } from '@healthforge/shared/schemas';
+import { formatWaterMl } from '@healthforge/shared/utils';
+
 /** "16:04:32" — the live timer's ticking readout (hours may exceed 24). */
 export function formatElapsedClock(startedAtMs: number, nowMs: number): string {
   const totalSec = Math.max(0, Math.floor((nowMs - startedAtMs) / 1000));
@@ -38,7 +41,7 @@ export function toLocalInputValue(ms: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-/** "1,250 ml" — the water card's running total (goal bars stay bare numbers). */
-export function formatMl(ml: number): string {
-  return `${Math.round(ml).toLocaleString()} ml`;
+/** "1,250 ml" / "42.3 fl oz (1,250 ml)" — the water card's running total. */
+export function formatMl(ml: number, display: UnitsDisplay = 'metric'): string {
+  return formatWaterMl(ml, display);
 }

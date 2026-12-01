@@ -28,3 +28,12 @@ export const WaterConfigSchema = z.object({
 export type WaterConfig = z.infer<typeof WaterConfigSchema>;
 
 export const DEFAULT_WATER_CONFIG: WaterConfig = { goalMl: 2_500 };
+
+// Display units (P12). Storage is always metric — grams, ml, cm, kg — and the
+// preference only decides how those numbers are rendered. `us` is the owner's
+// default ("I don't use metric except for when weighing things"); `metric`
+// keeps the old readouts available.
+export const UnitsDisplaySchema = z.enum(['us', 'metric']);
+export type UnitsDisplay = z.infer<typeof UnitsDisplaySchema>;
+
+export const DEFAULT_UNITS_DISPLAY: UnitsDisplay = 'us';

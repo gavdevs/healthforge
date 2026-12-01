@@ -1,0 +1,21 @@
+{
+  "fdcId": 333333,
+  "description": "Pork, fresh, loin, top loin (chops), boneless, separable lean and fat, raw",
+  "dataType": "SR Legacy",
+  "foodNutrients": [
+    { "nutrient": { "id": 1008, "name": "Energy", "unitName": "kcal" }, "amount": 192 },
+    { "nutrient": { "id": 1003, "name": "Protein", "unitName": "g" }, "amount": 20.9 },
+    { "nutrient": { "id": 1004, "name": "Total lipid (fat)", "unitName": "g" }, "amount": 12.4 },
+    {
+      "nutrient": { "id": 1005, "name": "Carbohydrate, by difference", "unitName": "g" },
+      "amount": 0
+    },
+    { "nutrient": { "id": 1079, "name": "Fiber, total dietary", "unitName": "g" }, "amount": 0 },
+    { "nutrient": { "id": 2000, "name": "Total Sugars", "unitName": "g" }, "amount": 0 },
+    { "nutrient": { "id": 1093, "name": "Sodium, Na", "unitName": "mg" }, "amount": 50 }
+  ],
+  "foodPortions": [
+    { "portionDescription": "1 chop", "modifier": "N/A", "gramWeight": 151 },
+    { "portionDescription": "3 oz", "modifier": "N/A", "gramWeight": 85 }
+  ]
+}

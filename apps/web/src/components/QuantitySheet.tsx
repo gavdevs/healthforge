@@ -1,8 +1,15 @@
 import type { FoodCard, Per100gValuesInput, Portion } from '@healthforge/shared/schemas';
-import { type MacroTotals, type Per100gValues, scalePer100g } from '@healthforge/shared/utils';
+import {
+  formatPortionLabel,
+  formatWeightGrams,
+  type MacroTotals,
+  type Per100gValues,
+  scalePer100g,
+} from '@healthforge/shared/utils';
 import { useState } from 'react';
 
 import { trpc } from '../lib/trpc';
+import { useUnitsDisplay } from '../lib/units';
 
 /** zod's nullish fields include undefined; shared math wants number|null|absent. */
 function toPer100g(input: Per100gValuesInput): Per100gValues {
@@ -34,16 +41,20 @@ export function QuantitySheet({
   food,
   mealType,
   date,
+  initialPortionName,
   onLogged,
   onBack,
 }: {
   food: FoodCard;
   mealType: string;
   date: string;
+  /** P12: a portion picked from the search row arrives preselected */
+  initialPortionName?: string;
   onLogged: (entry: { id: number }) => void;
   onBack: () => void;
 }): React.ReactElement {
   const utils = trpc.useUtils();
+  const display = useUnitsDisplay();
   const logFood = trpc.diary.logFood.useMutation({
     onSuccess: (entry) => {
       void utils.diary.getDay.invalidate({ date });
@@ -53,8 +64,12 @@ export function QuantitySheet({
   });
 
   const [gramsText, setGramsText] = useState('100');
-  const [portionIndex, setPortionIndex] = useState<number | null>(null);
   const portions: Portion[] = food.portions;
+  const [portionIndex, setPortionIndex] = useState<number | null>(() => {
+    if (initialPortionName === undefined) return null;
+    const i = food.portions.findIndex((p) => p.name === initialPortionName);
+    return i >= 0 ? i : null;
+  });
 
   const grams = portionIndex !== null ? (portions[portionIndex]?.grams ?? 0) : Number(gramsText);
   const preview: MacroTotals = scalePer100g(
@@ -120,7 +135,7 @@ export function QuantitySheet({
                     : 'border-line bg-card text-ink-soft'
                 }`}
               >
-                {p.name} <span className="font-quant">({p.grams} g)</span>
+                {formatPortionLabel(p, display)}
               </button>
             ))}
           </div>
@@ -130,7 +145,11 @@ export function QuantitySheet({
       <div className="rounded-xl border border-line bg-paper p-3">
         <div className="flex items-baseline justify-between">
           <span className="text-xs text-ink-soft">
-            {portion ? `${portion.name} — ${portion.grams} g` : grams > 0 ? `${fmt(grams)} g` : '—'}
+            {portion
+              ? `${portion.name} — ${formatWeightGrams(portion.grams, display)}`
+              : grams > 0
+                ? formatWeightGrams(grams, display)
+                : '—'}
           </span>
           <span className="text-xs text-ink-soft">
             {food.per100g.kcal != null ? `at ${Math.round(food.per100g.kcal)} kcal/100g` : ''}

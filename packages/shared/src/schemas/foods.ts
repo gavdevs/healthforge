@@ -93,6 +93,20 @@ export const LiveSourceResultSchema = z.object({
 });
 export type LiveSourceResult = z.infer<typeof LiveSourceResultSchema>;
 
+/**
+ * P12: a single live food's household portions, fetched lazily (one detail call
+ * per row the owner opens, cached thereafter). `portions` is empty when the
+ * source genuinely offers none — the UI says so and takes grams instead of
+ * inventing a portion size. `cached` says whether answering cost a network call.
+ */
+export const FoodPortionsResultSchema = z.object({
+  source: LiveSourceSchema,
+  sourceRef: z.string(),
+  portions: z.array(PortionSchema),
+  cached: z.boolean(),
+});
+export type FoodPortionsResult = z.infer<typeof FoodPortionsResultSchema>;
+
 /** A food the user creates in-app (FR-3). */
 export const CustomFoodInputSchema = z.object({
   name: z.string().min(1).max(200),

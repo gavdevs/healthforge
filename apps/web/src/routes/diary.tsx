@@ -1,4 +1,5 @@
-import { MEAL_TYPES, type MealType } from '@healthforge/shared/schemas';
+import { MEAL_TYPES, type MealType, type UnitsDisplay } from '@healthforge/shared/schemas';
+import { formatWeightGrams } from '@healthforge/shared/utils';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { CoveragePanel } from '../components/CoveragePanel';
@@ -10,6 +11,7 @@ import { ProvenanceBadge } from '../components/ProvenanceBadge';
 import { FastCard, WaterCard } from '../components/TrackerCards';
 import { addDaysKey, formatDateLabel, isValidDateKey, localToday } from '../lib/dates';
 import { trpc } from '../lib/trpc';
+import { useUnitsDisplay } from '../lib/units';
 
 // The food diary (FR-1): a day divided into meal occasions, grams-first
 // entries, live totals against the settings-level goal, copy-day/meal,
@@ -64,21 +66,25 @@ function MacroBar({
   );
 }
 
-function quantityText(entry: {
-  quantityKind: string;
-  grams: number | null;
-  portionName: string | null;
-}): string {
+function quantityText(
+  entry: {
+    quantityKind: string;
+    grams: number | null;
+    portionName: string | null;
+  },
+  display: UnitsDisplay,
+): string {
   if (entry.quantityKind === 'quick') return 'quick add';
   if (entry.portionName != null && entry.grams != null)
-    return `${entry.portionName} · ${entry.grams} g`;
-  if (entry.grams != null) return `${Math.round(entry.grams * 10) / 10} g`;
+    return `${entry.portionName} · ${formatWeightGrams(entry.grams, display)}`;
+  if (entry.grams != null) return formatWeightGrams(entry.grams, display);
   return '—';
 }
 
 function DiaryPage(): React.ReactElement {
   const date = Route.useSearch().date ?? localToday();
   const utils = trpc.useUtils();
+  const display = useUnitsDisplay();
 
   const day = trpc.diary.getDay.useQuery({ date });
   const copyDay = trpc.diary.copyDay.useMutation({
@@ -220,7 +226,7 @@ function DiaryPage(): React.ReactElement {
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-medium">{entry.name}</p>
                           <p className="truncate text-xs text-ink-soft">
-                            {quantityText(entry)}
+                            {quantityText(entry, display)}
                             {entry.brand != null && ` · ${entry.brand}`}
                           </p>
                         </div>

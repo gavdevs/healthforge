@@ -7,6 +7,7 @@ import {
   EngineConfigPartialSchema,
   SetGoalsSchema,
   TrendConfigSchema,
+  UnitsDisplaySchema,
   WeightUnitSchema,
 } from '@healthforge/shared/schemas';
 import { z } from 'zod';
@@ -38,4 +39,11 @@ export const settingsRouter = router({
   setWeightUnit: publicProcedure
     .input(z.object({ unit: WeightUnitSchema }))
     .mutation(({ ctx, input }) => svc.setWeightUnit(ctx.db, input.unit)),
+
+  /** P12: the US/metric display preference (storage stays metric) */
+  getUnitsDisplay: publicProcedure.query(({ ctx }) => svc.getUnitsDisplay(ctx.db)),
+
+  setUnitsDisplay: publicProcedure
+    .input(z.object({ display: UnitsDisplaySchema }))
+    .mutation(({ ctx, input }) => svc.setUnitsDisplay(ctx.db, input.display)),
 });

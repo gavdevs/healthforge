@@ -8,4 +8,5 @@ export * from './engine';
 export * from './nutrition';
 export * from './quantityParse';
 export * from './trendWeight';
+export * from './units';
 export * from './workouts';

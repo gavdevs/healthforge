@@ -4,6 +4,7 @@
 import {
   DEFAULT_ENGINE_CONFIG,
   DEFAULT_TREND_CONFIG,
+  DEFAULT_UNITS_DISPLAY,
   DEFAULT_WATER_CONFIG,
   type EngineConfig,
   EngineConfigSchema,
@@ -13,6 +14,8 @@ import {
   SetGoalsSchema,
   type TrendConfig,
   TrendConfigSchema,
+  type UnitsDisplay,
+  UnitsDisplaySchema,
   type WaterConfig,
   WaterConfigSchema,
   type WeightUnit,
@@ -82,17 +85,50 @@ export async function setEngineConfig(
 
 // ---- display units (storage stays metric) ----
 
-const UnitsSchema = z.object({ weight: WeightUnitSchema });
+// One `units` settings row (P12): `display` is the US/metric preference that
+// every readout honours; `weight` is kept as the older explicit override so a
+// pre-P12 row keeps answering, and is written alongside display so the two
+// never disagree.
+const UnitsSchema = z.object({
+  display: UnitsDisplaySchema.default('us'),
+  weight: WeightUnitSchema.optional(),
+});
+
+export async function getUnitsDisplay(db: Db): Promise<UnitsDisplay> {
+  return (await getSetting(db, 'units', UnitsSchema))?.display ?? DEFAULT_UNITS_DISPLAY;
+}
+
+export async function setUnitsDisplay(db: Db, display: UnitsDisplay): Promise<UnitsDisplay> {
+  const current = (await getSetting(db, 'units', UnitsSchema)) ?? {
+    display: DEFAULT_UNITS_DISPLAY,
+  };
+  const merged = UnitsSchema.parse({
+    ...current,
+    display,
+    weight: display === 'us' ? 'lb' : 'kg',
+  });
+  await setSetting(db, 'units', merged);
+  return merged.display;
+}
 
 export async function getWeightUnit(db: Db): Promise<WeightUnit> {
-  return (await getSetting(db, 'units', UnitsSchema))?.weight ?? 'kg';
+  const stored = await getSetting(db, 'units', UnitsSchema);
+  if (stored?.weight !== undefined) return stored.weight;
+  // no explicit weight override: the display preference decides
+  return (stored?.display ?? DEFAULT_UNITS_DISPLAY) === 'us' ? 'lb' : 'kg';
 }
 
 export async function setWeightUnit(db: Db, unit: WeightUnit): Promise<WeightUnit> {
-  const current = (await getSetting(db, 'units', UnitsSchema)) ?? { weight: 'kg' };
-  const merged = UnitsSchema.parse({ ...current, weight: unit });
+  const current = (await getSetting(db, 'units', UnitsSchema)) ?? {
+    display: DEFAULT_UNITS_DISPLAY,
+  };
+  const merged = UnitsSchema.parse({
+    ...current,
+    weight: unit,
+    display: unit === 'lb' ? 'us' : 'metric',
+  });
   await setSetting(db, 'units', merged);
-  return merged.weight;
+  return merged.weight ?? unit;
 }
 
 // ---- water goal (FR-7 — the daily bar's target) ----

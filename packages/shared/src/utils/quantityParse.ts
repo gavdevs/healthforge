@@ -9,12 +9,14 @@
 // This is deliberately NOT a matching engine: there is no alias table, no
 // food-name heuristics, no confidence score — just unit arithmetic.
 
+import { G_PER_KG, G_PER_LB, G_PER_OZ } from './units';
+
 /** Honest conversions: units whose grams-per-unit are physical constants. */
 const MASS_UNITS_GRAMS: Record<string, number> = {
-  lb: 453.59237,
-  oz: 28.349523,
+  lb: G_PER_LB,
+  oz: G_PER_OZ,
   g: 1,
-  kg: 1000,
+  kg: G_PER_KG,
   // a garlic clove is the one count-unit with a near-universal weight
   clove: 3,
 };

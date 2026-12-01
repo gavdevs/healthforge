@@ -37,6 +37,19 @@ export const foodsRouter = router({
     .mutation(({ ctx, input }) => svc.selectFood(ctx.db, ctx.foodApi, input)),
 
   /**
+   * P12: one food's household portions, lazily fetched (cache first, one
+   * detail call otherwise). Empty means the source offers none — never a guess.
+   */
+  portions: publicProcedure
+    .input(
+      z.object({
+        source: z.enum(['usda', 'off', 'fatsecret']),
+        sourceRef: z.string().trim().min(1).max(64),
+      }),
+    )
+    .query(({ ctx, input }) => svc.foodPortions(ctx.db, ctx.foodApi, input)),
+
+  /**
    * P11: exact name+brand cached foods from other sources, offered after a
    * failed select. A suggestion the owner picks — never an automatic swap.
    */

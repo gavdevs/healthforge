@@ -3,11 +3,16 @@ import type {
   FoodProvenance,
   LiveSource,
   MealforgeRecipeSummary,
+  Portion,
   RecipeMapRow,
   RecipeMirrorCard,
   RecipeNutrition,
 } from '@healthforge/shared/schemas';
-import { parseQuantityToGrams } from '@healthforge/shared/utils';
+import {
+  formatPortionLabel,
+  formatWeightGrams,
+  parseQuantityToGrams,
+} from '@healthforge/shared/utils';
 import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SheetFrame } from '../components/FoodSearchSheet';
@@ -15,6 +20,7 @@ import { Placeholder } from '../components/Placeholder';
 import { ProvenanceBadge } from '../components/ProvenanceBadge';
 import { rankLive } from '../lib/rankLive';
 import { trpc } from '../lib/trpc';
+import { useUnitsDisplay } from '../lib/units';
 
 // The mealforge bridge (FR-11, spec §8): mealforge stays the recipe base —
 // this page imports a chef recipe, walks the owner through the one-time
@@ -165,6 +171,7 @@ function MirrorList({
   onOpenMapping: (id: number) => void;
 }): React.ReactElement {
   const mirrors = trpc.recipes.list.useQuery();
+  const display = useUnitsDisplay();
 
   return (
     <section className="mt-6">
@@ -187,7 +194,7 @@ function MirrorList({
                 <p className="truncate text-xs text-ink-soft">
                   {recipe.servings} servings · {recipe.mappedCount}/{recipe.lineCount} lines mapped
                   {recipe.cookedWeightGrams !== null &&
-                    ` · pot weighs ${Math.round(recipe.cookedWeightGrams)} g cooked`}
+                    ` · pot weighs ${formatWeightGrams(recipe.cookedWeightGrams, display)} cooked`}
                 </p>
               </div>
               <span
@@ -242,6 +249,8 @@ interface RowState {
   food: RowFood | null;
   liveSuggestion: LiveSuggestion | null;
   grams: number | null;
+  /** P12: the named portion this line's grams came from, for display only */
+  portionName: string | null;
   /** true while the row still carries its untouched client-side suggestion */
   suggested: boolean;
 }
@@ -269,6 +278,7 @@ function RecipeMappingSheet({
   onClose: () => void;
 }): React.ReactElement {
   const utils = trpc.useUtils();
+  const display = useUnitsDisplay();
   const view = trpc.recipes.get.useQuery({ id: recipeId });
   const [rows, setRows] = useState<RowState[] | null>(null);
   const [cookedWeightInput, setCookedWeightInput] = useState('');
@@ -322,6 +332,7 @@ function RecipeMappingSheet({
           : null,
       liveSuggestion: null,
       grams: row.grams,
+      portionName: null,
       suggested: false,
     }));
     setRows(initial);
@@ -482,7 +493,7 @@ function RecipeMappingSheet({
           </div>
           <p className="mt-1.5 text-[0.7rem] text-ink-soft">
             {recipe?.cookedWeightGrams != null
-              ? 'logging is per cooked gram — the scale is exact'
+              ? `logging is per cooked gram — ${formatWeightGrams(recipe.cookedWeightGrams, display)} on the scale`
               : 'without it, logging falls back to per-portion on the raw ingredient basis'}
           </p>
         </div>
@@ -497,8 +508,19 @@ function RecipeMappingSheet({
                 row={row}
                 state={rows[index]}
                 onSelect={(food) => updateRow(index, { food })}
-                onGrams={(grams) => updateRow(index, { grams })}
-                onClear={() => updateRow(index, { food: null, liveSuggestion: null, grams: null })}
+                onGrams={(grams) => updateRow(index, { grams, portionName: null })}
+                onPortion={(portion) =>
+                  updateRow(index, { grams: portion.grams, portionName: portion.name })
+                }
+                portionName={rows[index]?.portionName ?? null}
+                onClear={() =>
+                  updateRow(index, {
+                    food: null,
+                    liveSuggestion: null,
+                    grams: null,
+                    portionName: null,
+                  })
+                }
               />
             ))}
         </div>
@@ -535,15 +557,21 @@ function MapRow({
   state,
   onSelect,
   onGrams,
+  onPortion,
+  portionName,
   onClear,
 }: {
   row: RecipeMapRow;
   state: RowState | undefined;
   onSelect: (food: RowFood | null) => void;
   onGrams: (grams: number | null) => void;
+  /** P12: a named portion sets the line's grams ("1 chop" = 151 g) */
+  onPortion: (portion: Portion) => void;
+  portionName: string | null;
   onClear: () => void;
 }): React.ReactElement {
   const utils = trpc.useUtils();
+  const display = useUnitsDisplay();
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState(seedOf(row));
   const [debounced, setDebounced] = useState(seedOf(row).trim());
@@ -574,6 +602,13 @@ function MapRow({
   const select = trpc.foods.select.useMutation();
   const liveCandidates = useMemo(() => rankLive(live.data).slice(0, 6), [live.data]);
   const unavailable = (live.data ?? []).filter((s) => !s.available);
+  // P12: the mapped food's portions, from the local cache (zero network — the
+  // food was cached when it was picked). Empty is honest: type grams.
+  const detail = trpc.foods.get.useQuery(
+    { id: state?.food?.id ?? 0 },
+    { enabled: state !== undefined && state.food !== null },
+  );
+  const portions: Portion[] = detail.data?.portions ?? [];
 
   /** Cache-on-select: the live row is written to `foods`, then the row maps it. */
   const pickLive = (food: {
@@ -693,6 +728,34 @@ function MapRow({
         />
       </div>
 
+      {state.food !== null && portions.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <span className="text-[0.65rem] text-ink-soft">portion:</span>
+          {portions.map((p) => (
+            <button
+              key={`${p.name}:${p.grams}`}
+              type="button"
+              onClick={() => onPortion(p)}
+              className={`rounded-full border px-2 py-0.5 text-[0.7rem] ${
+                p.name === portionName
+                  ? 'border-pulse bg-pulse/10 text-pulse-deep'
+                  : 'border-line bg-paper text-ink-soft'
+              }`}
+            >
+              {formatPortionLabel(p, display)}
+            </button>
+          ))}
+        </div>
+      )}
+      {state.food !== null && detail.isFetched && portions.length === 0 && (
+        <p className="mt-1 text-[0.65rem] text-ink-soft">
+          no household portions for this food — type grams
+        </p>
+      )}
+      {portionName !== null && (
+        <p className="mt-1 text-[0.65rem] text-pulse-deep">mapped as {portionName}</p>
+      )}
+
       {searchOpen && (
         <div className="mt-2 flex flex-col gap-1.5">
           <input
@@ -811,6 +874,7 @@ function NutritionPanel({
   nutrition: RecipeNutrition;
   partial: boolean;
 }): React.ReactElement {
+  const display = useUnitsDisplay();
   const fmt = (v: number | null | undefined): string =>
     v === null || v === undefined ? '—' : `${Math.round(v)}`;
   return (
@@ -834,7 +898,7 @@ function NutritionPanel({
         P {fmt(nutrition.perPortion?.proteinG)} g · C {fmt(nutrition.perPortion?.carbsG)} g · F{' '}
         {fmt(nutrition.perPortion?.fatG)} g per portion
         {nutrition.cookedWeightGrams !== null &&
-          ` · basis: ${Math.round(nutrition.cookedWeightGrams)} g cooked pot`}
+          ` · basis: ${formatWeightGrams(nutrition.cookedWeightGrams, display)} cooked pot`}
       </p>
     </div>
   );

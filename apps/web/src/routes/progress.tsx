@@ -1,4 +1,18 @@
-import { BODY_METRICS, type PhotoPose, type ProgressEntryView } from '@healthforge/shared/schemas';
+import {
+  BODY_METRICS,
+  type PhotoPose,
+  type ProgressEntryView,
+  type UnitsDisplay,
+} from '@healthforge/shared/schemas';
+import {
+  cmToIn,
+  formatLengthCm,
+  formatNumber,
+  formatRateKgPerWeek,
+  formatWeightKg,
+  kgToLb,
+  lbToKg,
+} from '@healthforge/shared/utils';
 import { createFileRoute } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
 import {
@@ -12,24 +26,43 @@ import {
 } from 'recharts';
 import { buildCompareModel } from '../lib/progressCompare';
 import { trpc } from '../lib/trpc';
+import { useUnitsDisplay } from '../lib/units';
 
 // Progress (FR-4 trend + FR-5 photos, spec §2.4/§2.8): the weight trend
 // stays the page's spine; P4 adds the dated progress entries — up to three
 // pose-tagged photos (front/side/back), optional tape metrics, and the
 // two-date compare. Photos serve from the app's own /media route; they
 // never transit MCP by design (the coach surface is text-only numbers).
+//
+// P12: every readout honours the US/metric display preference (storage stays
+// kg/cm); the weigh-in field takes the display unit and converts at submit.
 
-const KG_PER_LB = 1 / 2.20462;
 const POSE_COLORS: Record<PhotoPose, string> = {
   front: 'bg-pulse/10 text-pulse-deep',
   side: 'bg-ember/10 text-ember',
   back: 'bg-ink-soft/10 text-ink',
 };
 
-function fmtRate(rate: number | null): string {
+function fmtRate(rate: number | null, display: UnitsDisplay): string {
   if (rate === null) return '—';
-  const r = Math.round(rate * 100) / 100;
-  return `${r > 0 ? '+' : ''}${r} kg/week`;
+  return formatRateKgPerWeek(rate, display);
+}
+
+/** A tape metric for display: cm converts to inches in US, % stays %. */
+function tapeText(unit: string, value: number, display: UnitsDisplay): string {
+  if (unit === 'cm') return formatLengthCm(value, display);
+  return `${formatNumber(value, 1)}${unit}`;
+}
+
+/** A tape metric's delta, in the display unit only (the row states the unit). */
+function tapeDeltaText(unit: string, delta: number, display: UnitsDisplay): string {
+  const sign = delta > 0 ? '+' : '';
+  if (unit === 'cm') {
+    return display === 'us'
+      ? `${sign}${formatNumber(cmToIn(delta), 1)} in`
+      : `${sign}${formatNumber(delta, 1)} cm`;
+  }
+  return `${sign}${formatNumber(delta, 1)}${unit}`;
 }
 
 function shortDate(key: string): string {
@@ -66,8 +99,11 @@ function ProgressPage(): React.ReactElement {
       setKgText('');
     },
   });
-  const setUnit = trpc.settings.setWeightUnit.useMutation({
+  const display = useUnitsDisplay();
+  const unit: 'kg' | 'lb' = display === 'us' ? 'lb' : 'kg';
+  const setDisplay = trpc.settings.setUnitsDisplay.useMutation({
     onSuccess: () => {
+      void utils.settings.getUnitsDisplay.invalidate();
       void utils.weight.series.invalidate();
     },
   });
@@ -127,12 +163,11 @@ function ProgressPage(): React.ReactElement {
     [leftEntry, rightEntry],
   );
 
-  const unit = series.data?.unit ?? 'kg';
-  const toDisplay = (kg: number): number => (unit === 'lb' ? kg / KG_PER_LB : kg);
+  const toDisplay = (kg: number): number => (unit === 'lb' ? kgToLb(kg) : kg);
   const parseInput = (v: string): number | null => {
     const n = Number(v);
     if (!Number.isFinite(n) || n <= 0) return null;
-    return unit === 'lb' ? n * KG_PER_LB : n;
+    return unit === 'lb' ? lbToKg(n) : n;
   };
 
   const points =
@@ -210,18 +245,18 @@ function ProgressPage(): React.ReactElement {
             today's weigh-in
           </span>
           <div className="flex gap-1 text-xs">
-            {(['kg', 'lb'] as const).map((u) => (
+            {(['us', 'metric'] as const).map((d) => (
               <button
-                key={u}
+                key={d}
                 type="button"
-                onClick={() => setUnit.mutate({ unit: u })}
+                onClick={() => setDisplay.mutate({ display: d })}
                 className={`rounded-full border px-2.5 py-0.5 ${
-                  unit === u
+                  display === d
                     ? 'border-pulse bg-pulse/10 text-pulse-deep'
                     : 'border-line text-ink-soft'
                 }`}
               >
-                {u}
+                {d === 'us' ? 'US' : 'metric'}
               </button>
             ))}
           </div>
@@ -259,7 +294,7 @@ function ProgressPage(): React.ReactElement {
         {logWeight.isError && <p className="mt-1 text-xs text-rose">{logWeight.error.message}</p>}
         {latest && (
           <p className="mt-2 text-xs text-ink-soft">
-            last: {Math.round(toDisplay(latest.kg) * 10) / 10} {unit} on {latest.date}
+            last: {formatWeightKg(latest.kg, display)} on {latest.date}
           </p>
         )}
       </div>
@@ -269,7 +304,7 @@ function ProgressPage(): React.ReactElement {
         <div className="rounded-2xl border border-line bg-card p-4">
           <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">trend now</p>
           <p className="mt-1 font-quant text-2xl font-semibold">
-            {latestTrend != null ? `${latestTrend}` : '—'}
+            {latestTrend != null ? formatNumber(latestTrend, 1) : '—'}
             <span className="ml-1 text-sm font-normal text-ink-soft">{unit}</span>
           </p>
         </div>
@@ -284,7 +319,7 @@ function ProgressPage(): React.ReactElement {
                   : ''
             }`}
           >
-            {fmtRate(rate)}
+            {fmtRate(rate, display)}
           </p>
           <p className="text-[0.65rem] text-ink-soft">trailing 14 days of trend</p>
         </div>
@@ -489,6 +524,7 @@ function ProgressPage(): React.ReactElement {
           <EntryCard
             key={entry.date}
             entry={entry}
+            display={display}
             onDeleteMetric={(metric) => removeMetric.mutate({ date: entry.date, metric })}
             onDeletePhoto={(pose) => removePhoto.mutate({ date: entry.date, pose })}
             onDeleteEntry={() => {
@@ -578,8 +614,9 @@ function ProgressPage(): React.ReactElement {
                             : 'border-line text-ink-soft'
                       }`}
                     >
-                      {d.label}: {d.left} → {d.right} {d.unit} ({d.delta > 0 ? '+' : ''}
-                      {d.delta})
+                      {d.label}: {tapeText(d.unit, d.left, display)} →{' '}
+                      {tapeText(d.unit, d.right, display)} (
+                      {tapeDeltaText(d.unit, d.delta, display)})
                     </span>
                   ))}
                 </div>
@@ -647,6 +684,7 @@ function CompareCell({
 
 function EntryCard({
   entry,
+  display,
   onDeleteMetric,
   onDeletePhoto,
   onDeleteEntry,
@@ -654,6 +692,7 @@ function EntryCard({
   onOpen,
 }: {
   entry: ProgressEntryView;
+  display: UnitsDisplay;
   onDeleteMetric: (metric: (typeof BODY_METRICS)[number]['key']) => void;
   onDeletePhoto: (pose: PhotoPose) => void;
   onDeleteEntry: () => void;
@@ -691,7 +730,7 @@ function EntryCard({
               <span className="font-semibold text-pulse-deep">
                 {BODY_METRICS.find((b) => b.key === m.metric)?.label ?? m.metric}
               </span>{' '}
-              {m.value} {m.unit}
+              {tapeText(m.unit, m.value, display)}
               <span className="ml-1 hidden text-rose group-hover:inline">×</span>
             </button>
           ))}

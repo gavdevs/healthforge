@@ -8,6 +8,7 @@ import {
   toLocalInputValue,
 } from '../lib/trackers';
 import { trpc } from '../lib/trpc';
+import { useUnitsDisplay } from '../lib/units';
 import { SheetFrame } from './FoodSearchSheet';
 
 // The P6 small trackers (FR-6/FR-7, spec §2.9): the dashboard's water and
@@ -18,6 +19,7 @@ const WATER_PRESETS = [250, 500, 750] as const;
 
 export function WaterCard({ date }: { date: string }): React.ReactElement {
   const utils = trpc.useUtils();
+  const display = useUnitsDisplay();
   const day = trpc.trackers.waterDay.useQuery({ date });
   const week = trpc.trackers.waterHistory.useQuery({ days: 7 });
 
@@ -59,7 +61,7 @@ export function WaterCard({ date }: { date: string }): React.ReactElement {
           className="text-[0.65rem] text-ink-soft"
           title="Edit the daily goal"
         >
-          goal {formatMl(goalMl)}
+          goal {formatMl(goalMl, display)}
         </button>
       </div>
 
@@ -93,8 +95,8 @@ export function WaterCard({ date }: { date: string }): React.ReactElement {
       )}
 
       <div className="mt-1 flex items-baseline gap-2">
-        <span className="font-quant text-2xl font-semibold">{formatMl(ml)}</span>
-        <span className="text-xs text-ink-soft">of {formatMl(goalMl)}</span>
+        <span className="font-quant text-2xl font-semibold">{formatMl(ml, display)}</span>
+        <span className="text-xs text-ink-soft">of {formatMl(goalMl, display)}</span>
       </div>
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-line">
         <div
@@ -142,7 +144,7 @@ export function WaterCard({ date }: { date: string }): React.ReactElement {
 
       <div className="mt-3 flex items-end gap-1" role="img" aria-label="Water, last 7 days">
         {(week.data ?? []).map((d) => (
-          <div key={d.date} className="flex-1" title={`${d.date}: ${formatMl(d.ml)}`}>
+          <div key={d.date} className="flex-1" title={`${d.date}: ${formatMl(d.ml, display)}`}>
             <div
               className={`rounded-t ${d.date === date ? 'bg-pulse' : 'bg-pulse/40'}`}
               style={{ height: `${Math.max(2, (d.ml / weekMax) * 28)}px` }}

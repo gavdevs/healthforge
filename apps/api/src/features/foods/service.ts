@@ -5,6 +5,7 @@
 import type {
   CustomFoodInput,
   FoodCard,
+  FoodPortionsResult,
   FoodProvenance,
   FoodSource,
   LiveFood,
@@ -263,6 +264,41 @@ export async function selectFood(
   }
   const row = await upsertFood(db, draftToInsertValues(outcome.value));
   return rowToCard(row);
+}
+
+/**
+ * P12: household portions for one live food — the search row's "+ portions"
+ * tap. Deliberately lazy: the cache answers free, and only an uncached row
+ * costs a single detail call (then it is cached like any selection, so both the
+ * next expand and the eventual pick are instant). USDA's 30/hr DEMO_KEY is why
+ * this is not folded into searchLive: one call per row the owner opens.
+ *
+ * An empty array is an honest answer — the source offers no named portion, and
+ * the UI must say so and take grams rather than invent one.
+ */
+export async function foodPortions(
+  db: Db,
+  foodApi: FoodApi,
+  input: { source: LiveSource; sourceRef: string },
+): Promise<FoodPortionsResult> {
+  const cached = await getCachedByRef(db, input.source, input.sourceRef);
+  if (cached) {
+    return {
+      source: input.source,
+      sourceRef: input.sourceRef,
+      portions: cached.portions,
+      cached: true,
+    };
+  }
+  // Uncached: reuse the selection path so the detail fetch, the honest failure
+  // messages (rate limit included), and the cache write are the same code.
+  const card = await selectFood(db, foodApi, input);
+  return {
+    source: input.source,
+    sourceRef: input.sourceRef,
+    portions: card.portions,
+    cached: false,
+  };
 }
 
 /**

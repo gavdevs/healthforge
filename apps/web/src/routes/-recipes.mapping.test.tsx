@@ -153,6 +153,10 @@ vi.mock('../lib/trpc', () => {
   return {
     trpc: {
       useUtils: () => h.utils,
+      settings: {
+        // P12: the display preference the readouts render with
+        getUnitsDisplay: { useQuery: () => query('us') },
+      },
       recipes: {
         bridge: { useQuery: () => query({ enabled: true, mealforgeUrl: null }) },
         chefList: { useQuery: () => query({ recipes: [] }) },
@@ -167,6 +171,8 @@ vi.mock('../lib/trpc', () => {
         searchLive: {
           useQuery: () => query(h.live.sections),
         },
+        get: { useQuery: () => query({ portions: [] }) },
+        portions: { useQuery: () => query({ portions: [], cached: true }) },
         select: {
           useMutation: () => ({
             isPending: false,
