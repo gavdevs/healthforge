@@ -45,6 +45,11 @@ same request, and the source SHALL NOT be silently hidden.
 - **THEN** the unavailable reason names the rate limit and mentions the DEMO_KEY and data.gov tier
   limits
 
+> **Superseded 2026-12-01 by P9** (`add-p9-barcode-scanning`): the owner set the source order to
+> FatSecret first, USDA and OFF as backups. The "never merged across sources" rule below stands;
+> the ordering it describes does not. The live ordering now in force is in
+> `docs/sources-and-weighting.md` and the P9 delta.
+
 ### Requirement: Merged results are ordered by provenance, never merged across sources
 
 The merged live list SHALL order rows by provenance tier (`lab` → `label` → `recipe` → `user`),
@@ -76,10 +81,13 @@ substitute one automatically, and matching SHALL be exact (case-insensitive), ne
 
 ### Requirement: Barcode resolution remains a single-product chain
 
-A barcode SHALL continue to resolve OFF first and FatSecret only when OFF cannot answer, with no
-interleaving and no duplicate rows.
+> **Superseded 2026-12-01 by P9** (`add-p9-barcode-scanning`): FatSecret is now the first hop and
+> Open Food Facts the backup. "Single-product chain, no interleaving, no duplicate rows" stands.
+
+A barcode SHALL continue to resolve as a single-product chain with no interleaving and no
+duplicate rows.
 
 #### Scenario: one product, one row
 
 - **WHEN** a barcode is searched
-- **THEN** at most one result row is produced per answering source and OFF answers first
+- **THEN** at most one result row is produced per answering source

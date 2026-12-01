@@ -198,12 +198,12 @@ describe('rate-limit fallback (P11)', () => {
     expect(selfOnly.some((a) => a.id === fatsecret.id)).toBe(false);
   });
 
-  it('keeps the barcode chain OFF-first (unchanged by P11)', async () => {
-    // OFF is unreachable in this harness, so the barcode lane reports both
-    // sources honestly and produces no duplicate rows
+  it('keeps the barcode chain single-product and FatSecret-first (P9)', async () => {
+    // OFF is unreachable in this harness and FatSecret does not know the code,
+    // so the barcode lane reports both rungs honestly and produces no duplicates
     const sections = await searchLive(h.db, h.foodApi, '3017620422003');
     const sources = sections.map((s) => s.source);
-    expect(sources).toEqual(['usda', 'off', 'fatsecret']);
+    expect(sources).toEqual(['fatsecret', 'usda', 'off']);
     for (const section of sections) {
       const refs = section.results.map((r) => `${r.source}:${r.sourceRef}`);
       expect(new Set(refs).size).toBe(refs.length);

@@ -100,7 +100,7 @@ export const foodsRouter = router({
   externalLog: publicProcedure.query(({ ctx }) => ctx.foodApi.externalCalls()),
 
   /**
-   * P9: one barcode → one best food (cache → OFF → FatSecret GTIN-13).
+   * P9: one barcode → one best food (cache → FatSecret GTIN-13 → OFF).
    * The web scan affordance and the typed field both call this; the same
    * procedure backs the MCP `lookup_barcode` tool. A miss is an answer with a
    * note that offers a custom food, never an error.

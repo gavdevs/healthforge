@@ -145,17 +145,20 @@ echo "==> search_foods (live: false — zero network)"
 SEARCH=$(calltool search_foods '{"query":"oat","live":false}')
 assert_json "$SEARCH" "isinstance(d['local'], list) and 'live' not in d" "local search answers offline-safe"
 
-echo "==> lookup_barcode (P9) — one product, cache → OFF → FatSecret GTIN-13"
+echo "==> lookup_barcode (P9) — one product, cache → FatSecret GTIN-13 → OFF"
 LOOKUP=$(calltool lookup_barcode '{"barcode":"051500255162"}')
 assert_json "$LOOKUP" "'found' in d and ('food' in d or 'note' in d)" \
   "barcode answers with a product or an honest note"
+# the chain is the owner's order: FatSecret is asked first, OFF only after it
+assert_json "$LOOKUP" "[a['source'] for a in d.get('attempts', [])] in (['fatsecret', 'off'], ['fatsecret'], ['off'], [])" \
+  "rungs are tried in chain order (fatsecret first, off only as the backup)"
 if command -v python3 >/dev/null 2>&1; then
   FOUND=$(echo "$LOOKUP" | python3 -c 'import json,sys; print("yes" if json.load(sys.stdin).get("found") is True else "no")')
 else
   FOUND=$(echo "$LOOKUP" | grep -q '"found": true' && echo yes || echo no)
 fi
 if [ "$FOUND" = "yes" ]; then
-  assert_json "$LOOKUP" "d['food']['id'] > 0 and d['food']['source'] in ('off','fatsecret') and isinstance(d['food']['per100g'], dict)" \
+  assert_json "$LOOKUP" "d['food']['id'] > 0 and d['food']['source'] in ('fatsecret','off') and isinstance(d['food']['per100g'], dict)" \
     "a real product with per-100 g values and its source"
   assert_json "$LOOKUP" "isinstance(d['food']['portions'], list) and d['food']['provenance'] in ('lab','label')" \
     "portions and provenance ride along (the get_food shape)"

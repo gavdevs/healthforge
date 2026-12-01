@@ -79,7 +79,7 @@ IDEMPOTENCY: log_weight retries are safe (one per day; a repeat replaces it). pu
 
 REFUSALS: never invent kcal or macros — search_foods first; if you can't find it, say so and ask. Never edit history without explicit confirmation. Never push a plan the user hasn't confirmed in chat: propose the targets, push on their yes (two-step). No medical advice — refer medical questions to a professional. Progress photos are unreachable over MCP.
 
-BARCODES: a product code or scan → lookup_barcode (cache → Open Food Facts → FatSecret): one product, per-100 g, portions. A miss means no source knows it — offer a custom food or quick entry, never a guessed label.
+BARCODES: a code or scan → lookup_barcode (cache → FatSecret GTIN-13 → Open Food Facts): one product, per-100 g, portions. A miss means no source knows it — offer a custom food or quick entry, never a guessed label.
 
 REVIEW: get_weekly_summary returns adherence, weight trend + rate, expenditure estimate, suggested targets with flags, workout completion, and water + fasting roll-ups. Insufficient data: don't push a number — ask for logging. Engine numbers are suggestions; rationale rides along.`;
 
@@ -447,7 +447,7 @@ export function createMcpServer(
     {
       title: 'Search foods',
       description:
-        "Cache-first food search: local FTS results (instant, loggable by foodId) plus optional live USDA/Open-Food-Facts/FatSecret results (live: true by default; set false for an offline-safe read). Local rows carry per-100g values; live rows carry source + sourceRef for log_food's select-then-log. Never invent a food that isn't here.",
+        "Cache-first food search — the single nutrition surface: local FTS results (instant, loggable by foodId) plus optional live FatSecret/USDA/Open-Food-Facts results (live: true by default; set false for an offline-safe read). FatSecret is the first source of truth; USDA and OFF are backups. Local rows carry per-100g values; live rows carry source + sourceRef for log_food's select-then-log. Never invent a food that isn't here.",
       inputSchema: {
         query: z.string().trim().min(1).max(200),
         live: z.boolean().optional(),
@@ -486,7 +486,7 @@ export function createMcpServer(
     {
       title: 'Look up a product by barcode',
       description:
-        'Resolve ONE product from a barcode (8–14 digits; UPC-A and EAN-13 both work). Chain: local cache (zero network) → Open Food Facts → FatSecret GTIN-13. Returns the same food shape get_food does — id, per-100g values, named portions, source, sourceRef, provenance, micros — plus which hop answered (via) and any source that could not answer. found: false is an answer, not an error: no source knows that product, so offer a custom food (web: Add food → custom food) or a quick entry instead of guessing. For name searches use search_foods.',
+        'Resolve ONE product from a barcode (8–14 digits; UPC-A and EAN-13 both work). Chain: local cache (zero network) → FatSecret GTIN-13 (UPC-A padded) → Open Food Facts only when FatSecret has no answer. FatSecret is the first source of truth; the others are backups. Returns the same food shape get_food does — id, per-100g values, named portions, source, sourceRef, provenance, micros — plus which hop answered (via) and any source that could not answer. found: false is an answer, not an error: no source knows that product, so offer a custom food (web: Add food → custom food) or a quick entry instead of guessing. For name searches use search_foods.',
       inputSchema: {
         barcode: z.string().trim().min(8).max(14).regex(/^\d+$/, 'barcode is 8–14 digits'),
       },

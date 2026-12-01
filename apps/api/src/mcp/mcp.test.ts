@@ -851,17 +851,20 @@ describe('lookup_barcode (P9)', () => {
     migrateDb(db, new URL('../db/migrations', import.meta.url).pathname);
   });
 
-  it('returns one product in get_food shape, caches it, and answers from cache next time', async () => {
-    const stub = stubApi({ off: OFF_PRODUCT });
+  it('FatSecret answers first in get_food shape, caches it, and answers from cache next time', async () => {
+    const stub = stubApi({
+      off: OFF_PRODUCT,
+      fatsecret: { ...OFF_PRODUCT, source: 'fatsecret', sourceRef: '1477908', barcode: null },
+    });
     const app = buildApp(db, { foodApi: stub.api, mealforge: null });
 
     const payload = await callOk<LookupPayload>(app, 'lookup_barcode', {
       barcode: '012345678905',
     });
     expect(payload.found).toBe(true);
-    expect(payload.via).toBe('off');
+    expect(payload.via).toBe('fatsecret');
     expect(payload.gtin13).toBe('0012345678905');
-    expect(payload.food?.source).toBe('off');
+    expect(payload.food?.source).toBe('fatsecret');
     expect(payload.food?.provenance).toBe('label');
     expect(payload.food?.per100g.kcal).toBeCloseTo(21, 6);
     expect(payload.food?.per100g.sodiumMg).toBeCloseTo(9, 6);
@@ -869,6 +872,9 @@ describe('lookup_barcode (P9)', () => {
     expect(payload.food?.micros.potassium?.value).toBeCloseTo(189, 6);
     // the code is stored in GTIN-13 form so a UPC-A scan and an EAN-13 scan agree
     expect(payload.food?.barcode).toBe('0012345678905');
+    // a FatSecret hit is the whole chain — OFF is never asked
+    expect(stub.calls).toEqual(['fatsecret:012345678905']);
+    expect(payload.attempts?.map((a) => a.source)).toEqual(['fatsecret']);
 
     // the same shape get_food answers: the row is loggable by id
     const byId = await callOk<{ id: number; name: string }>(app, 'get_food', {
@@ -883,25 +889,22 @@ describe('lookup_barcode (P9)', () => {
     });
     expect(again.via).toBe('cache');
     expect(again.food?.id).toBe(payload.food!.id);
-    expect(stub.calls).toEqual(['off:012345678905']);
+    expect(stub.calls).toEqual(['fatsecret:012345678905']);
   });
 
-  it('falls through to FatSecret as GTIN-13 when OFF has no product', async () => {
-    const stub = stubApi({
-      off: null,
-      fatsecret: { ...OFF_PRODUCT, source: 'fatsecret', sourceRef: '1477908', barcode: null },
-    });
+  it('falls through to OFF as the backup when FatSecret has no product', async () => {
+    const stub = stubApi({ off: OFF_PRODUCT, fatsecret: null });
     const app = buildApp(db, { foodApi: stub.api, mealforge: null });
 
     const payload = await callOk<LookupPayload>(app, 'lookup_barcode', {
-      barcode: '5449000000996',
+      barcode: '012345678905',
     });
     expect(payload.found).toBe(true);
-    expect(payload.via).toBe('fatsecret');
-    expect(payload.food?.source).toBe('fatsecret');
-    expect(payload.attempts?.map((a) => a.source)).toEqual(['off', 'fatsecret']);
-    // FatSecret's own draft carries no barcode; the code the owner scanned is kept
-    expect(payload.food?.barcode).toBe('5449000000996');
+    expect(payload.via).toBe('off');
+    expect(payload.food?.source).toBe('off');
+    expect(payload.attempts?.map((a) => a.source)).toEqual(['fatsecret', 'off']);
+    // FatSecret was asked first, with the padded GTIN-13
+    expect(stub.calls).toEqual(['fatsecret:012345678905', 'off:012345678905']);
   });
 
   it('answers an honest not-found that offers a custom food — never an error', async () => {
@@ -914,8 +917,8 @@ describe('lookup_barcode (P9)', () => {
     expect(payload.found).toBe(false);
     expect(payload.note).toContain('custom food');
     expect(payload.attempts?.map((a) => [a.source, a.available])).toEqual([
-      ['off', true],
       ['fatsecret', true],
+      ['off', true],
     ]);
   });
 

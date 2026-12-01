@@ -7,6 +7,13 @@ probe.
 
 ## 1. Server — the FatSecret leg works now (AC1, AC2)
 
+- [x] Source order (owner decision 2026-12-01: FatSecret first, USDA + OFF as
+      backups): `searchLive` builds sections `fatsecret → usda → off`, and
+      `apps/web/src/lib/rankLive.ts` sorts by source rank
+      (`fatsecret 0, usda 1, off 2`), then rows that carry nutrition before
+      empty ones, then the API's own order. Provenance is a badge, not the sort.
+      Tests: section order in `food-data-quality.test.ts`, the merged ranking in
+      `rankLive.test.ts` (FatSecret above USDA; a nutrient-empty row sunk).
 - [x] `apps/api/src/features/foodapi/fatsecret.ts`: token body now asks for
       `scope: 'premier barcode'` (a Basic key still gets a `basic` token, so
       search/detail keep working and a missing barcode scope stays honest).
@@ -21,9 +28,12 @@ probe.
       `FATSECRET_SEARCH_PATH` honest; `fatsecret-search-ml.json` pins the
       ml-only gap.
 - [x] `features/foods/service.ts`: `resolveBarcode` — cache (`foods.barcode`,
-      zero network) → OFF → FatSecret GTIN-13 (UPC-A padded). One best food,
-      cached on hit; a miss returns `found: false` + the note that offers a
-      custom food; `cache: false` keeps `searchLive`'s section view read-only.
+      zero network) → **FatSecret** GTIN-13 (UPC-A padded; `find-by-id/v3`
+      returns the food with its servings, so one call carries the vector) →
+      Open Food Facts only when FatSecret has no answer (owner decision
+      2026-12-01: FatSecret is the first source of truth). One best food, cached
+      on hit; a miss returns `found: false` + the note that offers a custom
+      food; `cache: false` keeps `searchLive`'s section view read-only.
 - [x] `features/foods/router.ts`: `foods.lookupBarcode` replaces the cache-only
       `foods.barcode` stub (nothing else called it).
 - [x] `resolveBarcode` answers only from a rung that carries nutrition: a product
@@ -31,8 +41,9 @@ probe.
       `Duschgel - Iris`) is skipped, the chain continues, and with no nutrition
       anywhere the answer is `found: false` with a note that names the product and
       offers a custom food (`off-product-empty.json` + two tests).
-- [x] Tests: `food-data-quality.test.ts` covers OFF-first (and no FatSecret rung),
-      GTIN-13 fall-through, the all-rungs-miss note, and the no-keys chain;
+- [x] Tests: `food-data-quality.test.ts` covers FatSecret-first (one rung, no
+      OFF request), the OFF backup on a FatSecret miss, a nutrition-less FatSecret
+      product falling through, the all-rungs-miss note, and the no-keys chain;
       `mcp.test.ts` covers the MCP tool against a stubbed FoodApi.
 
 ## 2. Web — scan beside the typed field (AC3, AC4)
@@ -77,8 +88,10 @@ probe.
 - [x] `docs/fatsecret.md`: the Premier probe, the scope fix, the v3 decision and
       the barcode procedure; the native-MCP paragraph now records the owner's
       option-B decision.
-- [x] `docs/sources-and-weighting.md`: the barcode exception is now "one best
-      food", cache-first, OFF → FatSecret GTIN-13.
+- [x] `docs/sources-and-weighting.md`: rewritten for the owner's source order —
+      FatSecret first, USDA and OFF backups; barcode exception is "one best
+      food", cache-first, FatSecret → OFF; the USDA nutrient-empty caveat and
+      the offline tension stated.
 - [x] `.env.example`: the scope note, the Premier gate wording, and
       `FATSECRET_SEARCH_PATH` (v3 default, v1 for a Basic-only key).
 - [x] `docs/evidence/p9/`: the browser run against a scratch instance — the sheet

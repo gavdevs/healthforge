@@ -1,9 +1,10 @@
-# FatSecret — the third food source (P8)
+# FatSecret — the first food source (P8, promoted by P9)
 
-FatSecret's Platform API is HealthForge's third live food source, next to USDA
-FoodData Central and Open Food Facts. It is **optional and env-gated**: with no
-keys the source does not exist at all (the live surface is byte-identical to
-what shipped before it), and nothing else changes.
+FatSecret's Platform API is HealthForge's **first** live food source since P9
+(owner decision 2026-12-01: FatSecret is the first source of truth, USDA and
+Open Food Facts are backups). It is **optional and env-gated**: with no keys the
+source does not exist at all (the live surface is byte-identical to what shipped
+before it), and nothing else changes.
 
 ## Configuration
 
@@ -49,9 +50,8 @@ the docs (which are ambiguous about which versions need which scope):
   iron.
 - **Barcode:** `food.find_id_for_barcode` is **Premier-scoped**. On Basic the
   token itself cannot even request the `barcode` scope (HTTP 400), and the API
-  answers `error 14: Missing scope: scope 'barcode'`. The barcode lane therefore
-  stays **OFF first**; FatSecret answers honestly that the scope is missing
-  instead of pretending to serve barcodes.
+  answers `error 14: Missing scope: scope 'barcode'`. That is why OFF came first
+  before Premier — see the Premier section below for the order that stands now.
 - **IP whitelist:** OAuth 2.0 tokens are only issued to (and API calls only
   accepted from) IPs listed on the application. A non-whitelisted egress sees
   `error 21: Invalid IP address detected: '<ip>'`. This is per-account and per
@@ -79,6 +79,18 @@ dev box the same day (values never printed; read from the deploy `.env`):
 - **Barcode.** `food.find_id_for_barcode&barcode=5449000000996` →
   `{"food_id":"1477908"}` (Coca-Cola Classic), with the full serving vector in
   the barcode response. The Basic-tier `error 14 Missing scope: barcode` is gone.
+- **Barcode is now the first hop (owner decision, 2026-12-01).** _"I think fat
+  secret should be first source of truth and usda and other api are backups
+  essentially."_ The chain is local cache → **FatSecret GTIN-13** → Open Food
+  Facts only when FatSecret has no answer. OFF-first existed only because the
+  barcode rung needed Premier; that is no longer true, and FatSecret's US
+  packaged-food coverage is the better first hop. USDA is not a barcode source
+  at all.
+- **Source order for text search is the same law:** sections come back
+  `fatsecret`, `usda`, `off`, and the merged list sorts by source rank
+  (`fatsecret 0, usda 1, off 2`), then by rows that carry nutrition before empty
+  ones, then by each API's own order. Provenance stays a badge on the row. See
+  `docs/sources-and-weighting.md`.
 - **Search version — v3 is now the default.** v2/v3 answered on the Premier key
   and return `servings`, where v1 returns only `food_description`. Across a
   4-query × 5-row sample, **0 of 20 v1 rows** carried a per-100 g value (every
@@ -91,11 +103,11 @@ dev box the same day (values never printed; read from the deploy `.env`):
   fixture `fatsecret-search-ml.json` pins that honest gap). v1 is still reachable
   through `FATSECRET_SEARCH_PATH` for a Basic-only key.
 - **Barcode resolution (server + web + MCP)** is one procedure:
-  `resolveBarcode` in `features/foods/service.ts` (cache → OFF → FatSecret
-  GTIN-13), shared by `foods.lookupBarcode`, MCP `lookup_barcode`, and therefore
-  the web scan button and the typed field. A hit is cached immediately (the code
-  is the identity), so the next scan is a zero-network hop; a miss returns an
-  honest note offering a custom food.
+  `resolveBarcode` in `features/foods/service.ts` (cache → FatSecret GTIN-13 →
+  OFF), shared by `foods.lookupBarcode`, MCP `lookup_barcode`, and therefore the
+  web scan button and the typed field. A hit is cached immediately (the code is
+  the identity), so the next scan is a zero-network hop; a miss returns an honest
+  note offering a custom food.
 
 Attribution stays mandatory and unchanged: the Data page credit block (P8) is
 still accurate on Premier.
@@ -123,9 +135,10 @@ still accurate on Premier.
   v1 override, the detail / barcode request shapes, the
   per-100 g preview parser, per-serving rescaling, the single-object JSON
   collapse, error 14 / 21 / HTML-page handling, and token caching.
-- `apps/api/src/food-data-quality.test.ts` — three-source merge, the
-  "keys unset ⇒ exactly the old two sections" check, cache-on-select of a
-  FatSecret result, and the OFF → FatSecret barcode chain.
+- `apps/api/src/food-data-quality.test.ts` — three-source merge in section order
+  (`fatsecret`, `usda`, `off`), the "keys unset ⇒ exactly the old two sections"
+  check, cache-on-select of a FatSecret result, and the FatSecret → OFF barcode
+  chain (FatSecret queried first, OFF only on a miss or a nutrition-less product).
 - `apps/web/src/routes/-recipes.mapping.test.tsx` — the mapping sheet's live
   prefill + cache-on-tap path (the fresh-install bug report).
 

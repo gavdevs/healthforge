@@ -285,8 +285,16 @@ export interface BarcodeAttempt {
 /**
  * P9: a barcode resolves to ONE best food, not a list.
  *
- *   local cache (foods.barcode, zero network) → OFF (full nutrients) →
- *   FatSecret GTIN-13 (UPC-A padded; the barcode rung it needed Premier for).
+ *   local cache (foods.barcode, zero network) → FatSecret (GTIN-13; a 12-digit
+ *   UPC-A is padded) → Open Food Facts only when FatSecret has no answer.
+ *
+ * The order is the owner's decision (2026-12-01): FatSecret is the first source
+ * of truth, USDA and OFF are backups. OFF-first was the old rule only because
+ * FatSecret's barcode rung needed Premier; Premier Free is granted, and
+ * FatSecret's US packaged-food coverage is the better first hop. For a found
+ * product no further lookup happens — FatSecret's `find-by-id/v3` answers with
+ * the food object including its `servings`, so the serving vector arrives in the
+ * one call and a second `food.get` would be a duplicate request.
  *
  * A miss is an answer, not an error: `found: false` carries the honest note
  * that offers a custom food. No third source is invented.
@@ -312,7 +320,7 @@ export interface BarcodeResolution {
 }
 
 const BARCODE_NOT_FOUND_NOTE =
-  'no product for that barcode in Open Food Facts or FatSecret — add it as a custom food from its label, or log a quick entry with the numbers you know';
+  'no product for that barcode in FatSecret or Open Food Facts — add it as a custom food from its label, or log a quick entry with the numbers you know';
 
 /**
  * A product with no nutrition at all is not an answer you can log: OFF carries
@@ -390,18 +398,8 @@ export async function resolveBarcode(
     return { ...empty, gtin13, found: true, via, food: rowToCard(row), attempts };
   };
 
-  // hop 1: Open Food Facts — the source that carries full nutrients
-  const off = await foodApi.barcodeOff(digits);
-  attempts.push({
-    source: 'off',
-    available: off.ok,
-    reason: off.ok ? null : describeUnavailable('off', off),
-  });
-  if (off.ok && hasNutrition(off.value)) return done(off.value, 'off');
-  // OFF knows the code but carries no nutrition for it — often a non-food item
-  const offShell = off.ok && off.value !== null ? off.value : null;
-
-  // hop 2: FatSecret, GTIN-13 padded. Absent keys are not a failed rung.
+  // hop 1: FatSecret, GTIN-13 padded — the first source of truth. Absent keys
+  // are not a failed rung: the chain simply starts at OFF.
   let fatsecretShell: ApiFoodDraft | null = null;
   if (foodApi.fatsecretEnabled) {
     const fatsecret = await foodApi.barcodeFatsecret(digits);
@@ -414,8 +412,20 @@ export async function resolveBarcode(
     if (fatsecret.ok && fatsecret.value !== null) fatsecretShell = fatsecret.value;
   }
 
+  // hop 2: Open Food Facts — reached only when FatSecret has no loggable answer
+  // for the code (unknown product, or a product with no nutrition at all).
+  const off = await foodApi.barcodeOff(digits);
+  attempts.push({
+    source: 'off',
+    available: off.ok,
+    reason: off.ok ? null : describeUnavailable('off', off),
+  });
+  if (off.ok && hasNutrition(off.value)) return done(off.value, 'off');
+  // OFF knows the code but carries no nutrition for it — often a non-food item
+  const offShell = off.ok && off.value !== null ? off.value : null;
+
   // a product exists but nobody has its nutrition: name it, and offer the label
-  const shell = offShell ?? fatsecretShell;
+  const shell = fatsecretShell ?? offShell;
   const note =
     shell === null
       ? BARCODE_NOT_FOUND_NOTE
@@ -566,23 +576,27 @@ export async function searchLive(
   foodApi: FoodApi,
   query: string,
 ): Promise<LiveSourceResult[]> {
-  const barcode = BARCODE_RE.test(query.trim());
   const trimmed = query.trim();
+  const barcode = BARCODE_RE.test(trimmed);
+
+  // Source order is the owner's law (P9): fatsecret → usda → off. FatSecret is
+  // the first source of truth and its text search is attempted first whenever
+  // the key exists (absent keys = the section never appears); USDA and OFF are
+  // backups. A barcode is a *chain* instead: FatSecret first, OFF only when
+  // FatSecret has no answer — never a duplicate lookup for a found product.
+  const fatsecretPromise: Promise<SourceOutcome<ApiFoodDraft[]>> | null = foodApi.fatsecretEnabled
+    ? barcode
+      ? barcodeDrafts((code) => foodApi.barcodeFatsecret(code), trimmed)
+      : foodApi.searchFatsecret(query)
+    : null;
+
   const usdaPromise: Promise<SourceOutcome<ApiFoodDraft[]>> = barcode
     ? Promise.resolve({ ok: true as const, value: [] as ApiFoodDraft[] })
     : foodApi.searchUsda(query);
 
-  const offPromise: Promise<SourceOutcome<ApiFoodDraft[]>> = barcode
-    ? barcodeDrafts((code) => foodApi.barcodeOff(code), trimmed)
+  const offTextPromise: Promise<SourceOutcome<ApiFoodDraft[]>> | null = barcode
+    ? null
     : foodApi.searchOff(query);
-
-  // FatSecret joins the text lane in parallel (it is keyed: absent = the
-  // section never appears). A barcode is a *chain*: OFF first, FatSecret only
-  // when OFF has no answer — never a duplicate lookup for a found product.
-  const fatsecretPromise: Promise<SourceOutcome<ApiFoodDraft[]>> | null =
-    foodApi.fatsecretEnabled && !barcode ? foodApi.searchFatsecret(query) : null;
-
-  const [usda, off] = await Promise.all([usdaPromise, offPromise]);
 
   const shape = async (
     source: LiveSource,
@@ -611,17 +625,34 @@ export async function searchLive(
     };
   };
 
-  const results = [await shape('usda', usda), await shape('off', off)];
+  const fatsecretOutcome = fatsecretPromise === null ? null : await fatsecretPromise;
 
-  if (fatsecretPromise !== null) {
-    results.push(await shape('fatsecret', await fatsecretPromise));
-  } else if (barcode && foodApi.fatsecretEnabled && (off.ok ? off.value.length === 0 : true)) {
-    // OFF could not answer — the FatSecret rung of the chain gets a try and
-    // reports honestly (a Basic key answers "missing scope" here).
-    const fallback = await barcodeDrafts((code) => foodApi.barcodeFatsecret(code), trimmed);
-    results.push(await shape('fatsecret', fallback));
+  if (barcode) {
+    // The chain. A rung answers only when it carries nutrition (the same rule
+    // resolveBarcode applies): a product with no numbers cannot be logged, so
+    // it is not an answer and OFF is still asked. One code, at most one row.
+    const fatsecretDraft = fatsecretOutcome?.ok ? (fatsecretOutcome.value[0] ?? null) : null;
+    const fatsecretAnswered = hasNutrition(fatsecretDraft);
+    const fatsecretSection: SourceOutcome<ApiFoodDraft[]> =
+      fatsecretOutcome !== null && fatsecretOutcome.ok && !fatsecretAnswered
+        ? { ok: true, value: [] }
+        : (fatsecretOutcome ?? { ok: true, value: [] });
+
+    const offOutcome = fatsecretAnswered
+      ? null
+      : await barcodeDrafts((code) => foodApi.barcodeOff(code), trimmed);
+
+    const sections: LiveSourceResult[] = [];
+    if (fatsecretOutcome !== null) sections.push(await shape('fatsecret', fatsecretSection));
+    sections.push(await shape('usda', await usdaPromise));
+    if (offOutcome !== null) sections.push(await shape('off', offOutcome));
+    return sections;
   }
 
+  const results: LiveSourceResult[] = [];
+  if (fatsecretOutcome !== null) results.push(await shape('fatsecret', fatsecretOutcome));
+  results.push(await shape('usda', await usdaPromise));
+  if (offTextPromise !== null) results.push(await shape('off', await offTextPromise));
   return results;
 }
 

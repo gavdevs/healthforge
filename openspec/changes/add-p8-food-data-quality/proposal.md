@@ -29,6 +29,8 @@ correct, and nobody should re-chase the 503s later.
   `FATSECRET_CLIENT_SECRET`. Empty keys mean the source does not exist: `searchLive` returns
   exactly the two sections it returned before, and the barcode lane is OFF-only. With keys,
   `searchLive` returns three tagged sections and the barcode lane becomes a chain, OFF first.
+  _(Superseded by P9 on 2026-12-01: the owner made FatSecret the first source of truth, so the
+  sections come back `fatsecret → usda → off` and the barcode chain is FatSecret → OFF.)_
 - **Attribution** for FatSecret's Basic tier, USDA's courtesy credit, and OFF's ODbL note, as one
   "Data sources" block on the web Data page.
 - **Config/docs**: `.env.example` and the Isengard deploy doc document the three key slots and the

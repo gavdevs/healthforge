@@ -1,10 +1,12 @@
-// P8 food-data-quality suite: the three-source live merge and the OFF→FatSecret
-// barcode chain, against local mock servers (real sockets, zero live calls).
+// P8/P9 food-data-quality suite: the three-source live merge and the
+// FatSecret→OFF barcode chain, against local mock servers (real sockets, zero
+// live calls).
 //
-//   AC2  keys set → usda + off + fatsecret sections, each tagged by source
+//   AC1  keys set → sections come back fatsecret, usda, off, each tagged
 //        keys unset → the live surface is exactly the two P7 sections
 //   AC3  the local/diary path is untouched (covered by the suites next door)
-//   AC4  a barcode walks OFF first; FatSecret answers only when OFF cannot
+//   AC2  a barcode asks FatSecret first; OFF answers only when FatSecret cannot
+//        (and a FatSecret product with no nutrition is not an answer either)
 //   +    cache-on-selection of a FatSecret result writes per-100 g values and
 //        is idempotent (one detail call for two selects)
 
@@ -47,7 +49,7 @@ async function harness(
   opts: {
     fatsecretKeys?: boolean;
     offBarcode?: 'hit' | 'missing' | 'empty';
-    fatsecretBarcode?: 'hit' | 'missing';
+    fatsecretBarcode?: 'hit' | 'missing' | 'empty';
   } = {},
 ): Promise<Harness> {
   const fatsecretKeys = opts.fatsecretKeys ?? true;
@@ -89,7 +91,9 @@ async function harness(
     if (req.url.startsWith('/rest/food/barcode/find-by-id/v3')) {
       return fatsecretBarcode === 'hit'
         ? jsonResponse(200, fixture('fatsecret-food.json'))
-        : jsonResponse(200, { error: { code: 107, message: 'Food not found' } });
+        : fatsecretBarcode === 'empty'
+          ? jsonResponse(200, fixture('fatsecret-barcode-empty.json'))
+          : jsonResponse(200, { error: { code: 107, message: 'Food not found' } });
     }
     return { status: 404, body: '{}' };
   });
@@ -141,9 +145,10 @@ describe('three-source live merge (P8)', () => {
     await offOnly.close();
   });
 
-  it('merges usda + off + fatsecret, each section tagged by its source', async () => {
+  it('merges fatsecret + usda + off in that order, each section tagged by its source', async () => {
     const live = await searchLive(on.db, on.foodApi, 'canned diced tomatoes');
-    expect(live.map((s) => s.source)).toEqual(['usda', 'off', 'fatsecret']);
+    // FatSecret is the first source of truth (P9) — section order is the law
+    expect(live.map((s) => s.source)).toEqual(['fatsecret', 'usda', 'off']);
     for (const section of live) expect(section.available).toBe(true);
 
     const fatsecret = live.find((s) => s.source === 'fatsecret')!;
@@ -192,51 +197,63 @@ describe('three-source live merge (P8)', () => {
     expect(hit?.cached).toBe(true);
   });
 
-  it('barcode: OFF answers first and FatSecret is never consulted', async () => {
-    const before = on.fatsecret.requests.filter((r) => r.url.includes('/barcode/')).length;
+  it('barcode: FatSecret answers first and OFF is never consulted', async () => {
+    const before = on.off.requests.filter((r) => r.url.includes('/product/')).length;
     const live = await searchLive(on.db, on.foodApi, '3017620422003');
-    const off = live.find((s) => s.source === 'off')!;
-    expect(off.results.some((r) => r.sourceRef === '3017620422003')).toBe(true);
-    // no duplicate fatsecret rung for a product OFF already found
-    expect(live.some((s) => s.source === 'fatsecret')).toBe(false);
-    expect(on.fatsecret.requests.filter((r) => r.url.includes('/barcode/')).length).toBe(before);
+    const fatsecret = live.find((s) => s.source === 'fatsecret')!;
+    expect(fatsecret.available).toBe(true);
+    expect(fatsecret.results.some((r) => r.sourceRef === '34121')).toBe(true);
+    // no duplicate OFF rung for a product FatSecret already found, and the
+    // section order still leads with FatSecret
+    expect(live.map((s) => s.source)).toEqual(['fatsecret', 'usda']);
+    expect(on.off.requests.filter((r) => r.url.includes('/product/')).length).toBe(before);
   });
 });
 
 describe('barcode resolution, one product (P9)', () => {
-  it('OFF answers first, the product is cached with its code, and the next scan is free', async () => {
+  it('FatSecret answers first, the product is cached with its code, and the next scan is free', async () => {
     const h = await harness({ fatsecretKeys: true, offBarcode: 'hit' });
     try {
       const first = await resolveBarcode(h.db, h.foodApi, '3017620422003');
       expect(first.found).toBe(true);
-      expect(first.via).toBe('off');
+      expect(first.via).toBe('fatsecret');
       expect(first.gtin13).toBe('3017620422003');
-      expect(first.food?.source).toBe('off');
+      expect(first.food?.source).toBe('fatsecret');
       expect(first.food?.barcode).toBe('3017620422003');
       expect(first.food?.per100g.kcal).toBeGreaterThan(0);
-      // no FatSecret rung for a product OFF already found
-      expect(h.fatsecret.requests.filter((r) => r.url.includes('/barcode/'))).toHaveLength(0);
+      expect(first.food?.portions.length).toBeGreaterThan(0);
+      // one rung, one request: the serving vector arrives in the barcode answer,
+      // so OFF is never asked for a product FatSecret already found
+      expect(h.fatsecret.requests.filter((r) => r.url.includes('/barcode/'))).toHaveLength(1);
+      expect(h.off.requests.filter((r) => r.url.includes('/product/'))).toHaveLength(0);
+      expect(first.attempts.map((a) => [a.source, a.available])).toEqual([['fatsecret', true]]);
 
-      const offCalls = h.off.requests.length;
+      const networkCalls = h.fatsecret.requests.length + h.off.requests.length;
       const again = await resolveBarcode(h.db, h.foodApi, '3017620422003');
       expect(again.via).toBe('cache');
       expect(again.food?.id).toBe(first.food?.id);
-      expect(h.off.requests.length).toBe(offCalls);
+      expect(h.fatsecret.requests.length + h.off.requests.length).toBe(networkCalls);
     } finally {
       await h.close();
     }
   });
 
-  it('walks to FatSecret as GTIN-13 only when OFF misses', async () => {
-    const h = await harness({ fatsecretKeys: true, offBarcode: 'missing' });
+  it('walks to OFF as the backup only when FatSecret has no answer', async () => {
+    const h = await harness({
+      fatsecretKeys: true,
+      fatsecretBarcode: 'missing',
+      offBarcode: 'hit',
+    });
     try {
       const res = await resolveBarcode(h.db, h.foodApi, '012345678905');
       expect(res.found).toBe(true);
-      expect(res.via).toBe('fatsecret');
+      expect(res.via).toBe('off');
+      expect(res.food?.source).toBe('off');
       expect(res.attempts.map((a) => [a.source, a.available])).toEqual([
-        ['off', true],
         ['fatsecret', true],
+        ['off', true],
       ]);
+      // the UPC-A went to FatSecret as GTIN-13 (padded) before OFF was asked
       const call = h.fatsecret.requests.find((r) => r.url.includes('/barcode/'));
       expect(call?.url).toContain('barcode=0012345678905');
       // the padded code is what the cache hop will match next time
@@ -248,34 +265,39 @@ describe('barcode resolution, one product (P9)', () => {
     }
   });
 
+  it('a FatSecret product with no nutrition is not an answer — the chain asks OFF', async () => {
+    // FatSecret's US data is the first hop, not an infallible one: an ml-only
+    // record carries no gram basis, so it cannot be logged and OFF gets the turn
+    const h = await harness({
+      fatsecretKeys: true,
+      fatsecretBarcode: 'empty',
+      offBarcode: 'hit',
+    });
+    try {
+      const res = await resolveBarcode(h.db, h.foodApi, '0009999999999');
+      expect(res.found).toBe(true);
+      expect(res.via).toBe('off');
+      expect(res.food?.source).toBe('off');
+      expect(res.food?.nutrientCount).toBeGreaterThan(0);
+      expect(res.attempts.map((a) => a.source)).toEqual(['fatsecret', 'off']);
+    } finally {
+      await h.close();
+    }
+  });
+
   it('a miss on every rung is an answer that offers a custom food', async () => {
     const h = await harness({
       fatsecretKeys: true,
-      offBarcode: 'missing',
       fatsecretBarcode: 'missing',
+      offBarcode: 'missing',
     });
     try {
       const res = await resolveBarcode(h.db, h.foodApi, '0009999999999');
       expect(res.found).toBe(false);
       expect(res.food).toBeNull();
       expect(res.note).toContain('custom food');
-      expect(res.attempts.map((a) => a.source)).toEqual(['off', 'fatsecret']);
+      expect(res.attempts.map((a) => a.source)).toEqual(['fatsecret', 'off']);
       expect(res.attempts.every((a) => a.available)).toBe(true);
-    } finally {
-      await h.close();
-    }
-  });
-
-  it('skips an OFF product that carries no nutrition and lets FatSecret answer', async () => {
-    // real-world case (probed live): OFF holds non-food items — a shower gel has
-    // a barcode and an empty nutriments block. That is not a loggable answer.
-    const h = await harness({ fatsecretKeys: true, offBarcode: 'empty' });
-    try {
-      const res = await resolveBarcode(h.db, h.foodApi, '0009999999999');
-      expect(res.found).toBe(true);
-      expect(res.via).toBe('fatsecret');
-      expect(res.food?.source).toBe('fatsecret');
-      expect(res.food?.nutrientCount).toBeGreaterThan(0);
     } finally {
       await h.close();
     }
@@ -284,15 +306,15 @@ describe('barcode resolution, one product (P9)', () => {
   it('names a product that no source has nutrition for, and offers a custom food', async () => {
     const h = await harness({
       fatsecretKeys: true,
-      offBarcode: 'empty',
       fatsecretBarcode: 'missing',
+      offBarcode: 'empty',
     });
     try {
       const res = await resolveBarcode(h.db, h.foodApi, '0009999999999');
       expect(res.found).toBe(false);
       expect(res.note).toContain('Duschgel - Iris');
       expect(res.note).toContain('custom food');
-      expect(res.attempts.map((a) => a.source)).toEqual(['off', 'fatsecret']);
+      expect(res.attempts.map((a) => a.source)).toEqual(['fatsecret', 'off']);
     } finally {
       await h.close();
     }
@@ -363,24 +385,45 @@ describe('live FatSecret (opt-in, skip without keys — never in CI)', () => {
   }, 30_000);
 });
 
-describe('barcode chain: OFF → FatSecret (P8 AC4)', () => {
-  it('falls through to FatSecret when OFF has no product, and the result is selectable', async () => {
-    const h = await harness({ fatsecretKeys: true, offBarcode: 'missing' });
+describe('barcode chain: FatSecret → OFF (P9 AC2)', () => {
+  it('FatSecret answers first and the result is selectable', async () => {
+    const h = await harness({ fatsecretKeys: true });
     try {
       const live = await searchLive(h.db, h.foodApi, '012345678905');
-      const fatsecret = live.find((s) => s.source === 'fatsecret');
-      expect(fatsecret).toBeDefined();
-      expect(fatsecret?.available).toBe(true);
-      expect(fatsecret?.results[0]?.source).toBe('fatsecret');
+      expect(live.map((s) => s.source)).toEqual(['fatsecret', 'usda']);
+      const fatsecret = live.find((s) => s.source === 'fatsecret')!;
+      expect(fatsecret.available).toBe(true);
+      expect(fatsecret.results[0]?.source).toBe('fatsecret');
       // the UPC-A walking the chain was padded to GTIN-13 for fatsecret
       const call = h.fatsecret.requests.find((r) => r.url.includes('/barcode/'));
       expect(call?.url).toContain('barcode=0012345678905');
 
       const card = await selectFood(h.db, h.foodApi, {
         source: 'fatsecret',
-        sourceRef: fatsecret!.results[0]!.sourceRef,
+        sourceRef: fatsecret.results[0]!.sourceRef,
       });
       expect(card.per100g.kcal).toBeCloseTo(21, 6);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('falls through to OFF when FatSecret has no product, and the result is selectable', async () => {
+    const h = await harness({
+      fatsecretKeys: true,
+      fatsecretBarcode: 'missing',
+      offBarcode: 'hit',
+    });
+    try {
+      const live = await searchLive(h.db, h.foodApi, '3017620422003');
+      expect(live.map((s) => s.source)).toEqual(['fatsecret', 'usda', 'off']);
+      expect(live.find((s) => s.source === 'fatsecret')?.results).toEqual([]);
+      const off = live.find((s) => s.source === 'off')!;
+      expect(off.available).toBe(true);
+      expect(off.results[0]?.source).toBe('off');
+      expect(off.results[0]?.sourceRef).toBe('3017620422003');
+      // a FatSecret miss is recorded, not hidden
+      expect(live.find((s) => s.source === 'fatsecret')?.unavailableReason).toBeNull();
     } finally {
       await h.close();
     }

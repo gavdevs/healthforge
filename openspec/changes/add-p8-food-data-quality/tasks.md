@@ -45,7 +45,8 @@ CI, because the account's IP whitelist is an owner-side console action.
 
 ## 3. Barcode lane (AC4)
 
-- [x] `features/foods/service.ts`: the barcode branch is a chain — OFF first;
+- [x] `features/foods/service.ts`: the barcode branch is a chain — OFF first (P9 reversed the
+      order on 2026-12-01: FatSecret first, OFF as the backup);
       FatSecret only when OFF is unavailable or has no product; a product OFF
       answers never triggers a FatSecret lookup. With keys unset the path is
       byte-identical to P7.

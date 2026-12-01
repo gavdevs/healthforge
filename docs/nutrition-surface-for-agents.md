@@ -48,15 +48,21 @@ them live (19 tools without the mealforge bridge, 21 with it).
 ```
 
 Returns `local` (cached rows, instant, loggable by `foodId`) and, unless
-`live: false`, `live`: one section per source — `usda`, `off`, `fatsecret` — each
-with `source`, `available`, `unavailableReason`, and `results[]`. Every row
-carries `source`, `sourceRef`, `name`, `brand`, `barcode`, `provenance`
-(`lab` = lab-analysed, `label` = package label), `nutrientCount`, `per100g` and
-`portions`, and a `cached` flag on live rows.
+`live: false`, `live`: one section per source in the order **`fatsecret`, `usda`,
+`off`** (FatSecret is the first source of truth; USDA and OFF are backups). Each
+section carries `source`, `available`, `unavailableReason`, and `results[]`.
+Every row carries `source`, `sourceRef`, `name`, `brand`, `barcode`,
+`provenance` (`lab` = lab-analysed, `label` = package label), `nutrientCount`,
+`per100g` and `portions`, and a `cached` flag on live rows.
+
+Rows come back in that same order — source rank first (`fatsecret`, then
+`usda`, then `off`), then rows that carry nutrition before empty ones, then the
+provider's own relevance order. `provenance` is a badge, not the sort: a
+FatSecret `label` row legitimately outranks a USDA `lab` generic.
 
 Since FatSecret Premier went live (2026-12-01) its rows carry per-100 g values in
-the search response itself (v3 search returns servings), so the third source is
-no longer the weak leg it was on a Basic key.
+the search response itself (v3 search returns servings), so the first source is
+also a rich one — it is no longer the weak leg it was on a Basic key.
 
 ### `lookup_barcode` — one product, one answer
 
@@ -65,8 +71,10 @@ no longer the weak leg it was on a Basic key.
 { "barcode": "5449000000996" } // 8–14 digits; UPC-A and EAN-13 both work
 ```
 
-Resolution order: local cache (`foods.barcode`, zero network) → Open Food Facts
-(it carries full nutrients) → FatSecret GTIN-13 (UPC-A padded). No third source.
+Resolution order: local cache (`foods.barcode`, zero network) → **FatSecret**
+(GTIN-13; a 12-digit UPC-A is padded; the response carries the food's servings)
+→ Open Food Facts only when FatSecret has no answer. No third source. FatSecret
+is the first source of truth (owner decision 2026-12-01).
 
 Found:
 
@@ -75,8 +83,8 @@ Found:
   "found": true,
   "barcode": "5449000000996",
   "gtin13": "5449000000996",
-  "via": "off", // "cache" | "off" | "fatsecret"
-  "attempts": [{ "source": "off", "available": true, "reason": null }],
+  "via": "fatsecret", // "cache" | "fatsecret" | "off"
+  "attempts": [{ "source": "fatsecret", "available": true, "reason": null }],
   "food": {
     /* exactly get_food's payload: id, per100g, portions, micros, … */
   }
@@ -96,10 +104,10 @@ Not found — an answer, not an error:
   "barcode": "0009999999999",
   "gtin13": "0009999999999",
   "attempts": [
-    { "source": "off", "available": true, "reason": null },
-    { "source": "fatsecret", "available": true, "reason": null }
+    { "source": "fatsecret", "available": true, "reason": null },
+    { "source": "off", "available": true, "reason": null }
   ],
-  "note": "no product for that barcode in Open Food Facts or FatSecret — add it as a custom food from its label, or log a quick entry with the numbers you know"
+  "note": "no product for that barcode in FatSecret or Open Food Facts — add it as a custom food from its label, or log a quick entry with the numbers you know"
 }
 ```
 
@@ -132,9 +140,11 @@ made-up expenditure number; that is a real answer, not a failure.
 - **Per-100 g is canonical.** Every row's `per100g` is a per-100 g vector; a
   portion's `grams` is the truth and its name is display only. Never rescale a
   portion into a per-100 g number by hand — ask for grams.
-- **`provenance` decides trust, not preference:** `lab` (USDA FDC) > `label`
-  (FatSecret, OFF) > `user` (the owner's own entry). Search rows are ranked that
-  way; show the badge rather than silently reordering.
+- **`provenance` is a badge, not a preference:** `lab` (USDA FDC generic) >
+  `label` (FatSecret, OFF) > `user` (the owner's own entry) says how much to
+  trust a number. It is **not** the display order — the list is ranked by source
+  (FatSecret first, then USDA, then OFF), with rows that carry nutrition above
+  empty ones. Show the badge rather than silently reordering.
 - **Micros carry units.** Sodium is mg everywhere; a missing value is `null` or
   absent, never zero. `nutrientCount` says how complete a row is — a 4-field
   label row must not be presented as a complete one.
@@ -143,13 +153,13 @@ made-up expenditure number; that is a real answer, not a failure.
 
 ## Failure modes the bots should voice
 
-| Situation                              | What the tool returns                                          | What the bot says                                                   |
-| -------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------- |
-| A source is rate-limited or down       | section `available: false` + reason; cached rows still listed  | name the source and the limit; cached foods still work              |
-| Barcode unknown to every source        | `found: false` + note + attempts                               | offer a custom food (web) or a quick entry with the label's numbers |
-| Barcode matches a product no source has nutrition for | `found: false`, note names the product              | a custom food from the label — an empty product is not a loggable answer |
-| FatSecret keys unset on the instance   | no `fatsecret` section at all; `lookup_barcode` tries OFF only | do not promise FatSecret data                                       |
-| Only `ml`-based servings at the source | `per100g` empty, `nutrientCount: 0`                            | ask for grams or use a portion; never invent a density              |
+| Situation                                             | What the tool returns                                         | What the bot says                                                        |
+| ----------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| A source is rate-limited or down                      | section `available: false` + reason; cached rows still listed | name the source and the limit; cached foods still work                   |
+| Barcode unknown to every source                       | `found: false` + note + attempts                              | offer a custom food (web) or a quick entry with the label's numbers      |
+| Barcode matches a product no source has nutrition for | `found: false`, note names the product                        | a custom food from the label — an empty product is not a loggable answer |
+| FatSecret keys unset on the instance                  | no `fatsecret` section at all; `lookup_barcode` starts at OFF | do not promise FatSecret data                                            |
+| Only `ml`-based servings at the source                | `per100g` empty, `nutrientCount: 0`                           | ask for grams or use a portion; never invent a density                   |
 
 ## What is deliberately not on this surface
 
