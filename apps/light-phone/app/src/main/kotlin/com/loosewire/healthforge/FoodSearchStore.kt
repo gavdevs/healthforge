@@ -33,6 +33,24 @@ data class FoodHit(
         }
 }
 
+/**
+ * A cached server row as the grams screen takes it. Every path (search, recents,
+ * a scan, a custom food typed off a label) turns a [FoodCard] into a [FoodHit]
+ * here, so the grams screen never learns where the row came from.
+ */
+internal fun foodHitOf(card: FoodCard) = FoodHit(
+    name = card.name,
+    brand = card.brand,
+    kcalPer100 = card.per100g.kcal,
+    proteinPer100 = card.per100g.proteinG,
+    carbsPer100 = card.per100g.carbsG,
+    fatPer100 = card.per100g.fatG,
+    provenance = card.provenance,
+    foodId = card.id,
+    source = card.source,
+    sourceRef = card.sourceRef.orEmpty(),
+)
+
 data class SearchState(
     val query: String = "",
     val hits: List<FoodHit> = emptyList(),
@@ -134,18 +152,7 @@ class FoodSearchStore(
         return client.selectFood(hit.source, hit.sourceRef)
     }
 
-    private fun localHit(card: FoodCard) = FoodHit(
-        name = card.name,
-        brand = card.brand,
-        kcalPer100 = card.per100g.kcal,
-        proteinPer100 = card.per100g.proteinG,
-        carbsPer100 = card.per100g.carbsG,
-        fatPer100 = card.per100g.fatG,
-        provenance = card.provenance,
-        foodId = card.id,
-        source = card.source,
-        sourceRef = card.sourceRef,
-    )
+    private fun localHit(card: FoodCard) = foodHitOf(card)
 
     private fun liveHit(food: LiveFood) = FoodHit(
         name = food.name,

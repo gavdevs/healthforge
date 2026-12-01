@@ -13,7 +13,12 @@ import com.thelightphone.sdk.ui.LightTextVariant
 internal sealed interface AmountTarget {
     val title: String
 
-    data class Food(val hit: FoodHit) : AmountTarget {
+    /**
+     * [status] is the one line that says where a scanned food came from
+     * ("cached · instant", "FatSecret", "custom food · from the label"); a
+     * search result has none, because it needs none.
+     */
+    data class Food(val hit: FoodHit, val status: String? = null) : AmountTarget {
         override val title: String get() = hit.name
     }
 
@@ -58,6 +63,8 @@ internal class AmountScreen(
                         hit.brand ?: hit.provenance,
                         secondary = true,
                     )
+                    // Where a scan's answer came from, before the numbers.
+                    subject.status?.let { BodyText(it, secondary = true) }
                     BodyText(
                         kcal + " · " +
                             (hit.proteinPer100?.let { "P " + TrpcProtocol.number(it, 1) } ?: "P —") + " · " +

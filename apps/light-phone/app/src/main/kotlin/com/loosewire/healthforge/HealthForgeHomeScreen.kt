@@ -51,6 +51,9 @@ class HealthForgeHomeScreen(activity: SealedLightActivity) : NativeScreen<Unit>(
     private var workspace: Workspace? = null
 
     override fun willShow() {
+        // The shutter opens the scanner from here (and only from here): the key
+        // is claimed on every screen, so it can never reach LightOS's camera.
+        cameraKeyAction = { openScanner() }
         if (setup.value.loaded) {
             if (!settings.value) {
                 workspace?.show()
@@ -105,6 +108,8 @@ class HealthForgeHomeScreen(activity: SealedLightActivity) : NativeScreen<Unit>(
                 editText = editText,
                 openFoodAction = { hit -> openAmountFor(hit) },
                 openRecipeAction = { recipe -> openAmountForRecipe(recipe) },
+                scanAction = { openScanner() },
+                typeBarcodeAction = { typeBarcode() },
             )
         }
         settings.value = false
@@ -112,11 +117,46 @@ class HealthForgeHomeScreen(activity: SealedLightActivity) : NativeScreen<Unit>(
         workspace?.refresh()
     }
 
-    private fun openAmountFor(hit: FoodHit) {
+    private fun openAmountFor(hit: FoodHit, status: String? = null) {
         val current = workspace ?: return
-        navigateTo({ AmountScreen(it, AmountTarget.Food(hit)) { grams, mealType ->
+        navigateTo({ AmountScreen(it, AmountTarget.Food(hit, status)) { grams, mealType ->
             current.logHit(hit, grams, mealType)
         } }, null)
+    }
+
+    /**
+     * Camera → barcode → the same grams screen a search reaches.
+     *
+     * The scanner pops itself with the decoded value, this screen then asks the
+     * server, and the answer decides the next screen. A scan never opens a
+     * second logging path: found lands on [AmountScreen], nothing else leaves
+     * this flow without a food.
+     */
+    private fun openScanner() {
+        if (!setup.value.accepted || workspace == null) return
+        navigateTo({ ScanScreen(it) }, { barcode -> openBarcode(barcode) })
+    }
+
+    /**
+     * The code, typed. Same chain, same screens: a barcode the camera will not
+     * read (a curved pack, a dim kitchen) is still one number away.
+     */
+    private fun typeBarcode() {
+        if (!setup.value.accepted || workspace == null) return
+        editText("Barcode", "") { text ->
+            val digits = text.trim()
+            if (digits.isNotEmpty()) openBarcode(digits)
+        }
+    }
+
+    private fun openBarcode(barcode: String) {
+        val current = workspace ?: return
+        navigateTo({ BarcodeScreen(it, barcode, current.client) }, { outcome ->
+            when (outcome) {
+                is BarcodeOutcome.Food -> openAmountFor(outcome.hit, outcome.status)
+                BarcodeOutcome.Rescan -> openScanner()
+            }
+        })
     }
 
     private fun openAmountForRecipe(recipe: RecipeCard) {
@@ -243,12 +283,14 @@ class HealthForgeHomeScreen(activity: SealedLightActivity) : NativeScreen<Unit>(
 
 internal class Workspace(
     val url: String,
-    private val client: HealthForgeClient,
+    internal val client: HealthForgeClient,
     private val cache: ReadCache,
     private val scope: kotlinx.coroutines.CoroutineScope,
     val editText: EditNativeText,
     private val openFoodAction: (FoodHit) -> Unit,
     private val openRecipeAction: (RecipeCard) -> Unit,
+    private val scanAction: () -> Unit,
+    private val typeBarcodeAction: () -> Unit,
 ) {
     val store = HealthForgeStore(client, scope, cache)
     val search = FoodSearchStore(client, scope, cache)
@@ -274,6 +316,8 @@ internal class Workspace(
 
     fun openFood(hit: FoodHit) = openFoodAction(hit)
     fun openRecipe(recipe: RecipeCard) = openRecipeAction(recipe)
+    fun openScanner() = scanAction()
+    fun typeBarcode() = typeBarcodeAction()
 
     fun close() {
         store.stop()

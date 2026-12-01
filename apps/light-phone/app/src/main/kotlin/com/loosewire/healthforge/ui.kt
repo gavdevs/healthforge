@@ -69,6 +69,12 @@ internal object Wheel {
     }
 }
 
+/**
+ * The camera/shutter key: Android's KEYCODE_CAMERA, the LP3's scancode 27
+ * (`LightDeviceKeys.ShutterPressed` in the pinned keyboard library).
+ */
+internal const val CAMERA_KEY = 27
+
 /** The five wheel-scrolled sections this app has. No tabs, no drawer, no cards. */
 enum class MainSection(val label: String) {
     Today("Today"),
@@ -90,6 +96,12 @@ abstract class NativeScreen<R>(activity: SealedLightActivity) : SimpleLightScree
     private val scrolls = mutableMapOf<Any, ScrollState>()
     private var wheelScroll: ScrollState? = null
 
+    /**
+     * What this screen does with the camera key. Null means "nothing", which is
+     * still an answer: see [onKeyDown].
+     */
+    protected var cameraKeyAction: (() -> Unit)? = null
+
     override fun willHide() {
         wheelScroll = null
         scope.coroutineContext.cancelChildren()
@@ -104,7 +116,20 @@ abstract class NativeScreen<R>(activity: SealedLightActivity) : SimpleLightScree
         scope.cancel()
     }
 
+    /**
+     * The camera key is claimed on every screen, wired or not.
+     *
+     * `LightActivity` forwards any key this screen does not claim to LightOS
+     * (`LightDeviceKeys.mapping` contains 27), and LightOS opens its own camera
+     * on the shutter — the phone's camera app appearing underneath this one,
+     * with no way back except Home. Claiming the key and doing nothing is the
+     * only honest alternative: the key never leaves the app it was pressed in.
+     */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == CAMERA_KEY) {
+            if (event.repeatCount == 0) cameraKeyAction?.invoke()
+            return true
+        }
         val delta = Wheel.delta(keyCode) ?: return false
         val scroll = wheelScroll ?: return false
         scroll.dispatchRawDelta(delta)
@@ -112,7 +137,7 @@ abstract class NativeScreen<R>(activity: SealedLightActivity) : SimpleLightScree
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
-        wheelScroll != null && Wheel.delta(keyCode) != null
+        keyCode == CAMERA_KEY || (wheelScroll != null && Wheel.delta(keyCode) != null)
 
     @Composable
     protected fun Frame(

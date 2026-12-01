@@ -185,7 +185,8 @@ data class WeightSeries(
 data class FoodCard(
     val id: Int = 0,
     val source: String = "",
-    val sourceRef: String = "",
+    /** null on a custom food: the server only keys live sources by a ref. */
+    val sourceRef: String? = null,
     val barcode: String? = null,
     val name: String = "",
     val brand: String? = null,
@@ -241,6 +242,31 @@ data class Per100g(
     val fiberG: Double? = null,
     val sugarG: Double? = null,
     val sodiumMg: Double? = null,
+)
+
+/** One external source's attempt at a barcode; `available` false names why. */
+@Serializable
+data class BarcodeAttempt(
+    val source: String = "",
+    val available: Boolean = true,
+    val reason: String? = null,
+)
+
+/**
+ * foods.lookupBarcode's answer: one barcode, one best food. A miss is an answer
+ * (`found = false`) carrying a `note` that offers the next move — never an
+ * error. `via` names the rung that answered: the local cache (zero network),
+ * FatSecret, or Open Food Facts — whatever order the server keeps them in.
+ */
+@Serializable
+data class BarcodeResolution(
+    val barcode: String = "",
+    val gtin13: String? = null,
+    val found: Boolean = false,
+    val via: String? = null,
+    val food: FoodCard? = null,
+    val attempts: List<BarcodeAttempt> = emptyList(),
+    val note: String? = null,
 )
 
 @Serializable

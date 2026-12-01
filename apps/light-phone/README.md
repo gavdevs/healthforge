@@ -47,6 +47,7 @@ The phone consumes the **tRPC** surface, never MCP:
 | setup    | `plans.active`-free: it only validates the origin and stores it                                         |
 | Today    | `diary.getDay`, `plans.active`, `workouts.active`, `trackers.waterDay`, `weight.series`, `recipes.list` |
 | Log food | `foods.recents`, `foods.searchLocal`, `foods.searchLive`, `foods.select`, `diary.logFood`               |
+| Scan     | `foods.lookupBarcode`, `foods.createCustom` (a miss offers the label), then `diary.logFood`             |
 | Quick    | `trackers.waterLog`, `weight.log`                                                                       |
 | Recipes  | `recipes.list`, `foods.searchLocal`, `diary.logFood`                                                    |
 | Coach    | `plans.active`, `workouts.active`                                                                       |
@@ -79,9 +80,36 @@ covered by `WheelTest` and the claim is pending a real device.
 **Owner, phone-only step:** BrightControl → per-app settings → `com.loosewire.healthforge` →
 wheel rule = **Off**, so the app keeps the notches.
 
+## Scanning a pack
+
+The kitchen path, and the reason the camera key exists: point the phone at a grocery barcode
+instead of turning a wheel through a search box.
+
+- **The camera key opens the scanner.** `KEYCODE_CAMERA` (27, `LightDeviceKeys.ShutterPressed`) is
+  claimed on **every** screen: home opens the scanner, and any other screen consumes the key and
+  does nothing. An unclaimed key would be forwarded to LightOS, which owns the shutter and would
+  open the phone's own camera underneath this app. This needs a BrightControl new enough to deliver
+  the camera key to the foreground app **and** a per-app rule that does not swallow it; the exact
+  minimum BrightControl version is not established here — the LP3 AVD has no LightOS installed, so
+  the key arrives as a plain `KEYCODE_CAMERA` and the routing is a real-device check.
+- **Grocery symbologies only** — `EAN_13`, `EAN_8`, `UPC_A`, `UPC_E`, `ITF`. QR is deliberately
+  excluded: a shopping code is a product number, and advertising QR codes are not food.
+- **One resolution chain, one logging path.** `Barcode.gtin13` mirrors the server's own padding
+  (digits only, accept 8–14, `takeLast(13)` for longer, else left-pad to 13), so a 12-digit UPC-A
+  reaches the server as the GTIN-13 it would have normalised anyway. The server answers
+  `foods.lookupBarcode`; a hit pushes the **existing** grams screen with a status line naming the
+  rung that answered (`cached · instant`, `FatSecret`, `Open Food Facts`, `custom food · from the
+  label`). A scan and a search end in exactly the same place.
+- **A miss is an answer, not an error** — the server's own note, "Create a custom food" (name +
+  kcal/100 g off the label, saved through `foods.createCustom`, straight into grams), and "Scan
+  again".
+- **Type a barcode** sits under "Scan a barcode" in the Log section: same chain, same screens, for
+  the pack the camera will not read. It is also what makes the flow drivable on an AVD, whose fake
+  camera cannot feed ML Kit (see `docs/evidence/EVIDENCE.md`).
+
 ## Not in v1 (deliberately)
 
-No BLE/WHOOP pump, no barcode or label camera, no photo capture (photos stay web-only), no offline
-food-subset APK (Chompass's ~20 MiB slice — the natural v2), no charts library, no auto-pilot, no
-multi-profile UI. Coach chat stays in BrightHermes; this pane is read-only and shows what Coach
-pushed.
+No BLE/WHOOP pump, no label-photo OCR (barcode scanning is in — see "Scanning a pack"), no photo
+capture (photos stay web-only), no offline food-subset APK (Chompass's ~20 MiB slice — the natural
+v2), no charts library, no auto-pilot, no multi-profile UI. Coach chat stays in BrightHermes; this
+pane is read-only and shows what Coach pushed.

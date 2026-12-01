@@ -103,6 +103,15 @@ class HealthForgeClient(baseUrl: String) : AutoCloseable {
 
     suspend fun recipes(): List<RecipeCard> = decode<RecipeList>(query("recipes.list")).recipes
 
+    /**
+     * One barcode → one best food. The chain order is the server's business
+     * (cache first, then its live sources); the phone only reads `via` to
+     * say where the answer came from. A miss comes back as `found = false` with
+     * a note, not as a thrown error.
+     */
+    suspend fun lookupBarcode(barcode: String): BarcodeResolution =
+        decode(query("foods.lookupBarcode", buildJsonObject { put("barcode", barcode) }))
+
     // ---- writes ----
 
     /** cache-on-selection: the authoritative food row the diary can log. */
@@ -111,6 +120,31 @@ class HealthForgeClient(baseUrl: String) : AutoCloseable {
             put("source", source)
             put("sourceRef", sourceRef)
         }))
+
+    /**
+     * A food typed off a label — the barcode chain's honest next move when no
+     * source carries the product. The server owns provenance (`user`) and the
+     * derived nutrient count; the phone sends only what the label says.
+     */
+    suspend fun createCustomFood(
+        name: String,
+        brand: String?,
+        kcal: Double?,
+        proteinG: Double?,
+        carbsG: Double?,
+        fatG: Double?,
+    ): FoodCard = decode(
+        mutate("foods.createCustom", buildJsonObject {
+            put("name", name)
+            if (!brand.isNullOrBlank()) put("brand", brand)
+            put("per100g", buildJsonObject {
+                kcal?.let { put("kcal", it) }
+                proteinG?.let { put("proteinG", it) }
+                carbsG?.let { put("carbsG", it) }
+                fatG?.let { put("fatG", it) }
+            })
+        }),
+    )
 
     suspend fun logFood(date: String, mealType: String, foodId: Int, grams: Double): JsonElement =
         mutate("diary.logFood", buildJsonObject {

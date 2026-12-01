@@ -112,6 +112,10 @@ internal fun LogSection(ws: Workspace) {
     TapRow("Search", if (query.isBlank()) "foods" else query) {
         ws.editText("Search foods", query) { text -> ws.startSearch(text) }
     }
+    // The kitchen path: point the camera at the pack, skip the wheel entirely.
+    TapRow("Scan a barcode", "camera key") { ws.openScanner() }
+    // Same chain without the camera: a crumpled pack still has its number.
+    TapRow("Type a barcode", "digits") { ws.typeBarcode() }
     Rule()
 
     if (query.isBlank()) {
@@ -126,20 +130,7 @@ internal fun LogSection(ws: Workspace) {
                 detail = (food.per100g.kcal?.let { kcalText(it) + " kcal/100 g" } ?: "no kcal") +
                     " · " + food.provenance,
             ) {
-                ws.openFood(
-                    FoodHit(
-                        name = food.name,
-                        brand = food.brand,
-                        kcalPer100 = food.per100g.kcal,
-                        proteinPer100 = food.per100g.proteinG,
-                        carbsPer100 = food.per100g.carbsG,
-                        fatPer100 = food.per100g.fatG,
-                        provenance = food.provenance,
-                        foodId = food.id,
-                        source = food.source,
-                        sourceRef = food.sourceRef,
-                    ),
-                )
+                ws.openFood(foodHitOf(food))
             }
         }
     } else {
