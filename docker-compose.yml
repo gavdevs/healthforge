@@ -20,6 +20,10 @@ services:
       # Public URL of this instance — returned to MCP clients so the model
       # can link the user to the app after pushing a plan.
       - APP_URL=${APP_URL:-http://localhost:8091}
+      # Diary day boundaries are local days: the image ships no timezone, so
+      # without this the container runs UTC and an evening log lands on
+      # tomorrow's date.
+      - TZ=${TZ:-UTC}
       # Consumed from P1 (live food search) and P5 (mealforge bridge) onward.
       - USDA_API_KEY=${USDA_API_KEY:-}
       - OFF_COUNTRY=${OFF_COUNTRY:-us}

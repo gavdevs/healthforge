@@ -97,15 +97,23 @@ generated on the server, never exposed over MCP), so the backup story stays "cop
 
 ### Configuration
 
+Set `TZ` (e.g. `TZ=America/Denver`) — the image ships no timezone, so without it the container
+runs UTC and an evening log lands on tomorrow's diary day.
+
 Set `APP_URL` (in a `.env` next to `docker-compose.yml`) to the URL your household reaches, e.g.
 `APP_URL=https://healthforge.your-tailnet.ts.net` — MCP tools return it so the model can link you
 to the app. See [`.env.example`](.env.example) for the full list: `USDA_API_KEY` (free data.gov
-key, enables USDA live search; the public `DEMO_KEY` works for dev), `OFF_COUNTRY` (default
+key, enables USDA live search; the public `DEMO_KEY` works for dev — an empty key means USDA is
+off, which reads as "search is broken"), `OFF_COUNTRY` (default
 `us`), `MEALFORGE_URL` (P5 — enables the recipe bridge; unset hides it entirely, and the MCP
 surface stays the 18 base tools). Without a USDA key the app is
 OFF-only for live search and fully functional from its cache — a down or absent API never
 blocks logging. Local search p95 measured at ~1.7 ms over a 2,000-food cache
 (`scripts/bench-local-search.ts`).
+
+The reference production deployment (Dockge stack, CI-built image, tailnet-only, TSDProxy
+labels, the TZ and USDA gotchas above) is written up in
+[`docs/deploy-isengard.md`](docs/deploy-isengard.md).
 
 ### Verify your install
 
