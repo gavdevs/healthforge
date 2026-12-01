@@ -1,0 +1,19 @@
+[
+  {
+    "fdcId": 3001,
+    "description": "Rice, white, cooked",
+    "dataType": "Survey (FNDDS)",
+    "foodCategory": { "id": 20, "description": "Cereal Grains and Pasta" },
+    "foodNutrients": [
+      { "nutrient": { "id": 1008, "name": "Energy", "unitName": "kcal" }, "amount": 130 },
+      { "nutrient": { "id": 1003, "name": "Protein", "unitName": "g" }, "amount": 2.7 },
+      { "nutrient": { "id": 1004, "name": "Total lipid (fat)", "unitName": "g" }, "amount": 0.28 },
+      {
+        "nutrient": { "id": 1005, "name": "Carbohydrate, by difference", "unitName": "g" },
+        "amount": 28.2
+      },
+      { "nutrient": { "id": 1093, "name": "Sodium, Na", "unitName": "mg" }, "amount": 1 }
+    ],
+    "foodPortions": []
+  }
+]

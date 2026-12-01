@@ -1,4 +1,10 @@
-import type { FoodCard, LiveFood, MealType, Portion } from '@healthforge/shared/schemas';
+import type {
+  FoodCard,
+  LiveFood,
+  MealType,
+  PackBarcodeHit,
+  Portion,
+} from '@healthforge/shared/schemas';
 import { BarcodeSchema } from '@healthforge/shared/schemas';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { barcodeScanSupport } from '../lib/barcodeScan';
@@ -6,14 +12,18 @@ import { rankLive } from '../lib/rankLive';
 import { trpc } from '../lib/trpc';
 import { BarcodeScanSheet } from './BarcodeScanSheet';
 import { CustomFoodForm } from './CustomFoodForm';
-import { CachedFoodRow, LiveFoodRow, SourceUnavailableNote } from './FoodRows';
+import { CachedFoodRow, LiveFoodRow, PackFoodRow, SourceUnavailableNote } from './FoodRows';
 import { QuantitySheet } from './QuantitySheet';
 import { QuickAddForm } from './QuickAddForm';
 
 type View =
   | { kind: 'search' }
   | { kind: 'quantity'; food: FoodCard; portionName?: string }
-  | { kind: 'quickAdd' }
+  | {
+      kind: 'quickAdd';
+      /** P14: a kcal-only pack answer prefills the quick entry */
+      prefill?: { name: string; kcal: number };
+    }
   | { kind: 'customFood'; editing?: FoodCard };
 
 const DEBOUNCE_MS = 350;
@@ -76,8 +86,12 @@ export function FoodSearchSheet({
   );
   // P9: one product, cache → Open Food Facts → FatSecret. The scanned code and
   // the typed code land on this exact query.
+  // P14: "fetch full macros" continues past the kcal-only pack rung, and a new
+  // code starts at the top of the chain again (the skip is tied to its code)
+  const [skipPackFor, setSkipPackFor] = useState<string | null>(null);
+  const skipPack = skipPackFor !== null && skipPackFor === barcode;
   const barcodeLookup = trpc.foods.lookupBarcode.useQuery(
-    { barcode: barcode ?? '' },
+    { barcode: barcode ?? '', ...(skipPack ? { skipPack: true } : {}) },
     { enabled: barcode !== null },
   );
   const recents = trpc.foods.recents.useQuery({ limit: 8 }, { enabled: trimmed.length === 0 });
@@ -116,7 +130,13 @@ export function FoodSearchSheet({
   const liveSections = useMemo(() => live.data ?? [], [live.data]);
   // P11: tier-ordered, source-badged, never deduped across sources. A failing
   // source's cached rows are included so a rate limit cannot empty the list.
-  const rankedLive = useMemo(() => rankLive(liveSections), [liveSections]);
+  // P14: bundled on-device rows join the same list at the USDA rank position
+  // (a live USDA row of the same fdcId collapses into them).
+  const bundledFoods = useMemo(() => local.data?.bundled ?? [], [local.data]);
+  const rankedLive = useMemo(
+    () => rankLive(liveSections, bundledFoods),
+    [liveSections, bundledFoods],
+  );
 
   /**
    * P9 — the single landing place for a barcode, scanned or typed. The scanner
@@ -154,6 +174,9 @@ export function FoodSearchSheet({
         <QuickAddForm
           date={date}
           mealType={mealType}
+          {...(view.prefill !== undefined
+            ? { initialName: view.prefill.name, initialKcal: view.prefill.kcal }
+            : {})}
           onLogged={() => onDone()}
           onBack={() => setView({ kind: 'search' })}
         />
@@ -272,6 +295,18 @@ export function FoodSearchSheet({
             {barcodeLookup.isError && (
               <p className="px-1 text-sm text-rose">{barcodeLookup.error.message}</p>
             )}
+            {barcodeLookup.data?.via === 'pack' && barcodeLookup.data.pack !== null && (
+              <PackView
+                hit={barcodeLookup.data.pack}
+                onQuickEntry={(hit) =>
+                  setView({
+                    kind: 'quickAdd',
+                    prefill: { name: hit.name, kcal: hit.kcalPerServing },
+                  })
+                }
+                onFetchMacros={() => setSkipPackFor(barcode)}
+              />
+            )}
             {barcodeLookup.data?.found === true && barcodeLookup.data.food !== null && (
               <>
                 <CachedFoodRow
@@ -285,7 +320,7 @@ export function FoodSearchSheet({
                 <p className="px-1 text-xs text-ink-soft">
                   {barcodeLookup.data.via === 'cache'
                     ? 'cached — instant, offline-safe'
-                    : barcodeLookup.data.via === null
+                    : barcodeLookup.data.via === null || barcodeLookup.data.via === 'pack'
                       ? 'resolved'
                       : `found via ${SOURCE_TAGS[barcodeLookup.data.via]}`}{' '}
                   · one product for that code
@@ -399,16 +434,22 @@ export function FoodSearchSheet({
 
             <section>
               <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-ink-soft uppercase">
-                live search{' '}
+                more foods{' '}
                 {live.isFetching && <span className="normal-case">(asking the live sources…)</span>}
               </h3>
               <div className="flex flex-col gap-2">
+                {bundledFoods.length > 0 && (
+                  <p className="px-1 text-[0.7rem] text-ink-soft">
+                    marked “bundled — on-device” answers offline from the USDA catalog; picked once
+                    and cached from then on.
+                  </p>
+                )}
                 {!liveEnabled && settled && (local.data?.barcodeExact ?? false) && (
                   <p className="px-1 text-sm text-ink-soft">
                     cached barcode match above — no network needed
                   </p>
                 )}
-                {liveEnabled &&
+                {(liveEnabled || bundledFoods.length > 0) &&
                   rankedLive.map((r) => (
                     <LiveFoodRow
                       key={`${r.source}:${r.sourceRef}`}
@@ -441,6 +482,26 @@ export function FoodSearchSheet({
         )}
       </div>
     </SheetFrame>
+  );
+}
+
+/** P14: the pack answer, with its two explicit exits. */
+function PackView({
+  hit,
+  onQuickEntry,
+  onFetchMacros,
+}: {
+  hit: PackBarcodeHit;
+  onQuickEntry: (hit: PackBarcodeHit) => void;
+  onFetchMacros: () => void;
+}): React.ReactElement {
+  return (
+    <>
+      <PackFoodRow hit={hit} onQuickEntry={() => onQuickEntry(hit)} onFetchMacros={onFetchMacros} />
+      <p className="px-1 text-xs text-ink-soft">
+        answered offline by the bundled USDA GTIN pack · one product for that code
+      </p>
+    </>
   );
 }
 

@@ -8,8 +8,8 @@ export function DataSourcesNote(): React.ReactElement {
     <section className="mt-6 rounded-xl border border-line bg-card px-3 py-2.5">
       <h2 className="text-xs font-semibold tracking-wide text-ink-soft uppercase">Data sources</h2>
       <p className="mt-1.5 text-xs text-ink-soft">
-        Food data comes from three live sources, queried at search time — nothing is
-        bulk-downloaded:
+        Food data comes from three live sources, queried at search time, plus one digested offline
+        layer of public-domain USDA data:
       </p>
       <ul className="mt-1.5 flex flex-col gap-1 text-xs text-ink-soft">
         <li>
@@ -23,6 +23,12 @@ export function DataSourcesNote(): React.ReactElement {
         <li>
           <span className="font-medium text-ink">fatsecret</span> — powered by fatsecret; label data
           from the fatsecret Platform API, used under their attribution policy.
+        </li>
+        <li>
+          <span className="font-medium text-ink">USDA offline pack</span> — the same public-domain
+          FoodData Central data pre-built into a verified on-device catalog (generic foods) and a
+          kcal-only barcode pack (Branded GTINs). Rebuilt weekly; served only when its digest checks
+          out.
         </li>
       </ul>
       <p className="mt-1.5 text-[0.7rem] text-ink-soft">

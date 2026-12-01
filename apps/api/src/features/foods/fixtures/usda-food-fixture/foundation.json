@@ -1,0 +1,49 @@
+[
+  {
+    "fdcId": 1001,
+    "description": "Chicken breast, raw, boneless, skinless",
+    "dataType": "Foundation",
+    "foodCategory": { "id": 5, "description": "Poultry Products" },
+    "commonNames": "chicken breast",
+    "foodNutrients": [
+      { "nutrient": { "id": 1008, "name": "Energy", "unitName": "kcal" }, "amount": 120 },
+      { "nutrient": { "id": 1003, "name": "Protein", "unitName": "g" }, "amount": 22.5 },
+      { "nutrient": { "id": 1004, "name": "Total lipid (fat)", "unitName": "g" }, "amount": 2.6 },
+      {
+        "nutrient": { "id": 1005, "name": "Carbohydrate, by difference", "unitName": "g" },
+        "amount": 0
+      },
+      { "nutrient": { "id": 1093, "name": "Sodium, Na", "unitName": "mg" }, "amount": 45 },
+      { "nutrient": { "id": 1087, "name": "Calcium, Ca", "unitName": "mg" }, "amount": 5 },
+      { "nutrient": { "id": 1092, "name": "Potassium, K", "unitName": "mg" }, "amount": 334 }
+    ],
+    "foodPortions": [
+      { "portionDescription": "1 breast", "gramWeight": 174 },
+      { "portionDescription": "1 cup, diced", "gramWeight": 140 }
+    ]
+  },
+  {
+    "fdcId": 1002,
+    "description": "Oats, rolled, dry",
+    "dataType": "Foundation",
+    "foodCategory": { "id": 20, "description": "Cereal Grains and Pasta" },
+    "foodNutrients": [
+      {
+        "nutrient": { "id": 2047, "name": "Energy (Atwater General Factors)", "unitName": "kcal" },
+        "amount": 379
+      },
+      { "nutrient": { "id": 1003, "name": "Protein", "unitName": "g" }, "amount": 13.2 },
+      { "nutrient": { "id": 1004, "name": "Total lipid (fat)", "unitName": "g" }, "amount": 6.5 },
+      {
+        "nutrient": { "id": 1005, "name": "Carbohydrate, by difference", "unitName": "g" },
+        "amount": 67.7
+      },
+      {
+        "nutrient": { "id": 1079, "name": "Fiber, total dietary", "unitName": "g" },
+        "amount": 10.1
+      },
+      { "nutrient": { "id": 1089, "name": "Iron, Fe", "unitName": "mg" }, "amount": 4.25 }
+    ],
+    "foodPortions": [{ "portionDescription": "1 cup", "gramWeight": 81 }]
+  }
+]

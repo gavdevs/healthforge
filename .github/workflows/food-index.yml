@@ -1,0 +1,96 @@
+name: Food index
+
+# P14 (D-v2-1): keep the offline artifacts current. This is the ONLY place the
+# USDA bulk datasets are downloaded — CI test jobs use the committed fixture in
+# apps/api/src/features/foods/fixtures/usda-food-fixture.
+#
+# Rebuilds both artifacts from current USDA FoodData Central downloads, re-cuts
+# the manifest, and publishes them as rolling release assets tagged
+# `food-index`. `scripts/update-packs.ts` verifies and pulls them on the host at
+# deploy time.
+on:
+  schedule:
+    # Mondays 08:17 UTC — weekly keeps the catalog close to current.
+    - cron: "17 8 * * 1"
+  workflow_dispatch:
+
+env:
+  # Pinned upstream archives (public domain). Bump the filename AND its version
+  # together when FDC publishes a new archive — the version written into the
+  # manifest is the date of the bytes actually built, never a scraped guess.
+  FDC_BASE: https://fdc.nal.usda.gov/fdc-datasets
+  FOUNDATION_ZIP: FoodData_Central_foundation_food_json_2025-10-30.zip
+  SR_LEGACY_ZIP: FoodData_Central_sr_legacy_food_json_2025-04-24.zip
+  FNDDS_ZIP: FoodData_Central_survey_food_json_2024-10-31.zip
+  BRANDED_ZIP: FoodData_Central_branded_food_json_2025-10-30.zip
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Download USDA bulk datasets (public domain only)
+        run: |
+          set -euo pipefail
+          mkdir -p data/usda-downloads
+          fetch() {
+            local zip="$1" out="$2"
+            curl -fsSL "$FDC_BASE/$zip" -o "/tmp/$zip"
+            # each archive holds one JSON document; unwrap the top-level key so
+            # the builder reads a plain array
+            unzip -p "/tmp/$zip" '*.json' > "/tmp/$zip.json"
+            node -e '
+              const fs = require("node:fs");
+              const [src, dst] = process.argv.slice(1);
+              const parsed = JSON.parse(fs.readFileSync(src, "utf8"));
+              const list = Array.isArray(parsed)
+                ? parsed
+                : (parsed.FoundationFoods ?? parsed.SRLegacyFoods ?? parsed.SurveyFoods ?? parsed.BrandedFoods ?? parsed.foods ?? []);
+              fs.writeFileSync(dst, JSON.stringify(list));
+            ' "/tmp/$zip.json" "data/usda-downloads/$out.json"
+          }
+          fetch "$FOUNDATION_ZIP" foundation
+          fetch "$SR_LEGACY_ZIP" sr-legacy
+          fetch "$FNDDS_ZIP" fndds
+          fetch "$BRANDED_ZIP" branded
+          ls -l data/usda-downloads
+
+      - name: Build the artifacts
+        run: |
+          set -euo pipefail
+          # versions come from the archives we actually built from
+          version_of() { echo "$1" | grep -oE '20[0-9]{2}-[0-9]{2}-[0-9]{2}' | tail -1; }
+          pnpm --dir apps/api exec tsx ../../scripts/build-food-index.ts \
+            --input data/usda-downloads --out data/packs \
+            --foundation="$(version_of "$FOUNDATION_ZIP")" \
+            --sr-legacy="$(version_of "$SR_LEGACY_ZIP")" \
+            --fndds="$(version_of "$FNDDS_ZIP")" \
+            --branded="$(version_of "$BRANDED_ZIP")"
+
+      - name: Publish rolling release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # a rolling tag: the release always holds the current build
+          gh release delete food-index --yes --cleanup-tag || true
+          gh release create food-index \
+            data/packs/food-index.sqlite.gz \
+            data/packs/usda-gtins.sqlite.gz \
+            data/packs/pack-manifest.json \
+            --title "Offline food index (weekly rebuild)" \
+            --notes "Rebuilt ${{ github.run_id }} at $(date -u +%Y-%m-%dT%H:%M:%SZ) from pinned USDA FDC downloads. Verify against pack-manifest.json (sha256 + byte size) before swapping on a host: scripts/update-packs.ts does exactly that."

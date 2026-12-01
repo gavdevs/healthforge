@@ -34,11 +34,22 @@ function nutritionRank(food: LiveFood): number {
   return food.nutrientCount > 0 ? 0 : 1;
 }
 
-export function rankLive(sections: LiveSourceResult[] | undefined): LiveFood[] {
-  const rows: Ranked[] = [];
+/**
+ * P14: bundled (on-device) rows join the same merged list and obey the same
+ * law — they are USDA rows, so they present at the USDA rank position, ahead
+ * of live USDA rows. A live USDA row of the same `sourceRef` is the same food
+ * identity and collapses into the bundled row; cross-source rows never merge.
+ */
+export function rankLive(
+  sections: LiveSourceResult[] | undefined,
+  bundled: LiveFood[] = [],
+): LiveFood[] {
+  const bundledRefs = new Set(bundled.map((f) => f.sourceRef));
+  const rows: Ranked[] = bundled.map((food, index) => ({ food, index }));
   for (const section of sections ?? []) {
     for (const food of section.results) {
       if (section.available && food.cached) continue; // already in "your foods"
+      if (section.source === 'usda' && bundledRefs.has(food.sourceRef)) continue; // collapsed
       rows.push({ food, index: rows.length });
     }
   }

@@ -1,0 +1,41 @@
+{
+  "format": "healthforge-pack-manifest",
+  "version": 1,
+  "builtAt": "2026-12-02T00:00:00.000Z",
+  "datasets": {
+    "foodIndex": [
+      {
+        "name": "Foundation",
+        "version": "2026-10-30"
+      },
+      {
+        "name": "SR Legacy",
+        "version": "2026-10-30"
+      },
+      {
+        "name": "Survey (FNDDS)",
+        "version": "2026-10-30"
+      }
+    ],
+    "gtins": [
+      {
+        "name": "Branded",
+        "version": "2026-10-30"
+      }
+    ]
+  },
+  "artifacts": {
+    "foodIndex": {
+      "file": "food-index.sqlite.gz",
+      "rows": 4,
+      "sha256": "f88d6ebf3b0acb42fbc39743c93ba6910a207cb8f8f7d764824a0aaaba7b0767",
+      "bytes": 2157
+    },
+    "gtins": {
+      "file": "usda-gtins.sqlite.gz",
+      "rows": 1,
+      "sha256": "cf72f616127eb837eb7be048751f33760744095803530d14271167d810faa153",
+      "bytes": 367
+    }
+  }
+}

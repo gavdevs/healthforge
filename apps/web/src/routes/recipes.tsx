@@ -352,9 +352,12 @@ function RecipeMappingSheet({
               const local = await utils.foods.searchLocal.fetch({ query: seed });
               top = local.results[0] ?? null;
               if (top === null) {
-                // the mapping gap this round fixes: ask the live sources too
-                const sections = await utils.foods.searchLive.fetch({ query: seed });
-                const best = rankLive(sections)[0] ?? null;
+                // P14: the on-device catalog answers a fresh install with zero
+                // network — held as a tap-to-map suggestion, never auto-mapped
+                const bundled = local.bundled?.[0] ?? null;
+                const sections =
+                  bundled === null ? await utils.foods.searchLive.fetch({ query: seed }) : [];
+                const best = bundled ?? rankLive(sections)[0] ?? null;
                 if (best !== null) {
                   suggestion = {
                     source: best.source,
@@ -600,7 +603,16 @@ function MapRow({
     { enabled: searchOpen && debounced.length >= 2, placeholderData: (prev) => prev },
   );
   const select = trpc.foods.select.useMutation();
-  const liveCandidates = useMemo(() => rankLive(live.data).slice(0, 6), [live.data]);
+  // P14: bundled rows supplement the live list; a live row of the same
+  // identity collapses into the bundled one (shown once, on-device).
+  const liveCandidates = useMemo(() => {
+    const bundled = local.data?.bundled ?? [];
+    const refs = new Set(bundled.map((f) => f.sourceRef));
+    return [
+      ...bundled,
+      ...rankLive(live.data).filter((f) => f.source !== 'usda' || !refs.has(f.sourceRef)),
+    ].slice(0, 6);
+  }, [live.data, local.data]);
   const unavailable = (live.data ?? []).filter((s) => !s.available);
   // P12: the mapped food's portions, from the local cache (zero network — the
   // food was cached when it was picked). Empty is honest: type grams.

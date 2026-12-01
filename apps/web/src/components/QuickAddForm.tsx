@@ -38,11 +38,16 @@ export function QuickAddForm({
   mealType,
   onLogged,
   onBack,
+  initialName,
+  initialKcal,
 }: {
   date: string;
   mealType: string;
   onLogged: () => void;
   onBack: () => void;
+  /** P14: a kcal-only pack answer prefills the numbers it actually carries */
+  initialName?: string;
+  initialKcal?: number;
 }): React.ReactElement {
   const utils = trpc.useUtils();
   const logQuickAdd = trpc.diary.logQuickAdd.useMutation({
@@ -52,8 +57,8 @@ export function QuickAddForm({
     },
   });
 
-  const [name, setName] = useState('Quick add');
-  const [kcal, setKcal] = useState('');
+  const [name, setName] = useState(initialName ?? 'Quick add');
+  const [kcal, setKcal] = useState(initialKcal === undefined ? '' : String(initialKcal));
   const [protein, setProtein] = useState('');
   const [carbs, setCarbs] = useState('');
   const [fat, setFat] = useState('');
@@ -70,6 +75,7 @@ export function QuickAddForm({
         <h2 className="mt-1 font-display text-lg font-semibold">Quick add to {mealType}</h2>
         <p className="text-xs text-ink-soft">
           kcal and macros only — for the meal you can't weigh.
+          {initialKcal !== undefined && ' Leave a macro empty unless the label stated it.'}
         </p>
       </div>
 

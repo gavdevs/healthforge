@@ -10,6 +10,7 @@ import { bodyLimit } from 'hono/body-limit';
 import type { Db } from './db/client';
 import { createFoodApi } from './features/foodapi';
 import type { FoodApi } from './features/foodapi/types';
+import { type BundledPacks, loadBundledPacks } from './features/foods/bundled-loader';
 import { defaultMealforgeClient, type MealforgeClient } from './features/mealforge/client';
 import { resolveStoredPath } from './features/progress/photoStore';
 import { ingestPhoto } from './features/progress/service';
@@ -20,6 +21,8 @@ import { appRouter, type Context } from './trpc';
 export interface BuildAppOptions {
   /** injected in tests; defaults to the env-configured live clients */
   foodApi?: FoodApi;
+  /** injected in tests; defaults to the verified packs under PACKS_DIR */
+  packs?: BundledPacks | null;
   /** where progress photos live (spec §2.8: next to the SQLite file) */
   photosDir?: string;
   /**
@@ -46,6 +49,7 @@ export function defaultPhotosDir(): string {
 export function buildApp(db: Db, opts: BuildAppOptions = {}): Hono {
   const app = new Hono();
   const foodApi = opts.foodApi ?? createFoodApi();
+  const packs = opts.packs === undefined ? loadBundledPacks() : opts.packs;
   const photosDir = opts.photosDir ?? defaultPhotosDir();
   // FR-11's config gate: MEALFORGE_URL set → the bridge exists (tools, routes,
   // web); unset → null and the whole bridge is hidden
@@ -57,7 +61,7 @@ export function buildApp(db: Db, opts: BuildAppOptions = {}): Hono {
   // request so concurrent client calls can't interleave.
   app.all('/mcp', async (c) => {
     const transport = new StreamableHTTPTransport();
-    await createMcpServer(db, foodApi, { mealforge }).connect(transport);
+    await createMcpServer(db, foodApi, { mealforge, packs }).connect(transport);
     return transport.handleRequest(c);
   });
 
@@ -70,6 +74,7 @@ export function buildApp(db: Db, opts: BuildAppOptions = {}): Hono {
         req,
         db,
         foodApi,
+        packs,
         photosDir,
         mealforge,
       }),
