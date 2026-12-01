@@ -62,18 +62,18 @@ round trip, not a cache warmed on isengard. The CAMERA grant is a one-off
 `adb shell pm grant com.loosewire.healthforge android.permission.CAMERA` (a stock AVD has no
 `com.lightos` to answer the SDK's permission RPC).
 
-| Capture                        | Screen                        | What it proves                                                                                                                                                    |
-| ------------------------------ | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `60-p13-log-section`           | Log food                      | both entry points: `Scan a barcode · camera key` and `Type a barcode · digits`                                                                                    |
-| `70-p13-camera-key-scanner`    | Scanner                       | `adb shell input keyevent 27` (`KEYCODE_CAMERA`) from Today opens **this** app's `Scan barcode` screen — no LightOS camera underneath                                    |
-| `62-p13-code-typed`            | Barcode editor                | the code path without a camera: `3017620422003` typed                                                                                                             |
-| `63-p13-found`                 | Grams screen, from a scan     | live resolution: `Nutella`, `Ferrero, Nutella`, status `Open Food Facts`, `539 kcal · P 6.3 · C 57.5 · F 30.9 per 100 g`, `100 g` → `539 kcal`, `Log 100 g`        |
-| `64-p13-today-after-log`       | Today, after logging          | the server's own numbers read back: `539 kcal`, `6 g` / `58 g` / `31 g`                                                                                            |
-| `65-p13-not-found`             | Miss                          | honest state: `NO FOOD FOR THAT BARCODE`, the server's note, `Create a custom food`, `Scan again`, and the code itself — no dialog, no error surface                |
-| `66-p13-custom-label`          | New food                      | the label editor a miss leads to: name + kcal/100 g required, the rest optional                                                                                    |
-| `68-p13-custom-grams`          | Grams screen, custom food     | `P13 Label Oats`, status `custom food · from the label`, `389 kcal · P — · C — · F — per 100 g`                                                                   |
-| `71-p13-emulator-camera-feed`  | **stock camera app**          | the emulator's own camera feed for this session: the static EAN-13 from `-camera-back imagefile:…/nutella-ean13.png`, digits `3 017620…`                           |
-| `72-p13-cached`                | Grams screen, second scan     | the same code answered from the server's cache, zero network: status `cached · instant`, same `539 kcal … per 100 g`                                              |
+| Capture                       | Screen                    | What it proves                                                                                                                                              |
+| ----------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `60-p13-log-section`          | Log food                  | both entry points: `Scan a barcode · camera key` and `Type a barcode · digits`                                                                              |
+| `70-p13-camera-key-scanner`   | Scanner                   | `adb shell input keyevent 27` (`KEYCODE_CAMERA`) from Today opens **this** app's `Scan barcode` screen — no LightOS camera underneath                       |
+| `62-p13-code-typed`           | Barcode editor            | the code path without a camera: `3017620422003` typed                                                                                                       |
+| `63-p13-found`                | Grams screen, from a scan | live resolution: `Nutella`, `Ferrero, Nutella`, status `Open Food Facts`, `539 kcal · P 6.3 · C 57.5 · F 30.9 per 100 g`, `100 g` → `539 kcal`, `Log 100 g` |
+| `64-p13-today-after-log`      | Today, after logging      | the server's own numbers read back: `539 kcal`, `6 g` / `58 g` / `31 g`                                                                                     |
+| `65-p13-not-found`            | Miss                      | honest state: `NO FOOD FOR THAT BARCODE`, the server's note, `Create a custom food`, `Scan again`, and the code itself — no dialog, no error surface        |
+| `66-p13-custom-label`         | New food                  | the label editor a miss leads to: name + kcal/100 g required, the rest optional                                                                             |
+| `68-p13-custom-grams`         | Grams screen, custom food | `P13 Label Oats`, status `custom food · from the label`, `389 kcal · P — · C — · F — per 100 g`                                                             |
+| `71-p13-emulator-camera-feed` | **stock camera app**      | the emulator's own camera feed for this session: the static EAN-13 from `-camera-back imagefile:…/nutella-ean13.png`, digits `3 017620…`                    |
+| `72-p13-cached`               | Grams screen, second scan | the same code answered from the server's cache, zero network: status `cached · instant`, same `539 kcal … per 100 g`                                        |
 
 ### The AVD's fake camera cannot feed ML Kit — stated, not worked around
 
