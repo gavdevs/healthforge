@@ -1,4 +1,5 @@
-import type { PlannedExercise, WorkoutSessionView } from '@healthforge/shared/schemas';
+import type { BandSpec, PlannedExercise, WorkoutSessionView } from '@healthforge/shared/schemas';
+import { bandSetVolume, forceRangeKgLabel, NEWTONS_PER_KG } from '@healthforge/shared/utils';
 import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import {
@@ -20,6 +21,12 @@ import { trpc } from '../lib/trpc';
 // marks that persist — plus the history charts: volume per muscle group and
 // the per-exercise Epley rep-max series. Completion feeds the weekly summary.
 
+/** A selected band in the stack picker: id + doubled flag. */
+interface BandPick {
+  equipmentId: number;
+  doubled: boolean;
+}
+
 interface SetDraft {
   reps: string;
   kg: string;
@@ -31,7 +38,20 @@ interface ExerciseDraft {
   exerciseId: number | null;
   target: PlannedExercise;
   sets: SetDraft[];
+  /** P18 band mode: the exercise logs band sets instead of weights */
+  bands: boolean;
+  stack: BandPick[];
+  /** the rep's elongation range, mm — remembered per exercise */
+  rom: string;
 }
+
+/** localStorage key for the per-exercise ROM default (owner-local only). */
+function romKey(name: string): string {
+  return `healthforge:rom:${name.toLowerCase()}`;
+}
+
+/** The body-height-derived default the owner corrects once per exercise. */
+const DEFAULT_ROM_MM = 300;
 
 /** "8-10" → 8; "45-60 s" → 45 — the prefill for a target's reps input. */
 function firstNumber(text: string): string {
@@ -65,7 +85,22 @@ function draftsFor(session: WorkoutSessionView): ExerciseDraft[] {
               : '',
       };
     });
-    return { name: target.name, exerciseId: target.exerciseId ?? null, target, sets };
+    const loggedSets = logged?.sets ?? [];
+    const stackOf = loggedSets.find((s) => s.equipment != null)?.equipment?.stack ?? [];
+    const romDefault = loggedSets.find((s) => s.equipment != null)?.equipment?.romMm ?? undefined;
+    const storedRom =
+      romDefault !== undefined
+        ? String(romDefault)
+        : (localStorage.getItem(romKey(target.name)) ?? String(DEFAULT_ROM_MM));
+    return {
+      name: target.name,
+      exerciseId: target.exerciseId ?? null,
+      target,
+      sets,
+      bands: loggedSets.some((s) => s.equipment != null),
+      stack: stackOf.map((item) => ({ equipmentId: item.equipmentId, doubled: item.doubled })),
+      rom: storedRom,
+    };
   });
 }
 
@@ -73,6 +108,43 @@ function parseNum(v: string): number | null {
   if (v.trim() === '') return null;
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+const emptyBandSpec: BandSpec = {
+  minForceN: 0,
+  maxForceN: 0,
+  restLengthMm: 1,
+  maxElongationMm: 2,
+};
+
+type EquipmentItem = {
+  id: number;
+  label: string;
+  kind: 'band' | 'free_weight' | 'machine' | 'bodyweight';
+  bandSpec?: BandSpec | null;
+};
+
+/**
+ * The live per-set volume preview for a band draft — an estimate from the
+ * band specs, the identical math the service applies at log time.
+ */
+function stackPreviewJ(d: ExerciseDraft, equipmentList: EquipmentItem[]): number | null {
+  const rom = parseNum(d.rom);
+  if (d.stack.length === 0 || rom === null || rom <= 0) return null;
+  const reps = Math.max(...d.sets.map((s) => parseNum(s.reps) ?? 0), 1);
+  const byId = new Map(
+    equipmentList
+      .filter((b) => b.kind === 'band')
+      .map((b) => [b.id, b.bandSpec as BandSpec | null] as const),
+  );
+  const stack = d.stack
+    .map((pick) => {
+      const spec = byId.get(pick.equipmentId);
+      return spec == null ? null : { band: spec, doubled: pick.doubled };
+    })
+    .filter((s): s is { band: BandSpec; doubled: boolean } => s !== null);
+  if (stack.length === 0) return null;
+  return bandSetVolume(stack, rom, reps);
 }
 
 function SessionForm({
@@ -99,6 +171,8 @@ function SessionForm({
     session.log?.durationMin != null ? String(session.log.durationMin) : '',
   );
   const [notes, setNotes] = useState(session.log?.notes ?? '');
+  const equipmentQuery = trpc.equipment.list.useQuery();
+  const equipmentList = equipmentQuery.data ?? [];
 
   const filled = drafts.some((d) =>
     d.sets.some((s) => parseNum(s.reps) !== null && Number(s.reps) > 0),
@@ -106,19 +180,34 @@ function SessionForm({
 
   const save = (): void => {
     const exercises = drafts
-      .map((d) => ({
-        name: d.name,
-        exerciseId: d.exerciseId,
-        sets: d.sets
-          .map((s) => ({
-            reps: parseNum(s.reps) ?? 0,
-            kg: parseNum(s.kg) ?? 0,
-            rpe: parseNum(s.rpe),
-          }))
-          .filter((s) => s.reps > 0),
-      }))
+      .map((d) => {
+        const rom = parseNum(d.rom);
+        // band mode: every filled set carries the stack; no weight is sent
+        const equipment =
+          d.bands && d.stack.length > 0 && rom !== null && rom > 0
+            ? { romMm: rom, stack: d.stack }
+            : null;
+        return {
+          name: d.name,
+          exerciseId: d.exerciseId,
+          // remember the corrected ROM per exercise (settings-free, local)
+          remember: d.bands && rom !== null && rom > 0 ? rom : null,
+          sets: d.sets
+            .map((s) => ({
+              reps: parseNum(s.reps) ?? 0,
+              kg: d.bands ? 0 : (parseNum(s.kg) ?? 0),
+              rpe: parseNum(s.rpe),
+            }))
+            .filter((s) => s.reps > 0)
+            .map((s) => ({ ...s, equipment })),
+        };
+      })
       .filter((d) => d.sets.length > 0);
     if (exercises.length === 0) return;
+    // remember this exercise's ROM once — the next session prefills it
+    exercises.forEach((e) => {
+      if (e.remember !== null) localStorage.setItem(romKey(e.name), String(e.remember));
+    });
     log.mutate({
       date: session.date,
       planId,
@@ -128,7 +217,14 @@ function SessionForm({
       exercises: exercises.map((e) => ({
         name: e.name,
         exerciseId: e.exerciseId,
-        sets: e.sets.map((s) => ({ reps: Math.round(s.reps), kg: s.kg, rpe: s.rpe })),
+        sets: e.sets.map((s) => ({
+          reps: Math.round(s.reps),
+          kg: s.kg,
+          rpe: s.rpe,
+          ...(s.equipment !== null
+            ? { equipment: { romMm: s.equipment.romMm, stack: s.equipment.stack } }
+            : {}),
+        })),
       })),
       durationMin: parseNum(duration),
       notes: notes.trim() === '' ? null : notes,
@@ -145,6 +241,43 @@ function SessionForm({
     );
   };
 
+  const updateDraft = (
+    ei: number,
+    patch: Partial<Pick<ExerciseDraft, 'bands' | 'stack' | 'rom'>>,
+  ): void => {
+    setDrafts((prev) => prev.map((d, i) => (i === ei ? { ...d, ...patch } : d)));
+  };
+
+  const toggleBand = (ei: number, equipmentId: number): void => {
+    setDrafts((prev) =>
+      prev.map((d, i) => {
+        if (i !== ei) return d;
+        const has = d.stack.some((b) => b.equipmentId === equipmentId);
+        return {
+          ...d,
+          stack: has
+            ? d.stack.filter((b) => b.equipmentId !== equipmentId)
+            : [...d.stack, { equipmentId, doubled: false }],
+        };
+      }),
+    );
+  };
+
+  const toggleDoubled = (ei: number, equipmentId: number): void => {
+    setDrafts((prev) =>
+      prev.map((d, i) =>
+        i === ei
+          ? {
+              ...d,
+              stack: d.stack.map((b) =>
+                b.equipmentId === equipmentId ? { ...b, doubled: !b.doubled } : b,
+              ),
+            }
+          : d,
+      ),
+    );
+  };
+
   return (
     <div className="mt-2 space-y-3 border-t border-line/60 pt-3">
       {drafts.map((d, ei) => (
@@ -155,6 +288,78 @@ function SessionForm({
           </div>
           {d.target.notes != null && (
             <p className="mt-0.5 text-[0.65rem] text-ink-soft">{d.target.notes}</p>
+          )}
+          <label className="mt-1.5 flex items-center gap-1.5 text-[0.65rem] text-ink-soft">
+            <input
+              type="checkbox"
+              checked={d.bands}
+              onChange={(e) => updateDraft(ei, { bands: e.target.checked })}
+            />
+            log with bands
+          </label>
+          {d.bands && (
+            <div className="mt-1.5 rounded-lg border border-line bg-card p-2">
+              {equipmentList.length === 0 && (
+                <p className="text-[0.65rem] text-ink-soft">
+                  no equipment yet — add bands in the equipment list below the charts
+                </p>
+              )}
+              {equipmentList
+                .filter((b) => b.kind === 'band' && b.bandSpec != null)
+                .map((b) => {
+                  const picked = d.stack.find((s) => s.equipmentId === b.id);
+                  return (
+                    <div key={b.id} className="flex items-center justify-between gap-2 py-0.5">
+                      <label className="flex items-center gap-1.5 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={picked !== undefined}
+                          onChange={() => toggleBand(ei, b.id)}
+                        />
+                        <span>
+                          {b.label}{' '}
+                          <span className="text-[0.6rem] text-ink-soft">
+                            ({forceRangeKgLabel(b.bandSpec ?? emptyBandSpec)})
+                          </span>
+                        </span>
+                      </label>
+                      {picked !== undefined && (
+                        <label className="flex items-center gap-1 text-[0.65rem] text-ink-soft">
+                          <input
+                            type="checkbox"
+                            checked={picked.doubled}
+                            onChange={() => toggleDoubled(ei, b.id)}
+                          />
+                          doubled
+                        </label>
+                      )}
+                    </div>
+                  );
+                })}
+              <label className="mt-1 flex items-center gap-1.5 text-[0.65rem] text-ink-soft">
+                rom mm
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={5000}
+                  value={d.rom}
+                  onChange={(e) => updateDraft(ei, { rom: e.target.value })}
+                  className="w-20 rounded-lg border border-line bg-card px-2 py-1 text-right font-quant"
+                />
+              </label>
+              {stackPreviewJ(d, equipmentList) != null && (
+                <p className="mt-1 text-[0.6rem] text-ink-soft">
+                  ≈{Math.round((stackPreviewJ(d, equipmentList) as number) * 100) / 100} J per
+                  filled set — estimate, from band specs
+                </p>
+              )}
+              {d.stack.length > 0 && (parseNum(d.rom) ?? 0) <= 0 && (
+                <p className="mt-1 text-[0.6rem] text-rose">
+                  rom missing — volume needs the sweep range, nothing is guessed
+                </p>
+              )}
+            </div>
           )}
           <div className="mt-2 space-y-1.5">
             {d.sets.map((s, si) => (
@@ -296,7 +501,16 @@ function SessionCard({
       {session.done && session.log !== null && !open && (
         <p className="mt-1.5 text-xs text-ink-soft">
           {session.log.exercises
-            .map((e) => `${e.name} ${e.sets.map((s) => `${s.reps}×${s.kg}`).join(' / ')}`)
+            .map(
+              (e) =>
+                `${e.name} ${e.sets
+                  .map((s) =>
+                    s.equipment != null
+                      ? `${s.reps} reps${s.volumeJ != null ? ` (${Math.round(s.volumeJ)} J)` : ''}`
+                      : `${s.reps}×${s.kg}`,
+                  )
+                  .join(' / ')}`,
+            )
             .join(' · ')}
           {session.log.durationMin != null ? ` · ${Math.round(session.log.durationMin)} min` : ''}
         </p>
@@ -323,7 +537,13 @@ function WorkoutsPage(): React.ReactElement {
   const sessions = view?.sessions ?? [];
   const volume = stats.data?.volumeByMuscleGroup ?? [];
   const repMaxes = stats.data?.repMaxes ?? [];
-  const series = repMaxes.find((s) => s.exercise === picked) ?? repMaxes[0];
+  const bandVolume = stats.data?.bandVolume ?? [];
+  // the picker lists weight-PR exercises and band-only exercises alike
+  const exerciseNames = [
+    ...new Set([...repMaxes.map((s) => s.exercise), ...bandVolume.map((s) => s.exercise)]),
+  ];
+  const pickedName = picked ?? exerciseNames[0];
+  const series = repMaxes.find((s) => s.exercise === pickedName);
   const chartPoints =
     series?.points.map((p) => ({
       date: fmtDate(p.date),
@@ -331,6 +551,13 @@ function WorkoutsPage(): React.ReactElement {
       reps: p.reps,
     })) ?? [];
   const hasE1rm = chartPoints.some((p) => p.e1rm !== null);
+  const bandSeries = bandVolume.find((s) => s.exercise === pickedName);
+  const bandPoints =
+    bandSeries?.points.map((p) => ({
+      date: fmtDate(p.date),
+      volumeJ: p.volumeJ !== null ? Math.round(p.volumeJ * 10) / 10 : null,
+    })) ?? [];
+  const hasBandVolume = bandPoints.some((p) => p.volumeJ !== null);
 
   return (
     <div className="px-5 pt-6 pb-4">
@@ -441,22 +668,27 @@ function WorkoutsPage(): React.ReactElement {
         best set per session, Epley e1RM = kg × (1 + reps/30) — bodyweight-only work shows reps, not
         an estimate
       </p>
-      {repMaxes.length > 0 && (
+      {exerciseNames.length > 0 && (
         <>
           <select
-            value={series?.exercise ?? ''}
+            value={pickedName ?? ''}
             onChange={(e) => setPicked(e.target.value)}
             className="mt-2 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm"
             aria-label="exercise"
           >
-            {repMaxes.map((s) => (
-              <option key={s.exercise} value={s.exercise}>
-                {s.exercise}
-                {s.bestE1rm !== null
-                  ? ` — best e1RM ${Math.round(s.bestE1rm * 10) / 10} kg`
-                  : ' — bodyweight'}
-              </option>
-            ))}
+            {exerciseNames.map((name) => {
+              const weight = repMaxes.find((s) => s.exercise === name);
+              return (
+                <option key={name} value={name}>
+                  {name}
+                  {weight != null
+                    ? weight.bestE1rm !== null
+                      ? ` — best e1RM ${Math.round(weight.bestE1rm * 10) / 10} kg`
+                      : ' — bodyweight'
+                    : ' — bands'}
+                </option>
+              );
+            })}
           </select>
           {series != null && (
             <div className="mt-2 rounded-2xl border border-line bg-card p-2 pt-4">
@@ -526,6 +758,50 @@ function WorkoutsPage(): React.ReactElement {
               )}
             </div>
           )}
+
+          {bandSeries != null && hasBandVolume && (
+            <div className="mt-2 rounded-2xl border border-line bg-card p-2 pt-4">
+              <div className="flex items-baseline justify-between gap-2 px-3">
+                <span className="text-sm font-medium">band volume</span>
+                <span className="text-[0.6rem] text-ink-soft">
+                  estimate — from band specs · band sets never enter the weight PRs above
+                </span>
+              </div>
+              <div className="h-40 w-full">
+                <ResponsiveContainer>
+                  <LineChart data={bandPoints} margin={{ top: 4, right: 12, bottom: 0, left: -14 }}>
+                    <CartesianGrid stroke="var(--line)" strokeDasharray="2 4" vertical={false} />
+                    <XAxis dataKey="date" tick={{ fontSize: 10, fill: 'var(--ink-soft)' }} />
+                    <YAxis tick={{ fontSize: 10, fill: 'var(--ink-soft)' }} width={44} />
+                    <Tooltip
+                      contentStyle={{
+                        background: 'var(--card)',
+                        border: '1px solid var(--line)',
+                        borderRadius: 12,
+                        fontSize: 12,
+                      }}
+                      labelStyle={{ color: 'var(--ink-soft)' }}
+                    />
+                    <Line
+                      name="volume (J)"
+                      dataKey="volumeJ"
+                      stroke="var(--pulse)"
+                      strokeWidth={2.5}
+                      dot={{ r: 3, fill: 'var(--pulse)' }}
+                      connectNulls={false}
+                      isAnimationActive={false}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+          {bandSeries != null && !hasBandVolume && (
+            <p className="mt-1 text-xs text-ink-soft">
+              band sets logged, but the force basis is missing — add the band's spec to the
+              equipment list and volume starts charting (old sets stay uncomputed)
+            </p>
+          )}
         </>
       )}
 
@@ -553,6 +829,181 @@ function WorkoutsPage(): React.ReactElement {
           </li>
         )}
       </ul>
+
+      <EquipmentSection />
     </div>
+  );
+}
+
+/**
+ * The owner's equipment list (P18): user-authored rows, bands first with
+ * their force ranges, an honest "estimate" posture everywhere. The add/edit
+ * inputs take the numbers off the band's printed labeling or a luggage
+ * scale — no settings gate, no bundled catalog.
+ */
+function EquipmentSection(): React.ReactElement {
+  const utils = trpc.useUtils();
+  const equipmentQuery = trpc.equipment.list.useQuery();
+  const createMutation = trpc.equipment.create.useMutation({
+    onSuccess: () => {
+      void utils.equipment.list.invalidate();
+      void utils.workouts.active.invalidate();
+    },
+  });
+  const deleteMutation = trpc.equipment.delete.useMutation({
+    onSuccess: () => void utils.equipment.list.invalidate(),
+  });
+
+  const [label, setLabel] = useState('');
+  const [minKg, setMinKg] = useState('');
+  const [maxKg, setMaxKg] = useState('');
+  const [restMm, setRestMm] = useState('');
+  const [maxMm, setMaxMm] = useState('');
+
+  const items = equipmentQuery.data ?? [];
+  const specFilled =
+    minKg.trim() !== '' &&
+    maxKg.trim() !== '' &&
+    restMm.trim() !== '' &&
+    maxMm.trim() !== '' &&
+    Number(maxMm) > Number(restMm) &&
+    Number(maxKg) >= Number(minKg);
+
+  const add = (): void => {
+    if (label.trim() === '' || !specFilled) return;
+    createMutation.mutate({
+      label: label.trim(),
+      kind: 'band',
+      bandSpec: {
+        minForceN: Number(minKg) * NEWTONS_PER_KG,
+        maxForceN: Number(maxKg) * NEWTONS_PER_KG,
+        restLengthMm: Number(restMm),
+        maxElongationMm: Number(maxMm),
+      },
+    });
+    setLabel('');
+    setMinKg('');
+    setMaxKg('');
+    setRestMm('');
+    setMaxMm('');
+  };
+
+  return (
+    <>
+      <h2 className="mt-6 font-display text-base font-semibold">Equipment</h2>
+      <p className="mt-0.5 text-[0.65rem] text-ink-soft">
+        your bands, the numbers off their printed labeling — estimates, never scientific claims ·
+        sorted by the force that starts the rep
+      </p>
+      <ul className="mt-2 space-y-1.5">
+        {items.map((item) => (
+          <li
+            key={item.id}
+            className="flex items-center justify-between gap-2 rounded-xl bg-ink-soft/10 p-2 text-xs"
+          >
+            <span>
+              <span className="font-medium">{item.label}</span>
+              {item.bandSpec != null && (
+                <span className="text-ink-soft">
+                  {' '}
+                  · {forceRangeKgLabel(item.bandSpec)} · rest {item.bandSpec.restLengthMm} mm · max{' '}
+                  {item.bandSpec.maxElongationMm} mm
+                </span>
+              )}
+            </span>
+            <button
+              type="button"
+              onClick={() => deleteMutation.mutate({ id: item.id })}
+              className="rounded-lg border border-line px-2 py-0.5 text-[0.65rem] text-ink-soft"
+            >
+              remove
+            </button>
+          </li>
+        ))}
+        {items.length === 0 && (
+          <li className="rounded-xl bg-ink-soft/10 p-3 text-center text-xs text-ink-soft">
+            no equipment yet — a band needs its printed kg range and lengths
+          </li>
+        )}
+      </ul>
+
+      <div className="mt-2 rounded-2xl border border-line bg-card p-3">
+        <p className="text-[0.65rem] font-medium">add a band</p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+          <input
+            type="text"
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            placeholder="label"
+            className="min-w-28 flex-1 rounded-lg border border-line bg-card px-2 py-1"
+          />
+          <label className="flex items-center gap-1">
+            <span className="text-[0.6rem] text-ink-soft">min kg</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              step="any"
+              min={0}
+              value={minKg}
+              onChange={(e) => setMinKg(e.target.value)}
+              className="w-16 rounded-lg border border-line bg-card px-2 py-1 text-right font-quant"
+            />
+          </label>
+          <label className="flex items-center gap-1">
+            <span className="text-[0.6rem] text-ink-soft">max kg</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              step="any"
+              min={0}
+              value={maxKg}
+              onChange={(e) => setMaxKg(e.target.value)}
+              className="w-16 rounded-lg border border-line bg-card px-2 py-1 text-right font-quant"
+            />
+          </label>
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+          <label className="flex items-center gap-1">
+            <span className="text-[0.6rem] text-ink-soft">rest mm</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              value={restMm}
+              onChange={(e) => setRestMm(e.target.value)}
+              className="w-20 rounded-lg border border-line bg-card px-2 py-1 text-right font-quant"
+            />
+          </label>
+          <label className="flex items-center gap-1">
+            <span className="text-[0.6rem] text-ink-soft">max mm</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              value={maxMm}
+              onChange={(e) => setMaxMm(e.target.value)}
+              className="w-20 rounded-lg border border-line bg-card px-2 py-1 text-right font-quant"
+            />
+          </label>
+          <button
+            type="button"
+            disabled={label.trim() === '' || !specFilled || createMutation.isPending}
+            onClick={add}
+            className="rounded-lg bg-pulse px-3 py-1.5 font-medium text-white disabled:opacity-40"
+          >
+            add
+          </button>
+        </div>
+        {createMutation.isError && (
+          <p className="mt-1 text-[0.65rem] text-rose">{createMutation.error.message}</p>
+        )}
+        {label.trim() !== '' && !specFilled && (
+          <p className="mt-1 text-[0.6rem] text-ink-soft">
+            fill min/max kg and rest/max mm (max above rest) — a band without its printed numbers
+            can't chart
+          </p>
+        )}
+      </div>
+    </>
   );
 }

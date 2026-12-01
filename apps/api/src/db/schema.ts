@@ -376,6 +376,33 @@ export const settings = sqliteTable('settings', {
     .$defaultFn(() => new Date()),
 });
 
+// ---- P18 band equipment: user-authored rows, no bundled catalog ----
+//
+// A band carries its force spec (minForceN..maxForceN over
+// restLengthMm..maxElongationMm) flattened into columns for future picker
+// sorting; every other kind leaves them NULL. Values are estimates the
+// owner copies off the band's printed labeling or measures.
+export const equipment = sqliteTable(
+  'equipment',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id').default(1).notNull(),
+    label: text('label').notNull(),
+    kind: text('kind').default('band').notNull(),
+    minForceN: real('min_force_n'),
+    maxForceN: real('max_force_n'),
+    restLengthMm: real('rest_length_mm'),
+    maxElongationMm: real('max_elongation_mm'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [index('equipment_profile_kind_idx').on(t.profileId, t.kind)],
+);
+
 // ---- the mealforge bridge (FR-11, spec §5/§8) ----
 //
 // mealforge stays the recipe base, unchanged; `recipes` is HealthForge's

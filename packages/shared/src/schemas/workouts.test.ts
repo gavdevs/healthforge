@@ -143,6 +143,49 @@ describe('LogWorkoutSessionSchema', () => {
   });
 });
 
+describe('LogWorkoutSessionSchema — band sets (P18)', () => {
+  const weightLog = {
+    date: '2026-11-09',
+    sessionTitle: 'Push day',
+    exercises: [{ name: 'Barbell Bench Press', sets: [{ reps: 10, kg: 60 }] }],
+  };
+
+  it('pre-P18 logs parse as equipment-less sets (additive)', () => {
+    const parsed = LogWorkoutSessionSchema.parse(weightLog);
+    expect(parsed.exercises[0]?.sets[0]?.equipment).toBeUndefined();
+    expect(parsed.exercises[0]?.sets[0]?.volumeJ).toBeUndefined();
+  });
+
+  it('accepts a band set and refuses the same set with a weight', () => {
+    const bandSet = {
+      reps: 10,
+      kg: 0,
+      equipment: { romMm: 300, stack: [{ equipmentId: 1, doubled: true }] },
+    };
+    const ok = LogWorkoutSessionSchema.parse({
+      ...weightLog,
+      exercises: [{ name: 'Band Pushdown', sets: [bandSet] }],
+    });
+    expect(ok.exercises[0]?.sets[0]?.equipment?.romMm).toBe(300);
+
+    const res = LogWorkoutSessionSchema.safeParse({
+      ...weightLog,
+      exercises: [{ name: 'Band Pushdown', sets: [{ ...bandSet, kg: 20 }] }],
+    });
+    expect(res.success).toBe(false);
+    if (!res.success) {
+      expect(res.error.issues.some((i) => i.message.includes('one kind of load'))).toBe(true);
+    }
+
+    // rpe alone is fine on a band set — effort is not a load
+    const withRpe = LogWorkoutSessionSchema.safeParse({
+      ...weightLog,
+      exercises: [{ name: 'Band Pushdown', sets: [{ ...bandSet, rpe: 8 }] }],
+    });
+    expect(withRpe.success).toBe(true);
+  });
+});
+
 describe('PlannedSessionSchema bounds', () => {
   it('requires at least one exercise and caps the list', () => {
     expect(

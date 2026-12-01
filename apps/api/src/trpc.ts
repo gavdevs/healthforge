@@ -5,6 +5,7 @@
 import { coverageRouter } from './features/coverage/router';
 import { dataRouter } from './features/data/router';
 import { diaryRouter } from './features/diary/router';
+import { equipmentRouter } from './features/equipment/router';
 import { foodsRouter } from './features/foods/router';
 import { plansRouter } from './features/plans/router';
 import { progressRouter } from './features/progress/router';
@@ -34,6 +35,7 @@ export const appRouter = router({
   progress: progressRouter,
   recipes: recipesRouter,
   workouts: workoutsRouter,
+  equipment: equipmentRouter,
   coverage: coverageRouter,
   data: dataRouter,
   trackers: trackersRouter,

@@ -27,10 +27,10 @@ describe('domain migrations', () => {
     const applied = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
       c: number;
     };
-    expect(applied.c).toBe(8);
+    expect(applied.c).toBe(9);
 
-    // the P6 schema generation marker
-    expect(db.$client.pragma('user_version', { simple: true })).toBe(7);
+    // the P18 schema generation marker
+    expect(db.$client.pragma('user_version', { simple: true })).toBe(8);
 
     const names = tableNames(db);
     // P1 domain tables
@@ -57,6 +57,8 @@ describe('domain migrations', () => {
     for (const t of ['fasts', 'water_entries']) {
       expect(names).toContain(t);
     }
+    // P18 band equipment: the user-authored equipment table
+    expect(names).toContain('equipment');
     // FTS5 virtual tables + sync triggers (raw SQL migration 0002)
     for (const t of ['food_fts', 'food_fts_trigram']) {
       expect(names).toContain(t);
