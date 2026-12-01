@@ -142,11 +142,12 @@ not on a bug).
 
 ## Current contents / resetting to empty
 
-The production DB currently holds verification rows only: "verify ramen"
-(500 kcal) and "Deploy smoke test oats" (320 kcal) on 2026-11-30, one weigh-in,
-two plans/history rows, one water entry, one fast — plus the pre-`TZ` fix
-`log_water 250 ml` row dated **2026-12-01** (UTC-day artifact; harmless, shows
-on tomorrow's diary).
+The production DB currently holds verification rows only, all dated **2026-11-30**
+(the `TZ` fix is live, so nothing leaks onto tomorrow's diary day): the
+`verify-mcp.sh` cold run (quick entry "verify ramen" 500 kcal, a weigh-in, two
+nutrition plans + history, two workout blocks, one fast, 2 × 500 ml water) plus
+one `log_food` smoke entry ("Deploy smoke test oats", 320 kcal) and one 250 ml
+`log_water` — 820 kcal and 1,250 ml on today's diary.
 
 To start the owner's real diary from empty:
 
