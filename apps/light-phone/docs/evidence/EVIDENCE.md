@@ -35,9 +35,10 @@ git-ignored `build/emulator/evidence/` and is reproducible with `scripts/emulato
 
 ## P13 — barcode scanning (2026-12-01, same AVD)
 
-Build `app/build/outputs/apk/debug/app-debug.apk`, sha256
-`b715626b9bdf704924232342c9194c45d2c1569726f969ec2ede963746048620`. Camera is declared in
-`app/lighttool.toml` and arrives in the generated manifest as:
+Build `app/build/outputs/apk/debug/app-debug.apk` (versionCode 2), sha256
+`bcfa863dc2b68ac6e89f2745755ad345644a3c12fc5baad30949cfa3e576691a`. Camera is declared in
+`app/lighttool.toml` and arrives in the generated manifest (read from the built APK with
+`aapt2 dump xmltree … --file AndroidManifest.xml`) as:
 
 ```
 <uses-permission android:name="android.permission.CAMERA" />
@@ -54,55 +55,112 @@ BUILD SUCCESSFUL in 1s
 ```
 
 (`ValidateResolvedDependenciesTask` throws on any first-level module that is neither allowed nor a
-transitive of an allowed one, so a green run is the check.)
+transitive of an allowed one, so a green run is the check.) The same invocation ran
+`:app:testDebugUnitTest` and `:app:assembleDebug`: **30 tests, 0 failures, 0 errors, 0 skipped**
+(read from the JUnit XML), `BUILD SUCCESSFUL in 9s`, 91 tasks executed, `scripts/design-guard.sh`
+clean.
 
-Server for this set: a **local** API (`apps/api`, `PORT=8099`, a fresh sqlite file with an empty
-database) through `adb reverse tcp:8091 tcp:8099` — so a cold lookup is a real Open Food Facts
-round trip, not a cache warmed on isengard. The CAMERA grant is a one-off
-`adb shell pm grant com.loosewire.healthforge android.permission.CAMERA` (a stock AVD has no
-`com.lightos` to answer the SDK's permission RPC).
+Server for this set: the **deployed live server** on isengard, reached the way the README documents
+— `socat TCP-LISTEN:8091,fork,bind=127.0.0.1 TCP:isengard:8091` on the host plus
+`adb reverse tcp:8091 tcp:8091` — so the phone's stored origin `http://127.0.0.1:8091` is the real
+API with real provider credentials and the P9 chain. The CAMERA grant the platform needs is a
+one-off `adb shell pm grant com.loosewire.healthforge android.permission.CAMERA`; the SDK's own
+LightOS permission RPC cannot answer on a stock AVD, which is exactly the state capture `82` shows.
 
-| Capture                       | Screen                    | What it proves                                                                                                                                              |
-| ----------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `60-p13-log-section`          | Log food                  | both entry points: `Scan a barcode · camera key` and `Type a barcode · digits`                                                                              |
-| `70-p13-camera-key-scanner`   | Scanner                   | `adb shell input keyevent 27` (`KEYCODE_CAMERA`) from Today opens **this** app's `Scan barcode` screen — no LightOS camera underneath                       |
-| `62-p13-code-typed`           | Barcode editor            | the code path without a camera: `3017620422003` typed                                                                                                       |
-| `63-p13-found`                | Grams screen, from a scan | live resolution: `Nutella`, `Ferrero, Nutella`, status `Open Food Facts`, `539 kcal · P 6.3 · C 57.5 · F 30.9 per 100 g`, `100 g` → `539 kcal`, `Log 100 g` |
-| `64-p13-today-after-log`      | Today, after logging      | the server's own numbers read back: `539 kcal`, `6 g` / `58 g` / `31 g`                                                                                     |
-| `65-p13-not-found`            | Miss                      | honest state: `NO FOOD FOR THAT BARCODE`, the server's note, `Create a custom food`, `Scan again`, and the code itself — no dialog, no error surface        |
-| `66-p13-custom-label`         | New food                  | the label editor a miss leads to: name + kcal/100 g required, the rest optional                                                                             |
-| `68-p13-custom-grams`         | Grams screen, custom food | `P13 Label Oats`, status `custom food · from the label`, `389 kcal · P — · C — · F — per 100 g`                                                             |
-| `71-p13-emulator-camera-feed` | **stock camera app**      | the emulator's own camera feed for this session: the static EAN-13 from `-camera-back imagefile:…/nutella-ean13.png`, digits `3 017620…`                    |
-| `72-p13-cached`               | Grams screen, second scan | the same code answered from the server's cache, zero network: status `cached · instant`, same `539 kcal … per 100 g`                                        |
+### The camera check on hardware without LightOS — shown, not assumed
 
-### The AVD's fake camera cannot feed ML Kit — stated, not worked around
+`Scan barcode` now asks LightOS for the camera before composing the scanner, and it renders the
+answer. On the AVD there is no `com.lightos` server, so after ~5 s (the SDK's own bind timeout) the
+screen says `CAMERA CHECK UNAVAILABLE / No LightOS server answered the camera check. / The camera
+key needs LightOS with a current BrightControl. …` and offers **Use the camera anyway** (`82`).
+Only that explicit tap opens the camera on a build whose grant came from `pm grant` — a failed or
+slow RPC is never treated as "granted" behind the user's back. On a real phone LightOS answers
+"granted" and the scanner opens directly; "denied" routes to LightOS's own permission component and
+re-checks on return. `CameraCheckTest` pins the two failure lines apart (no server vs an RPC error).
 
-`-camera-back imagefile:<png>` does put a static barcode in the camera: capture `71` is the stock
-`com.android.camera2` app on the same emulator session reading `3 017620…` from that file. The
-app's scanner opens on the same session — `Camera 10: Opened`, `Preview` **and** `ImageAnalysis`
-ACTIVE, `Session onConfigured()`, ML Kit's decoder loaded (`Selected local version of
-com.google.mlkit.dynamite.barcode`, TFLite + XNNPACK delegates) — and `checkCameraPermission` was
-reached (temporary log, since removed), so the scanner is live rather than failing early. It still
-never produced a detection in ~40 s, across `-gpu swiftshader_indirect` and `-gpu guest`.
+### The AVD's fake camera _does_ decode — the fixture was the blocker
 
-`dumpsys media.camera` shows why the two streams are not equivalent:
+`-camera-back imagefile:<png>` feeds a real static image to both CameraX streams. With the scanner
+open, `dumpsys media.camera` shows **both** streams delivering frames at identical timestamps:
 
 ```
-Stream[0]: SurfaceTexture-0-2317-0   1280 x 960, format 0x1    <- preview (RGBA)
-Stream[1]: ImageReader-1280x960f23…  1280 x 960, format 0x23   <- analysis (YUV_420_888)
+Stream[0]: Output  Consumer name: SurfaceTexture-0-…      Frames produced: 2061, last timestamp: …ns
+Stream[1]: Output  Consumer name: ImageReader-1280x960f23… Frames produced: 2061, last timestamp: …ns
 ```
 
-The preview stream carries the barcode (the stock camera renders it). The stream ML Kit reads is the
-**only** YUV stream, and on this fake camera it yields nothing to decode. `-camera-back
-virtualscene` + `emu virtualscene-image wall|table <png>` (both answered `OK`) produced no decodable
-frame at any of eight orientations either; the AVD runs with `hw.gpu.enabled = no`.
+Stream 1 is the `YCBCR_420_888` analysis stream ML Kit reads, and ML Kit loads its on-device model
+(`Selected local version of com.google.mlkit.dynamite.barcode`). The earlier claim in this file that
+the analysis stream "yields nothing to decode" was wrong about the cause: the frame path is live,
+and the **fixture** was unframeable. On this emulator the sensor image is cropped hard around the
+centre, so a symbol drawn across ~90 % of a 1280×960 canvas is clipped at the frame edge and never
+decodes, however long the scanner is left open.
 
-The scanner screenshot's preview area is black while the stock camera's is not, and this set does
-not distinguish "the TextureView's content is not in a `screencap`" from "no frames reached the
-preview" — both are consistent with the above.
+The fixture that decodes is committed at `docs/evidence/fixtures/` — the three PNGs that were
+actually used, plus the generator that produced them byte-for-byte:
 
-**Consequence:** the decode is a real-device check; every screen and every server call downstream of
-a decode is exercised here through the typed entry, which is the same chain minus the camera.
+- 1280×960 white canvas; bars **285 px** wide (3 px per module, 95 modules), **200 px** tall, so the
+  symbol sits in the middle with ~497 px of white on each side — real EAN-13 quiet zones plus margin;
+- tiled **4×4** at 320×240 per tile with alternate tiles rotated 90°, so whichever rectangle the
+  preview/analysis crop keeps still contains an intact symbol;
+- `python3 docs/evidence/fixtures/ean13_fixture.py <ean13> out.png` regenerates any of them, and every
+  one is checked before use: `zbarimg --raw -q <png>` → `0051500255162` (`jif-0051500255162.png`),
+  `8076800195057` (`barilla-8076800195057.png`), `0011110053701` (`miss-0011110053701.png`).
+
+Boot:
+`ANDROID_AVD_HOME=/home/gav/.config/.android/avd emulator -avd mealforge_lpi3_ui_test_v1
+-no-window -gpu guest -port 5556 -camera-back imagefile:<png>` — then
+`adb shell am start -n com.loosewire.healthforge/com.thelightphone.sdk.LightActivity`,
+`adb shell input keyevent 27`, tap **Use the camera anyway**, and the decode fires in ~4 s. The fake
+camera re-reads the image file when the camera reopens, so a second product can be scanned in the
+same session by swapping the PNG and re-opening the scanner.
+
+One capture caveat, stated because it looks like a failure: `adb exec-out screencap` of this app's
+camera surface comes back **black** (the `SurfaceView`/`TextureView` content is not composited into
+`screencap` on this `-gpu guest` AVD). A 12 s `screenrecord` of the same moment does contain the
+feed, and capture `83` is a frame extracted from it. The decode path itself was never in doubt —
+each scan below landed on a screen that only a successful decode can produce.
+
+| Capture                     | Screen                    | What it proves                                                                                                                                                                            |
+| --------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `80-p13-today`              | Today                     | the starting screen; `adb shell input keyevent 27` from here opens this app's scanner, not LightOS's camera                                                                               |
+| `81-p13-camera-checking`    | Scanner, permission state | `Checking the camera…` — one line, no spinner, while the LightOS RPC is asked                                                                                                             |
+| `82-p13-camera-unavailable` | Scanner, permission state | the honest fallback: `CAMERA CHECK UNAVAILABLE`, `No LightOS server answered the camera check.`, the BrightControl requirement, and an explicit **Use the camera anyway**                 |
+| `83-p13-scanner-camera`     | Scanner                   | the camera feed (the 4×4 EAN-13 fixture) live under the viewfinder overlay, title `Scan barcode`; frame extracted from `screenrecord`                                                     |
+| `84-p13-scan-grams`         | Grams screen, by camera   | **decoded** `0051500255162` (12-digit UPC-A padded to GTIN-13) → `Creamy Peanut Butter`, `Jif`, `cached · instant`, `545 kcal · P 21.2 · C 24.2 · F 48.5 per 100 g`, `100 g`, `Log 100 g` |
+| `87-p13-live-hit-grams`     | Grams screen, live source | **decoded** `8076800195057` → `Spaghetti 5`, `Barilla`, status `FatSecret` (a live source, not the cache), `359 kcal · P 14.0 · C 69.7 · F 2.0 per 100 g`, `359 kcal`, `Log 100 g`        |
+| `88-p13-not-found`          | Miss, by camera           | **decoded** `0011110053701` → `NO FOOD FOR THAT BARCODE`, the server's own note, `Create a custom food`, `Scan again`, and the code — no dialog, no error surface                         |
+
+The two hits are the server's own answers, checked against the API rather than eyeballed: a
+follow-up `GET /trpc/foods.lookupBarcode?input={"barcode":"8076800195057"}` returns exactly
+`Spaghetti 5 / Barilla / fatsecret / 359 kcal`, and the phone's first lookup is what warmed it (the
+phone showed the live rung `FatSecret`, the curl shows the same row now `cached`). `545 kcal` for
+Jif is FatSecret's row for `0051500255162`; the earlier typed-entry set saw OFF's `539 kcal` for
+Nutella, and the difference between sources is the server's chain decision (P9), not this client.
+
+### The camera key's second code (half press)
+
+`LightDeviceKeys` maps the one physical key to `ShutterPressed` (27) **and** `ShutterHalfPressed`
+(80, Android's `KEYCODE_FOCUS`). `LightActivity` forwards any code in that map the active screen
+does not claim, so the app claims both: 27 opens the scanner from home and is inert elsewhere, and
+80 is consumed as the focus gesture (no navigation, no forwarded shutter). `CameraKeyTest` pins the
+claim (`{27, 80}` claimed, 24/25/317/318/0 not). On the AVD `input keyevent 80` leaves the app on
+Today; a _forwarded_ key cannot be observed there because there is no LightOS to receive it, so the
+phone-side routing stays a real-device check alongside the BrightControl version requirement.
+
+Round 1 of this evidence (typed-barcode entry, a local API and the earlier camera attempt) is kept
+below as the same-screens-without-the-camera set; `60`–`72` predate this build.
+
+| Capture                     | Screen                    | What it proves                                                                                                                                              |
+| --------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `60-p13-log-section`        | Log food                  | both entry points: `Scan a barcode · camera key` and `Type a barcode · digits`                                                                              |
+| `70-p13-camera-key-scanner` | Scanner                   | `adb shell input keyevent 27` (`KEYCODE_CAMERA`) from Today opens **this** app's `Scan barcode` screen — no LightOS camera underneath                       |
+| `62-p13-code-typed`         | Barcode editor            | the code path without a camera: `3017620422003` typed                                                                                                       |
+| `63-p13-found`              | Grams screen, from a scan | live resolution: `Nutella`, `Ferrero, Nutella`, status `Open Food Facts`, `539 kcal · P 6.3 · C 57.5 · F 30.9 per 100 g`, `100 g` → `539 kcal`, `Log 100 g` |
+| `64-p13-today-after-log`    | Today, after logging      | the server's own numbers read back: `539 kcal`, `6 g` / `58 g` / `31 g`                                                                                     |
+| `65-p13-not-found`          | Miss                      | honest state: `NO FOOD FOR THAT BARCODE`, the server's note, `Create a custom food`, `Scan again`, and the code itself — no dialog, no error surface        |
+| `66-p13-custom-label`       | New food                  | the label editor a miss leads to: name + kcal/100 g required, the rest optional                                                                             |
+| `68-p13-custom-grams`       | Grams screen, custom food | `P13 Label Oats`, status `custom food · from the label`, `389 kcal · P — · C — · F — per 100 g`                                                             |
+| `72-p13-cached`             | Grams screen, second scan | the same code answered from the server's cache, zero network: status `cached · instant`, same `539 kcal … per 100 g`                                        |
 
 ## Geometry (from the XML, 1080 px wide panel, 1 grid unit = 40 px = 15.24 dp)
 

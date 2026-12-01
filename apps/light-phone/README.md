@@ -85,13 +85,25 @@ wheel rule = **Off**, so the app keeps the notches.
 The kitchen path, and the reason the camera key exists: point the phone at a grocery barcode
 instead of turning a wheel through a search box.
 
-- **The camera key opens the scanner.** `KEYCODE_CAMERA` (27, `LightDeviceKeys.ShutterPressed`) is
-  claimed on **every** screen: home opens the scanner, and any other screen consumes the key and
-  does nothing. An unclaimed key would be forwarded to LightOS, which owns the shutter and would
-  open the phone's own camera underneath this app. This needs a BrightControl new enough to deliver
-  the camera key to the foreground app **and** a per-app rule that does not swallow it; the exact
-  minimum BrightControl version is not established here — the LP3 AVD has no LightOS installed, so
-  the key arrives as a plain `KEYCODE_CAMERA` and the routing is a real-device check.
+- **The camera key opens the scanner.** The one physical key arrives as two codes in the pinned
+  keyboard library — `KEYCODE_CAMERA` (27, `LightDeviceKeys.ShutterPressed`) on a full press and
+  `KEYCODE_FOCUS` (80, `ShutterHalfPressed`) on a half press — and **both are claimed on every
+  screen**: home opens the scanner, a half press is consumed as the focus gesture it is, and any
+  other screen consumes the key and does nothing. Only one of the two being claimed is the failure
+  mode that matters: `LightActivity` forwards every unclaimed code in `LightDeviceKeys.mapping` to
+  LightOS, which owns the shutter and would open the phone's own camera underneath this app. This
+  needs a BrightControl new enough to deliver the camera key to the foreground app **and** a per-app
+  rule that does not swallow it; the exact minimum BrightControl version is not established here —
+  the LP3 AVD has no LightOS installed, so the key arrives as a plain `KEYCODE_CAMERA` and the
+  routing is a real-device check.
+- **The camera permission is a question, answered honestly.** LightOS holds the camera; the app asks
+  through the SDK RPC before opening anything. If LightOS answers "granted" the scanner opens; if it
+  answers "denied" the scanner asks LightOS's own permission component and re-checks on return; if
+  it **does not answer** (no LightOS — a stock AVD, or a device whose LightOS/BrightControl is too
+  old to answer) the app says so in one line — `CAMERA CHECK UNAVAILABLE`, the reason, and the
+  BrightControl requirement — and offers an explicit **Use the camera anyway**. A failed or slow RPC
+  is never collapsed into "granted": on real hardware that would be a black viewfinder with no
+  explanation.
 - **Grocery symbologies only** — `EAN_13`, `EAN_8`, `UPC_A`, `UPC_E`, `ITF`. QR is deliberately
   excluded: a shopping code is a product number, and advertising QR codes are not food.
 - **One resolution chain, one logging path.** `Barcode.gtin13` mirrors the server's own padding
@@ -104,8 +116,7 @@ instead of turning a wheel through a search box.
   kcal/100 g off the label, saved through `foods.createCustom`, straight into grams), and "Scan
   again".
 - **Type a barcode** sits under "Scan a barcode" in the Log section: same chain, same screens, for
-  the pack the camera will not read. It is also what makes the flow drivable on an AVD, whose fake
-  camera cannot feed ML Kit (see `docs/evidence/EVIDENCE.md`).
+  the pack the camera will not read (creased, glossy, or a code the lens cannot frame).
 
 ## Not in v1 (deliberately)
 

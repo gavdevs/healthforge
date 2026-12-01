@@ -70,10 +70,23 @@ internal object Wheel {
 }
 
 /**
- * The camera/shutter key: Android's KEYCODE_CAMERA, the LP3's scancode 27
- * (`LightDeviceKeys.ShutterPressed` in the pinned keyboard library).
+ * The camera/shutter key. The pinned keyboard library maps **two** codes to the
+ * one physical key — `ShutterPressed` (27, Android's `KEYCODE_CAMERA`) on a full
+ * press and `ShutterHalfPressed` (80) on a half press — and `LightActivity`
+ * forwards every code in `LightDeviceKeys.mapping` to LightOS when the active
+ * screen does not claim it. Claiming only 27 would leave the half press opening
+ * LightOS's own camera underneath this app, which is the failure the claim
+ * exists to prevent. Both are consumed; only the full press acts.
  */
-internal const val CAMERA_KEY = 27
+internal object CameraKey {
+    const val PRESSED = 27
+    const val HALF_PRESSED = 80
+
+    /** Every code the one physical key can arrive as. */
+    val CLAIMED = setOf(PRESSED, HALF_PRESSED)
+
+    fun isClaimed(keyCode: Int): Boolean = keyCode in CLAIMED
+}
 
 /** The five wheel-scrolled sections this app has. No tabs, no drawer, no cards. */
 enum class MainSection(val label: String) {
@@ -126,8 +139,10 @@ abstract class NativeScreen<R>(activity: SealedLightActivity) : SimpleLightScree
      * only honest alternative: the key never leaves the app it was pressed in.
      */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode == CAMERA_KEY) {
-            if (event.repeatCount == 0) cameraKeyAction?.invoke()
+        if (CameraKey.isClaimed(keyCode)) {
+            // A half press is a focus gesture, not a shutter: consume it so it
+            // never leaves the app, and do nothing.
+            if (keyCode == CameraKey.PRESSED && event.repeatCount == 0) cameraKeyAction?.invoke()
             return true
         }
         val delta = Wheel.delta(keyCode) ?: return false
@@ -137,7 +152,7 @@ abstract class NativeScreen<R>(activity: SealedLightActivity) : SimpleLightScree
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
-        keyCode == CAMERA_KEY || (wheelScroll != null && Wheel.delta(keyCode) != null)
+        CameraKey.isClaimed(keyCode) || (wheelScroll != null && Wheel.delta(keyCode) != null)
 
     @Composable
     protected fun Frame(

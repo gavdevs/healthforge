@@ -104,3 +104,55 @@ class WheelTest {
         assertEquals(318, Wheel.NEXT)
     }
 }
+
+/**
+ * The camera key is one physical key with two codes in the pinned keyboard
+ * library. `LightActivity` forwards anything the screen does not claim to
+ * LightOS, so both codes have to be claimed or the half press opens LightOS's
+ * own camera underneath this app.
+ */
+class CameraKeyTest {
+    @Test
+    fun bothCodesOfTheOnePhysicalKeyAreClaimed() {
+        assertTrue(CameraKey.isClaimed(27))
+        assertTrue(CameraKey.isClaimed(80))
+        assertEquals(setOf(27, 80), CameraKey.CLAIMED)
+    }
+
+    @Test
+    fun noOtherDeviceKeyIsSwallowedByTheCameraClaim() {
+        // 24/25 are the volume keys, 317/318 the wheel: all still reach the
+        // screen's own handlers, and an unknown code stays unclaimed.
+        assertTrue(!CameraKey.isClaimed(24))
+        assertTrue(!CameraKey.isClaimed(25))
+        assertTrue(!CameraKey.isClaimed(317))
+        assertTrue(!CameraKey.isClaimed(318))
+        assertTrue(!CameraKey.isClaimed(0))
+    }
+}
+
+/**
+ * A permission RPC that cannot answer is its own state, not a denial and never
+ * a grant. These are the lines the screen shows in its place.
+ */
+class CameraCheckTest {
+    @Test
+    fun aMissingServerAndAFailedRpcReadDifferently() {
+        val noServer = cameraCheckFailureFor("Unable to bind to server")
+        val notConnected = cameraCheckFailureFor("not connected")
+        val failed = cameraCheckFailureFor("SecurityException: caller cannot ask")
+
+        assertEquals("No LightOS server answered the camera check.", noServer)
+        assertEquals(noServer, notConnected)
+        assertTrue(failed.startsWith("The camera check failed:"))
+        assertTrue("SecurityException" in failed)
+        assertTrue(failed != noServer)
+    }
+
+    @Test
+    fun aSilentFailureStillSaysSomething() {
+        val blank = cameraCheckFailureFor(null)
+        assertEquals("The camera check failed without an answer.", blank)
+        assertEquals(blank, cameraCheckFailureFor("  "))
+    }
+}
