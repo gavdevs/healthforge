@@ -17,21 +17,21 @@ because the card's upload path refused them: `kanban_attach_url` blocks loopback
 upload mangles files this size). The full-size PNG + XML set for all 41 captures stays in the
 git-ignored `build/emulator/evidence/` and is reproducible with `scripts/emulator-capture.sh`.
 
-| Capture | Screen | What it proves |
-|---|---|---|
-| `01-setup` | Server setup | configurable origin, HTTP honesty line, trust step |
-| `27-today-plan` | Today | live totals against the pushed plan: `242 / 2 400 kcal`, `51 / 150 g`, "Goals from P10 verify"; water 1.5/2.5 L; weight 79.9 kg; workout block |
-| `28-today-workout` | Today (scrolled) | workout block detail: week, `0 of 1 done`, today's session |
-| `16-search-fixed` | Log → search | cached local hit first (`Skinless Chicken Breast · 110 kcal/100 g`), live results merged behind it |
-| `23-amount-dinner` | Grams screen | per-100 g line, `220 g` → `242 kcal`, Dinner pill selected, square pills |
-| `26-quick-water` | Quick | water 250 ml logged from the phone → `1.5 L / 2.5 L`, `4 glasses` |
-| `29-coach` | Coach | pushed nutrition plan (targets, macros, rationale) + workout block with sessions |
-| `31-recipe-portion` | Recipe portion | `4 servings · 12/12 lines mapped`, `Pot weighed 1750 g cooked` |
-| `32-recipe-logged` | Recipes after logging | `Logged 412 g of Creamy Garlic Pork Chops…` |
-| `33-web-diary` | **web UI, same server** | 818 of 2400 kcal, P 98/150, both entries — the phone's writes, read back |
-| `37-today-offline-bottom` | Today, server unreachable | last known day still rendered; only added line: "Offline — showing the day saved …" |
-| `40-today-gate` | Today, gate build | the re-verified artifact running against live data |
-| `41-amount-last` | Grams screen, final build | the final artifact on the log path: per-100 g line, `100 g`, `Log 100 g` |
+| Capture                   | Screen                    | What it proves                                                                                                                                 |
+| ------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `01-setup`                | Server setup              | configurable origin, HTTP honesty line, trust step                                                                                             |
+| `27-today-plan`           | Today                     | live totals against the pushed plan: `242 / 2 400 kcal`, `51 / 150 g`, "Goals from P10 verify"; water 1.5/2.5 L; weight 79.9 kg; workout block |
+| `28-today-workout`        | Today (scrolled)          | workout block detail: week, `0 of 1 done`, today's session                                                                                     |
+| `16-search-fixed`         | Log → search              | cached local hit first (`Skinless Chicken Breast · 110 kcal/100 g`), live results merged behind it                                             |
+| `23-amount-dinner`        | Grams screen              | per-100 g line, `220 g` → `242 kcal`, Dinner pill selected, square pills                                                                       |
+| `26-quick-water`          | Quick                     | water 250 ml logged from the phone → `1.5 L / 2.5 L`, `4 glasses`                                                                              |
+| `29-coach`                | Coach                     | pushed nutrition plan (targets, macros, rationale) + workout block with sessions                                                               |
+| `31-recipe-portion`       | Recipe portion            | `4 servings · 12/12 lines mapped`, `Pot weighed 1750 g cooked`                                                                                 |
+| `32-recipe-logged`        | Recipes after logging     | `Logged 412 g of Creamy Garlic Pork Chops…`                                                                                                    |
+| `33-web-diary`            | **web UI, same server**   | 818 of 2400 kcal, P 98/150, both entries — the phone's writes, read back                                                                       |
+| `37-today-offline-bottom` | Today, server unreachable | last known day still rendered; only added line: "Offline — showing the day saved …"                                                            |
+| `40-today-gate`           | Today, gate build         | the re-verified artifact running against live data                                                                                             |
+| `41-amount-last`          | Grams screen, final build | the final artifact on the log path: per-100 g line, `100 g`, `Log 100 g`                                                                       |
 
 ## Geometry (from the XML, 1080 px wide panel, 1 grid unit = 40 px = 15.24 dp)
 

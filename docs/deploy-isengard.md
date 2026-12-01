@@ -127,9 +127,10 @@ CI → `compose pull && up -d`.
    application's list, and the first API call from anywhere else answers
    `error 21: Invalid IP address detected`. Whitelist Isengard's public egress
    IP in the FatSecret console; the app names the missing whitelist in the UI
-   rather than failing silently. Barcode lookup is Premier-scoped, so on Basic
-   the barcode lane stays OFF-first and FatSecret reports "missing scope" as an
-   unavailable source (not an error into the diary).
+   rather than failing silently. Barcode lookup is Premier-scoped: since Premier
+   Free was granted (2026-12-01) the lane is FatSecret-first, and on a Basic key
+   FatSecret reports "missing scope" as an unavailable source (not an error into
+   the diary) while OFF answers.
 
 ## Front door: TSDProxy (live)
 
@@ -140,7 +141,7 @@ real Let's Encrypt certificate (minted 2026-12-01, valid to 2027-03-01).
 secure link.
 
 **A new `tsdproxy.name` needs a one-time interactive Tailscale login** — there
-is no auth key in TSDProxy's env, so adding a *new* hostname will stall until
+is no auth key in TSDProxy's env, so adding a _new_ hostname will stall until
 the owner approves it, and the proxy only picks the approval up on its next
 configuration cycle. That was the whole "https does not answer" episode: the
 labels were correct, the node was `NeedsLogin`, and one owner click plus a
@@ -169,18 +170,18 @@ ssh isengard "docker exec dockge sh -c 'cd /mnt/user/appdata/dockge/stacks/healt
 
 ### Final pass after the https front door went live (2026-12-01)
 
-| Check | Result |
-| --- | --- |
-| `https://healthforge.chameleon-chimaera.ts.net/` and `/trpc/health` | **200 / 200** |
-| TLS | `CN=healthforge.chameleon-chimaera.ts.net`, issuer `Let's Encrypt YE1`, `Dec 1 01:35:22 2026 → Mar 1 03:35:21 2027` |
-| MCP over https: `initialize` / `tools/list` | 200; **20 tools**, both bridge tools; `get_app_info.appUrl = https://healthforge.chameleon-chimaera.ts.net` |
-| Container (current digest) | `ghcr.io/gavdevs/healthforge:latest` = `sha256:0ccf5176…` (P12), `Up (healthy)`, restart count 0, `TZ=America/Denver` (`docker exec healthforge date` → MST) |
-| Data mount | bind `/mnt/cache/appdata/healthforge/data → /app/data` (DB + WAL + `photos/`) |
-| `verify-mcp.sh` on the deployed digest | **exit 0, 55 checks PASS** — run against a scratch container of the same image (`--network dockernet`, port 8092, `--tmpfs /app/data`, torn down) so production's diary stayed untouched |
-| Live MCP write over https | `log_food` "Deploy verify — https front door" (120 kcal, snack) → `diary.getDay` returns it and the browser Diary renders **120 kcal / 1,500 ml** on 2026-11-30 |
-| Export round-trip, re-run on the deployed digest | `data.export` over https (28.8 KB, `format: healthforge-export`, `version: 1`, photo-metadata fence) → `data.import` into a scratch container of the same image: 15 foods, 1 diary entry, 1 weigh-in, 3 nutrition plans, 3 workout blocks, 1 fast, 4 water rows restored; that container's day view renders the 120 kcal entry |
-| Data page over https | `/data` renders export + import with the three-source attribution |
-| `http://isengard:8091` | still 200 — the port path remains a working LAN entry point |
+| Check                                                               | Result                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `https://healthforge.chameleon-chimaera.ts.net/` and `/trpc/health` | **200 / 200**                                                                                                                                                                                                                                                                                                                  |
+| TLS                                                                 | `CN=healthforge.chameleon-chimaera.ts.net`, issuer `Let's Encrypt YE1`, `Dec 1 01:35:22 2026 → Mar 1 03:35:21 2027`                                                                                                                                                                                                            |
+| MCP over https: `initialize` / `tools/list`                         | 200; **20 tools**, both bridge tools; `get_app_info.appUrl = https://healthforge.chameleon-chimaera.ts.net`                                                                                                                                                                                                                    |
+| Container (current digest)                                          | `ghcr.io/gavdevs/healthforge:latest` = `sha256:0ccf5176…` (P12), `Up (healthy)`, restart count 0, `TZ=America/Denver` (`docker exec healthforge date` → MST)                                                                                                                                                                   |
+| Data mount                                                          | bind `/mnt/cache/appdata/healthforge/data → /app/data` (DB + WAL + `photos/`)                                                                                                                                                                                                                                                  |
+| `verify-mcp.sh` on the deployed digest                              | **exit 0, 55 checks PASS** — run against a scratch container of the same image (`--network dockernet`, port 8092, `--tmpfs /app/data`, torn down) so production's diary stayed untouched                                                                                                                                       |
+| Live MCP write over https                                           | `log_food` "Deploy verify — https front door" (120 kcal, snack) → `diary.getDay` returns it and the browser Diary renders **120 kcal / 1,500 ml** on 2026-11-30                                                                                                                                                                |
+| Export round-trip, re-run on the deployed digest                    | `data.export` over https (28.8 KB, `format: healthforge-export`, `version: 1`, photo-metadata fence) → `data.import` into a scratch container of the same image: 15 foods, 1 diary entry, 1 weigh-in, 3 nutrition plans, 3 workout blocks, 1 fast, 4 water rows restored; that container's day view renders the 120 kcal entry |
+| Data page over https                                                | `/data` renders export + import with the three-source attribution                                                                                                                                                                                                                                                              |
+| `http://isengard:8091`                                              | still 200 — the port path remains a working LAN entry point                                                                                                                                                                                                                                                                    |
 
 `verify-mcp.sh` **writes**, so it was run against production only after the DB
 was confirmed empty, and every re-run since has gone to a scratch container of

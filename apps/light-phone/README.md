@@ -42,14 +42,14 @@ Design-language guard: `scripts/design-guard.sh`.
 
 The phone consumes the **tRPC** surface, never MCP:
 
-| Screen | Procedures |
-|---|---|
-| setup | `plans.active`-free: it only validates the origin and stores it |
-| Today | `diary.getDay`, `plans.active`, `workouts.active`, `trackers.waterDay`, `weight.series`, `recipes.list` |
-| Log food | `foods.recents`, `foods.searchLocal`, `foods.searchLive`, `foods.select`, `diary.logFood` |
-| Quick | `trackers.waterLog`, `weight.log` |
-| Recipes | `recipes.list`, `foods.searchLocal`, `diary.logFood` |
-| Coach | `plans.active`, `workouts.active` |
+| Screen   | Procedures                                                                                              |
+| -------- | ------------------------------------------------------------------------------------------------------- |
+| setup    | `plans.active`-free: it only validates the origin and stores it                                         |
+| Today    | `diary.getDay`, `plans.active`, `workouts.active`, `trackers.waterDay`, `weight.series`, `recipes.list` |
+| Log food | `foods.recents`, `foods.searchLocal`, `foods.searchLive`, `foods.select`, `diary.logFood`               |
+| Quick    | `trackers.waterLog`, `weight.log`                                                                       |
+| Recipes  | `recipes.list`, `foods.searchLocal`, `diary.logFood`                                                    |
+| Coach    | `plans.active`, `workouts.active`                                                                       |
 
 Reads are `GET /trpc/<procedure>?input=<url-encoded json>`; every write is a `POST`. No server
 change was needed: a mapped recipe is a `recipe`-provenance food, so the phone logs it through the

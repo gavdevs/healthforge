@@ -27,7 +27,7 @@ of inventing a second architecture.
   through `foods.select` (cache-on-selection), so the same food is instant next time.
 - **Quick**: water presets 250/500/750 ml and a weigh-in.
 - **Recipes**: the mapped chef recipes with their pot weight and portion size; a weighed portion
-  logs through the ordinary food path (a mapped recipe *is* a `recipe`-provenance food).
+  logs through the ordinary food path (a mapped recipe _is_ a `recipe`-provenance food).
 - **Coach (read-only)**: the active nutrition plan (targets, macros, rationale) and the workout
   block with its sessions. Chat stays in BrightHermes.
 - **Cache-first**: a bounded, server-scoped read cache renders the last known day before any
