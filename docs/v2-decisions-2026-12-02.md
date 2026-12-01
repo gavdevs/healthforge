@@ -24,7 +24,47 @@ nothing there was touched).
 | S9/N6 write approval contract | **Drafted** — `add-p15-mcp-approval-contract` (D-v2-5) |
 | N3 bands / N5 rich plans / per-field units / N7 LP plan view / N8 composite portions | **Deferred** — forks below |
 
-## The forks (reply inline, one line is enough)
+## The forks — DECIDED 2026-12-02 (owner reply, verbatim intent)
+
+> "I'm fine if we use usda as an api thats fine. because as it continually
+> updates I need it up to date. so maybe we bundle it and then run a cron job
+> to keep it up to date on the github actions. band modelling is fine to
+> leave for another agent but lets create another worktree and have the
+> factory work on it so we can create a separate spec there. agree with d3
+> middle d4 yes per field units and yes confirm only for destructive."
+
+- **D-v2-1 — bundle: YES, plus a freshness pipeline.** The owner wants the
+  index current, so the bundle is paired with a scheduled GitHub Actions
+  workflow that rebuilds the artifacts from USDA and publishes them as release
+  assets; a small update script pulls verified artifacts at deploy time. A
+  verified-but-old artifact still serves (age surfaced) — only absent/corrupt
+  degrades. The repo's GitHub remote and `ci.yml` already exist, so no new
+  owner step is required. Live API-first behavior (FatSecret first when
+  online) is unchanged — the bundle is the offline + first-keystroke layer.
+- **D-v2-2 — bands: SEPARATE WORKTREE + SEPARATE SPEC, factory-built.**
+  Numbering: bands take **P18** to avoid cross-worktree `add-pN` collisions
+  (P16 = rich plans, P17 = per-field units, both in this worktree). Worktree
+  `healthforge-worktrees/v2-band-equipment`, branch `spec/v2-band-equipment`,
+  built by its own hc implementer session pinned to a different model than
+  the wave session.
+- **D-v2-3 — rich plans: middle.** `add-p16-plan-meal-structure` below.
+- **D-v2-4 — per-field units: YES** (energy kcal/kJ, water ml/fl oz/cup).
+  `add-p17-per-field-units` below.
+- **D-v2-5 — MCP writes: confirm-only on destructive.** `add-p15` proceeds
+  as drafted; logging stays ungated.
+
+## Dispatch plan (recorded before launch)
+
+Wave worktree changes implement sequentially in this order — each is one hc
+implementer session, reviewed before the next starts at the shared files they
+touch (`mcp/server.ts`, web sheets): **p14 → p15 → p16 → p17**. Bands (p18)
+runs in parallel in its own worktree on a different model id. Main-wave
+sessions run on the OMP default main model (`syn:large:text` → DeepSeek-V4.1-Flash);
+the bands session is pinned `hf:zai-org/GLM-5.3:high`, and effective model use
+is verified from session events after startup per the OMP-route audit rule.
+
+## Previous fork text (superseded above — kept for the record)
+
 
 **D-v2-1 — bundle a USDA search index + barcode GTIN pack, or stay API-first?**
 **Recommend: bundle.** This reverses v1's "no seed DB" call, but the world

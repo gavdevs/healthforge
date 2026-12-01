@@ -1,8 +1,11 @@
 # Proposal: add-p14-offline-food-index
 
-**Status: draft — gated on D-v2-1** (`docs/v2-decisions-2026-12-02.md`).
-Bundling reverses the v1 master spec's "API-first, no seed database" call
-(§2.2 rev 4); it does not proceed until the owner answers.
+**Status: approved 2026-12-02 — D-v2-1** (`docs/v2-decisions-2026-12-02.md`),
+amended the same day: the owner approved bundling AND directed the index be
+kept current via a scheduled GitHub Actions rebuild (his words: "as it
+continually updates I need it up to date"). The live API-first behavior is
+unchanged — the bundle is the offline and first-keystroke layer, USDA stays
+the API backup, FatSecret stays the live primary.
 
 ## Why
 
@@ -63,10 +66,21 @@ their limits stated in the UI.
   demand. The pack never blocks the chain: file absent or unverified → the
   chain runs exactly as today.
 - **Verification and honesty at load.** At boot the loader checks the
-  manifest sha256/byte size for each artifact; a mismatch or missing file logs
+  manifest sha256/byte size for each artifact; a missing or corrupt file logs
   one honest line and the app runs without the layer (live search unchanged).
-  An artifact present-but-stale (older manifest version than shipped) is the
-  same graceful path — never a crash, never a silent mismatch.
+  A **verified-but-old artifact still serves** — age is freshness, not
+  correctness; the Data page shows each artifact's build date and dataset
+  versions so staleness is visible, never silent.
+- **The index stays fresh (owner amendment, 2026-12-02).** A scheduled
+  GitHub Actions workflow (`.github/workflows/food-index.yml`, weekly cron)
+  re-runs the build pipeline against current USDA downloads and publishes the
+  two artifacts + a rebuilt manifest as rolling release assets tagged
+  `food-index`. `scripts/update-packs.ts` runs on the host at deploy (and
+  on demand): it fetches the release assets, verifies sha256 against the
+  release manifest, and atomically swaps them under `./data/packs/` with a
+  `.next`-style rename. A fresh install and a nightly backup both get the
+  current release. CI test jobs still never download USDA data — the
+  workflow is the only place builds happen.
 - Artifact queries answer in-process: better-sqlite3 opens each artifact
   read-only; no network is spent while an artifact answers.
 
@@ -90,8 +104,9 @@ catalog (they are label-tier noise for search and the pack owns barcodes).
   the scan/typed-barcode flow for the packaged badges and kcal-only row;
   `docs/sources-and-weighting.md` gains the offline layer; `.env.example` +
   deploy doc gain the artifact path.
-- **Deploy:** `docker-compose.yml` mounts `./data/packs/`; the artifact build
-  runs on the host (or CI artifact job) — **CI does not download USDA datasets**;
+- **Deploy:** `docker-compose.yml` mounts `./data/packs/`; `.github/workflows/food-index.yml`
+  (scheduled) builds and publishes release assets; `scripts/update-packs.ts`
+  pulls verified assets at deploy — **CI test runs do not download USDA datasets**;
   tests ship a tiny fixture artifact built by the script itself.
 
 ## Acceptance
@@ -100,4 +115,5 @@ Each delta scenario below is a test: fixture artifact + no network. The
 worked example: airplane-mode fresh install, "chicken breast" → bundled rows
 with portions and micros in <50 ms and zero API calls; a scanned GTIN whose
 only source is the pack → "kcal-only" row + quick entry; sha256 mismatch →
-app boots, live search untouched, pack silent.
+app boots, live search untouched, pack silent; a verified artifact three
+months old → still serves, its build date on the Data page.

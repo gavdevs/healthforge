@@ -1,9 +1,9 @@
 # Proposal: add-p15-mcp-approval-contract
 
-**Status: draft — D-v2-5** (`docs/v2-decisions-2026-12-02.md`). Recommended
-default: enforce on destructive tools only, keep logging ungated. If the owner
-overrules toward the research's stronger `userConfirmed`-on-logging gate, this
-proposal is amended before implementation.
+**Status: approved 2026-12-02 — D-v2-5** (`docs/v2-decisions-2026-12-02.md`):
+the owner chose **confirm-only on destructive** exactly as drafted here —
+`confirm` on the completions, `dry_run` on the pushes, the written contract
+doc, logging staying ungated.
 
 ## Why
 

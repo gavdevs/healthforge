@@ -1,7 +1,8 @@
 # Tasks: add-p14-offline-food-index
 
 Fixture-driven; CI builds a tiny fixture artifact with the script itself and
-makes no live calls and no USDA downloads. Gated on D-v2-1.
+makes no live calls and no USDA downloads. Gated on D-v2-1 —
+**approved 2026-12-02**; the freshness pipeline is part of this change.
 
 ## 1. Build pipeline + manifest
 
@@ -44,12 +45,21 @@ makes no live calls and no USDA downloads. Gated on D-v2-1.
 - [ ] `lookup_barcode` (MCP) reflects the pack rung + labeling in its payload
       and description; refusal prose unchanged.
 
-## 5. Docs + deploy
+## 5. Freshness pipeline + docs + deploy
 
+- [ ] `.github/workflows/food-index.yml`: weekly cron, pnpm + Node 22 (mirror
+      `ci.yml`), runs the build against current USDA downloads, publishes
+      `food-index.sqlite.gz` + `usda-gtins.sqlite.gz` + rebuilt manifest as
+      rolling release assets tagged `food-index`.
+- [ ] `scripts/update-packs.ts`: fetch current release assets, verify sha256
+      + byte size against the manifest, atomic swap into `./data/packs/`
+      (write temp, rename); any failed digest aborts with previous packs intact.
+- [ ] Data page shows each artifact's build date + USDA dataset versions;
+      verified-old serving, corrupt/missing degradation both covered by tests.
 - [ ] `docs/sources-and-weighting.md`: the offline layer section (USDA-bundled
       index as the offline/fast fallback; FatSecret still the live primary).
 - [ ] `.env.example`, deploy doc, `docker-compose.yml`: `./data/packs/` mount
-      and the artifact build step (host/CI job — CI tests never download).
+      and the update-packs step (host — CI tests never download).
 
 ## 6. Gates
 

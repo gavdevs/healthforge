@@ -26,15 +26,46 @@ and its sourced household `portions` in the P12 `{name, grams}` shape.
 ### Requirement: Bundled artifacts are verified and degrade honestly
 
 Each bundled artifact SHALL be verified against its committed manifest
-(sha256 + byte size) at load. An absent, corrupt, or stale artifact SHALL
+(sha256 + byte size) at load. A missing file or digest mismatch SHALL
 degrade to exactly the pre-P14 behavior with one honest log line — the layer
-SHALL never crash the boot or block logging.
+SHALL never crash the boot or block logging. A **verified artifact serves
+regardless of age**; each artifact's build date and dataset versions SHALL
+be surfaced on the Data page so staleness is visible.
 
 #### Scenario: artifact tampering degrades honestly
 
 - **WHEN** the index file does not match its manifest sha256 at load
 - **THEN** the server logs one line naming the mismatch, boots, live search
   runs, and no bundled row is ever served
+
+#### Scenario: a verified artifact keeps serving when old
+
+- **WHEN** the loaded index verifies against its manifest but was built three
+  months ago
+- **THEN** bundled rows serve as normal, and the Data page shows the artifact's
+  build date and USDA dataset versions
+
+### Requirement: A scheduled workflow keeps the index fresh
+
+A scheduled GitHub Actions workflow SHALL rebuild both artifacts from current
+USDA downloads and publish them, with a rebuilt manifest, as rolling release
+assets; an update script SHALL fetch those assets on the host at deploy (or
+on demand), verify digests against the manifest, and atomically swap them
+into the packs directory. CI test jobs SHALL NOT download USDA data — the
+scheduled workflow is the only place artifact builds happen.
+
+#### Scenario: the weekly rebuild publishes fresh artifacts
+
+- **WHEN** the scheduled workflow runs while USDA published new dataset
+  versions since the last release
+- **THEN** the release assets carry the new dataset versions in the manifest,
+  and a host running the update script swaps to them without a manual edit
+
+#### Scenario: a fresh install gets the current release
+
+- **WHEN** the deploy pulls packs for the first time
+- **THEN** update-packs fetches the current release, verifies every digest,
+  and refuses the swap if any file fails — leaving any previous pack intact
 
 ### Requirement: Bundled and live USDA rows of the same food collapse; cross-source rows never do
 
