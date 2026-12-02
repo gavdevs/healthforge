@@ -84,11 +84,36 @@ kcal-only GTIN pack`.
 Non-blocking note (quick entry stores 0 g for macros the pack never carried) is
 pre-existing diary schema and out of P14's scope — left for an owner decision.
 
+## Review round 3 — findings 1-3 addressed (4 and 5 need no code)
+
+Round 3 reviewed `9e64a08..9af7c36` and found three MEDIUM issues; findings 4
+(`/tmp` sweep) and 5 (two cosmetic prose edits) were explicitly non-blocking.
+
+| #        | Finding                                                                                                                                                                                                 | Fix                                                                                                                                                                                                                                                                                                                                       | Proof                                                                                                                                                                                                                    |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1 MEDIUM | manifest `file` reaches `join()`/`renameSync()` unsanitized (path traversal)                                                                                                                            | `PackArtifactSchema.file` is now a bare-name regex (`^[A-Za-z0-9][A-Za-z0-9._-]*$`, ≤128 chars) — the digest system cannot defend against a hostile manifest, so the path field has to be constrained at the boundary; `updatePacks` additionally asserts every `resolve(dir, file)` stays inside `resolve(dir)` before the rename        | new test: a manifest naming `../../etc/passwd` fails `PackManifestSchema`; swap containment is the same one-line check on the real path                                                                                  |
+| 2 MEDIUM | the 0-row guards ran _after_ both `.gz` writes, so a degenerate build clobbered a live packs dir and then threw — old manifest now names digests the files no longer have, next boot calls both corrupt | both row-count checks moved above any write to `outDir`; index/GTIN bytes are gzipped, then the guards run, then the two writes                                                                                                                                                                                                           | new test: build a good pack, then run a degenerate build into the _same_ dir → rejects, all three files byte-identical to before, and the surviving pack still verifies `serving` and answers a search                   |
+| 3 MEDIUM | the weekly rebuild cannot parse today's Branded archive (1.5–2 GB vs Node's ~1 GiB max string; whole-file `readFileSync`+`JSON.parse` in both the workflow and the builder) [INFERENCE]                 | `readDataset` is now an async chunked streamer: 1 MiB reads, element-at-a-time parse, peak memory one row; accepts bare arrays and `{"BrandedFoods":…}` wrappers; accepts `.json.gz` (the workflow pipes the archive through `gzip -1` instead of `JSON.parse`-ing it); transactions wrap each dataset so a mid-stream failure rolls back | verified by hand on an 85 MB wrapped document → `400000 catalog rows, 1 GTIN rows`, exit 0; new test builds from four wrapped `.json.gz` files and asserts 4 catalog / 1 GTIN rows; fixture rebuild still byte-identical |
+
+Also fixed in this round: `scripts/build-food-index.ts` awaits the now-async
+builder; the previous round's claims are unchanged.
+
+### Not changed, by design
+
+- **Finding 4** (decompressed artifacts in `/tmp` after SIGKILL): reviewer
+  marked it hygiene-only with no fix required. Left as-is.
+- **Finding 5** (RECIPES prose, "live search" → "more foods"): both are the
+  conscious calls they were flagged as; the RECIPES wording exists to keep the
+  coach block under the 2,000-char test.
+- **Non-blocking note** (quick entry writes 0 g for macros the pack never
+  carried): pre-existing nullable-vs-zero diary schema, explicitly out of P14's
+  scope. Recorded as an owner decision, not silently changed.
+
 ## Checks run (after the last edit, on the committed tree)
 
 | Command                                                                                                        | Result                                                                                                                                                                                                                                              |
 | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npx vitest run` in `apps/api`                                                                                 | 21 files, **175 passed / 3 skipped** (incl. 25 in `offline-food-index.test.ts`)                                                                                                                                                                     |
+| `npx vitest run` in `apps/api`                                                                                 | 21 files, **185 passed / 3 skipped** (incl. 28 in `offline-food-index.test.ts`)                                                                                                                                                                     |
 | `npx vitest run` in `apps/web`                                                                                 | 11 files, **46 passed**                                                                                                                                                                                                                             |
 | `npx vitest run` in `packages/shared`                                                                          | 9 files, **93 passed**                                                                                                                                                                                                                              |
 | `npx nx run-many --target=test --skip-nx-cache`                                                                | shared/web/api green; **light-phone:test fails** — pre-existing/environmental (see below)                                                                                                                                                           |

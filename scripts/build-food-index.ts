@@ -70,4 +70,4 @@ const opts: BuildOptions = {
   log: (line) => console.log(line),
 };
 
-buildFoodIndex(opts);
+await buildFoodIndex(opts);

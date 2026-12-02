@@ -8,10 +8,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-
+import { PackManifestSchema } from '@healthforge/shared/schemas';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-
 import { buildApp } from './app';
 import { createDb, type Db, migrateDb } from './db/client';
 import { getDay, logQuickAdd } from './features/diary/service';
@@ -34,9 +33,9 @@ const FIXTURE_INPUT = new URL('./features/foods/fixtures/usda-food-fixture', imp
 
 const BUILT_AT = '2026-12-01T00:00:00.000Z';
 
-function buildFixturePacks(builtAt = BUILT_AT): string {
+async function buildFixturePacks(builtAt = BUILT_AT): Promise<string> {
   const dir = mkdtempSync(join(tmpdir(), 'healthforge-packs-'));
-  buildFoodIndex({
+  await buildFoodIndex({
     inputDir: FIXTURE_INPUT,
     outDir: dir,
     builtAt,
@@ -74,8 +73,8 @@ describe('build-food-index (P14) over the USDA fixture', () => {
   let dir: string;
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it('emits the search catalog schema, kcal-only GTIN columns, and manifest digests that match the files', () => {
-    dir = buildFixturePacks();
+  it('emits the search catalog schema, kcal-only GTIN columns, and manifest digests that match the files', async () => {
+    dir = await buildFixturePacks();
     const manifestRaw = readFileSync(join(dir, 'pack-manifest.json'));
     const manifest = JSON.parse(manifestRaw.toString('utf8')) as {
       format: string;
@@ -132,7 +131,7 @@ describe('build-food-index (P14) over the USDA fixture', () => {
 });
 
 describe('the committed fixture manifest (P14 evidence)', () => {
-  it('verifies against the committed artifacts and answers both lanes', () => {
+  it('verifies against the committed artifacts and answers both lanes', async () => {
     const packs = loadBundledPacks({ dir: FIXTURE_INPUT, log: () => undefined });
     expect(packs.status.foodIndex.state).toBe('serving');
     expect(packs.status.gtins.state).toBe('serving');
@@ -144,8 +143,8 @@ describe('the committed fixture manifest (P14 evidence)', () => {
 });
 
 describe('bundled loader (P14): a digested but wrong-schema artifact degrades, never crashes boot', () => {
-  it('reports a valid SQLite artifact with the wrong schema as corrupt, one line, layer off', () => {
-    const dir2 = buildFixturePacks();
+  it('reports a valid SQLite artifact with the wrong schema as corrupt, one line, layer off', async () => {
+    const dir2 = await buildFixturePacks();
     // a perfectly valid SQLite file, digested correctly, with no foods_fts
     const wrong = join(dir2, 'wrong.sqlite');
     const wrongDb = new Database(wrong);
@@ -172,8 +171,8 @@ describe('bundled loader (P14): a digested but wrong-schema artifact degrades, n
     rmSync(dir2, { recursive: true, force: true });
   });
 
-  it('reports a non-SQLite gzip as corrupt instead of throwing out of buildApp', () => {
-    const dir2 = buildFixturePacks();
+  it('reports a non-SQLite gzip as corrupt instead of throwing out of buildApp', async () => {
+    const dir2 = await buildFixturePacks();
     const gz = gzipSync(Buffer.from('not a database at all'));
     writeFileSync(join(dir2, FOOD_INDEX_FILE), gz);
     const manifest = JSON.parse(readFileSync(join(dir2, 'pack-manifest.json'), 'utf8')) as {
@@ -198,13 +197,13 @@ describe('bundled loader (P14): a digested but wrong-schema artifact degrades, n
 
 describe('bundled loader (P14): verified, honest, age-tolerant', () => {
   let dir: string;
-  beforeEach(() => {
-    dir = buildFixturePacks();
+  beforeEach(async () => {
+    dir = await buildFixturePacks();
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it('serves a verified artifact regardless of age, and reports its build date and dataset versions', () => {
-    const old = buildFixturePacks('2026-08-01T00:00:00.000Z');
+  it('serves a verified artifact regardless of age, and reports its build date and dataset versions', async () => {
+    const old = await buildFixturePacks('2026-08-01T00:00:00.000Z');
     const lines: string[] = [];
     const packs = loadBundledPacks({ dir: old, log: (l) => lines.push(l) });
     expect(packs.status.foodIndex.state).toBe('serving');
@@ -222,8 +221,8 @@ describe('bundled loader (P14): verified, honest, age-tolerant', () => {
     rmSync(old, { recursive: true, force: true });
   });
 
-  it('never claims an absent artifact "still serving", and calls it missing (not corrupt)', () => {
-    const old = buildFixturePacks('2026-01-01T00:00:00.000Z');
+  it('never claims an absent artifact "still serving", and calls it missing (not corrupt)', async () => {
+    const old = await buildFixturePacks('2026-01-01T00:00:00.000Z');
     rmSync(join(old, FOOD_INDEX_FILE));
     rmSync(join(old, GTINS_FILE));
     const lines: string[] = [];
@@ -237,7 +236,7 @@ describe('bundled loader (P14): verified, honest, age-tolerant', () => {
     rmSync(old, { recursive: true, force: true });
   });
 
-  it('degrades to exactly the pre-P14 behavior on a digest mismatch, with one honest line naming it', () => {
+  it('degrades to exactly the pre-P14 behavior on a digest mismatch, with one honest line naming it', async () => {
     const lines: string[] = [];
     const path = join(dir, FOOD_INDEX_FILE);
     const bytes = readFileSync(path);
@@ -271,37 +270,115 @@ describe('bundled loader (P14): verified, honest, age-tolerant', () => {
 });
 
 describe('build-food-index refuses to emit a degenerate artifact (P14)', () => {
-  it('throws instead of writing a 0-row catalog when the datasets are missing', () => {
+  it('throws instead of writing a 0-row catalog when the datasets are missing', async () => {
     const empty = mkdtempSync(join(tmpdir(), 'healthforge-empty-in-'));
     const out = mkdtempSync(join(tmpdir(), 'healthforge-empty-out-'));
-    expect(() => buildFoodIndex({ inputDir: empty, outDir: out, builtAt: BUILT_AT })).toThrow(
-      /could not be read/,
-    );
+    await expect(
+      buildFoodIndex({ inputDir: empty, outDir: out, builtAt: BUILT_AT }),
+    ).rejects.toThrow(/could not be read/);
     expect(existsSync(join(out, 'pack-manifest.json'))).toBe(false);
     rmSync(empty, { recursive: true, force: true });
     rmSync(out, { recursive: true, force: true });
   });
 
-  it('throws instead of writing a 0-row artifact when a dataset carries no usable rows', () => {
+  it('throws instead of writing a 0-row artifact when a dataset carries no usable rows', async () => {
     const input = mkdtempSync(join(tmpdir(), 'healthforge-noRows-in-'));
     const out = mkdtempSync(join(tmpdir(), 'healthforge-noRows-out-'));
     for (const f of ['foundation.json', 'sr-legacy.json', 'fndds.json']) {
       writeFileSync(join(input, f), '[]');
     }
     writeFileSync(join(input, 'branded.json'), '[]');
-    expect(() => buildFoodIndex({ inputDir: input, outDir: out, builtAt: BUILT_AT })).toThrow(
-      /0 rows/,
-    );
+    await expect(
+      buildFoodIndex({ inputDir: input, outDir: out, builtAt: BUILT_AT }),
+    ).rejects.toThrow(/0 rows/);
     rmSync(input, { recursive: true, force: true });
     rmSync(out, { recursive: true, force: true });
+  });
+
+  it('leaves a live packs dir untouched when the build would be degenerate', async () => {
+    // the failure mode this guards: overwrite the good artifacts, then throw,
+    // so the committed manifest names digests the files no longer have
+    const out = await buildFixturePacks();
+    const before = new Map(
+      ['pack-manifest.json', FOOD_INDEX_FILE, GTINS_FILE].map((f) => [
+        f,
+        readFileSync(join(out, f)),
+      ]),
+    );
+    const input = mkdtempSync(join(tmpdir(), 'healthforge-degenerate-in-'));
+    writeFileSync(
+      join(input, 'foundation.json'),
+      JSON.stringify([{ fdcId: 1, description: 'no nutrients', dataType: 'Foundation' }]),
+    );
+    for (const f of ['sr-legacy.json', 'fndds.json', 'branded.json']) {
+      writeFileSync(join(input, f), '[]');
+    }
+    await expect(
+      buildFoodIndex({ inputDir: input, outDir: out, builtAt: BUILT_AT }),
+    ).rejects.toThrow(/0 rows/);
+    for (const [f, bytes] of before) expect(readFileSync(join(out, f))).toEqual(bytes);
+    // and the surviving pack still verifies and serves
+    const packs = loadBundledPacks({ dir: out, log: () => undefined });
+    expect(packs.status.foodIndex.state).toBe('serving');
+    expect(packs.search('chicken', 5).length).toBeGreaterThan(0);
+    packs.close();
+    rmSync(input, { recursive: true, force: true });
+    rmSync(out, { recursive: true, force: true });
+  });
+
+  it('reads a wrapped, gzipped dataset (the shape the scheduled workflow ships)', async () => {
+    const input = mkdtempSync(join(tmpdir(), 'healthforge-gz-in-'));
+    const out = mkdtempSync(join(tmpdir(), 'healthforge-gz-out-'));
+    const fixture = (f: string): unknown =>
+      JSON.parse(readFileSync(join(FIXTURE_INPUT, f), 'utf8'));
+    const wrap = (key: string, rows: unknown): string => JSON.stringify({ [key]: rows }, null, 2);
+    writeFileSync(
+      join(input, 'foundation.json.gz'),
+      gzipSync(wrap('FoundationFoods', fixture('foundation.json'))),
+    );
+    writeFileSync(
+      join(input, 'sr-legacy.json.gz'),
+      gzipSync(wrap('SRLegacyFoods', fixture('sr-legacy.json'))),
+    );
+    writeFileSync(
+      join(input, 'fndds.json.gz'),
+      gzipSync(wrap('SurveyFoods', fixture('fndds.json'))),
+    );
+    writeFileSync(
+      join(input, 'branded.json.gz'),
+      gzipSync(wrap('BrandedFoods', fixture('branded.json'))),
+    );
+    await buildFoodIndex({ inputDir: input, outDir: out, builtAt: BUILT_AT });
+    const manifest = JSON.parse(readFileSync(join(out, 'pack-manifest.json'), 'utf8')) as {
+      artifacts: { foodIndex: { rows: number }; gtins: { rows: number } };
+    };
+    expect(manifest.artifacts.foodIndex.rows).toBe(4);
+    expect(manifest.artifacts.gtins.rows).toBe(1);
+    expect(existsSync(join(out, FOOD_INDEX_FILE))).toBe(true);
+    rmSync(input, { recursive: true, force: true });
+    rmSync(out, { recursive: true, force: true });
+  });
+
+  it('rejects a manifest whose artifact name is a path', async () => {
+    const parsed = PackManifestSchema.safeParse({
+      format: 'healthforge-pack-manifest',
+      version: 1,
+      builtAt: BUILT_AT,
+      datasets: { foodIndex: [], gtins: [] },
+      artifacts: {
+        foodIndex: { file: '../../etc/passwd', sha256: 'a'.repeat(64), bytes: 1, rows: 1 },
+        gtins: { file: GTINS_FILE, sha256: 'b'.repeat(64), bytes: 1, rows: 1 },
+      },
+    });
+    expect(parsed.success).toBe(false);
   });
 });
 
 describe('the bundled search layer (P14)', () => {
   let dir: string;
   let db: Db;
-  beforeEach(() => {
-    dir = buildFixturePacks();
+  beforeEach(async () => {
+    dir = await buildFixturePacks();
     db = createDb(':memory:');
     migrateDb(db, MIGRATIONS);
   });
@@ -385,11 +462,11 @@ describe('the bundled search layer (P14)', () => {
   });
 });
 
-describe('the GTIN pack rung (P14)', () => {
+describe('the GTIN pack rung (P14)', async () => {
   let dir: string;
   let db: Db;
-  beforeEach(() => {
-    dir = buildFixturePacks();
+  beforeEach(async () => {
+    dir = await buildFixturePacks();
     db = createDb(':memory:');
     migrateDb(db, MIGRATIONS);
   });
@@ -459,11 +536,11 @@ describe('the GTIN pack rung (P14)', () => {
   });
 });
 
-describe('searchLive barcode view runs the same offline hops (P14)', () => {
+describe('searchLive barcode view runs the same offline hops (P14)', async () => {
   let dir: string;
   let db: Db;
-  beforeEach(() => {
-    dir = buildFixturePacks();
+  beforeEach(async () => {
+    dir = await buildFixturePacks();
     db = createDb(':memory:');
     migrateDb(db, MIGRATIONS);
   });
@@ -525,11 +602,11 @@ describe('searchLive barcode view runs the same offline hops (P14)', () => {
   });
 });
 
-describe('update-packs (P14)', () => {
+describe('update-packs (P14)', async () => {
   let dir: string;
   let release: string;
-  beforeEach(() => {
-    dir = buildFixturePacks();
+  beforeEach(async () => {
+    dir = await buildFixturePacks();
     release = mkdtempSync(join(tmpdir(), 'healthforge-release-'));
   });
   afterEach(() => {
@@ -617,11 +694,11 @@ describe('update-packs (P14)', () => {
   });
 });
 
-describe('the pack kcal-only quick entry survives better data arriving (P14)', () => {
+describe('the pack kcal-only quick entry survives better data arriving (P14)', async () => {
   let dir: string;
   let db: Db;
-  beforeEach(() => {
-    dir = buildFixturePacks();
+  beforeEach(async () => {
+    dir = await buildFixturePacks();
     db = createDb(':memory:');
     migrateDb(db, MIGRATIONS);
   });
@@ -694,11 +771,11 @@ describe('the pack kcal-only quick entry survives better data arriving (P14)', (
   });
 });
 
-describe('packStatus over tRPC (P14, Data page source)', () => {
+describe('packStatus over tRPC (P14, Data page source)', async () => {
   let dir: string;
   let db: Db;
-  beforeEach(() => {
-    dir = buildFixturePacks();
+  beforeEach(async () => {
+    dir = await buildFixturePacks();
     db = createDb(':memory:');
     migrateDb(db, MIGRATIONS);
   });
@@ -772,11 +849,11 @@ async function mcpCall<T>(
   return JSON.parse(parsed.result.content[0]?.text ?? 'null') as T;
 }
 
-describe('P14 over MCP', () => {
+describe('P14 over MCP', async () => {
   let dir: string;
   let db: Db;
-  beforeEach(() => {
-    dir = buildFixturePacks();
+  beforeEach(async () => {
+    dir = await buildFixturePacks();
     db = createDb(':memory:');
     migrateDb(db, MIGRATIONS);
   });

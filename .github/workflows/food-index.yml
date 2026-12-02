@@ -43,6 +43,10 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # The Branded archive is ~1.5-2 GB of JSON: more than Node's maximum
+      # string length, so nothing here may read a whole document. The builder
+      # streams the wrapped document itself and accepts `.json.gz`, so this step
+      # only pipes the bytes through gzip — no parse, no intermediate array.
       - name: Download USDA bulk datasets (public domain only)
         run: |
           set -euo pipefail
@@ -50,24 +54,13 @@ jobs:
           fetch() {
             local zip="$1" out="$2"
             curl -fsSL "$FDC_BASE/$zip" -o "/tmp/$zip"
-            # each archive holds one JSON document; unwrap the top-level key so
-            # the builder reads a plain array
-            unzip -p "/tmp/$zip" '*.json' > "/tmp/$zip.json"
-            node -e '
-              const fs = require("node:fs");
-              const [src, dst] = process.argv.slice(1);
-              const parsed = JSON.parse(fs.readFileSync(src, "utf8"));
-              const list = Array.isArray(parsed)
-                ? parsed
-                : (parsed.FoundationFoods ?? parsed.SRLegacyFoods ?? parsed.SurveyFoods ?? parsed.BrandedFoods ?? parsed.foods ?? []);
-              fs.writeFileSync(dst, JSON.stringify(list));
-            ' "/tmp/$zip.json" "data/usda-downloads/$out.json"
+            unzip -p "/tmp/$zip" '*.json' | gzip -1 > "data/usda-downloads/$out.json.gz"
           }
           fetch "$FOUNDATION_ZIP" foundation
           fetch "$SR_LEGACY_ZIP" sr-legacy
           fetch "$FNDDS_ZIP" fndds
           fetch "$BRANDED_ZIP" branded
-          ls -l data/usda-downloads
+          ls -lh data/usda-downloads
 
       - name: Build the artifacts
         run: |
