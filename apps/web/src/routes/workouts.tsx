@@ -172,10 +172,14 @@ function SessionForm({
   const equipmentList = equipmentQuery.data ?? [];
 
   const filled = drafts.some((d) =>
-    // band mode: any explicit reps value counts (0 = an honest miss worth
-    // logging, F4); weight mode: a real attempt needs reps > 0
+    // band mode needs a real basis (stack + ROM) plus any explicit reps
+    // value (0 = an honest miss worth logging, F4) — matching save()'s
+    // skip rule, so the button never enables for an exercise save would
+    // silently drop; weight mode: a real attempt needs reps > 0
     d.bands
-      ? d.sets.some((s) => parseNum(s.reps) !== null)
+      ? d.stack.length > 0 &&
+        (parseNum(d.rom) ?? 0) > 0 &&
+        d.sets.some((s) => parseNum(s.reps) !== null)
       : d.sets.some((s) => parseNum(s.reps) !== null && Number(s.reps) > 0),
   );
 
