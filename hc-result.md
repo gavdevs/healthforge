@@ -1,11 +1,11 @@
 # hc-result — add-p15-mcp-approval-contract (P15)
 
-**Outcome:** done. Implemented, verified, and committed on `spec/v2-research-wave`
-as `1470261` (`feat(p15): MCP approval contract — confirm on destructive,
-dry_run on pushes`), plus `dc11910` (this report) and `ba36e79` (tasks.md
-ticked with deviation/gate notes, duplicate doc comments removed, contract
-doc wording aligned). No push, no PR, no merge. No openspec dir archived.
-The sibling `v2-band-equipment` worktree was not touched.
+**Outcome:** done + review round traité. Implémenté, vérifié, et commité sur
+`spec/v2-research-wave` : `1470261` (feat), `dc11910` (report), `ba36e79`
+(tasks tick + tidy), `e114259` (re-run note), puis la review round :
+`<commit fixes>` (findings 1-5 du review) et `<commit doc>` (hc-result). No
+push, no PR, no merge. No openspec dir archived. The sibling
+`v2-band-equipment` worktree was not touched.
 
 ## What shipped
 
@@ -57,18 +57,29 @@ The sibling `v2-band-equipment` worktree was not touched.
   `confirm: true`. Contract-row classification test pins registered tools ==
   classified tools.
 
+## Review round (hc-review.md P15, request-changes) — TRAITÉ
+
+| #   | Sévérité | Finding                                                                                                                            | Fix appliqué                                                                                                                                                                                   |
+| --- | -------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | MEDIUM   | Le test nutrition dry-run capturait sa baseline APRÈS le dry run (un write du dry run passait inaperçu) ; une seule table vérifiée | Baseline `beforeNutrition`/`beforeWorkout` capturée AVANT le dry run ; identité byte des DEUX tables assertée juste après le dry run ; le `!== beforeNutrition` final reste après le vrai push |
+| 2   | LOW      | La classification bridge-off ne couvrait pas le bridge-on (un futur outil bridge non classifié passait)                            | AC6 (recipes.test.ts) asserte `tools/list` == union `[TOOL_CONTRACTS, BRIDGE_TOOL_CONTRACTS]` — un outil bridge non classifié échoue                                                           |
+| 3   | LOW      | `nextSequence` = MAX(id)+1 : sous-prédirait si des rows étaient supprimées ; doc énonçait un invariant non garanti                 | Lecture de `sqlite_sequence` (`MAX(seq)`, high-water mark AUTOINCREMENT monotone) dans les 2 dry-runs + doc précisé (« prévision, pas réservation »)                                           |
+| 4   | LOW      | La doc était un rendu manuel déjà dérivé en 2 cellules (log_weight, import_mealforge) sans test de parité                          | 2 cellules corrigées + NOUVEAU `mcp-contract-doc.test.ts` (3 tests) : parse les tables markdown du doc et compare cellule à cellule aux rows partagés — plus aucune dérive possible            |
+| 5   | LOW      | Delta spec pin 20 outils (19 réels + 2 bridge)                                                                                     | Delta spec : « 19 base tools, +2 mealforge-bridge tools when the bridge is configured, pinned by test »                                                                                        |
+| 6   | INFO     | Baseline lint : `hc-result.md` ajoutait 1 erreur markdown-format                                                                   | Corrigé : `biome format --write hc-result.md` (0 erreur désormais) — le reste des erreurs repo est P14/prose pré-existante                                                                     |
+
 ## Checks run (all with system Node 22, `PATH=/usr/sbin:/usr/bin:$PATH`)
 
-| Check | Command | Result |
-| --- | --- | --- |
-| API MCP+recipes tests | `npx vitest run src/mcp/mcp.test.ts src/recipes.test.ts` (apps/api) | 34 passed |
-| Full test matrix, no cache | `pnpm exec nx run-many --target=test --exclude=light-phone --skip-nx-cache` | 3 tasks succeeded — api 188 passed/3 skipped, web 46 passed, shared 93 passed |
-| Typecheck api | `npx tsc --noEmit` (apps/api) | clean (exit 0) |
-| Typecheck web | `npx tsc --noEmit` (apps/web) | clean (exit 0) |
-| Lint (changed files) | `npx biome check <7 P15 files>` | 0 errors; 7 warnings (6 `noNonNullAssertion` + 1 `noUnusedVariables` `MIGRATIONS` — all pre-existing at HEAD `9af7c36`/`942fc39`) |
-| Lint (repo) | `npx biome check .` | 5 errors / 85 warnings — all 5 errors and warnings in pre-existing files (fts.ts, services, foodapi tests, hc-review.md); baseline at HEAD is 5 errors, so no new errors introduced |
-| OpenSpec | `npx openspec validate --all --strict` | 20 passed, 0 failed |
-| Post-commit re-run | `nx run-many --target=test --exclude=light-phone --skip-nx-cache` (after `ba36e79`) | 3 tasks succeeded |
+| Check                      | Command                                                                             | Result                                                                                                                                                                              |
+| -------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API MCP+recipes tests      | `npx vitest run src/mcp/mcp.test.ts src/recipes.test.ts` (apps/api)                 | 34 passed                                                                                                                                                                           |
+| Full test matrix, no cache | `pnpm exec nx run-many --target=test --exclude=light-phone --skip-nx-cache`         | 3 tasks succeeded — api 188 passed/3 skipped, web 46 passed, shared 93 passed                                                                                                       |
+| Typecheck api              | `npx tsc --noEmit` (apps/api)                                                       | clean (exit 0)                                                                                                                                                                      |
+| Typecheck web              | `npx tsc --noEmit` (apps/web)                                                       | clean (exit 0)                                                                                                                                                                      |
+| Lint (changed files)       | `npx biome check <7 P15 files>`                                                     | 0 errors; 7 warnings (6 `noNonNullAssertion` + 1 `noUnusedVariables` `MIGRATIONS` — all pre-existing at HEAD `9af7c36`/`942fc39`)                                                   |
+| Lint (repo)                | `npx biome check .`                                                                 | 5 errors / 85 warnings — all 5 errors and warnings in pre-existing files (fts.ts, services, foodapi tests, hc-review.md); baseline at HEAD is 5 errors, so no new errors introduced |
+| OpenSpec                   | `npx openspec validate --all --strict`                                              | 20 passed, 0 failed                                                                                                                                                                 |
+| Post-commit re-run         | `nx run-many --target=test --exclude=light-phone --skip-nx-cache` (after `ba36e79`) | 3 tasks succeeded                                                                                                                                                                   |
 
 `light-phone` excluded per instruction (pre-existing host `mise java` env
 breakage, untouched files).
