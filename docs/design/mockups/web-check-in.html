@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>Check-in — HealthForge desktop mockup</title>
+<meta name="description" content="Static mockup of the HealthForge desktop redesign. No build step, no network.">
+<style>
+/* ─────────────────────────────────────────────────────────────
+   HealthForge desktop — mockup stylesheet
+   Renders docs/design/web-ui-redesign-proposal.md
+   Tokens are the app's existing ones (apps/web/src/index.css),
+   plus the proposal's §7.4 additions. No CDNs, no web fonts.
+   ───────────────────────────────────────────────────────────── */
+:root{
+  --paper:#f6f8f7; --card:#ffffff;
+  --ink:#1f2b2a; --ink-soft:#5b6d6a;
+  --pulse:#2f7d6f; --pulse-deep:#215d52;
+  --ember:#d9962f; --ember-soft:#f7ead4;
+  --rose:#bc4b5c; --line:#dfe6e3; --check:#9aa8a4;
+  --line-faint:#edf1ef;
+  --rail-w:224px; --inspector-w:360px;
+  --row-h:30px; --gutter:24px; --pad-cell:4px 8px;
+  --hatch:repeating-linear-gradient(45deg,var(--line) 0 1px,transparent 1px 4px);
+  --shadow-pop:0 12px 32px -8px rgb(0 0 0 / .18);
+  --font-display:Georgia,'Times New Roman',serif;
+  --font-body:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-quant:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  --cols:minmax(200px,1fr) 84px 68px 60px 60px 60px 68px 60px 76px 28px;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --paper:#131a19; --card:#1c2523; --ink:#e4e8e2; --ink-soft:#a0aca8;
+    --pulse:#6fb3a3; --pulse-deep:#93c9bc; --ember:#d99a45; --ember-soft:#332a1c;
+    --rose:#d97787; --line:#2f3b39; --check:#82948f; --line-faint:#26312f;
+    --shadow-pop:0 12px 32px -8px rgb(0 0 0 / .55);
+  }
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;min-width:1180px;background:var(--paper);color:var(--ink);
+  font:13px/1.45 var(--font-body);-webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--pulse);outline-offset:2px;border-radius:2px}
+*::selection{background:var(--pulse);color:#fff}
+*{scrollbar-width:thin;scrollbar-color:var(--check) transparent}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--check) 55%,transparent);border-radius:6px;border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--check) 85%,transparent);background-clip:content-box}
+h1,h2,h3,p,ul,ol{margin:0}
+ul,ol{padding:0;list-style:none}
+
+/* ── utility ───────────────────────────────────────────────── */
+.q{font-family:var(--font-quant);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.soft{color:var(--ink-soft)}
+.derived{opacity:.85}
+.hatch{background-image:var(--hatch);background-color:transparent}
+kbd{
+  font:10px/1 var(--font-quant);color:var(--ink-soft);
+  border:1px solid var(--line);border-bottom-width:2px;border-radius:3px;
+  padding:2px 4px;background:var(--card);white-space:nowrap;
+}
+.mono-label{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft)}
+
+/* ── app frame: rail · canvas · inspector ──────────────────── */
+.app{display:grid;grid-template-rows:56px minmax(0,1fr);height:100vh}
+.topbar{
+  display:flex;align-items:center;gap:20px;background:var(--card);
+  border-bottom:1px solid var(--line);position:relative;z-index:30;
+}
+.brand{
+  width:var(--rail-w);flex:0 0 var(--rail-w);padding-left:20px;
+  display:flex;align-items:center;gap:9px;
+  font-family:var(--font-display);font-size:15px;letter-spacing:.01em;
+}
+.brand .mark{color:var(--pulse);font-size:12px}
+.period{display:flex;align-items:center;gap:2px}
+.period-label{
+  font-size:12.5px;letter-spacing:.02em;padding:0 10px;min-width:142px;text-align:center;
+}
+.stepper{
+  width:24px;height:24px;display:grid;place-items:center;color:var(--ink-soft);
+  border:1px solid transparent;border-radius:2px;font-size:13px;line-height:1;
+}
+.stepper:hover{border-color:var(--line);color:var(--ink)}
+.btn-today{
+  font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft);
+  border:1px solid var(--line);padding:3px 8px;border-radius:2px;margin-left:8px;
+}
+.btn-today:hover{color:var(--ink);border-color:var(--check)}
+.topbar .spacer{flex:1}
+.plan-chip{
+  font-size:10.5px;letter-spacing:.05em;color:var(--ink-soft);
+  border:1px solid var(--line);border-radius:2px;padding:3px 7px;white-space:nowrap;
+}
+.plan-chip b{font-weight:600;color:var(--ink)}
+.palette-trigger{
+  display:flex;align-items:center;gap:10px;width:300px;height:30px;padding:0 8px 0 10px;
+  border:1px solid var(--line);border-radius:3px;background:var(--paper);
+  color:var(--ink-soft);font-size:12px;text-align:left;
+}
+.palette-trigger:hover{border-color:var(--check);color:var(--ink)}
+.palette-trigger .keys{margin-left:auto;display:flex;gap:3px}
+.topbar-icons{display:flex;align-items:center;gap:6px;padding-right:14px}
+.icon-btn{
+  width:28px;height:28px;display:grid;place-items:center;border-radius:2px;
+  color:var(--ink-soft);font-size:13px;border:1px solid transparent;
+}
+.icon-btn:hover{color:var(--ink);border-color:var(--line);background:var(--paper)}
+
+.body{display:grid;grid-template-columns:var(--rail-w) minmax(0,1fr) var(--inspector-w);min-height:0}
+.body.no-inspector{grid-template-columns:var(--rail-w) minmax(0,1fr)}
+
+/* ── rail ──────────────────────────────────────────────────── */
+.rail{
+  border-right:1px solid var(--line);display:flex;flex-direction:column;
+  padding:16px 0 10px;overflow:auto;background:var(--card);
+}
+.rail-group{
+  font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--check);
+  padding:0 20px 8px;
+}
+.rail-group + .rail-item{margin-top:1px}
+.rail-item{
+  position:relative;display:grid;grid-template-columns:1fr auto;align-items:center;
+  gap:8px;height:30px;padding:0 18px 0 20px;font-size:13px;color:var(--ink);
+}
+.rail-item .ri-key{
+  font:10px/1 var(--font-quant);color:var(--check);opacity:0;transition:opacity .12s;
+}
+.rail-item:hover{background:var(--paper)}
+.rail-item:hover .ri-key{opacity:1}
+.rail-item.is-active{font-weight:600}
+.rail-item.is-active::before{
+  content:"";position:absolute;left:0;top:4px;bottom:4px;width:2px;background:var(--pulse);
+}
+.rail-item .badge{
+  font:9.5px/1 var(--font-quant);background:var(--ember-soft);color:#8a5b12;
+  border-radius:8px;padding:2px 5px;
+}
+@media (prefers-color-scheme:dark){.rail-item .badge{color:var(--ember)}}
+.rail-meter{padding:1px 20px 9px}
+.rail-hair{display:block;height:2px;background:var(--line-faint);margin-top:2px;position:relative}
+.rail-hair > i{display:block;height:100%;background:var(--pulse);opacity:.75}
+.rail-hair-note{display:block;font-size:10px;color:var(--ink-soft);padding-top:4px}
+.rail-spacer{flex:1}
+.rail-ambient{border-top:1px solid var(--line);padding:12px 20px 8px;display:grid;gap:10px}
+.amb-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:11.5px}
+.amb-row .amb-k{font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--check)}
+.amb-fast .q{font-size:13px;color:var(--ink)}
+.amb-fast .q i{font-style:normal;color:var(--pulse)}
+.amb-bar{height:3px;background:var(--line);position:relative;margin-top:-4px}
+.amb-bar > i{position:absolute;inset:0 auto 0 0;background:var(--pulse)}
+.amb-link{font-size:11.5px;color:var(--ink-soft);display:flex;justify-content:space-between}
+.amb-link:hover{color:var(--pulse-deep)}
+.health{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-soft)}
+.dot-health{width:6px;height:6px;border-radius:50%;background:var(--pulse);box-shadow:0 0 0 3px color-mix(in srgb,var(--pulse) 14%,transparent)}
+.rail-foot{
+  border-top:1px solid var(--line);padding:10px 20px 2px;display:flex;justify-content:space-between;
+  font-size:10.5px;color:var(--check);
+}
+.rail-foot a:hover{color:var(--ink)}
+
+/* ── canvas ────────────────────────────────────────────────── */
+.canvas{overflow:auto;padding:var(--gutter) 28px 40px;min-width:0}
+.canvas-inner{max-width:1180px;margin:0 auto}
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding-bottom:14px}
+.page-title{font-family:var(--font-display);font-size:20px;font-weight:400;line-height:1.2}
+.page-sub{font-size:11.5px;color:var(--ink-soft);margin-top:3px}
+.page-head .ph-right{display:flex;align-items:center;gap:8px}
+
+/* ── week ribbon ───────────────────────────────────────────── */
+.ribbon{
+  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;
+  border:1px solid var(--line);background:var(--card);margin-bottom:18px;
+}
+.wday{
+  display:grid;gap:6px;padding:10px 12px 8px;border-left:1px solid var(--line-faint);
+  text-align:left;position:relative;
+}
+.wday:first-child{border-left:0}
+.wday:hover{background:var(--paper)}
+.wday.is-today{background:color-mix(in srgb,var(--pulse) 4%,var(--card))}
+.wday.is-today::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--pulse)}
+.wday .dow{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.wday .dow span{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-soft)}
+.wday .dow b{font:11px/1 var(--font-quant);color:var(--check);font-weight:400}
+.wday.is-today .dow b{color:var(--pulse-deep)}
+.wbar{position:relative;height:52px;display:flex;align-items:flex-end}
+.wbar .track{position:absolute;inset:0;border-bottom:1px solid var(--line-faint)}
+.wbar .fill{width:100%;background:var(--ink-soft);opacity:.55}
+.wbar .fill.ok{background:var(--pulse);opacity:.85}
+.wbar .fill.over{background:var(--ember);opacity:.9}
+.wbar .fill.none{width:100%;height:100%;background-image:var(--hatch);opacity:.7}
+.wbar .tick{position:absolute;left:0;right:0;height:1px;background:var(--ink-soft);opacity:.75}
+.wbar .tick::after{
+  content:"";position:absolute;right:0;top:-2px;width:5px;height:5px;
+  background:var(--ink-soft);opacity:.6;
+}
+.wday .wval{font:12px/1 var(--font-quant);color:var(--ink);font-variant-numeric:tabular-nums}
+.wday.is-empty .wval{color:var(--check)}
+.wday .wsub{font-size:9.5px;letter-spacing:.04em;color:var(--check)}
+
+.ribbon-legend{
+  display:flex;align-items:center;gap:16px;margin:-8px 0 18px;font-size:10.5px;color:var(--ink-soft);
+}
+.ribbon-legend .lg{display:inline-flex;align-items:center;gap:6px}
+.ribbon-legend .sw{width:14px;height:3px;display:inline-block}
+.ribbon-legend .sw.ok{background:var(--pulse)}
+.ribbon-legend .sw.under{background:var(--ink-soft);opacity:.55}
+.ribbon-legend .sw.over{background:var(--ember)}
+.ribbon-legend .sw.tick{background:none;border-top:1px solid var(--ink-soft);height:1px}
+.ribbon-legend .sw.none{height:8px;background-image:var(--hatch);outline:1px solid var(--line-faint)}
+
+/* ── macro band ────────────────────────────────────────────── */
+.band{border:1px solid var(--line);background:var(--card);margin-bottom:6px}
+.band-top{
+  display:flex;align-items:flex-end;gap:18px;padding:12px 12px 10px 14px;
+  border-bottom:1px solid var(--line-faint);
+}
+.band-left{display:flex;align-items:baseline;gap:6px}
+.band-num{font:32px/1 var(--font-quant);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.band-unit{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-soft);margin-right:10px}
+.band-frac{font:13px/1 var(--font-quant);color:var(--ink-soft);padding-bottom:3px}
+.band-frac b{color:var(--ink);font-weight:500}
+.band-target{
+  margin-left:auto;font-size:10.5px;color:var(--ink-soft);border-bottom:1px dotted var(--check);
+  padding-bottom:1px;
+}
+.band-target:hover{color:var(--pulse-deep);border-bottom-color:var(--pulse)}
+.band-target i{font-style:normal;font-family:var(--font-display);color:var(--ink)}
+
+.band-grid{display:grid;grid-template-columns:var(--cols);padding:0}
+.band-cell{
+  padding:7px 6px 5px;border-left:1px solid var(--line-faint);display:grid;gap:4px;
+  align-content:start;
+}
+.band-cell:first-child{border-left:0}
+.band-cell .bc-k{font-size:9px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-soft);white-space:nowrap}
+.band-cell .bc-v{font:11px/1 var(--font-quant);font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.02em}
+.band-cell .bc-v em{font-style:normal;color:var(--check);margin-left:1px}
+.band-cell .bc-bar{height:2px;background:var(--line-faint);position:relative;margin:1px -6px 0}
+.band-cell .bc-v .lb{font-style:normal;color:var(--check);font-size:10px;margin-right:1px}
+.band-cell .bc-bar > i{position:absolute;inset:0 auto 0 0;background:var(--pulse);opacity:.8}
+.band-cell.is-over .bc-v{color:var(--ember)}
+.band-cell.is-over .bc-bar > i{background:var(--ember)}
+.band-cell.is-over{box-shadow:inset 2px 0 0 var(--ember)}
+.band-cell.inset-cell{
+  grid-column:span 1;border-left:1px solid var(--line);
+  background:color-mix(in srgb,var(--paper) 55%,var(--card));
+}
+.band-cell.derived .bc-k{text-transform:none;letter-spacing:.02em;text-decoration:underline dotted;text-underline-offset:3px}
+.band-cell.derived .bc-v{opacity:.85}
+.band-cell.water .bc-k{letter-spacing:.1em}
+.band-water-btn{
+  font:10px/1 var(--font-quant);color:var(--pulse-deep);border:1px solid var(--line);
+  border-radius:2px;padding:3px 5px;justify-self:start;
+}
+.band-water-btn:hover{border-color:var(--pulse);background:color-mix(in srgb,var(--pulse) 6%,transparent)}
+
+/* ── ledger table ──────────────────────────────────────────── */
+.ledger{border:1px solid var(--line);background:var(--card)}
+.ledger-head{display:grid;grid-template-columns:var(--cols);align-items:center;height:26px;
+  border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:-24px;z-index:5}
+.ledger-head > *{padding:0 6px;font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft)}
+.ledger-head .num{text-align:right}
+.ledger-head .net{
+  text-align:right;text-transform:none;letter-spacing:0;font-size:9px;
+  text-decoration:underline dotted;text-underline-offset:3px;
+}
+.ledger-head .net::before{content:"Σ ";font-size:9px;color:var(--check)}
+
+.slot{border-top:1px solid var(--line)}
+.slot:first-of-type{border-top:0}
+.slot-head{
+  display:flex;align-items:center;gap:12px;min-height:34px;padding:5px 12px 5px 14px;
+  background:color-mix(in srgb,var(--paper) 70%,var(--card));
+  border-bottom:1px solid var(--line-faint);
+}
+.slot-head h2{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;font-weight:600}
+.slot-kcal{font:11.5px/1 var(--font-quant);color:var(--ink-soft);font-variant-numeric:tabular-nums}
+.slot-kcal b{color:var(--ink);font-weight:500}
+.slot-track{width:84px;height:3px;background:var(--line);position:relative;flex:0 0 auto}
+.slot-track > i{position:absolute;inset:0 auto 0 0;background:var(--pulse)}
+.slot-pct{font:10px/1 var(--font-quant);color:var(--ink-soft);min-width:26px}
+.slot.is-over .slot-kcal b,.slot.is-over .slot-pct{color:var(--ember)}
+.slot.is-over .slot-track > i{background:var(--ember)}
+.slot-plan{
+  margin-left:auto;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink-soft);
+  border:1px dashed var(--line);border-radius:2px;padding:3px 7px;background:var(--card);
+}
+.slot-plan .keystroke{
+  font:10px/1 var(--font-quant);color:var(--pulse-deep);border:1px solid color-mix(in srgb,var(--pulse) 35%,var(--line));
+  border-radius:2px;padding:2px 4px;
+}
+.slot-plan:hover{border-style:solid;border-color:var(--pulse);color:var(--ink)}
+.slot-actions{display:flex;align-items:center;gap:2px;margin-left:auto}
+.slot-head .slot-actions{margin-left:0}
+.slot-plan + .slot-actions{margin-left:8px}
+.ghost-btn{
+  font-size:11px;color:var(--ink-soft);border:1px solid transparent;border-radius:2px;padding:2px 6px;
+  white-space:nowrap;
+}
+.ghost-btn:hover{color:var(--ink);border-color:var(--line);background:var(--card)}
+
+/* rows */
+.entry{
+  display:grid;grid-template-columns:var(--cols);align-items:center;min-height:var(--row-h);
+  border-bottom:1px solid var(--line-faint);position:relative;
+}
+.entry:last-child{border-bottom:0}
+.entry:hover{background:color-mix(in srgb,var(--paper) 80%,var(--card))}
+.entry:hover .act{opacity:1}
+.entry.is-selected{background:color-mix(in srgb,var(--pulse) 5%,var(--card))}
+.entry.is-selected::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--pulse)}
+.entry > *{padding:var(--pad-cell);min-width:0}
+.entry .food{display:flex;align-items:center;gap:8px;padding-left:14px}
+.entry .food .marker{
+  width:4px;height:4px;flex:0 0 4px;background:var(--check);border-radius:1px;margin-top:1px;
+}
+.entry.is-derived-row .food .marker{background:transparent;border:1px solid var(--check)}
+.entry .fname{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto}
+.entry .fbrand{font-size:10.5px;color:var(--ink-soft);margin-left:6px;white-space:nowrap;flex:0 0 auto}
+.entry .num{text-align:right;font-family:var(--font-quant);font-variant-numeric:tabular-nums;font-size:12.5px}
+.entry .num.net{opacity:.85}
+.entry .prov{display:flex;justify-content:flex-end;padding-right:10px}
+.entry .act{opacity:0;display:flex;justify-content:center;transition:opacity .1s}
+.entry .act button{color:var(--ink-soft);font-size:12px;line-height:1}
+.entry .act button:hover{color:var(--ink)}
+.qty-btn{
+  font:12.5px/1 var(--font-quant);color:var(--ink);text-align:right;width:100%;
+  border-radius:2px;padding:3px 2px;
+}
+.qty-btn:hover{background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+.qty-input{
+  width:100%;font:12.5px/1 var(--font-quant);text-align:right;color:var(--ink);
+  border:1px solid var(--pulse);border-radius:2px;background:var(--card);padding:3px 2px;
+}
+.badge{
+  font:9.5px/1 var(--font-quant);letter-spacing:.01em;color:var(--ink-soft);
+  border:1px solid var(--line);border-radius:2px;padding:2px 4px;white-space:nowrap;
+}
+.badge.kcal-only{color:#8a5b12;border-color:color-mix(in srgb,var(--ember) 45%,var(--line));background:var(--ember-soft)}
+@media (prefers-color-scheme:dark){.badge.kcal-only{color:var(--ember)}}
+.badge.snapshot::before{content:"⌁ ";font-size:8px}
+.add-row{
+  display:flex;align-items:center;gap:8px;min-height:28px;padding:0 14px;color:var(--ink-soft);
+  font-size:11.5px;width:100%;text-align:left;border-bottom:1px solid var(--line-faint);
+}
+.add-row:hover{background:var(--paper);color:var(--ink)}
+.add-row .plus{font-family:var(--font-quant);font-size:12px}
+.add-row kbd{margin-left:auto}
+.undo-chip{
+  display:inline-flex;align-items:center;gap:8px;font-size:11px;color:var(--ink-soft);
+}
+.undo-chip button{color:var(--pulse-deep);text-decoration:underline;text-underline-offset:2px}
+
+/* ── micro strip / matrix ──────────────────────────────────── */
+.micro{border:1px solid var(--line);background:var(--card);margin-top:18px}
+.micro-strip{display:flex;align-items:center;gap:14px;padding:8px 14px;min-height:40px;flex-wrap:wrap}
+.micro-strip .ms-text{font-size:11.5px;color:var(--ink-soft)}
+.micro-strip .ms-text b{color:var(--ink);font-weight:500}
+.micro-cells{display:flex;gap:2px;align-items:flex-end;height:18px}
+.micro-cells i{
+  width:3px;height:100%;background:var(--pulse);opacity:.75;display:block;position:relative;
+}
+.micro-cells i.low{background:var(--ink-soft);opacity:.45}
+.micro-cells i.none{background-image:var(--hatch);background-color:transparent;opacity:1;outline:1px solid var(--line-faint)}
+.micro-strip .ms-expand{margin-left:auto;font-size:10.5px;color:var(--ink-soft)}
+.micro-strip .ms-expand:hover{color:var(--pulse-deep)}
+.micro-matrix{border-top:1px solid var(--line-faint);padding:12px 14px 14px;display:grid;gap:12px}
+.mm-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.mm-head .mono-label{letter-spacing:.1em}
+.mm-head .soft{font-size:10.5px}
+.mm-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 22px}
+.mm-row{display:grid;grid-template-columns:1fr 56px 44px;align-items:center;gap:8px;height:22px;font-size:11px}
+.mm-row .mm-name{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mm-row .mm-val{text-align:right;font-family:var(--font-quant);font-variant-numeric:tabular-nums;color:var(--ink-soft)}
+.mm-row .mm-dv{text-align:right;font-family:var(--font-quant);font-size:10.5px;color:var(--check);position:relative;padding-bottom:3px}
+.mm-row .mm-dv::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--line-faint)}
+.mm-row .mm-dv > b{position:absolute;left:0;bottom:0;height:2px;background:var(--pulse);z-index:1}
+.mm-row.is-none .mm-val,.mm-row.is-none .mm-dv{background-image:var(--hatch);color:var(--check)}
+.mm-foot{display:flex;justify-content:space-between;font-size:10.5px;color:var(--check)}
+
+/* ── inspector ─────────────────────────────────────────────── */
+.inspector{border-left:1px solid var(--line);background:var(--card);overflow:auto;display:flex;flex-direction:column}
+.insp-head{
+  display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 14px;
+  border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card);z-index:3;
+}
+.insp-head .mono-label{letter-spacing:.12em}
+.insp-section{padding:11px 16px;border-bottom:1px solid var(--line-faint)}
+.insp-eyebrow{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--check);margin-bottom:5px}
+.insp-title{font-family:var(--font-display);font-size:16px;line-height:1.25;font-weight:400}
+.insp-meta{font-size:11px;color:var(--ink-soft);margin-top:4px;line-height:1.5}
+.insp-meta .q{font-size:11px}
+.vector{display:grid;gap:0;margin:2px 0 0}
+.vector-row{
+  display:grid;grid-template-columns:1fr 64px 18px;align-items:baseline;gap:6px;
+  padding:5px 0;border-bottom:1px solid var(--line-faint);font-size:11.5px;
+}
+.vector-row:last-child{border-bottom:0}
+.vector-row .vk{color:var(--ink-soft)}
+.vector-row .vv{text-align:right;font:13px/1 var(--font-quant);font-variant-numeric:tabular-nums}
+.vector-row .vu{font-size:9.5px;color:var(--check);font-family:var(--font-quant)}
+.vector-row.is-derived .vk{text-decoration:underline dotted;text-underline-offset:3px}
+.vector-row.is-derived .vv{opacity:.85}
+.vector-row.is-derived .vk::after{content:" ·";color:var(--check)}
+.share{display:flex;align-items:center;gap:8px;font-size:10.5px;color:var(--ink-soft);margin-top:4px}
+.share-bar{flex:1;height:2px;background:var(--line-faint);position:relative}
+.share-bar > i{position:absolute;inset:0 auto 0 0;background:var(--ink-soft);opacity:.55}
+.insp-note{font-size:10.5px;color:var(--check);line-height:1.5}
+.insp-list{display:grid;gap:1px;margin-top:2px}
+.insp-list li{display:flex;justify-content:space-between;gap:10px;font-size:11.5px;padding:4px 6px;margin:0 -6px;border-radius:2px}
+.insp-list li:hover{background:var(--paper)}
+.insp-list li .q{color:var(--ink-soft)}
+.insp-list li.is-current{color:var(--ink);font-weight:500}
+.insp-list li.is-current .q{color:var(--ink)}
+.insp-list li.is-current::after{content:"in use";font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--check);align-self:center}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+.btn{
+  font-size:11.5px;padding:5px 10px;border:1px solid var(--line);border-radius:2px;background:var(--card);
+  color:var(--ink);display:inline-flex;align-items:center;gap:6px;
+}
+.btn:hover{border-color:var(--check);background:var(--paper)}
+.btn.primary{background:var(--pulse-deep);border-color:var(--pulse-deep);color:#fff}
+.btn.primary:hover{background:var(--pulse);border-color:var(--pulse)}
+.btn.danger:hover{border-color:var(--rose);color:var(--rose)}
+.btn kbd{border-color:color-mix(in srgb,currentColor 20%,transparent);background:transparent;color:inherit;opacity:.7}
+
+/* ── command palette ───────────────────────────────────────── */
+.palette-wrap{
+  position:fixed;inset:0;background:rgb(20 30 28 / .22);z-index:100;display:none;
+  padding-top:96px;justify-content:center;align-items:flex-start;
+}
+.palette-wrap.is-open{display:flex}
+.palette{
+  width:620px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow-pop);
+  border-radius:3px;overflow:hidden;
+}
+.palette-input-row{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.palette-input-row .mono-label{letter-spacing:.1em}
+.palette-input{
+  flex:1;border:0;background:none;font:14px/1.4 var(--font-body);color:var(--ink);outline:none;
+}
+.palette-input::placeholder{color:var(--check)}
+.palette-scope{font-size:10px;color:var(--ink-soft);border:1px solid var(--line);border-radius:2px;padding:2px 5px}
+.palette-group{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--check);padding:9px 14px 5px;display:flex;justify-content:space-between}
+.palette-row{
+  display:grid;grid-template-columns:1fr 44px 34px 34px 34px 40px;align-items:center;gap:4px;
+  padding:5px 14px;font-size:12px;cursor:pointer;
+}
+.palette-row .pr-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.palette-row .pr-name small{color:var(--ink-soft);font-size:10.5px;margin-left:6px}
+.palette-row .q{text-align:right;font-size:11.5px;color:var(--ink)}
+.palette-row .q.net{opacity:.8}
+.palette-row:hover{background:var(--paper)}
+.palette-row.is-active{background:color-mix(in srgb,var(--pulse) 8%,var(--card));box-shadow:inset 2px 0 0 var(--pulse)}
+.palette-foot{
+  display:flex;gap:14px;align-items:center;padding:8px 14px;border-top:1px solid var(--line);
+  font-size:10.5px;color:var(--ink-soft);background:color-mix(in srgb,var(--paper) 60%,var(--card));
+}
+.palette-foot .hint{display:inline-flex;align-items:center;gap:5px}
+.palette-foot .spacer{flex:1}
+
+/* ── toast / footer ────────────────────────────────────────── */
+.toast{
+  position:fixed;bottom:18px;left:50%;transform:translateX(-50%) translateY(6px);
+  background:var(--ink);color:var(--paper);font-size:11.5px;padding:7px 12px;border-radius:2px;
+  opacity:0;pointer-events:none;transition:opacity .14s,transform .14s;z-index:120;
+  display:flex;align-items:center;gap:10px;
+}
+.toast.is-on{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast button{color:var(--paper);opacity:.7;text-decoration:underline;text-underline-offset:2px}
+.toast button:hover{opacity:1}
+.mock-note{
+  margin:22px auto 0;max-width:1180px;display:flex;justify-content:space-between;gap:16px;
+  font-size:10.5px;color:var(--check);border-top:1px solid var(--line-faint);padding-top:10px;
+}
+.mock-note .ph-sample{border-bottom:1px dotted var(--check)}
+/* page: check-in */
+.state-switch{display:inline-flex;border:1px solid var(--line);border-radius:2px;overflow:hidden;background:var(--card)}
+.ss-btn{font-size:10px;letter-spacing:.06em;padding:4px 8px;color:var(--ink-soft)}
+.ss-btn + .ss-btn{border-left:1px solid var(--line)}
+.ss-btn:hover{background:var(--paper);color:var(--ink)}
+.ss-btn.is-on{background:var(--ink);color:var(--card)}
+
+body[data-state="insufficient"] .evidence-proposed{display:none}
+body:not([data-state="insufficient"]) .evidence-insufficient{display:none}
+
+.ev-section{padding:16px 0 4px;border-top:1px solid var(--line)}
+.ev-section:first-child{border-top:0;padding-top:2px}
+.ev-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:10px}
+.ev-head .mono-label{font-size:9.5px;letter-spacing:.12em;color:var(--ink-soft)}
+.ev-head .soft{font-size:10.5px}
+
+.adh{display:grid;gap:0}
+.adh-row{
+  display:grid;grid-template-columns:76px minmax(120px,1fr) 66px 58px 74px;
+  align-items:center;gap:12px;height:28px;border-bottom:1px solid var(--line-faint);
+}
+.adh-row.adh-thead{height:22px;border-bottom:1px solid var(--line);font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--check)}
+.adh-row:last-child{border-bottom:0}
+.adh-row .a-day{font:11.5px/1 var(--font-quant);color:var(--ink)}
+.adh-row .a-val{text-align:right;font-size:11.5px;color:var(--ink)}
+.adh-row .a-plan{text-align:right;font-size:11px;color:var(--check)}
+.adh-row .a-delta{text-align:right;font-size:11px;color:var(--ink-soft)}
+.adh-row .a-delta.under{color:var(--ink-soft)}
+.adh-row .a-delta.over{color:var(--ember)}
+.adh-thead .a-val,.adh-thead .a-plan,.adh-thead .a-delta{font-size:9px;color:var(--check)}
+.adh-row:hover{background:color-mix(in srgb,var(--paper) 70%,var(--card))}
+
+.a-bar{position:relative;height:8px;background:var(--line-faint)}
+.a-bar::after{content:"";position:absolute;right:0;top:-2px;bottom:-2px;width:1px;background:var(--check);opacity:.7}
+.a-bar i{position:absolute;inset:0 auto 0 0;display:block;background:var(--pulse);opacity:.85}
+.a-bar i.under{background:var(--ink-soft);opacity:.45}
+.a-bar i.over{background:var(--ember);opacity:.9}
+.a-bar i.ok{background:var(--pulse);opacity:.95}
+.a-bar i.none{width:100%;background-image:var(--hatch);background-color:transparent;opacity:1}
+.adh-row.is-missing .a-day,.adh-row.is-missing .a-val,.adh-row.is-missing .a-delta{color:var(--check)}
+.adh-row.is-missing .a-val{font-size:11px}
+.adh-tight .adh-row{height:26px}
+
+.ev-foot{display:flex;justify-content:space-between;gap:18px;font-size:10px;color:var(--check);padding:8px 0 0}
+.ev-foot b{color:var(--ink-soft);font-weight:500}
+.ev-note{font-size:10.5px;color:var(--ink-soft);line-height:1.6;max-width:64ch}
+
+.chart{position:relative;padding-left:32px;margin-top:2px}
+.chart-y{position:absolute;left:0;top:0;right:0;height:108px;pointer-events:none}
+.chart-y span{position:absolute;right:calc(100% - 28px);transform:translateY(-50%);font:9px/1 var(--font-quant);color:var(--check)}
+.chart-y span:nth-child(1){top:13%}
+.chart-y span:nth-child(2){top:50%}
+.chart-y span:nth-child(3){top:87%}
+.chart-svg{display:block;width:100%;height:108px}
+.chart-svg .g{stroke:var(--line-faint);stroke-width:1}
+.chart-svg .raw{fill:none;stroke:var(--ink-soft);stroke-width:1;opacity:.2}
+.chart-svg .trend{fill:none;stroke:var(--pulse);stroke-width:2;stroke-linejoin:round}
+.chart-svg .pt{fill:var(--pulse)}
+.chart-x{display:flex;justify-content:space-between;padding-left:32px;margin-top:4px;font:9.5px/1 var(--font-quant);color:var(--check)}
+
+.ee-figure{font-size:13px;margin:2px 0 6px;display:flex;align-items:baseline;gap:8px}
+.ee-figure b{font-size:24px;line-height:1;font-weight:400;letter-spacing:-.02em}
+
+.ev-actions{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
+.ev-actions-note{font-size:10.5px;color:var(--check);margin-left:auto}
+
+/* proposal pane */
+.prop-title{font-family:var(--font-display);font-size:18px;font-weight:400;line-height:1.25;margin-top:2px}
+.delta{margin-top:2px}
+.d-row{display:grid;grid-template-columns:1fr 52px 14px 52px 52px;align-items:baseline;gap:4px;
+  padding:3px 0;border-bottom:1px solid var(--line-faint);font-size:11.5px}
+.d-row:last-child{border-bottom:0}
+.d-row.d-head{font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--check);border-bottom:1px solid var(--line);padding-bottom:3px}
+.d-head span:nth-child(2),.d-head span:nth-child(4),.d-head span:nth-child(5){text-align:right}
+.d-k{color:var(--ink)}
+.d-k.derived-k{text-decoration:underline dotted;text-underline-offset:3px;color:var(--ink-soft)}
+.d-old{text-align:right;color:var(--check);font-size:11.5px}
+.d-arrow{text-align:center;color:var(--check);font-size:10px}
+.d-new{text-align:right;font-size:12.5px;color:var(--ink)}
+.d-d{text-align:right;font-size:11.5px;color:var(--check)}
+.d-d.down{color:var(--pulse-deep)}
+
+.guard{display:grid;gap:0;margin-top:2px}
+.guard li{display:grid;grid-template-columns:16px 1fr auto;gap:8px;align-items:baseline;
+  padding:3px 0;border-bottom:1px solid var(--line-faint);font-size:11px;color:var(--ink-soft)}
+.guard li:last-child{border-bottom:0}
+.guard .g{font-size:10px;color:var(--pulse)}
+.guard .g.clamp{color:var(--ember)}
+.guard .g-v{font-size:10.5px;color:var(--ink)}
+.guard li.is-clamped{background:color-mix(in srgb,var(--ember) 7%,transparent);box-shadow:inset 2px 0 0 var(--ember)}
+.guard li.is-clamped .g-v{color:var(--ember)}
+
+.prop-quote{font-family:var(--font-display);font-size:13px;line-height:1.62;color:var(--ink)}
+
+.prop-actions{margin-top:auto;position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line);
+  padding:12px 16px;display:grid;gap:9px}
+.action-row{display:flex;gap:6px}
+.action-row .btn{flex:0 0 auto}
+.action-row .btn.primary{flex:1;justify-content:center}
+.action-row .btn:disabled{opacity:.45;cursor:not-allowed}
+
+.decision{margin:0 16px 0;padding:8px 12px;border:1px solid var(--line);border-left:2px solid var(--pulse);
+  background:color-mix(in srgb,var(--pulse) 5%,var(--card));display:grid;gap:4px}
+.decision[hidden]{display:none}
+.decision p{font-size:11.5px;line-height:1.55}
+.decision.is-declined{border-left-color:var(--ember);background:color-mix(in srgb,var(--ember) 6%,var(--card))}
+.decision .mono-label{font-size:9px;letter-spacing:.12em}
+
+.prop-declining{margin:0 16px;padding:12px 0 0;border-top:1px dashed var(--line);display:grid;gap:7px}
+.prop-declining[hidden]{display:none}
+.reason-input{border:1px solid var(--line);border-radius:2px;padding:6px 8px;font:12px/1.4 var(--font-body);
+  color:var(--ink);background:var(--paper)}
+.reason-input:focus{outline:2px solid var(--pulse);outline-offset:1px;border-color:var(--pulse)}
+.decline-btns{display:flex;gap:6px}
+
+.gate{display:grid;gap:6px}
+.gate-top{display:flex;justify-content:space-between;align-items:baseline;font-size:12px}
+.gate-top b{font-weight:500}
+.gate-bar{position:relative;height:4px;background:var(--line-faint)}
+.gate-bar i{position:absolute;inset:0 auto 0 0;background:var(--ember);opacity:.75}
+.gate-tick{position:absolute;top:-4px;bottom:-4px;width:1px;background:var(--ink-soft)}
+.gate-legend{display:flex;justify-content:space-between;font-size:9.5px;color:var(--check)}
+
+.unblock li{display:grid;grid-template-columns:30px 1fr;gap:8px;padding:6px 0;border-bottom:1px solid var(--line-faint);font-size:11px;color:var(--ink-soft);line-height:1.5}
+.unblock li:last-child{border-bottom:0}
+.ub-k{font:9px/1.6 var(--font-quant);letter-spacing:.08em;text-transform:uppercase;color:var(--check)}
+.decided-line{font-size:11.5px;color:var(--ink-soft);line-height:1.55;border-left:2px solid var(--line);padding-left:9px}
+.decided-line[hidden]{display:none}
+.action-row[hidden]{display:none}
+</style>
+</head>
+<body class="app">
+  <a href="#main" class="skip" style="position:absolute;left:-9999px">Skip to content</a>
+  <div class="app">
+
+    <header class="topbar">
+      <a class="brand" href="web-gallery.html"><span class="mark" aria-hidden="true">◆</span>HealthForge</a>
+      <div class="period">
+        <button class="stepper" aria-label="Previous week">‹</button>
+        <span class="period-label">Mon 1 – Sun 7 Dec</span>
+        <button class="stepper" aria-label="Next week">›</button>
+        <button class="btn-today">today</button>
+      </div>
+      <button class="palette-trigger" id="paletteOpen" aria-haspopup="dialog">
+        <span aria-hidden="true">⌘K</span><span>Search or command</span>
+        <span class="keys"><kbd>/</kbd></span>
+      </button>
+      <span class="spacer"></span>
+      <span class="plan-chip">wk 3 · <b>Cut, −0.5 kg/wk</b> · keto</span>
+      <div class="topbar-icons">
+        <button class="icon-btn" aria-label="Toggle appearance">◐</button>
+        <a class="icon-btn" href="#settings" aria-label="Settings">⚙</a>
+      </div>
+    </header>
+    <div class="body">
+
+    <nav class="rail" aria-label="Primary">
+      <p class="rail-group">Ledger</p>
+      <a class="rail-item" href="web-ledger-home.html">Ledger<span class="ri-key">g l</span></a>
+      <div class="rail-meter" aria-hidden="true">
+        <span class="rail-hair"><i style="width:91%"></i></span>
+        <span class="rail-hair-note">188 kcal left today</span>
+      </div>
+      <p class="rail-group" style="padding-top:14px">Programme</p>
+      <a class="rail-item" href="web-plan-grid.html">Plan<span class="ri-key">g p</span></a>
+      <a class="rail-item" href="web-plan-grid.html#training">Training<span class="ri-key">g t</span></a>
+      <a class="rail-item" href="web-plan-grid.html#body">Body<span class="ri-key">g b</span></a>
+      <a class="rail-item" href="web-plan-grid.html#recipes">Recipes<span class="badge" aria-label="3 recipes need mapping">3</span></a>
+      <a class="rail-item is-active" href="web-check-in.html" aria-current=page>Check-in<span class="dot-health" aria-label="proposal pending" style="background:var(--ember);box-shadow:0 0 0 3px color-mix(in srgb,var(--ember) 16%,transparent)"></span></a>
+      <div class="rail-spacer"></div>
+      <div class="rail-ambient">
+        <div class="amb-row amb-k" style="display:block">Ambient</div>
+        <div>
+          <div class="amb-row"><span class="soft">Fast</span><span class="q"><i>16:42</i> / 18 h</span></div>
+          <div class="amb-bar"><i style="width:93%"></i></div>
+          <div class="amb-link" style="margin-top:6px"><span>next meal 18:30</span><span>end fast</span></div>
+        </div>
+        <a class="amb-link" href="#water"><span>Water</span><span class="q">1.5 / 2.5 L</span></a>
+        <a class="amb-link" href="#plan"><span>Plan</span><span class="q" style="color:var(--ink)">wk 3 · keto</span></a>
+      </div>
+      <div class="rail-ambient" style="border-top:0;padding-top:0">
+        <a class="rail-item" href="#settings" style="padding-left:0;height:26px">Settings<span class="ri-key">g s</span></a>
+        <a class="rail-item" href="#sources" style="padding-left:0;height:26px">
+          <span class="health"><span class="dot-health"></span>Sources</span>
+          <span class="ri-key" style="opacity:1">local + live</span>
+        </a>
+      </div>
+      <div class="rail-foot"><a href="web-gallery.html">mockup index</a><a href="#keys" aria-label="Keyboard shortcuts">?</a></div>
+    </nav>
+    <main class="canvas" id="main" tabindex="-1">
+      <div class="canvas-inner">
+        <header class="page-head">
+          <div>
+            <p class="mono-label" style="margin-bottom:5px">Check-in · wk 3 → wk 4</p>
+            <h1 class="page-title">Window 1 – 7 Dec</h1>
+            <p class="page-sub">5 of 7 days logged · 7 weigh-ins · expenditure measured, not estimated</p>
+          </div>
+          <div class="ph-right">
+            <span class="mono-label" title="Mockup control — in the app this follows the proposal's lifecycle, not a toggle">mockup state</span>
+            <div class="state-switch" role="group" aria-label="Proposal state">
+              <button class="ss-btn is-on" data-state="proposed" aria-pressed="true">proposed</button>
+              <button class="ss-btn" data-state="declined" aria-pressed="false">declined</button>
+              <button class="ss-btn" data-state="insufficient" aria-pressed="false">insufficient</button>
+            </div>
+          </div>
+        </header>
+
+        <div class="evidence-proposed">
+          <section class="ev-section" aria-labelledby="adh-h">
+            <div class="ev-head">
+              <h2 id="adh-h" class="mono-label">Adherence · plan 2,210 kcal/day</h2>
+              <span class="soft">completeness 5 / 7 days (71%) · gate 80%</span>
+            </div>
+            <ol class="adh">
+              <li class="adh-row adh-thead" aria-hidden="true">
+                <span>Day</span><span class="a-bar-h"></span><span class="a-val">Intake</span><span class="a-plan">Plan</span><span class="a-delta">Δ</span>
+              </li>
+              <li class="adh-row">
+                <span class="a-day">Mon 1</span>
+                <span class="a-bar"><i class="under" style="width:97%"></i></span>
+                <span class="a-val q">2,140</span><span class="a-plan q">2,210</span><span class="a-delta q under">−70</span>
+              </li>
+              <li class="adh-row">
+                <span class="a-day">Tue 2</span>
+                <span class="a-bar"><i class="over" style="width:100%"></i></span>
+                <span class="a-val q">2,410</span><span class="a-plan q">2,210</span><span class="a-delta q over">+200</span>
+              </li>
+              <li class="adh-row">
+                <span class="a-day">Wed 3</span>
+                <span class="a-bar"><i class="under" style="width:91%"></i></span>
+                <span class="a-val q">2,022</span><span class="a-plan q">2,210</span><span class="a-delta q under">−188</span>
+              </li>
+              <li class="adh-row is-missing">
+                <span class="a-day">Thu 4</span>
+                <span class="a-bar"><i class="none"></i></span>
+                <span class="a-val q">—</span><span class="a-plan q">2,210</span><span class="a-delta q">not logged</span>
+              </li>
+              <li class="adh-row">
+                <span class="a-day">Fri 5</span>
+                <span class="a-bar"><i class="under" style="width:85%"></i></span>
+                <span class="a-val q">1,868</span><span class="a-plan q">2,210</span><span class="a-delta q under">−342</span>
+              </li>
+              <li class="adh-row">
+                <span class="a-day">Sat 6</span>
+                <span class="a-bar"><i class="ok" style="width:100%"></i></span>
+                <span class="a-val q">2,320</span><span class="a-plan q">2,320</span><span class="a-delta q">0</span>
+              </li>
+              <li class="adh-row is-missing">
+                <span class="a-day">Sun 7</span>
+                <span class="a-bar"><i class="none"></i></span>
+                <span class="a-val q">—</span><span class="a-plan q">2,320</span><span class="a-delta q">not logged</span>
+              </li>
+            </ol>
+            <div class="ev-foot">
+              <span>mean intake on logged days <b class="q">2,152</b> · 2 days are unknown, not zero</span>
+              <span>bars are scaled to each day's plan; the tick is the target</span>
+            </div>
+          </section>
+
+          <section class="ev-section" aria-labelledby="wt-h">
+            <div class="ev-head">
+              <h2 id="wt-h" class="mono-label">Weight trend</h2>
+              <span class="q" style="font-size:12px">78.4 → 78.1 kg &nbsp;<b style="color:var(--pulse-deep)">−0.43 kg/wk</b></span>
+            </div>
+            <div class="chart">
+              <div class="chart-y"><span>78.5</span><span>78.2</span><span>77.9</span></div>
+              <svg class="chart-svg" viewBox="0 0 460 108" preserveAspectRatio="none" role="img"
+                   aria-label="Weight from 78.4 kg on 24 November to 78.1 kg on 30 November; trend minus 0.43 kg per week">
+                <line x1="0" y1="14" x2="460" y2="14" class="g"/>
+                <line x1="0" y1="54" x2="460" y2="54" class="g"/>
+                <line x1="0" y1="94" x2="460" y2="94" class="g"/>
+                <polyline class="raw" points="12,40 60,34 104,52 150,44 196,60 240,50 286,66 330,58 376,72 420,64 452,70"/>
+                <polyline class="trend" points="12,38 150,50 286,62 452,74"/>
+                <circle cx="452" cy="74" r="2.6" class="pt"/>
+              </svg>
+            </div>
+            <div class="chart-x"><span>1 Dec</span><span>4 Dec</span><span>7 Dec</span></div>
+            <div class="ev-foot">
+              <span>raw scale readings at 20% · trend is a 14-day regression, not a moving average of two points</span>
+              <span>7 of 7 weigh-ins</span>
+            </div>
+          </section>
+
+          <section class="ev-section" aria-labelledby="ee-h">
+            <div class="ev-head">
+              <h2 id="ee-h" class="mono-label">Expenditure</h2>
+              <span class="soft">confidence medium</span>
+            </div>
+            <p class="ee-figure"><b class="q">2,610</b> <span class="soft">kcal/day</span> <span class="q soft">± 120 (2,490 – 2,730)</span></p>
+            <p class="ev-note">
+              measured from intake and weight change over the window · 6 of 14 days complete ·
+              the ± is the model's interval, not a rounding error
+            </p>
+            <div class="ev-foot">
+              <span>formula: intake − (Δweight × 7,700 / days)</span>
+              <span>source: <span class="badge">measured</span> not <span class="badge">formula</span></span>
+            </div>
+          </section>
+
+          <div class="ev-actions">
+            <button class="btn" data-toast="Days marked time off are excluded from the gate, not counted as zero">mark time off</button>
+            <button class="btn" data-toast="Opens the two unlogged days in the ledger · Thu 27, Sat 29">log the 2 missing days</button>
+            <span class="ev-actions-note">evidence is read-only · nothing here changes the plan</span>
+          </div>
+        </div>
+
+        <div class="evidence-insufficient">
+          <section class="ev-section" aria-labelledby="reg-h">
+            <div class="ev-head">
+              <h2 id="reg-h" class="mono-label">Window register · 1 – 7 Dec</h2>
+              <span class="soft">4 of 7 days logged (57%) · gate 80%</span>
+            </div>
+            <ol class="adh adh-tight">
+              <li class="adh-row adh-thead" aria-hidden="true"><span>Day</span><span class="a-bar-h"></span><span class="a-val">Intake</span><span class="a-plan">Plan</span><span class="a-delta">Δ</span></li><li class="adh-row"><span class="a-day">Mon 1</span><span class="a-bar"><i class="under" style="width:97%"></i></span><span class="a-val q">2,140</span><span class="a-plan q">2,210</span><span class="a-delta q under">−70</span></li><li class="adh-row is-missing"><span class="a-day">Tue 2</span><span class="a-bar"><i class="none"></i></span><span class="a-val q">—</span><span class="a-plan q">2,210</span><span class="a-delta q">not logged</span></li><li class="adh-row"><span class="a-day">Wed 3</span><span class="a-bar"><i class="under" style="width:91%"></i></span><span class="a-val q">2,022</span><span class="a-plan q">2,210</span><span class="a-delta q under">−188</span></li><li class="adh-row is-missing"><span class="a-day">Thu 4</span><span class="a-bar"><i class="none"></i></span><span class="a-val q">—</span><span class="a-plan q">2,210</span><span class="a-delta q">not logged</span></li><li class="adh-row is-missing"><span class="a-day">Fri 5</span><span class="a-bar"><i class="none"></i></span><span class="a-val q">—</span><span class="a-plan q">2,210</span><span class="a-delta q">not logged</span></li><li class="adh-row"><span class="a-day">Sat 6</span><span class="a-bar"><i class="ok" style="width:100%"></i></span><span class="a-val q">2,320</span><span class="a-plan q">2,320</span><span class="a-delta q ok">0</span></li><li class="adh-row"><span class="a-day">Sun 7</span><span class="a-bar"><i class="under" style="width:85%"></i></span><span class="a-val q">1,980</span><span class="a-plan q">2,320</span><span class="a-delta q under">−340</span></li>
+            </ol>
+            <div class="ev-foot">
+              <span>the engine sees 4 days · a rate estimate from 4 days is noise wearing a number's clothes</span>
+              <span><span class="hatch-key"></span> hatched = no entry, no inference</span>
+            </div>
+          </section>
+          <div class="ev-actions">
+            <button class="btn" data-toast="Days marked time off are excluded from the gate, not counted as zero">mark time off</button>
+            <span class="ev-actions-note">marking time off can clear the gate without inventing intake</span>
+          </div>
+        </div>
+
+        <div class="mock-note">
+          <span>Check-in for week 3 → 4 · evidence left, decision right · nothing scrolls at 1440 × 900</span>
+          <span><span class="ph-sample">dotted copy</span> = placeholder wording, layout real</span>
+        </div>
+      </div>
+
+    </main>
+    <aside class="inspector" aria-label="Inspector">
+      <div class="insp-head">
+        <span class="mono-label">Inspector · proposal</span>
+        <button class="ghost-btn" aria-label="Hide inspector">⌘.</button>
+      </div>
+
+      <div id="paneProposal">
+        <div class="insp-section">
+          <p class="insp-eyebrow">proposed · wk 4 of 6</p>
+          <h2 class="prop-title">“Cut, −0.5 kg/wk”</h2>
+          <p class="insp-meta">
+            <span class="q">chk_2026_12_07_a</span> · engine v0.9.2<br>
+            proposed 7 Dec 20:12 · expires 10 Dec 23:59
+          </p>
+        </div>
+
+        <div class="decision" id="decision" hidden>
+          <span class="mono-label" id="decisionKind">Decision</span>
+          <p id="decisionText"></p>
+        </div>
+
+        <div class="insp-section">
+          <p class="insp-eyebrow">Vector · vs the running plan</p>
+          <div class="delta">
+            <div class="d-row d-head" aria-hidden="true"><span>Field</span><span>now</span><span></span><span>wk 4</span><span>Δ</span></div>
+            <div class="d-row"><span class="d-k">kcal</span><span class="q d-old">2,210</span><span class="d-arrow">→</span><span class="q d-new">2,030</span><span class="q d-d down">−180</span></div>
+            <div class="d-row"><span class="d-k">Protein</span><span class="q d-old">150</span><span class="d-arrow">→</span><span class="q d-new">150</span><span class="q d-d">0</span></div>
+            <div class="d-row"><span class="d-k">Carbs</span><span class="q d-old">54</span><span class="d-arrow">→</span><span class="q d-new">44</span><span class="q d-d down">−10</span></div>
+            <div class="d-row"><span class="d-k">Fiber</span><span class="q d-old">32</span><span class="d-arrow">→</span><span class="q d-new">28</span><span class="q d-d down">−4</span></div>
+            <div class="d-row"><span class="d-k derived-k">net carbs</span><span class="q d-old">22</span><span class="d-arrow">→</span><span class="q d-new">16</span><span class="q d-d down">−6</span></div>
+            <div class="d-row"><span class="d-k">Fat</span><span class="q d-old">154</span><span class="d-arrow">→</span><span class="q d-new">139</span><span class="q d-d down">−15</span></div>
+          </div>
+        </div>
+
+        <div class="insp-section">
+          <p class="insp-eyebrow">Guardrails · all five evaluated</p>
+          <ul class="guard">
+            <li><span class="g ok">✓</span><span>change ≤ 300 kcal</span><span class="q g-v">−180</span></li>
+            <li><span class="g ok">✓</span><span>intake floor 1,600</span><span class="q g-v">2,030</span></li>
+            <li class="is-clamped"><span class="g clamp">↑</span><span>protein floor 150 g</span><span class="q g-v">146 → 150</span></li>
+            <li><span class="g ok">✓</span><span>net carbs ≤ 30 g/day</span><span class="q g-v">16</span></li>
+            <li><span class="g ok">✓</span><span>rate ≤ 1.0 %/wk</span><span class="q g-v">−0.52 kg</span></li>
+          </ul>
+          <p class="insp-note" style="margin-top:8px">
+            The protein line bound and is shown bound: the engine wanted 146, the floor raised it to 150.
+          </p>
+        </div>
+
+        <div class="insp-section">
+          <p class="insp-eyebrow">Rationale</p>
+          <p class="prop-quote">
+            “Intake averaged 2,152 and weight fell 0.43 kg/wk; expenditure reads 2,610, so −180 holds the rate
+            at −0.5 and takes the whole cut from fat.”
+          </p>
+          <p class="rationale-meta">sample copy <sup class="ph">ph</sup> · grams rounded to whole units, the kcal delta is authoritative</p>
+        </div>
+
+        <div class="prop-declining" id="declineForm" hidden>
+          <label class="mono-label" for="reason">Reason · stored on the decision, quoted in week history</label>
+          <input id="reason" class="reason-input" placeholder="one line — e.g. “travel, two days unlogged”" autocomplete="off">
+          <div class="decline-btns">
+            <button class="btn primary" id="confirmDecline">record decline</button>
+            <button class="btn" id="cancelDecline">cancel</button>
+          </div>
+          <p class="insp-note">Declining is a recorded judgement, not a cancel — it is what makes next week's proposal better.</p>
+        </div>
+
+        <div class="prop-actions" id="propActions">
+          <div class="action-row" id="actionRow">
+            <button class="btn primary" id="acceptBtn">accept <kbd>⏎</kbd></button>
+            <button class="btn" id="declineBtn">decline…</button>
+            <button class="btn" id="editBtn">edit</button>
+          </div>
+          <p class="decided-line" id="decidedLine" hidden></p>
+          <p class="insp-note" id="actionNote">
+            Accepting writes the plan and archives wk 3. The action is idempotent: a second client acting on
+            the same proposal is a no-op, not a second plan.
+          </p>
+        </div>
+      </div>
+
+      <div id="paneInsufficient" hidden>
+        <div class="insp-section">
+          <p class="insp-eyebrow">blocked · no proposal</p>
+          <h2 class="prop-title">Not enough data this week</h2>
+          <p class="insp-meta">the engine ran and refused · 7 Dec 20:12</p>
+        </div>
+        <div class="insp-section">
+          <div class="gate">
+            <div class="gate-top"><span class="q"><b>4</b> of 7 days logged</span><span class="q soft">57%</span></div>
+            <div class="gate-bar"><i style="width:57%"></i><span class="gate-tick" style="left:80%"></span></div>
+            <div class="gate-legend"><span>gate 80%</span><span>3 days unaccounted</span></div>
+          </div>
+          <p class="insp-note" style="margin-top:10px">
+            A rate computed from four days would be a guess with two decimal places. The plan stays at
+            2,210 until there is something to decide on.          </p>
+        </div>
+        <div class="insp-section">
+          <p class="insp-eyebrow">What would unblock it</p>
+          <ul class="unblock">
+            <li><span class="ub-k">log</span><span>any 2 of the 3 missing days → 6 / 7 passes the gate</span></li>
+            <li><span class="ub-k">or</span><span>mark them as time off → excluded from the denominator, not counted as zero</span></li>
+          </ul>
+        </div>
+        <div class="prop-actions">
+          <div class="action-row">
+            <button class="btn primary" data-toast="Opens Thu 27 in the ledger · the ledger is the only place evidence is entered">log missing days</button>
+            <button class="btn" data-toast="Time off is excluded from the gate, never counted as a zero-intake day">mark time off</button>
+          </div>
+          <p class="insp-note">The refusal is a designed state. It is the screen that proves the other screens aren't inventing numbers.</p>
+        </div>
+      </div></aside>
+    </div>
+  </div>
+
+  <div class="palette-wrap" id="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+    <div class="palette">
+      <div class="palette-input-row">
+        <span class="mono-label">⌘K</span>
+        <input class="palette-input" id="paletteInput" placeholder="Search foods, or type a command — “log 200g ribeye to lunch”"
+               role="combobox" aria-expanded="true" aria-controls="paletteList" aria-activedescendant="pal-0" autocomplete="off">
+        <span class="palette-scope" id="paletteScope">slot · dinner</span>
+      </div>
+      <div id="paletteList" role="listbox" aria-label="Results">
+        <p class="palette-group"><span>Local · 4 results · 0 ms</span><span>cache 4,212 foods</span></p>
+        <div class="palette-row is-active" id="pal-0" role="option" aria-selected="true" data-name="Ribeye steak, grilled" data-kcal="500" data-p="50" data-c="0" data-f="0" data-net="0" data-fat="33">
+          <span class="pr-name">Ribeye steak, grilled <small>beef, choice</small></span>
+          <span class="q">500</span><span class="q">50</span><span class="q">0</span><span class="q net">0</span><span class="q">33</span>
+        </div>
+        <div class="palette-row" id="pal-1" role="option" aria-selected="false" data-name="Ground beef, 80/20" data-kcal="284" data-p="18" data-c="0" data-f="0" data-net="0" data-fat="23">
+          <span class="pr-name">Ground beef, 80/20 <small>per 100 g</small></span>
+          <span class="q">284</span><span class="q">18</span><span class="q">0</span><span class="q net">0</span><span class="q">23</span>
+        </div>
+        <div class="palette-row" id="pal-2" role="option" aria-selected="false" data-name="Cauliflower rice" data-kcal="25" data-p="2" data-c="5" data-f="2" data-net="3" data-fat="0">
+          <span class="pr-name">Cauliflower rice <small>frozen</small></span>
+          <span class="q">25</span><span class="q">2</span><span class="q">5</span><span class="q net">3</span><span class="q">0</span>
+        </div>
+        <div class="palette-row" id="pal-3" role="option" aria-selected="false" data-name="Butter, salted" data-kcal="717" data-p="1" data-c="0" data-f="0" data-net="0" data-fat="81">
+          <span class="pr-name">Butter, salted <small>per 100 g</small></span>
+          <span class="q">717</span><span class="q">1</span><span class="q">0</span><span class="q net">0</span><span class="q">81</span>
+        </div>
+        <p class="palette-group"><span>USDA · searching</span><span>live</span></p>
+        <div class="palette-row" aria-hidden="true" style="opacity:.45">
+          <span class="pr-name hatch" style="height:10px;width:210px;display:block"></span>
+          <span class="q">···</span><span class="q"></span><span class="q"></span><span class="q"></span><span class="q"></span>
+        </div>
+        <p class="palette-group"><span>OFF · unavailable</span><span>503 · local unaffected</span></p>
+      </div>
+      <div class="palette-foot">
+        <span class="hint"><kbd>⏎</kbd> log to dinner</span>
+        <span class="hint"><kbd>⌥⏎</kbd> portion</span>
+        <span class="hint"><kbd>→</kbd> inspector</span>
+        <span class="spacer"></span>
+        <span class="hint"><kbd>esc</kbd> close</span>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+  var wrap = document.getElementById('palette'), input = document.getElementById('paletteInput');
+  var rows = Array.prototype.slice.call(document.querySelectorAll('.palette-row[role=option]'));
+  var idx = 0;
+  function open(){ wrap.classList.add('is-open'); input.value=''; input.focus(); idx=0; paint(); }
+  function close(){ wrap.classList.remove('is-open'); }
+  function paint(){
+    rows.forEach(function(r,i){
+      r.classList.toggle('is-active', i===idx);
+      r.setAttribute('aria-selected', i===idx ? 'true':'false');
+    });
+    if(rows[idx]) input.setAttribute('aria-activedescendant', rows[idx].id);
+  }
+  function filtered(){
+    var q = input.value.trim().toLowerCase();
+    return rows.filter(function(r){ return !q || r.dataset.name.toLowerCase().indexOf(q) > -1; });
+  }
+  input.addEventListener('input', function(){
+    var vis = filtered();
+    rows.forEach(function(r){ r.style.display = vis.indexOf(r) > -1 ? '' : 'none'; });
+    idx = 0; paint();
+  });
+  input.addEventListener('keydown', function(e){
+    var vis = filtered();
+    if(e.key === 'ArrowDown'){ e.preventDefault(); idx = Math.min(idx+1, vis.length-1); paint(); vis[idx].scrollIntoView({block:'nearest'}); }
+    if(e.key === 'ArrowUp'){ e.preventDefault(); idx = Math.max(idx-1, 0); paint(); vis[idx].scrollIntoView({block:'nearest'}); }
+    if(e.key === 'Escape'){ close(); }
+    if(e.key === 'Enter' && vis[idx]){
+      e.preventDefault();
+      var name = vis[idx].dataset.name;
+      close();
+      toast('Logged 200 g ' + name + ' to dinner · <button>undo</button>');
+    }
+  });
+  wrap.addEventListener('mousedown', function(e){ if(e.target === wrap) close(); });
+  document.addEventListener('keydown', function(e){
+    if((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k'){ e.preventDefault(); wrap.classList.contains('is-open') ? close() : open(); }
+    if(e.key === '/' && document.activeElement.tagName !== 'INPUT'){ e.preventDefault(); open(); }
+  });
+  var opener = document.getElementById('paletteOpen');
+  if(opener) opener.addEventListener('click', open);
+  window.openPalette = open;
+})();
+
+function toast(msg){
+  var t = document.getElementById('toast');
+  t.innerHTML = msg;
+  t.classList.add('is-on');
+  clearTimeout(window.__toastT);
+  window.__toastT = setTimeout(function(){ t.classList.remove('is-on'); }, 4000);
+}
+</script>
+<script>
+(function(){
+  var stateBtns = document.querySelectorAll('.ss-btn');
+  var paneProposal = document.getElementById('paneProposal');
+  var paneInsuff = document.getElementById('paneInsufficient');
+  var decision = document.getElementById('decision');
+  var decisionKind = document.getElementById('decisionKind');
+  var decisionText = document.getElementById('decisionText');
+  var actionRow = document.getElementById('actionRow');
+  var decidedLine = document.getElementById('decidedLine');
+  var actionNote = document.getElementById('actionNote');
+  var declineForm = document.getElementById('declineForm');
+  var reason = document.getElementById('reason');
+
+  function decided(html){
+    actionRow.hidden = true;
+    decidedLine.hidden = false;
+    decidedLine.innerHTML = html;
+  }
+
+  function setState(s){
+    document.body.dataset.state = s;
+    stateBtns.forEach(function(b){
+      var on = b.dataset.state === s;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    var insufficient = s === 'insufficient';
+    paneProposal.hidden = insufficient;
+    paneInsuff.hidden = !insufficient;
+    declineForm.hidden = true;
+
+    if(s === 'declined'){
+      decision.hidden = false;
+      decision.classList.add('is-declined');
+      decisionKind.textContent = 'Decision · declined';
+      decisionText.innerHTML = 'Declined 2 Dec 18:04 by owner · reason “travel, days unlogged”.<br>' +
+        'Plan unchanged at 2,210 kcal · decision stored on <span class="q">chk_2026_12_07_a</span>.';
+      decided('Decision recorded · a declined proposal is archived, not deleted — the next one starts from it.');
+      actionNote.hidden = true;
+    } else {
+      decision.hidden = true;
+      actionRow.hidden = false;
+      decidedLine.hidden = true;
+      actionNote.hidden = false;
+      actionNote.textContent = 'Accepting writes the plan and archives wk 3. The action is idempotent: a second client acting on the same proposal is a no-op, not a second plan.';
+      actionRow.querySelectorAll('button').forEach(function(b){ b.disabled = false; });
+    }
+  }
+
+  stateBtns.forEach(function(b){
+    b.addEventListener('click', function(){ setState(b.dataset.state); });
+  });
+
+  document.getElementById('acceptBtn').addEventListener('click', function(){
+    decision.hidden = false;
+    decision.classList.remove('is-declined');
+    decisionKind.textContent = 'Decision · accepted';
+    decisionText.innerHTML = 'Plan week 4 active from Mon 8 Dec · 2,030 kcal, 150 g protein.<br>' +
+      'Recorded 7 Dec 20:22 · previous plan → completed.';
+    decided('Accepted 7 Dec 20:22 · week 4 plan written · wk 3 archived at 71% adherence.');
+    actionNote.hidden = true;
+    toast('Accepted · week 4 plan written · <button>undo</button>');
+  });
+
+  document.getElementById('declineBtn').addEventListener('click', function(){
+    declineForm.hidden = !declineForm.hidden;
+    if(!declineForm.hidden) reason.focus();
+  });
+  document.getElementById('cancelDecline').addEventListener('click', function(){
+    declineForm.hidden = true;
+  });
+  document.getElementById('confirmDecline').addEventListener('click', function(){
+    var text = (reason.value.trim() || 'no reason given').replace(/[<>&]/g, '');
+    decision.hidden = false;
+    decision.classList.add('is-declined');
+    decisionKind.textContent = 'Decision · declined';
+    decisionText.innerHTML = 'Declined by owner · reason “' + text + '”.<br>' +
+      'Plan unchanged at 2,210 kcal · decision stored on <span class="q">chk_2026_12_07_a</span>.';
+    declineForm.hidden = true;
+    decided('Decision recorded · the reason is quoted in week history and feeds the next proposal.');
+    actionNote.hidden = true;
+    toast('Decline recorded with a reason · <button>undo</button>');
+  });
+
+  document.getElementById('editBtn').addEventListener('click', function(){
+    toast('Edit opens the plan grid\'s cell editor in place — no separate custom-plan flow · accept follows');
+  });
+
+  document.addEventListener('keydown', function(e){
+    if(e.metaKey || e.ctrlKey || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    if(e.key === 'Enter' && !paneProposal.hidden && !actionRow.hidden){
+      e.preventDefault(); document.getElementById('acceptBtn').click();
+    }
+  });
+
+  setState('proposed');
+})();
+</script>
+
+</body>
+</html>
