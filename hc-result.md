@@ -2,7 +2,9 @@
 
 **Outcome:** done. Implemented, verified, and committed on `spec/v2-research-wave`
 as `1470261` (`feat(p15): MCP approval contract — confirm on destructive,
-dry_run on pushes`). No push, no PR, no merge. No openspec dir archived.
+dry_run on pushes`), plus `dc11910` (this report) and `ba36e79` (tasks.md
+ticked with deviation/gate notes, duplicate doc comments removed, contract
+doc wording aligned). No push, no PR, no merge. No openspec dir archived.
 The sibling `v2-band-equipment` worktree was not touched.
 
 ## What shipped
@@ -66,6 +68,7 @@ The sibling `v2-band-equipment` worktree was not touched.
 | Lint (changed files) | `npx biome check <7 P15 files>` | 0 errors; 7 warnings (6 `noNonNullAssertion` + 1 `noUnusedVariables` `MIGRATIONS` — all pre-existing at HEAD `9af7c36`/`942fc39`) |
 | Lint (repo) | `npx biome check .` | 5 errors / 85 warnings — all 5 errors and warnings in pre-existing files (fts.ts, services, foodapi tests, hc-review.md); baseline at HEAD is 5 errors, so no new errors introduced |
 | OpenSpec | `npx openspec validate --all --strict` | 20 passed, 0 failed |
+| Post-commit re-run | `nx run-many --target=test --exclude=light-phone --skip-nx-cache` (after `ba36e79`) | 3 tasks succeeded |
 
 `light-phone` excluded per instruction (pre-existing host `mise java` env
 breakage, untouched files).
