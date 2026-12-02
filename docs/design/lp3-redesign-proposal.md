@@ -220,6 +220,137 @@ add rows.
 | Day has no entries | label renders with `0` kcal and every row `not tracked`; a single line under the caption: `Nothing logged yet — camera key to add the first food` |
 | Plan absent | `% OF PLAN` caption replaced by `% OF DAILY VALUE` for macros too, and the kcal line reads `1,240 kcal` with `Goals from settings` |
 
-<!-- section:end -->
+---
+
+## 5. Log: one capture front door
+
+Today the four ways in are four different first screens. Replace them with a single **Capture** screen
+— a two-option pill row and nothing else — reached from the camera key (27) anywhere, or from the top
+of Log.
+
+```
+Capture                               (top bar: "Add food", Back)
+──────────────────────────────────────
+[ BARCODE ]        [ LABEL PHOTO ]        ← PillRow, 44 dp, 1 dp border, filled selected
+Search by name                      ›     ← TapRow → TextEditorScreen (the 4th path, unchanged)
+Type a barcode                      ›     ← TapRow, digits only, skips the camera
+```
+
+| Path | Cost to the owner | Accuracy | Honesty gate |
+|---|---|---|---|
+| Search + grams | 3 taps + a keyboard | typed entry with a stated portion ≈ 90 % within ±20 % of true kcal (Chompass benchmark, research §Q3) | none needed — the portion is the accuracy |
+| Barcode → cached food | 1 key press | exact when the row is right; label-tier rows carry only what the label carried | provenance badge + `nutrientCount` shown on Amount |
+| **Label photo** | 1 key press + review | between typed and photo-only; see companion spec §1 | **always a confirm screen, never auto-commit** |
+| Typed per-100 g (existing Draft) | a keyboard, six fields | as good as the owner types | the barcode is kept against the row |
+
+Rationale for a *screen* rather than two buttons: the camera key is the only hardware affordance the
+owner has while standing in a kitchen, and a mode must be chosen *before* the preview opens — the
+scanner cannot tell a nutrition panel from a barcode and will sit there not decoding. Choosing the mode
+first is what keeps the "one line of status, no spinner" promise.
+
+[OPINION] The mode pill is the only place in the app where a pill row selects *a modality* rather than
+a filter; it earns its place because the alternative is a hidden long-press or a second camera screen.
+
+---
+
+## 6. Body: the three tracker jobs, one pane
+
+| Block | Row shape | Notes |
+|---|---|---|
+| Weight | `Weigh in · 82.4 kg` `TapRow` → editor; then the last 4 entries as `KeyValueRow` | trend line `−0.3 kg/week` in `#BBB` under the latest; weight is the only field that takes the display unit and converts at submit (units rule, research §Q6) |
+| Water | `Today 1.25 / 2 L` + the existing 1 dp `Meter` + three glass buttons | the 250 / 500 / 750 buttons stay equal-weight in one row, 44 dp — they are the one place large targets are correct because they are *not* enumerable data |
+| Workout | plan name + `2 of 4 done` + the next two sessions, `✓`/`·` prefixed | the full session list and exercises live in Plan; Body shows only what is due |
+
+Nothing here is new data — it is the existing Quick + Today-weight + Coach-workout code moved, with the
+duplication deleted. `Meter` stays a 1 dp rule with a filled segment; no ring, no card.
+
+---
+
+## 7. Plan: read-only, and say so
+
+| Row | Content |
+|---|---|
+| Plan identity | `plan.name` (one line, ellipsis) · `weekStart` |
+| Targets | `2,300 kcal · 180 P · 230 C · 70 F` — one line, `Heading` variant |
+| Floors / rate | `Protein floor 160 g` · `Rate goal −0.4 kg/week`, each only if present |
+| Rationale | `Diagnosis` paragraph, `#BBB`, full text — Coach's own words, never paraphrased |
+| Workout block | plan name, `week 3 · 2 of 4 done`, sessions with date + title + exercise summary |
+| Footer | `Coach writes in BrightHermes. This pane reads what he pushed.` |
+
+No accept/decline: the plan is pushed, not proposed (research §Q5 ranks accept/decline as the
+highest-leverage plan field, but adding it here would need a server mutation that does not exist —
+flag it as a v2 candidate, do not fake it with a local button).
+
+---
+
+## 8. Interaction contract (unchanged rules, restated as a checklist)
+
+| Rule | Where it lives now | Keep / change |
+|---|---|---|
+| Camera key 27 + 80 claimed on every screen | `ui.kt` `CameraKey` + `NativeScreen.onKeyDown/onKeyUp` | **keep verbatim** |
+| Only Today acts on 27; a pushed screen consumes both and does nothing | `HealthForgeHomeScreen.willShow` sets `cameraKeyAction` | keep — but Today now opens **Capture**, not the scanner |
+| Wheel notch → the pane's `ScrollState`, per-screen scroll map | `NativeScreen.scrolls` | keep; label, Log, Body, Plan each keep their own offset |
+| Screen state in class-level `private var … by mutableStateOf`, never `remember` | `BarcodeScreen`, `AmountScreen` | mandatory for the new Label screen — the confirm screen pushes the text editor per field |
+| No spinner; one line of status | `FooterNotice`, `TodayState.status` | keep; the label photo's upload state is a footer line, not a progress bar |
+| Nothing polls while dark | `willShow`/`willHide`/`onAppPause` | keep; the offline label queue flushes only in `willShow` |
+
+---
+
+## 9. Code deltas (shape, not implementation)
+
+| File | Change |
+|---|---|
+| `Sections.kt` | split into `TodayLabelSection.kt` (new, ~200 lines), `LogSection`, `BodySection`, `PlanSection`; delete `QuickSection` and the duplicate workout block |
+| `ui.kt` | add `LabelRow(name, value, pct, carried, indent)` and `GroupCaption(basis, tracked, total)`; `MainSection` enum → 4 entries; `MainNavigation` → 4 icons |
+| `Models.kt` | add `CoverageDay`, `CoverageRow` (all fields defaulted) |
+| `ReadCache.kt` | add the `coverage:<date>` route + serializer |
+| `HealthForgeStore.kt` | one more `attempt(...)` in `fetch()`; `TodayState.coverage`; expose `untrackedCount` for the caption |
+| `CaptureScreen.kt` (new) | pill row + two `TapRow`s; no state |
+| `ScanScreen.kt` | unchanged except the title and that it is reached from Capture |
+| `LabelScanScreen.kt` + `LabelConfirmScreen.kt` (new) | companion spec §4–5 |
+
+Estimated net: −300 lines of duplicated section code, +450 lines of new screens. No new Gradle
+dependency (see companion spec §3.1 — the *only* place a dependency question arises is the camera
+capture, and the answer there is "inside the SDK", not "in the app").
+
+---
+
+## 10. Phasing
+
+| Phase | Scope | Why this order |
+|---|---|---|
+| **P1** | 4-section IA; label homepage with macros + `coverage.day`; Body/Plan consolidation | pure client, no server change, immediately fixes F1–F3 |
+| **P2** | Capture screen; camera key → Capture; Barcode-miss ladder gains "photograph the label" | one screen, sets up the feature |
+| **P3** | Label photo end-to-end (SDK capture capability + server extraction + confirm) | the companion spec; gated on §3.1 option A |
+| **P4** | MCP `create_custom_food` from a confirmed label draft | secondary path, no device work |
+
+---
+
+## 11. Acceptance criteria (testable on device; none of these were run for this document)
+
+| AC | Check | Evidence |
+|---|---|---|
+| AC1 | 4 icons, `sizeUnits = 1.5f`, each with a section `contentDescription`, no wrapped labels | screenshot + `uiautomator dump` bounds (icon bounds are the 48 dp target — measure white-pixel extents, per the skill) |
+| AC2 | Label rows share one right edge for value and percent columns across all 25 rows | parse the XML: every `percent` node's `right` is identical ±1 px |
+| AC3 | `not tracked` appears for a nutrient no logged food carried; never `0%` | seed a day with one label-tier food, read the caption count |
+| AC4 | Body column is symmetric: main sections 0.25 u each side, detail screens 1 u each side | XML bounds, main body / top bar / bottom bar measured separately |
+| AC5 | Camera key on Body and Plan does nothing visible and never opens LightOS's camera | keyevent 27 on each section |
+| AC6 | Airplane mode with a warm cache renders the full label + `Offline · last read` | screenshot |
+| AC7 | Wheel scrolls only the active pane; section switch preserves each pane's offset | manual, real hardware (stock AVD cannot inject 317/318) |
+| AC8 | No new declared Gradle dependency in `:app` | `:app:lightSdkValidateDependencies --rerun-tasks` throws on violations |
+
+---
+
+## 12. Risks and open questions
+
+| # | Risk | Mitigation |
+|---|---|---|
+| R1 | `coverage.day` walks every diary snapshot in the window on each call (`coverage/service.ts` `assemble`) — fine at 10–20 entries/day [UNVERIFIED: no measurement] | cache the payload per date in `ReadCache`; it only changes on a write |
+| R2 | Two bases (`% plan`, `% DV`) could confuse | the captions are explicit and appear once per group; if the owner finds it noisy, collapse the macro group to `% plan` only and hide the DV caption [OPINION] |
+| R3 | Four sections vs the owner's five | reversible: the IA is an enum and a list of four icons |
+| R4 | The label photo path depends on an SDK capability that does not exist yet | companion spec §3.1 presents three options and the cost of each; P1–P2 ship without it |
+| Q1 | Should `Water` stay on Today or move wholly to Body? (currently proposed: one read-only line on Today, logging in Body) | owner |
+| Q2 | Is 25 DV rows wanted, or the 12 that matter? | owner — the full list is one scroll and honest; 12 is faster |
+| Q3 | Show label `%DV` as printed on a product, or HealthForge's own DV table? | **recommend never importing a product's printed %DV** — labels use the 2016 table with added-sugars; mixing two references is how a diary lies |
 
 
