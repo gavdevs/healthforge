@@ -44,19 +44,24 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       # The Branded archive is ~1.5-2 GB of JSON — past Node's maximum string
-      # length — so nothing in this pipeline may hold a whole document. jq
-      # streams the wrapper into NDJSON (one row per line) at constant memory,
-      # and the builder reads that line by line.
+      # length — so nothing in this pipeline may hold a whole document. Note
+      # that plain `jq -c '.[]'` does NOT qualify: it builds the whole tree
+      # first (measured at ~12x input size, i.e. ~24 GB for a 2 GB archive).
+      # Only `--stream` is incremental, so the depth is probed from the first
+      # stream event and the array is re-read through `fromstream` below.
       - name: Download USDA bulk datasets (public domain only)
         run: |
           set -euo pipefail
           mkdir -p data/usda-downloads
           fetch() {
-            local zip="$1" out="$2"
+            local zip="$1" out="$2" depth
             curl -fsSL "$FDC_BASE/$zip" -o "/tmp/$zip"
-            unzip -p "/tmp/$zip" '*.json' \
-              | jq -c 'if type == "array" then .[] else (.FoundationFoods // .SRLegacyFoods // .SurveyFoods // .BrandedFoods // .foods // [])[] end' \
+            unzip -p "/tmp/$zip" '*.json' > "/tmp/$out.json"
+            # depth 1 = bare `[...]`; depth 2 = `{"BrandedFoods":[...]}` and friends
+            depth=$(jq -n --stream -c 'first(inputs) | .[0][0] | if type == "number" then 1 elif type == "string" then 2 else error("unexpected JSON shape") end' "/tmp/$out.json")
+            jq -n --stream -c "fromstream($depth|truncate_stream(inputs))" "/tmp/$out.json" \
               > "data/usda-downloads/$out.jsonl"
+            rm -f "/tmp/$out.json"
           }
           fetch "$FOUNDATION_ZIP" foundation
           fetch "$SR_LEGACY_ZIP" sr-legacy
