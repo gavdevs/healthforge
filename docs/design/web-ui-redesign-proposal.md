@@ -405,3 +405,79 @@ stateDiagram-v2
 When the completeness gate fails (<80% of window days logged), the right pane does not show a proposal. It shows **what is missing and what would unblock it**: `4 of 14 days logged · no proposal this week`, plus the two actions that help (`log missing days`, `mark time off`). The engine's refusal is a designed state, not an empty card — and it is the state that proves the app isn't making numbers up.
 
 ---
+
+## 6. The other surfaces
+
+### 6.1 Training
+
+```
+┌──────────────────────────────── canvas ─────────────────────────────────┐
+│  LOWER B · wk 3 · Thu   [rest timer 01:42 ▓▓▓▓░░░░]    [ finish session ]│
+│  ───────────────────────────────────────────────────────────────────────│
+│  EXERCISE            SET   TARGET     REPS   kg     RPE    VOL    ✓     │
+│  Back squat          1     5 × 100    5     100    8      500    ●     │
+│                      2     5 × 100    5     100    8.5    500    ●     │
+│                      3     5 × 100    [ 5 ] [  100] [ 8 ]  —      ○     │
+│  + add set                                                              │
+│  RDL                 1     8 × 80     8      80    7      640    ●     │
+│  …                                                                      │
+│  ───────────────────────────────────────────────────────────────────────│
+│  Planned 14 sets · done 7 · volume 4,280 kg · last week lower-B 5,110   │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+Sets are rows, not cards — a session is 14–20 rows and the whole point is comparing rep 3 to rep 2. The last session's value for the same set is ghosted in the input's right edge (`100 ← 97.5`), which is the entire progression UX: you see what you did last time while you type. `⏎` on a row's RPE commits and starts the rest timer; the timer decorates the session header, never a floating widget.
+
+History keeps two charts (volume by muscle group, Epley rep-max per exercise) but they move into the inspector as **the selected exercise's** chart — one chart per surface (D9), filtered by what you selected rather than a page-level chart grid. Bands, if they ever land, slot in as a per-set `band_stack + rom` sub-row under the weight cell (research N3) without changing this table.
+
+### 6.2 Body
+
+One main chart, full canvas width, full height: raw scale dots at 20% opacity, trend line at 2px `--pulse`, trailing-14-day rate as a right-edge label, and an annotation layer for plan starts, check-ins, and time-off bands. Range brush at the bottom (30 d / 90 d / 1 y / all). A `+ weigh-in` inline field in the chart header, prefilled with today, takes the display unit and converts at submit (unchanged behaviour from `progress.tsx`).
+
+Photos move from a timeline to a **calendar grid**: 7 columns of weeks × N rows of days, each cell a day (thumbnail if it has one, empty dot if not), so "I take one a month" is visible as gaps rather than hidden in a scroll. Compare mode pins two cells into a fixed 2×3 grid (front/side/back per date) in the inspector — no carousel, no swipe.
+
+### 6.3 Recipes — the mapping editor
+
+This is the one surface where the desktop version is not an improvement but a different product. Today it is a vertical list of rows with a search box each; on desktop it becomes an **editor with a live nutrition consequence pane**.
+
+```
+┌────────────────────────────── canvas ────────────────────────────────┬── consequence ──┐
+│  CHILLI CON CARNE · chef recipe 1482 · 4 servings · [cooked weight]  │ PER 100 g  ▸    │
+│  ─────────────────────────────────────────────────────────────────── │                 │
+│  2 lbs chicken thighs   →  [Chicken thigh, raw        ▾]  907 g  ✓   │  kcal    148    │
+│  1 can kidney beans     →  [Kidney beans, canned      ▾]  425 g  ✓   │  P      14.2    │
+│  2 tbsp olive oil       →  [Oil, olive               ▾]   27 g  ✓   │  C       6.1    │
+│  1 onion                →  [no match — search        ▾]    —   !     │  fiber   1.8    │
+│  3 cloves garlic        →  [Garlic, raw              ▾]   12 g  ✓   │  net C   4.3    │
+│  … 11 lines                                                          │  fat     5.9    │
+│  ─────────────────────────────────────────────────────────────────── │                 │
+│  9 mapped · 1 needs a food · 1 skipped      per-portion 1,182 kcal   │  ▓▓▓▓▓▓▓░░░     │
+│  [ save mapping ]   reconciliation vs manual log: −14 kcal (−1.2 %)  │  P 38% C 21% F 41%│
+└──────────────────────────────────────────────────────────────────────┴─────────────────┘
+```
+
+| Line state | Rendering | Action |
+|---|---|---|
+| Mapped | Food chip + grams, `✓` | edit either inline |
+| Suggested, unconfirmed | Food chip with a dotted outline + `tab` hint | `⏎` confirms; all rows confirm at once with `⌘⏎` |
+| No match | Empty chip, `!` | `s` search; `⌫` = skip line (recorded as skipped, not zero) |
+| Skipped | Struck through, excluded from nutrition, still visible | `u` unskip |
+
+The right pane is the point: every edit to a line moves per-100 g, per-portion, and the macro split bars. Removing a line is `⌫` with the same 5s undo as the ledger. "Remove line" and "swap food" from the brief are the same two keystrokes as everywhere else in the app — that consistency is the redesign's main gift to this screen. Cooked weight sits in the header as a single field; entering it flips the whole pane from per-portion to per-cooked-gram, with a one-line note of which basis is active.
+
+### 6.4 Settings, data, and the offline artifacts
+
+`/settings` holds what used to be `/data` plus what was scattered: units (`display: us|metric` + per-field energy kcal/kJ and water fl oz/mL/cups — research Q6), density, check-in day, engine tunables (read-only display of the constants in force, since they're tunables not claims), export/import, and **Sources**.
+
+Sources is the surface that makes the two offline artifacts legible (research S3) instead of conflating them:
+
+| Artifact | Shows | Job |
+|---|---|---|
+| Local cache | `4,212 foods · 183 recipes · 96 MB` | Everything you've ever picked — always searched first, works offline |
+| USDA search index (optional bundle) | `130k foods · built 2026-11 · 22 MB` | Text → food, ~10 ms, no network |
+| Barcode pack (optional) | `461k GTINs · 41 MB` | GTIN → `name, brand, kcal` only — labelled as such on every row it produces |
+| Live APIs | USDA `ok · 412 ms` / OFF `degraded · 503` | Fallback for foods not in any bundle |
+
+Each artifact has its own install/remove control and its own size. A single "offline data" toggle would recreate exactly the confusion the research note spends a page correcting.
+
+---
