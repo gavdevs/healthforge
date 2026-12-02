@@ -16,7 +16,15 @@ export const PackDatasetVersionSchema = z.object({
 export type PackDatasetVersion = z.infer<typeof PackDatasetVersionSchema>;
 
 export const PackArtifactSchema = z.object({
-  file: z.string().min(1),
+  // A bare file name, never a path: this field is joined onto the packs dir by
+  // the loader and by update-packs' rename, so `../` here would read or write
+  // outside it. The digest system cannot defend against it — whoever cuts the
+  // release also writes the manifest.
+  file: z
+    .string()
+    .min(1)
+    .max(128)
+    .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, 'a bare file name (no directory separators)'),
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   bytes: z.number().int().positive(),
   rows: z.number().int().nonnegative(),

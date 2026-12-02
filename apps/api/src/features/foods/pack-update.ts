@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 
 import type { PackArtifactKey, PackManifest } from '@healthforge/shared/schemas';
 import { PackManifestSchema } from '@healthforge/shared/schemas';
@@ -81,6 +81,18 @@ export async function updatePacks(opts: UpdatePacksOptions = {}): Promise<Update
   }
 
   mkdirSync(dir, { recursive: true });
+  // The schema already rejects separators in `file`; assert it again at the one
+  // place a rename turns that name into a path — a swap outside the packs dir
+  // is data loss, not a bad download.
+  const root = resolve(dir);
+  for (const key of ['foodIndex', 'gtins'] as const) {
+    const target = resolve(dir, manifest.artifacts[key].file);
+    if (!target.startsWith(`${root}${sep}`)) {
+      throw new Error(
+        `refusing the swap: ${manifest.artifacts[key].file} resolves outside the packs dir — previous packs left intact`,
+      );
+    }
+  }
   const staged: Array<{ key: PackArtifactKey; temp: string; final: string }> = [];
   try {
     for (const key of ['foodIndex', 'gtins'] as const) {

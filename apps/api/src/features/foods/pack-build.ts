@@ -1,7 +1,15 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { StringDecoder } from 'node:string_decoder';
+import { createGunzip, gzipSync } from 'node:zlib';
 
 import type { PackDatasetVersion, PackManifest } from '@healthforge/shared/schemas';
 import { PACK_MANIFEST_FORMAT, PACK_MANIFEST_VERSION } from '@healthforge/shared/schemas';
@@ -67,30 +75,144 @@ export interface BuildOptions {
 
 const WRAPPER_KEYS = ['FoundationFoods', 'SRLegacyFoods', 'SurveyFoods', 'BrandedFoods', 'foods'];
 
+const READ_CHUNK_BYTES = 1 << 20;
+/** How much of the document's head is scanned for the array opener. */
+const MAX_PREFIX_BYTES = 16 << 20;
+
+function readError(path: string, error: unknown): Error {
+  return new Error(
+    `build-food-index: ${path} could not be read (${error instanceof Error ? error.message : String(error)}) — refusing to build an artifact from missing datasets`,
+  );
+}
+
 /**
- * Read one USDA dataset. Absent files are NOT "an empty dataset": a build that
- * silently emits a 0-row catalog would publish a plausible-looking artifact
- * that turns the offline layer into "always empty". Partial coverage is a
- * caller decision; a missing file is an error the caller must name.
+ * Stream one USDA dataset into `onRow`, one row at a time.
+ *
+ * The production downloads are large (Branded is ~1.5-2 GB of JSON), which
+ * exceeds Node's maximum string length: a whole-file `readFileSync` +
+ * `JSON.parse` cannot build them at all. So the document is read in chunks and
+ * each array element is parsed on its own — peak memory is one row, not the
+ * dataset. Handles both shapes FDC ships: a bare array, and a wrapper object
+ * (`{"BrandedFoods": [...]}` and friends).
+ *
+ * Absent files are NOT "an empty dataset": a build that silently emits a 0-row
+ * catalog would publish a plausible-looking artifact that turns the offline
+ * layer into "always empty". Partial coverage is a caller decision; a missing
+ * file is an error the caller must name.
  */
-function readDataset(path: string): UsdaFoodRow[] {
-  let text: string;
+/**
+ * The dataset's file: the bare `.json`, or the `.json.gz` the workflow ships
+ * (gzip so neither the download step nor this builder materializes the
+ * document). A plain `.json` wins when both exist — an operator who decompressed
+ * locally gets what they laid down.
+ */
+function datasetPath(inputDir: string, file: string): string {
+  const plain = join(inputDir, file);
+  if (existsSync(plain)) return plain;
+  const gz = `${plain}.gz`;
+  if (existsSync(gz)) return gz;
+  return plain; // absent: readDataset names it in the honest error
+}
+
+async function readDataset(path: string, onRow: (row: UsdaFoodRow) => void): Promise<void> {
+  // a `.json.gz` is read through gunzip; the workflow ships gzipped bytes so it
+  // never has to materialize the document either
+  const source = path.endsWith('.gz')
+    ? createReadStream(path).pipe(createGunzip())
+    : createReadStream(path);
+  const decoder = new StringDecoder('utf8');
+  // Array opener: either the document's first `[`, or the `[` that follows one
+  // of the wrapper keys. Only the head is inspected before a decision is made.
+  let prefix = '';
+  let started = false;
+  let seenBytes = 0;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let element = '';
+
+  const findStart = (): number => {
+    const first = prefix.search(/\S/);
+    if (first === -1) return -1;
+    if (prefix[first] === '[') return first;
+    for (const key of WRAPPER_KEYS) {
+      const at = prefix.indexOf(`"${key}"`);
+      if (at === -1) continue;
+      const bracket = prefix.indexOf('[', at);
+      if (bracket !== -1) return bracket;
+    }
+    // a bare array that starts after whitespace we have not reached yet
+    return prefix[first] === '{' ? -1 : prefix.indexOf('[', first);
+  };
+
+  const consume = (text: string): void => {
+    let i = 0;
+    if (!started) {
+      prefix += text;
+      if (prefix.length > MAX_PREFIX_BYTES) {
+        throw new Error(
+          `${path}: unrecognized USDA JSON shape (expected an array or ${WRAPPER_KEYS.join('/')})`,
+        );
+      }
+      const start = findStart();
+      if (start === -1) return;
+      started = true;
+      i = start + 1; // past the '[' that opens the array
+      prefix = '';
+    }
+    for (; i < text.length; i++) {
+      const ch = text[i];
+      if (inString) {
+        element += ch;
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+        element += ch;
+      } else if (ch === '{') {
+        depth++;
+        element += ch;
+      } else if (ch === '}') {
+        depth--;
+        element += ch;
+        if (depth === 0) {
+          onRow(JSON.parse(element) as UsdaFoodRow);
+          element = '';
+        }
+      } else if (depth > 0) {
+        element += ch;
+      } else if (ch === ']') {
+        // end of the array; the rest of the document (if any) is ignored
+        return;
+      }
+      // between elements: commas, newlines, indentation
+    }
+  };
+
   try {
-    text = readFileSync(path, 'utf8');
+    for await (const data of source) {
+      const bytes = typeof data === 'string' ? Buffer.from(data) : (data as Buffer);
+      seenBytes += bytes.byteLength;
+      consume(decoder.write(bytes));
+    }
+    consume(decoder.end());
   } catch (error) {
+    throw readError(path, error);
+  } finally {
+    source.destroy();
+  }
+  if (!started) {
     throw new Error(
-      `build-food-index: ${path} could not be read (${error instanceof Error ? error.message : String(error)}) — refusing to build an artifact from missing datasets`,
+      `${path}: unrecognized USDA JSON shape (expected an array or ${WRAPPER_KEYS.join('/')})`,
     );
   }
-  const parsed = JSON.parse(text) as UsdaFoodRow[] | Record<string, unknown>;
-  if (Array.isArray(parsed)) return parsed;
-  for (const key of WRAPPER_KEYS) {
-    const value = parsed[key];
-    if (Array.isArray(value)) return value as UsdaFoodRow[];
+  if (seenBytes === 0) throw readError(path, new Error('empty file'));
+  if (depth !== 0 || element.length > 0) {
+    throw new Error(`${path}: truncated JSON — the last dataset element is incomplete`);
   }
-  throw new Error(
-    `${path}: unrecognized USDA JSON shape (expected an array or ${WRAPPER_KEYS.join('/')})`,
-  );
 }
 
 function portionsOf(row: UsdaFoodRow): Array<{ name: string; grams: number }> {
@@ -207,16 +329,10 @@ export function manifestFor(
   };
 }
 
-export function buildFoodIndex(opts: BuildOptions): PackManifest {
+export async function buildFoodIndex(opts: BuildOptions): Promise<PackManifest> {
   const log = opts.log ?? (() => undefined);
   const builtAt = opts.builtAt ?? new Date().toISOString();
 
-  const catalog = [
-    ...readDataset(join(opts.inputDir, DATASET_FILES.foundation)),
-    ...readDataset(join(opts.inputDir, DATASET_FILES.srLegacy)),
-    ...readDataset(join(opts.inputDir, DATASET_FILES.fndds)),
-  ].filter((row) => USDA_LAB_DATA_TYPES.has(row.dataType ?? 'Foundation'));
-  const branded = readDataset(join(opts.inputDir, DATASET_FILES.branded));
   mkdirSync(opts.outDir, { recursive: true });
 
   const indexPath = join(opts.outDir, 'food-index.sqlite');
@@ -235,9 +351,12 @@ export function buildFoodIndex(opts: BuildOptions): PackManifest {
     'INSERT INTO foods_trigram (rowid, name, brand, search_text) VALUES (?, ?, ?, ?)',
   );
   const catalogRows = new Set<number>();
-  index.transaction(() => {
-    for (const row of catalog) {
-      if (catalogRows.has(row.fdcId)) continue;
+  // Compiled per row and inserted as the dataset streams: peak memory is one
+  // row, never the (very large) dataset.
+  {
+    const addCatalogRow = (row: UsdaFoodRow): void => {
+      if (!USDA_LAB_DATA_TYPES.has(row.dataType ?? 'Foundation')) return;
+      if (catalogRows.has(row.fdcId)) return;
       catalogRows.add(row.fdcId);
       const folded = foldNutrients(
         (row.foodNutrients ?? []).map((n) => ({
@@ -267,8 +386,21 @@ export function buildFoodIndex(opts: BuildOptions): PackManifest {
       );
       insertFts.run(row.fdcId, row.description, brand, text);
       insertTrigram.run(row.fdcId, row.description, brand, text);
+    };
+    // one transaction across the three datasets: the row count guard below
+    // must see the whole catalog, and per-row inserts make that impossible
+    // only for a whole-file read, not for a batch of a few hundred thousand
+    index.exec('BEGIN');
+    try {
+      for (const file of [DATASET_FILES.foundation, DATASET_FILES.srLegacy, DATASET_FILES.fndds]) {
+        await readDataset(datasetPath(opts.inputDir, file), addCatalogRow);
+      }
+      index.exec('COMMIT');
+    } catch (error) {
+      index.exec('ROLLBACK');
+      throw error;
     }
-  })();
+  }
   index.close();
 
   const gtinPath = join(opts.outDir, 'usda-gtins.sqlite');
@@ -279,14 +411,14 @@ export function buildFoodIndex(opts: BuildOptions): PackManifest {
     'INSERT OR IGNORE INTO gtins (gtin, name, brand, kcal_per_serving, serving_description) VALUES (?, ?, ?, ?, ?)',
   );
   const gtinRows = new Set<string>();
-  gtinDb.transaction(() => {
-    for (const row of branded) {
+  {
+    const addGtinRow = (row: UsdaFoodRow): void => {
       const raw = row.gtinUpc?.trim();
-      if (raw === undefined || raw.length === 0) continue;
+      if (raw === undefined || raw.length === 0) return;
       const gtin = toGtin13(raw);
-      if (gtin === null || gtinRows.has(gtin)) continue;
+      if (gtin === null || gtinRows.has(gtin)) return;
       const kcal = kcalPerServing(row);
-      if (kcal === null) continue; // no gram basis → no honest per-serving kcal
+      if (kcal === null) return; // no gram basis → no honest per-serving kcal
       gtinRows.add(gtin);
       insertGtin.run(
         gtin,
@@ -295,19 +427,28 @@ export function buildFoodIndex(opts: BuildOptions): PackManifest {
         kcal.kcal,
         kcal.description,
       );
+    };
+    gtinDb.exec('BEGIN');
+    try {
+      await readDataset(datasetPath(opts.inputDir, DATASET_FILES.branded), addGtinRow);
+      gtinDb.exec('COMMIT');
+    } catch (error) {
+      gtinDb.exec('ROLLBACK');
+      throw error;
     }
-  })();
+  }
   gtinDb.close();
 
   const indexBytes = gzipSync(readFileSync(indexPath));
-  writeFileSync(join(opts.outDir, FOOD_INDEX_FILE), indexBytes);
   rmSync(indexPath, { force: true });
   const gtinBytes = gzipSync(readFileSync(gtinPath));
-  writeFileSync(join(opts.outDir, GTINS_FILE), gtinBytes);
   rmSync(gtinPath, { force: true });
 
   // A digest-verified artifact with no rows still "serves" and would replace a
-  // good one, so refuse to emit one at all.
+  // good one, so refuse to emit one at all. Both counts are known before any
+  // byte reaches outDir: overwriting the live artifacts and then throwing
+  // would leave the old manifest naming digests the files no longer have, and
+  // the next boot would call both artifacts corrupt.
   if (catalogRows.size === 0) {
     throw new Error(
       'build-food-index: the catalog has 0 rows — refusing to emit an empty search artifact',
@@ -318,6 +459,8 @@ export function buildFoodIndex(opts: BuildOptions): PackManifest {
       'build-food-index: the barcode pack has 0 rows — refusing to emit an empty GTIN artifact',
     );
   }
+  writeFileSync(join(opts.outDir, FOOD_INDEX_FILE), indexBytes);
+  writeFileSync(join(opts.outDir, GTINS_FILE), gtinBytes);
 
   const versions = opts.datasets ?? {};
   const manifest = manifestFor(
