@@ -56,4 +56,59 @@ the camera key claimed on every screen (27 + 80, `ui.kt:84–101`).
 first 8 rows are the ones that matter and the rest is a predictable scroll. Ordering is therefore a
 design decision, not a data-dump — §4.3.
 
+---
+
+## 3. New information architecture: 4 sections, one job each
+
+| Section | Job | Icon (`LightIcons`) | Absorbs |
+|---|---|---|---|
+| **Today** | *"How is the day going?"* — the nutrition-label homepage: kcal + macros vs plan, then the DV block. Water/weight read out as two footer lines, not their own screens. | `HOME` | today's Quick water/weight lines, Today's workout *summary line* |
+| **Log** | *"What did I just eat?"* — one capture front door (search · barcode · label photo), recents, and what is already in the day. | `SEARCH` | Log, plus the capture entry points currently scattered in `Today`/`Quick` |
+| **Body** | *"Am I on track?"* — weight series + trend, water detail with the three glass buttons, workout week completion. | `LIST` | Quick, Today's weight block, Coach's workout block |
+| **Plan** | *"What has Coach asked of me?"* — active nutrition plan (targets, floor, rate, rationale) and the workout block, read-only. | `COMPOSE_MESSAGE` | Coach |
+
+Dropping from 5 to 4 icons is deliberate: 411 dp / 4 = 102 dp per target versus 82 dp at five, and the
+removed section was a duplicate (§1 F1). [OPINION] Five is still legal; four is honest.
+
+```mermaid
+graph TD
+  S[Server setup<br/>first run only] --> T[Today · label]
+  T -->|icon| L[Log]
+  T -->|icon| B[Body]
+  T -->|icon| P[Plan]
+  T -->|camera key 27| C[Capture]
+  L -->|row| C
+  C -->|mode: barcode| SC[Scanner<br/>LightCodeScanner]
+  C -->|mode: label| LC[Label photo<br/>camera + confirm]
+  SC -->|found| A[Amount · grams + meal]
+  SC -->|miss| BD[Barcode miss<br/>photo · typed label · rescan]
+  BD -->|photo| LC
+  BD -->|typed| DR[Draft food<br/>per-100g, typed]
+  LC -->|confirm| A
+  DR -->|save| A
+  A -->|log| T
+  L -->|search hit| A
+  T -->|Server text button| S
+```
+
+Everything still ends in exactly one place: **AmountScreen** (grams, then meal, then log). No new
+screen may create a food and log it without passing through it — that is what keeps "1 portion"
+honest.
+
+### 3.1 Screen inventory after the change
+
+| Screen | Type | Wheel-scrolled | Camera key 27 | Notes |
+|---|---|---|---|---|
+| Today (label) | section | yes | opens Capture | the only screen where 27 *acts* |
+| Log | section | yes | opens Capture | search text field is a `TapRow` → `TextEditorScreen` |
+| Body | section | yes | consumed, no-op | |
+| Plan | section | yes | consumed, no-op | |
+| Capture | pushed | no (3 rows) | consumed | mode pill: Barcode / Label |
+| Scanner | pushed | no | **re-opens nothing** — consumed | full-screen `LightCodeScanner`, pops with a code |
+| Barcode miss | pushed | yes | consumed | ladder: label photo → typed per-100g → rescan |
+| Label photo | pushed | yes | consumed | see companion spec §4–5 |
+| Amount | pushed | yes | consumed | grams + meal pill row |
+| Server setup | pushed | yes | consumed | unchanged |
+
 <!-- section:end -->
+
