@@ -293,7 +293,9 @@ export async function selectFood(
         per100g: bundled.per100g,
         micros: bundled.micros,
         portions: bundled.portions,
-        searchText: bundled.brand ?? '',
+        // the artifact's own FTS text (aliases/common names), so caching a
+        // bundled row never narrows what it matches once picked
+        searchText: bundled.searchText,
       });
       return rowToCard(row);
     }
@@ -684,6 +686,15 @@ export async function searchLive(
   const trimmed = query.trim();
   const barcode = BARCODE_RE.test(trimmed);
 
+  // P14: a barcode's offline hops answer BEFORE any promise is created, so a
+  // code the cache or the verified pack already answers spends no live call.
+  // Both end the section list rather than filling it: the cache's rows are the
+  // caller's local results already, and the spec forbids any search procedure
+  // from returning pack rows (the pack is a product lookup, not a search).
+  if (barcode && (searchFoodRows(db, trimmed).barcodeExact || packs?.gtins?.lookup(trimmed))) {
+    return [];
+  }
+
   // Source order is the owner's law (P9): fatsecret → usda → off. FatSecret is
   // the first source of truth and its text search is attempted first whenever
   // the key exists (absent keys = the section never appears); USDA and OFF are
@@ -750,7 +761,9 @@ export async function searchLive(
   const fatsecretOutcome = fatsecretPromise === null ? null : await fatsecretPromise;
 
   if (barcode) {
-    // The chain. A rung answers only when it carries nutrition (the same rule
+    // The online rungs are the same ones resolveBarcode runs (FatSecret first,
+    // OFF only when FatSecret has no answer). A rung answers only when it
+    // carries nutrition (the same rule
     // resolveBarcode applies): a product with no numbers cannot be logged, so
     // it is not an answer and OFF is still asked. One code, at most one row.
     const fatsecretDraft = fatsecretOutcome?.ok ? (fatsecretOutcome.value[0] ?? null) : null;

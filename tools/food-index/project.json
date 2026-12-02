@@ -1,11 +1,13 @@
 {
   "name": "food-index",
   "projectType": "library",
+  "$comment": "Targets are `pack` and `update`, deliberately NOT `build`/`test`: `nx run-many --target=build|test` is CI's gate and must never try to build an artifact from missing USDA downloads. CI tests run the fixture; the scheduled workflow runs pack.",
   "targets": {
-    "build": {
+    "pack": {
       "executor": "nx:run-commands",
       "cache": false,
       "options": {
+        "cwd": ".",
         "command": "pnpm --dir apps/api exec tsx ../../scripts/build-food-index.ts --input ${USDA_DOWNLOAD_DIR:-./data/usda-downloads} --out ${PACKS_DIR:-./data/packs}"
       }
     },
@@ -13,6 +15,7 @@
       "executor": "nx:run-commands",
       "cache": false,
       "options": {
+        "cwd": ".",
         "command": "pnpm --dir apps/api exec tsx ../../scripts/update-packs.ts --dir ${PACKS_DIR:-./data/packs}"
       }
     }

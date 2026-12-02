@@ -4,10 +4,12 @@
 // all exercised as shipped. No live calls, no USDA downloads.
 
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 
+import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from './app';
@@ -23,6 +25,7 @@ import {
   searchLive,
   searchLocal,
   selectFood,
+  upsertFood,
 } from './features/foods/service';
 
 const MIGRATIONS = new URL('./db/migrations', import.meta.url).pathname;
@@ -140,6 +143,59 @@ describe('the committed fixture manifest (P14 evidence)', () => {
   });
 });
 
+describe('bundled loader (P14): a digested but wrong-schema artifact degrades, never crashes boot', () => {
+  it('reports a valid SQLite artifact with the wrong schema as corrupt, one line, layer off', () => {
+    const dir2 = buildFixturePacks();
+    // a perfectly valid SQLite file, digested correctly, with no foods_fts
+    const wrong = join(dir2, 'wrong.sqlite');
+    const wrongDb = new Database(wrong);
+    wrongDb.exec('CREATE TABLE unrelated (id INTEGER PRIMARY KEY)');
+    wrongDb.close();
+    const gz = gzipSync(readFileSync(wrong));
+    writeFileSync(join(dir2, FOOD_INDEX_FILE), gz);
+    const manifest = JSON.parse(readFileSync(join(dir2, 'pack-manifest.json'), 'utf8')) as {
+      artifacts: Record<string, { sha256: string; bytes: number }>;
+    };
+    const art = manifest.artifacts.foodIndex;
+    if (art === undefined) throw new Error('no foodIndex artifact');
+    art.sha256 = createHash('sha256').update(gz).digest('hex');
+    art.bytes = gz.byteLength;
+    writeFileSync(join(dir2, 'pack-manifest.json'), JSON.stringify(manifest));
+
+    const lines: string[] = [];
+    const packs = loadBundledPacks({ dir: dir2, log: (l) => lines.push(l) });
+    expect(packs.status.foodIndex.state).toBe('corrupt');
+    expect(packs.status.foodIndex.reason).toContain('unexpected schema');
+    expect(lines).toHaveLength(1);
+    expect(packs.search('chicken', 5)).toEqual([]);
+    packs.close();
+    rmSync(dir2, { recursive: true, force: true });
+  });
+
+  it('reports a non-SQLite gzip as corrupt instead of throwing out of buildApp', () => {
+    const dir2 = buildFixturePacks();
+    const gz = gzipSync(Buffer.from('not a database at all'));
+    writeFileSync(join(dir2, FOOD_INDEX_FILE), gz);
+    const manifest = JSON.parse(readFileSync(join(dir2, 'pack-manifest.json'), 'utf8')) as {
+      artifacts: Record<string, { sha256: string; bytes: number }>;
+    };
+    const art = manifest.artifacts.foodIndex;
+    if (art === undefined) throw new Error('no foodIndex artifact');
+    art.sha256 = createHash('sha256').update(gz).digest('hex');
+    art.bytes = gz.byteLength;
+    writeFileSync(join(dir2, 'pack-manifest.json'), JSON.stringify(manifest));
+
+    const db2 = createDb(':memory:');
+    migrateDb(db2, MIGRATIONS);
+    const packs = loadBundledPacks({ dir: dir2, log: () => undefined });
+    expect(packs.status.foodIndex.state).toBe('corrupt');
+    // the real invariant: the app still builds and serves
+    expect(() => buildApp(db2, { foodApi: deadApi([]), packs, mealforge: null })).not.toThrow();
+    packs.close();
+    rmSync(dir2, { recursive: true, force: true });
+  });
+});
+
 describe('bundled loader (P14): verified, honest, age-tolerant', () => {
   let dir: string;
   beforeEach(() => {
@@ -162,6 +218,21 @@ describe('bundled loader (P14): verified, honest, age-tolerant', () => {
     expect(lines.some((l) => l.includes('still serving; age is freshness, not correctness'))).toBe(
       true,
     );
+    packs.close();
+    rmSync(old, { recursive: true, force: true });
+  });
+
+  it('never claims an absent artifact "still serving", and calls it missing (not corrupt)', () => {
+    const old = buildFixturePacks('2026-01-01T00:00:00.000Z');
+    rmSync(join(old, FOOD_INDEX_FILE));
+    rmSync(join(old, GTINS_FILE));
+    const lines: string[] = [];
+    const packs = loadBundledPacks({ dir: old, log: (l) => lines.push(l) });
+    expect(packs.status.foodIndex.state).toBe('missing');
+    expect(packs.status.gtins.state).toBe('missing');
+    expect(lines).toHaveLength(2); // one per artifact, nothing else
+    expect(lines.some((l) => l.includes('still serving'))).toBe(false);
+    expect(lines.some((l) => l.includes('corrupt'))).toBe(false);
     packs.close();
     rmSync(old, { recursive: true, force: true });
   });
@@ -196,6 +267,33 @@ describe('bundled loader (P14): verified, honest, age-tolerant', () => {
     expect(packs.detail('1001')).toBeNull();
     packs.close();
     rmSync(empty, { recursive: true, force: true });
+  });
+});
+
+describe('build-food-index refuses to emit a degenerate artifact (P14)', () => {
+  it('throws instead of writing a 0-row catalog when the datasets are missing', () => {
+    const empty = mkdtempSync(join(tmpdir(), 'healthforge-empty-in-'));
+    const out = mkdtempSync(join(tmpdir(), 'healthforge-empty-out-'));
+    expect(() => buildFoodIndex({ inputDir: empty, outDir: out, builtAt: BUILT_AT })).toThrow(
+      /could not be read/,
+    );
+    expect(existsSync(join(out, 'pack-manifest.json'))).toBe(false);
+    rmSync(empty, { recursive: true, force: true });
+    rmSync(out, { recursive: true, force: true });
+  });
+
+  it('throws instead of writing a 0-row artifact when a dataset carries no usable rows', () => {
+    const input = mkdtempSync(join(tmpdir(), 'healthforge-noRows-in-'));
+    const out = mkdtempSync(join(tmpdir(), 'healthforge-noRows-out-'));
+    for (const f of ['foundation.json', 'sr-legacy.json', 'fndds.json']) {
+      writeFileSync(join(input, f), '[]');
+    }
+    writeFileSync(join(input, 'branded.json'), '[]');
+    expect(() => buildFoodIndex({ inputDir: input, outDir: out, builtAt: BUILT_AT })).toThrow(
+      /0 rows/,
+    );
+    rmSync(input, { recursive: true, force: true });
+    rmSync(out, { recursive: true, force: true });
   });
 });
 
@@ -361,6 +459,47 @@ describe('the GTIN pack rung (P14)', () => {
   });
 });
 
+describe('searchLive barcode view runs the same offline hops (P14)', () => {
+  let dir: string;
+  let db: Db;
+  beforeEach(() => {
+    dir = buildFixturePacks();
+    db = createDb(':memory:');
+    migrateDb(db, MIGRATIONS);
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('spends no live call on a code the GTIN pack answers', async () => {
+    const packs = loadBundledPacks({ dir, log: () => undefined });
+    const calls: string[] = [];
+    // the pack holds the code, so the section view stops before any rung
+    expect(await searchLive(db, deadApi(calls), '012345678905', packs)).toEqual([]);
+    expect(calls).toEqual([]);
+    packs.close();
+  });
+
+  it('spends no live call on a barcode the local cache already holds', async () => {
+    const packs = loadBundledPacks({ dir, log: () => undefined });
+    await upsertFood(db, {
+      source: 'off',
+      sourceRef: '5449000000996',
+      barcode: '5449000000996',
+      name: 'Coca-Cola Classic',
+      brand: 'Coca-Cola',
+      provenance: 'label',
+      nutrientCount: 5,
+      per100g: { kcal: 42 },
+      micros: {},
+      portions: [],
+      searchText: 'Coca-Cola',
+    });
+    const calls: string[] = [];
+    expect(await searchLive(db, deadApi(calls), '5449000000996', packs)).toEqual([]);
+    expect(calls).toEqual([]);
+    packs.close();
+  });
+});
+
 describe('update-packs (P14)', () => {
   let dir: string;
   let release: string;
@@ -400,6 +539,30 @@ describe('update-packs (P14)', () => {
     expect(packs.status.foodIndex.state).toBe('serving');
     packs.close();
     rmSync(target, { recursive: true, force: true });
+  });
+
+  it('refuses a release manifest that claims 0 rows, leaving the previous packs intact', async () => {
+    for (const f of ['pack-manifest.json', FOOD_INDEX_FILE, GTINS_FILE]) {
+      writeFileSync(join(release, f), readFileSync(join(dir, f)));
+    }
+    const manifest = JSON.parse(readFileSync(join(release, 'pack-manifest.json'), 'utf8')) as {
+      artifacts: Record<string, { rows: number }>;
+    };
+    const art = manifest.artifacts.foodIndex;
+    if (art === undefined) throw new Error('no foodIndex artifact');
+    art.rows = 0;
+    writeFileSync(join(release, 'pack-manifest.json'), JSON.stringify(manifest));
+    const previous = readFileSync(join(dir, FOOD_INDEX_FILE));
+
+    await expect(
+      updatePacks({
+        dir,
+        manifestUrl: 'https://example.test/releases/food-index/pack-manifest.json',
+        fetchImpl: fetchFromRelease(),
+        log: () => undefined,
+      }),
+    ).rejects.toThrow(/0 rows/);
+    expect(readFileSync(join(dir, FOOD_INDEX_FILE))).toEqual(previous);
   });
 
   it('refuses the swap on a failed digest, leaving the previous packs intact', async () => {

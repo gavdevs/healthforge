@@ -67,13 +67,20 @@ export interface BuildOptions {
 
 const WRAPPER_KEYS = ['FoundationFoods', 'SRLegacyFoods', 'SurveyFoods', 'BrandedFoods', 'foods'];
 
-function readDataset(path: string, log: (line: string) => void): UsdaFoodRow[] {
+/**
+ * Read one USDA dataset. Absent files are NOT "an empty dataset": a build that
+ * silently emits a 0-row catalog would publish a plausible-looking artifact
+ * that turns the offline layer into "always empty". Partial coverage is a
+ * caller decision; a missing file is an error the caller must name.
+ */
+function readDataset(path: string): UsdaFoodRow[] {
   let text: string;
   try {
     text = readFileSync(path, 'utf8');
-  } catch {
-    log(`build-food-index: no ${path} — treated as an empty dataset`);
-    return [];
+  } catch (error) {
+    throw new Error(
+      `build-food-index: ${path} could not be read (${error instanceof Error ? error.message : String(error)}) — refusing to build an artifact from missing datasets`,
+    );
   }
   const parsed = JSON.parse(text) as UsdaFoodRow[] | Record<string, unknown>;
   if (Array.isArray(parsed)) return parsed;
@@ -203,14 +210,14 @@ export function manifestFor(
 export function buildFoodIndex(opts: BuildOptions): PackManifest {
   const log = opts.log ?? (() => undefined);
   const builtAt = opts.builtAt ?? new Date().toISOString();
-  mkdirSync(opts.outDir, { recursive: true });
 
   const catalog = [
-    ...readDataset(join(opts.inputDir, DATASET_FILES.foundation), log),
-    ...readDataset(join(opts.inputDir, DATASET_FILES.srLegacy), log),
-    ...readDataset(join(opts.inputDir, DATASET_FILES.fndds), log),
+    ...readDataset(join(opts.inputDir, DATASET_FILES.foundation)),
+    ...readDataset(join(opts.inputDir, DATASET_FILES.srLegacy)),
+    ...readDataset(join(opts.inputDir, DATASET_FILES.fndds)),
   ].filter((row) => USDA_LAB_DATA_TYPES.has(row.dataType ?? 'Foundation'));
-  const branded = readDataset(join(opts.inputDir, DATASET_FILES.branded), log);
+  const branded = readDataset(join(opts.inputDir, DATASET_FILES.branded));
+  mkdirSync(opts.outDir, { recursive: true });
 
   const indexPath = join(opts.outDir, 'food-index.sqlite');
   rmSync(indexPath, { force: true });
@@ -298,6 +305,19 @@ export function buildFoodIndex(opts: BuildOptions): PackManifest {
   const gtinBytes = gzipSync(readFileSync(gtinPath));
   writeFileSync(join(opts.outDir, GTINS_FILE), gtinBytes);
   rmSync(gtinPath, { force: true });
+
+  // A digest-verified artifact with no rows still "serves" and would replace a
+  // good one, so refuse to emit one at all.
+  if (catalogRows.size === 0) {
+    throw new Error(
+      'build-food-index: the catalog has 0 rows — refusing to emit an empty search artifact',
+    );
+  }
+  if (gtinRows.size === 0) {
+    throw new Error(
+      'build-food-index: the barcode pack has 0 rows — refusing to emit an empty GTIN artifact',
+    );
+  }
 
   const versions = opts.datasets ?? {};
   const manifest = manifestFor(
