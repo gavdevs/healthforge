@@ -72,17 +72,6 @@ export function listEquipment(db: Db): EquipmentView[] {
   );
 }
 
-/** The band-spec view rows the stack builder needs; undefined when absent. */
-export function bandSpecById(db: Db): Map<number, NonNullable<EquipmentView['bandSpec']>> {
-  const map = new Map<number, NonNullable<EquipmentView['bandSpec']>>();
-  for (const item of listEquipment(db)) {
-    if (item.kind === 'band' && item.bandSpec != null) {
-      map.set(item.id, item.bandSpec);
-    }
-  }
-  return map;
-}
-
 export function createEquipment(db: Db, input: CreateEquipmentInput): EquipmentView {
   const spec = input.bandSpec ?? null;
   const inserted = db

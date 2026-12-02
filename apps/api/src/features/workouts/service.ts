@@ -9,6 +9,7 @@
 import type {
   ActiveWorkoutView,
   LoggedExercise,
+  LoggedSet,
   LogWorkoutSessionInput,
   PushWorkoutPlanInput,
   WorkoutCompletionView,
@@ -325,7 +326,14 @@ function snapshotBandSets(db: Db, exercises: LoggedExercise[]): LoggedExercise[]
   return exercises.map((exercise) => ({
     ...exercise,
     sets: exercise.sets.map((set) => {
-      if (set.equipment == null) return set;
+      // weight sets never carry snapshot fields — the server owns them,
+      // so a client-sent value is dead data and is stripped (review F7)
+      if (set.equipment == null) {
+        const stripped = { ...set };
+        delete (stripped as Partial<LoggedSet>).meanForceN;
+        delete (stripped as Partial<LoggedSet>).volumeJ;
+        return stripped;
+      }
       const { bands, missingIds, unknownIds } = resolveStack(db, set.equipment.stack);
       const romMm = set.equipment.romMm;
       if (missingIds.length > 0 || unknownIds.length > 0 || bands.length === 0) {
@@ -338,6 +346,58 @@ function snapshotBandSets(db: Db, exercises: LoggedExercise[]): LoggedExercise[]
       };
     }),
   }));
+}
+
+/** The part of a set the snapshot is a function of: the stack (which bands,
+ * doubled or not), the sweep range, and the rep count. True = the incoming
+ * set is the same measurement as the stored one, so its snapshot carries
+ * over unchanged. */
+function sameSnapshotBasis(
+  stored: LoggedSet | undefined,
+  incoming: LoggedSet,
+): stored is LoggedSet {
+  if (stored === undefined) return false;
+  if (stored.equipment == null || incoming.equipment == null) return false;
+  return (
+    stored.reps === incoming.reps &&
+    stored.kg === incoming.kg &&
+    stored.equipment.romMm === incoming.equipment.romMm &&
+    stored.equipment.stack.length === incoming.equipment.stack.length &&
+    stored.equipment.stack.every(
+      (item, i) =>
+        incoming.equipment?.stack[i]?.equipmentId === item.equipmentId &&
+        incoming.equipment?.stack[i]?.doubled === item.doubled,
+    )
+  );
+}
+
+/**
+ * The replace path's half of the snapshot rule (review F2): a re-save of an
+ * already-logged session — a note fix, a one-rep correction, the web happily
+ * re-posting the whole session — must not re-derive band volumes against the
+ * band's *current* spec. Sets whose stack/ROM/reps are unchanged keep their
+ * stored meanForceN/volumeJ; only new or changed band sets re-snapshot.
+ */
+function preserveSnapshots(
+  computed: LoggedExercise[],
+  existing: LoggedExercise[],
+): LoggedExercise[] {
+  return computed.map((exercise, ei) => {
+    // positions align only while the exercise list itself is unchanged —
+    // a renamed/reordered exercise re-snapshots rather than borrowing
+    const prior = existing[ei];
+    if (prior?.name !== exercise.name) return exercise;
+    return {
+      ...exercise,
+      sets: exercise.sets.map((set, si) => {
+        const stored = prior.sets[si];
+        if (sameSnapshotBasis(stored, set)) {
+          return { ...set, meanForceN: stored.meanForceN, volumeJ: stored.volumeJ };
+        }
+        return set;
+      }),
+    };
+  });
 }
 /**
  * Log a session (the guided log's write path). Rows against a planned session
@@ -378,12 +438,19 @@ export function logWorkoutSession(db: Db, input: LogWorkoutSessionInput): Workou
       1,
     )[0];
     if (existing !== undefined) {
-      // retry-safe replace — the upsert key keeps one row per planned session
+      // retry-safe replace — the upsert key keeps one row per planned
+      // session. Unchanged band sets keep their stored snapshots: the
+      // spec's snapshot rule holds on re-saves too (review F2).
+      const existingSets = parseJson<LoggedExercise[]>(
+        existing.exercises,
+        [],
+        `log ${existing.id}`,
+      );
       db.update(workoutLogs)
         .set({
           date: input.date,
           sessionTitle: input.sessionTitle,
-          exercises,
+          exercises: preserveSnapshots(exercises, existingSets),
           durationMin: input.durationMin ?? null,
           notes: input.notes ?? null,
           updatedAt: now,

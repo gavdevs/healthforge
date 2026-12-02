@@ -56,7 +56,10 @@ code stays honest if the curve ever stops being piecewise linear.
 Volume and mean force are computed **at log time** from the equipment rows
 as they are _then_, and stored on the set — the same snapshot rule as food
 entries. Editing or removing a band later never rewrites logged history;
-only future sets use the corrected spec. Tests pin this.
+only future sets use the corrected spec. Re-saving an already-logged
+session keeps every unchanged set's snapshot where it is — the stack,
+ROM and reps identify the measurement, so only genuinely new or changed
+band sets re-derive. Tests pin this.
 
 ## The honest fences
 

@@ -47,13 +47,13 @@ labeled "estimate — from band specs".
 
 ### Requirement: Band volume is the integral of the stack's force curve over the range of motion
 
-For each logged band set the app SHALL compute the composite force curve —
-each band linear between its spec points, a doubled band contributing twice —
-mean force, and volume = ∫F dx over `romMm` by composite Simpson's 1/3,
-stored at log time in joules alongside `reps`. The math SHALL live in one
-pure module, property-tested: force is non-decreasing in elongation per
-band, doubling doubles force at every elongation, volume scales linearly
-with reps and with ROM, and zero ROM yields zero volume.
+The app SHALL compute each band set's composite force curve — each band
+linear between its spec points, doubled bands contributing twice — mean
+force, and volume = ∫F dx over `romMm` by Simpson's 1/3, stored at log
+time in joules. The math SHALL live in one pure module, property-tested:
+force is non-decreasing in elongation per band; doubling doubles force at
+every elongation; volume scales linearly with reps, non-decreasing in ROM
+(quadratic for a rising curve); zero ROM yields zero volume.
 
 #### Scenario: one doubled band over a known range
 

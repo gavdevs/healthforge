@@ -9,8 +9,11 @@ import { z } from 'zod';
 
 export const EXPORT_FORMAT = 'healthforge-export';
 
-/** Envelope version — bump when the shape changes; imports refuse mismatches. */
-export const EXPORT_VERSION = 1;
+/** Envelope version — bump when the shape changes; imports refuse mismatches.
+ * v2 adds the `equipment` table (P18); v1 envelopes (no `equipment` key)
+ * still import — their pre-P18 databases never had one. */
+export const EXPORT_VERSION = 2;
+export const EXPORT_VERSION_1 = 1 as const;
 
 /**
  * Every table, in FK-safe insert order (foods before its dependants,
@@ -26,6 +29,10 @@ export const EXPORT_TABLES = [
   'time_off_windows',
   'workout_plans',
   'exercises',
+  // P18 user-authored equipment (bands + force specs) — after `exercises`
+  // (alphabetical sibling) and before `workout_logs`, whose band sets
+  // reference these ids. No FK exists, so the order is convention only.
+  'equipment',
   'workout_logs',
   'progress_entries',
   'progress_photos',
@@ -42,13 +49,28 @@ export type ExportTable = (typeof EXPORT_TABLES)[number];
 export const ExportRowSchema = z.record(z.string(), z.union([z.string(), z.number(), z.null()]));
 export type ExportRow = z.infer<typeof ExportRowSchema>;
 
-const tablesShape: Record<ExportTable, z.ZodArray<typeof ExportRowSchema>> = Object.fromEntries(
-  EXPORT_TABLES.map((t) => [t, z.array(ExportRowSchema)]),
-) as Record<ExportTable, z.ZodArray<typeof ExportRowSchema>>;
+/** Tables v2 added over v1 — their keys may be absent in a v1 envelope. */
+export const EXPORT_TABLES_V2 = ['equipment'] as const;
+
+type TablesShape = {
+  [K in ExportTable]: [K] extends [(typeof EXPORT_TABLES_V2)[number]]
+    ? z.ZodOptional<z.ZodArray<typeof ExportRowSchema>>
+    : z.ZodArray<typeof ExportRowSchema>;
+};
+const tablesShape = Object.fromEntries(
+  EXPORT_TABLES.map((t) => [
+    t,
+    // v1 envelopes predate P18's equipment table — an absent key is legal
+    (EXPORT_TABLES_V2 as readonly string[]).includes(t)
+      ? z.array(ExportRowSchema).optional()
+      : z.array(ExportRowSchema),
+  ]),
+) as unknown as TablesShape;
 
 export const ExportEnvelopeSchema = z.object({
   format: z.literal(EXPORT_FORMAT),
-  version: z.literal(EXPORT_VERSION),
+  /** v2 exports equipment; v1 envelopes (pre-P18) import unchanged */
+  version: z.union([z.literal(EXPORT_VERSION_1), z.literal(EXPORT_VERSION)]),
   /** ISO timestamp of the export (server clock) */
   exportedAt: z.string(),
   /** human note riding in the file — the photo-bytes honesty line */

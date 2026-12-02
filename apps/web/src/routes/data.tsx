@@ -70,10 +70,13 @@ function DataPage(): React.ReactElement {
           format: parsed.format,
           version: parsed.version,
           exportedAt: parsed.exportedAt,
-          totalRows: Object.values(parsed.tables).reduce((acc, rows) => acc + rows.length, 0),
+          totalRows: Object.values(parsed.tables).reduce(
+            (acc, rows) => acc + (rows?.length ?? 0),
+            0,
+          ),
           perTable: Object.entries(parsed.tables).map(([table, rows]) => ({
             table,
-            rows: rows.length,
+            rows: rows?.length ?? 0,
           })),
           parsed,
         });

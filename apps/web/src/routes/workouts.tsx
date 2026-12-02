@@ -110,13 +110,6 @@ function parseNum(v: string): number | null {
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
-const emptyBandSpec: BandSpec = {
-  minForceN: 0,
-  maxForceN: 0,
-  restLengthMm: 1,
-  maxElongationMm: 2,
-};
-
 type EquipmentItem = {
   id: number;
   label: string;
@@ -125,13 +118,17 @@ type EquipmentItem = {
 };
 
 /**
- * The live per-set volume preview for a band draft — an estimate from the
- * band specs, the identical math the service applies at log time.
+ * One set's live volume preview — an estimate from the band specs, the
+ * identical math the service applies at log time. Called per set row so
+ * the number shown is that row's, not the session's largest (review F8).
  */
-function stackPreviewJ(d: ExerciseDraft, equipmentList: EquipmentItem[]): number | null {
+function setPreviewJ(
+  d: ExerciseDraft,
+  equipmentList: EquipmentItem[],
+  reps: number,
+): number | null {
   const rom = parseNum(d.rom);
-  if (d.stack.length === 0 || rom === null || rom <= 0) return null;
-  const reps = Math.max(...d.sets.map((s) => parseNum(s.reps) ?? 0), 1);
+  if (d.stack.length === 0 || rom === null || rom <= 0 || reps <= 0) return null;
   const byId = new Map(
     equipmentList
       .filter((b) => b.kind === 'band')
@@ -307,6 +304,8 @@ function SessionForm({
               {equipmentList
                 .filter((b) => b.kind === 'band' && b.bandSpec != null)
                 .map((b) => {
+                  const spec = b.bandSpec;
+                  if (spec == null) return null; // narrowed: the filter guarantees it
                   const picked = d.stack.find((s) => s.equipmentId === b.id);
                   return (
                     <div key={b.id} className="flex items-center justify-between gap-2 py-0.5">
@@ -319,7 +318,7 @@ function SessionForm({
                         <span>
                           {b.label}{' '}
                           <span className="text-[0.6rem] text-ink-soft">
-                            ({forceRangeKgLabel(b.bandSpec ?? emptyBandSpec)})
+                            ({forceRangeKgLabel(spec)})
                           </span>
                         </span>
                       </label>
@@ -348,12 +347,6 @@ function SessionForm({
                   className="w-20 rounded-lg border border-line bg-card px-2 py-1 text-right font-quant"
                 />
               </label>
-              {stackPreviewJ(d, equipmentList) != null && (
-                <p className="mt-1 text-[0.6rem] text-ink-soft">
-                  ≈{Math.round((stackPreviewJ(d, equipmentList) as number) * 100) / 100} J per
-                  filled set — estimate, from band specs
-                </p>
-              )}
               {d.stack.length > 0 && (parseNum(d.rom) ?? 0) <= 0 && (
                 <p className="mt-1 text-[0.6rem] text-rose">
                   rom missing — volume needs the sweep range, nothing is guessed
@@ -381,19 +374,38 @@ function SessionForm({
                     className="w-full rounded-lg border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
                   />
                 </label>
-                <label className="flex flex-1 items-center gap-1">
-                  <span className="text-[0.6rem] text-ink-soft">kg</span>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    min={0}
-                    max={600}
-                    step="any"
-                    value={s.kg}
-                    onChange={(e) => updateSet(ei, si, 'kg', e.target.value)}
-                    className="w-full rounded-lg border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
-                  />
-                </label>
+                {/* band mode has no weight — a typed kg would be silently
+                    discarded, so the field simply is not there (review F10) */}
+                {!d.bands && (
+                  <label className="flex flex-1 items-center gap-1">
+                    <span className="text-[0.6rem] text-ink-soft">kg</span>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      max={600}
+                      step="any"
+                      value={s.kg}
+                      onChange={(e) => updateSet(ei, si, 'kg', e.target.value)}
+                      className="w-full rounded-lg border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
+                    />
+                  </label>
+                )}
+                {d.bands && (
+                  <span className="flex flex-1 items-center gap-1 text-[0.6rem] text-ink-soft">
+                    {setPreviewJ(d, equipmentList, parseNum(s.reps) ?? 0) != null ? (
+                      <>
+                        ≈
+                        {Math.round(
+                          (setPreviewJ(d, equipmentList, parseNum(s.reps) ?? 0) as number) * 100,
+                        ) / 100}{' '}
+                        J — estimate, from band specs
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </span>
+                )}
                 <label className="flex w-20 shrink-0 items-center gap-1">
                   <span className="text-[0.6rem] text-ink-soft">rpe</span>
                   <input

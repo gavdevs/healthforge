@@ -1,4 +1,13 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -264,6 +273,49 @@ describe('domain migrations', () => {
       migrateDb(db, MIGRATIONS);
       expect(existsSync(`${dbPath}-wal`)).toBe(true);
       expect(existsSync(`${dbPath}-shm`)).toBe(true);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('applies 0008 on upgrade: a database last migrated at 0007 gains equipment', () => {
+    // the drizzle migrator gates on the last applied row's created_at < the
+    // new migration's folderMillis — a 0008 entry dated *before* 0007 would
+    // silently never run on existing databases (review F1). Build the
+    // pre-P18 state for real: a folder with 0000–0007 + its own journal,
+    // migrated onto a file DB, then re-migrate with the shipped folder.
+    const tmp = mkdtempSync(join(tmpdir(), 'healthforge-upg-'));
+    try {
+      const oldDir = join(tmp, 'old');
+      mkdirSync(join(oldDir, 'meta'), { recursive: true });
+      const journal = JSON.parse(
+        readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8'),
+      ) as { entries: Array<{ tag: string }> };
+      journal.entries = journal.entries.filter((e) => e.tag !== '0008_band_equipment');
+      writeFileSync(join(oldDir, 'meta', '_journal.json'), JSON.stringify(journal, null, 2));
+      for (const f of readdirSync(MIGRATIONS)) {
+        if (f.endsWith('.sql') && f !== '0008_band_equipment.sql') {
+          copyFileSync(join(MIGRATIONS, f), join(oldDir, f));
+        }
+      }
+
+      const dbPath = join(tmp, 'upgrade.db');
+      const db = createDb(dbPath);
+      migrateDb(db, oldDir);
+      const before = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
+        c: number;
+      };
+      expect(before.c).toBe(8); // 0000–0007 applied, pre-P18 state
+      expect(tableNames(db)).not.toContain('equipment');
+
+      // the boot path of a real upgrade: same DB, the shipped folder
+      migrateDb(db, MIGRATIONS);
+      const after = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
+        c: number;
+      };
+      expect(after.c).toBe(9);
+      expect(tableNames(db)).toContain('equipment');
+      expect(db.$client.pragma('user_version', { simple: true })).toBe(8);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

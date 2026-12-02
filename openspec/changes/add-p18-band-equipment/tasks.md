@@ -47,4 +47,6 @@ the v2 wave worktree; merge order lands after P17 regardless of timing.
 - [x] Worked example fixture: doubled 15–35 kg band, 300 mm ROM, 10 reps —
       mean force and volume hand-checked in tests.
 - [x] `nx run-many --target=test` no-cache; `biome check .`; `tsc --noEmit`
-      api + web; `openspec validate --all --strict`; `kanban_request_review`.
+      api + web; `openspec validate --all --strict` (all run green in the
+      worktree; `kanban_request_review` runs on the factory host at review
+      time, outside this worktree).

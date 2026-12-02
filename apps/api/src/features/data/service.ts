@@ -93,7 +93,7 @@ export function importAll(db: Db, envelope: unknown): ImportResult {
     const inserted = {} as Record<ExportTable, number>;
     for (const table of EXPORT_TABLES) {
       let count = 0;
-      for (const row of tables[table]) {
+      for (const row of tables[table] ?? []) {
         const cols = Object.keys(row);
         if (cols.length === 0) continue;
         // named params need identifier-safe keys; the export's column names

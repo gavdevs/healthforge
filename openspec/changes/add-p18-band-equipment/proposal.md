@@ -18,7 +18,7 @@ branched from main `29dfffe`) so it lands independently of the v2 wave
 
 Today a band set must be faked as a weight — the community's honest hack is
 averaging a band's min/max resistance and staying "consistent". A band set
-has a *load curve* (force rises with elongation), which is why a band set and
+has a _load curve_ (force rises with elongation), which is why a band set and
 a barbell set with the same "weight" number are incomparable, and why volume
 must be an integral over the rep's range, not weight × reps. Modelling the
 stack (which bands, doubled or not, over what range of motion) turns band

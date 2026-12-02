@@ -190,7 +190,9 @@ export const LoggedSetSchema = z.object({
    * service recalculates band sets on every write, so a stale value cannot
    * survive, and weight sets never carry them. Null = basis missing. */
   meanForceN: z.number().finite().positive().nullish(),
-  volumeJ: z.number().finite().positive().nullish(),
+  // 0 is legal: a 0-rep band set stores honest zero work (not null — the
+  // basis exists), so nonnegative, not positive (review F4)
+  volumeJ: z.number().finite().nonnegative().nullish(),
 });
 export type LoggedSet = z.infer<typeof LoggedSetSchema>;
 

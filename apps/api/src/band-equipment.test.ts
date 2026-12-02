@@ -6,6 +6,7 @@
 // underspecified refusal (no volume stored), and the one-kind-of-load
 // validation.
 
+import { LoggedSetSchema } from '@healthforge/shared/schemas';
 import { addDays, NEWTONS_PER_KG, todayKey } from '@healthforge/shared/utils';
 import type { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -76,6 +77,27 @@ const LIGHT_BAND = {
     maxElongationMm: 3_010,
   },
 };
+
+/** A minimal active plan whose week-0 session-0 the re-save tests can log against. */
+async function trpcPushPlan(app: Hono): Promise<{ plan: { id: number } }> {
+  return trpcMutate<{ plan: { id: number } }>(app, 'workouts.push', {
+    name: 'band verify block',
+    startDate: TODAY,
+    weeks: [
+      {
+        label: 'Week 1',
+        sessions: [
+          {
+            title: 'Push day',
+            dayOffset: 0,
+            exercises: [{ name: 'Band Pushdown', sets: 1, repTarget: '10' }],
+          },
+        ],
+      },
+    ],
+    rationale: 'band snapshot re-save verify',
+  });
+}
 
 describe('P18 band equipment (tRPC)', () => {
   let db: Db;
@@ -220,6 +242,75 @@ describe('P18 band equipment (tRPC)', () => {
     expect(after).toBeGreaterThan(before as number);
   });
 
+  it('snapshot rule on re-save: posting the identical session after a spec edit never rewrites volume', async () => {
+    const heavy = await trpcMutate<{ id: number }>(app, 'equipment.create', HEAVY_BAND);
+    // a planned session — the replace path the web's re-save always takes
+    const { plan } = await trpcPushPlan(app);
+    const payload = {
+      date: TODAY,
+      planId: plan.id,
+      weekIndex: 0,
+      sessionIndex: 0,
+      sessionTitle: 'Push day',
+      exercises: [
+        {
+          name: 'Band Pushdown',
+          sets: [
+            {
+              reps: 10,
+              kg: 0,
+              equipment: { romMm: 300, stack: [{ equipmentId: heavy.id, doubled: true }] },
+            },
+          ],
+        },
+      ],
+      durationMin: null,
+      notes: null,
+    } as unknown as Parameters<typeof logWorkoutSession>[1];
+
+    const first = await logWorkoutSession(db, payload);
+    const before = first.exercises[0]?.sets[0]?.volumeJ;
+    expect(before).toBeCloseTo(1_000.278_3, 3);
+
+    // the owner corrects the spec, then the web re-posts the same session
+    // (a note fix re-sends the whole payload)
+    await trpcMutate(app, 'equipment.update', {
+      id: heavy.id,
+      bandSpec: { ...HEAVY_BAND.bandSpec, maxForceN: 45 * NEWTONS_PER_KG },
+    });
+    const resaved = await logWorkoutSession(db, { ...payload, notes: 'typo fix' });
+
+    // unchanged stack + ROM + reps → the stored snapshot is byte-identical
+    expect(resaved.exercises[0]?.sets[0]?.volumeJ).toBeCloseTo(before as number, 9);
+    expect(resaved.exercises[0]?.sets[0]?.meanForceN).toBeCloseTo(
+      first.exercises[0]?.sets[0]?.meanForceN as number,
+      9,
+    );
+    expect(db.$client.prepare('SELECT COUNT(*) AS c FROM workout_logs').get()).toMatchObject({
+      c: 1,
+    });
+
+    // but a *changed* set on the same re-save re-snapshots against the new spec
+    const changed = {
+      ...payload,
+      notes: 'rep correction',
+      exercises: [
+        {
+          name: 'Band Pushdown',
+          sets: [
+            {
+              reps: 12,
+              kg: 0,
+              equipment: { romMm: 300, stack: [{ equipmentId: heavy.id, doubled: true }] },
+            },
+          ],
+        },
+      ],
+    } as unknown as Parameters<typeof logWorkoutSession>[1];
+    const corrected = await logWorkoutSession(db, changed);
+    expect(corrected.exercises[0]?.sets[0]?.volumeJ).toBeGreaterThan(before as number);
+  });
+
   it('honest fences: band sets stay out of the weight leaderboard, get their own series', async () => {
     const heavy = await trpcMutate<{ id: number }>(app, 'equipment.create', HEAVY_BAND);
     // push a plan so the log needs a real session — or a free log works too
@@ -349,5 +440,55 @@ describe('P18 band equipment (tRPC)', () => {
       notes: null,
     });
     expect(err).toContain('one kind of load');
+  });
+
+  it('a 0-rep band set stores honest zero volume and the row re-validates (F4)', async () => {
+    const heavy = await trpcMutate<{ id: number }>(app, 'equipment.create', HEAVY_BAND);
+    const log = await logWorkoutSession(db, {
+      date: TODAY,
+      sessionTitle: 'Missed band day',
+      exercises: [
+        {
+          name: 'Band Pushdown',
+          sets: [
+            {
+              reps: 0,
+              kg: 0,
+              equipment: { romMm: 300, stack: [{ equipmentId: heavy.id, doubled: true }] },
+            },
+          ],
+        },
+      ],
+      durationMin: null,
+      notes: null,
+    });
+    // the basis exists and the set was a miss: zero work, mean force real
+    const set = log.exercises[0]?.sets[0];
+    expect(set?.volumeJ).toBe(0);
+    expect(set?.meanForceN).toBeCloseTo(333.4261, 3);
+    // the stored row parses through the schema the reader uses (F4's point)
+    expect(LoggedSetSchema.safeParse(set).success).toBe(true);
+  });
+
+  it('weight sets strip client-sent snapshot fields (F7)', async () => {
+    const log = await logWorkoutSession(db, {
+      date: TODAY,
+      sessionTitle: 'Sneaky day',
+      exercises: [
+        {
+          name: 'Barbell Bench Press',
+          exerciseId: 1,
+          sets: [
+            // a client cannot smuggle snapshot fields onto a weight set
+            { reps: 10, kg: 60, rpe: 8, volumeJ: 9_999, meanForceN: 123 },
+          ],
+        },
+      ],
+      durationMin: null,
+      notes: null,
+    });
+    const set = log.exercises[0]?.sets[0];
+    expect(set?.volumeJ).toBeUndefined();
+    expect(set?.meanForceN).toBeUndefined();
   });
 });
