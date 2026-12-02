@@ -184,3 +184,109 @@ Density is two named modes, not a slider:
 Compact is the default at ≥1280px — a week of food fits on one screen at 30px rows, which is the whole point of D1. Elevation is two levels only: `0` = paper, `1` = card + `1px --line`; popovers and the palette get the single shadow in the system (`0 12px 32px -8px rgb(0 0 0 / .18)`), which is the only place it appears.
 
 ---
+
+## 4. The ledger (diary)
+
+### 4.1 Shape: week line + one expanded day
+
+The week is the frame, the day is the expanded column inside it. Not a 7×4 meal matrix — that is a spreadsheet, and it makes every cell too small to read a food name. The week is present as a **ribbon** (actual vs. plan, one bar per day) and the ledger beneath is the day you're standing in.
+
+```
+┌────────────────────────────────  canvas  ─────────────────────────────────┐
+│  MON 1     TUE 2     WED 3      THU 4     FRI 5     SAT 6     SUN 7       │
+│  ▁▁▁▁      ▁▁▁▁▁     ████▁      ▁▁▁▁      ▁▁▁       ▁▁▁       ▁▁▁         │  week ribbon
+│  2,104     2,388     1,842       ·          ·         ·         ·          │  actual kcal
+│  ────      ─────     ─────                                                 │  plan target tick
+│                                                                            │
+│  ┌─ TOTALS ────────────────────────────────────────────────────────────┐   │
+│  │  368      1,842 / 2,210      P 142/180   C 168/210   fib 24/30      │   │  macro band
+│  │  left     kcal               net C 144  F 61/70      water 1.4/2.5L  │   │
+│  └──────────────────────────────────────────────────────────────────────┘   │
+│                                                                            │
+│  BREAKFAST              512 / 600 kcal        ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁ 85%      │
+│    Greek yoghurt 2%   200 g   118   12    6    4    2    4   lab·22   ⋯    │
+│    Rolled oats         80 g   304   10   54    6   48    6   lab·18   ⋯    │
+│  ┌ add to breakfast ──────────────────────────────────────────────────┐    │
+│  │ +  ⌘K                                                            │    │  inline add row
+│  └────────────────────────────────────────────────────────────────────┘    │
+│  LUNCH                  0 / 700 kcal                                       │
+│    …                                                                       │
+│  DINNER                 0 / 740 kcal   [ plan: chilli 412 g · one tap ⏎ ]  │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
+The ribbon is the smallest possible version of D1: seven bars, each with the plan target as a 1px tick so "under by 400" and "at target" are distinguishable at a glance without reading a number. Bands: `--pulse` within ±10% of target, `--ink-soft` under, `--ember` over by >10% (not an alarm — it is a fact, and the check-in is where facts become decisions). Time-off days are hatched, matching the missing-data hatch so the vocabulary stays small (§7.3).
+
+### 4.2 Column contract
+
+One table, reused by the ledger, the plan grid cell, the palette row, and the recipe editor (§7.1). Widths are compact mode.
+
+| Column | Align | Width | Format | Class |
+|---|---|---|---|---|
+| food (+ brand, snapshot marker) | left | `minmax(220px,1fr)` | text 13px; brand 11px `--ink-soft` | measured |
+| qty | right | 84px | `200 g` / `1 chop · 151 g` | measured |
+| kcal | right | 64px | integer | measured |
+| P | right | 48px | integer | measured |
+| C | right | 48px | integer | measured |
+| fiber | right | 48px | integer | measured |
+| **net carbs** | right | 56px | integer, `Σ` glyph in header | **derived** |
+| fat | right | 48px | integer | measured |
+| provenance | right | 72px | badge `lab·22` | metadata |
+| actions | right | 28px | `⋯` on hover/selection only | — |
+
+Header typography carries the measured/derived distinction with no extra chrome: **measured headers are uppercase tracked** (`PROTEIN`), **derived headers are lowercase with a dotted `text-decoration` underline** (`net carbs`). Values inherit the treatment (derived values at `.85` opacity). One glance tells you which number in the column is a measurement and which is arithmetic — the same distinction the spec makes between a 70-nutrient lab row and a 6-field label row.
+
+On keto (D8) the two carb columns swap rank: `net carbs` becomes the solid, wider column and `C` moves to the muted treatment, with `sugar` appearing in the expanded inspector instead of the table.
+
+### 4.3 The macro band
+
+Not cards. One sticky band, four rules:
+
+1. **Remaining is the large number, consumed is the fraction.** `368 left` at 32px, `1,842 / 2,210 kcal` at 13px beside it. The question is "what can I still eat", and every app in the survey answers the other one.
+2. **The band's column order is the table's column order** (D3), so `P 142/180` sits directly above the P column, `net C 144` above net carbs. No re-mapping cost, and the band can be read as a column-sum of the table below it — because it is.
+3. **Target provenance is visible and clickable.** `plan · wk 3 “Cut, −0.5 kg/wk”` or `settings goals` — the band is where you learn which document you're being measured against. Clicking opens the plan week in the inspector.
+4. **Over-target is a left rule and an ember value**, not a red banner. A day can be over; the check-in handles it.
+
+Fiber and net carbs sit inside a visually inset sub-group (a 1px `--line` left border) that only appears when diet style is keto/low-carb or the owner pins it in settings — otherwise fiber appears inline and net carbs is collapsed into the C cell's tooltip. Rationale: for a balanced plan, net carbs is noise; for keto, it is *the* number. The band should not spend width on the wrong question.
+
+### 4.4 Inline editing semantics
+
+| Gesture | Behaviour | Data consequence |
+|---|---|---|
+| Click grams cell / `e` | Cell becomes a 56px input, value selected, row highlighted, band and all subtotals update per keystroke | None until commit |
+| `⏎` / blur | Commit, optimistic (`diary.updateEntry`), recompute from the **stored snapshot** | History-safe: the food's per-100g never gets re-read |
+| `esc` | Revert | None |
+| Portion chip (`1 chop`) | Popover listing sourced portions + grams; choosing rewrites `portionName` + `grams` | Same snapshot, different multiplier |
+| Swap food (`s`) | Palette in "replace" mode; picking a new food **re-snapshots** the row and keeps grams | Entry keeps `source` and a revision note in the inspector footer |
+| `⌫` | Row collapses to a 5s `undo` chip, list closes the gap | Soft delete, hard delete after timeout |
+| Drag handle | Reorder within a slot | `sortIndex` |
+
+The snapshot rule is the reason edits are cheap: re-typing grams never re-resolves the food, so a log from six months ago can be corrected without inheriting today's USDA revision. The inspector shows `snapshot 2026-11-30 · lab·22` so that is visible rather than assumed.
+
+### 4.5 Search states inside the ledger
+
+Typing in the add row *is* the palette, scoped to the slot. Three states must be visually distinct because they mean different things:
+
+| State | Rendering | Meaning |
+|---|---|---|
+| Local hit | Row appears at 0ms, no animation | From your cache — always works, no network |
+| Live hit pending | Skeleton group below local, header `USDA · searching` | Network round trip in flight |
+| Live hit failed | Header `OFF · unavailable` in `--ink-soft`, no rows | API down; local is unaffected (NFR-8) |
+| Barcode pack row | Full row, macro cells hatched, badge `kcal only` | GTIN pack resolved name/brand/kcal and nothing else — D6 in practice |
+| No portion data | Qty cell shows `no portions · type g` | Sourced-portions rule (research Q3): say it, don't guess |
+
+The barcode-pack row is the honest version of what Chompass ships silently. It logs fine; it just refuses to look complete.
+
+### 4.6 Micronutrient panel
+
+Collapsed by default to a single 40px strip: `22 of 33 tracked · 11 not reported by any food · 5 under 50% DV` with a 33-cell micro-bar showing coverage per nutrient as 1px columns (solid = has data, hatch = none, fill height = %DV). That strip is the day-level honesty panel (research N4) and it is more informative than today's `MicroPanel` + `CoveragePanel` stacked.
+
+Expanded (⌘E or click), it becomes a matrix: 33 rows in 3 columns of 11, **sorted ascending by %DV** so gaps are at the top, each row `name · value · %DV` plus a 2px bar. At or above 100% DV the bar switches to `--pulse`; below 50% it stays `--ink-soft`; not reported is hatched with `—`. No zeros anywhere that mean "unknown".
+
+### 4.7 Slot headers, plan logging, and the empty state
+
+A slot header is a small object, not a heading: `BREAKFAST · 512 / 600 kcal · 85% bar · [+ add] [⋯ copy to tomorrow]`. When the active plan defines items for that slot, the header carries the plan affordance: `plan: oats + yoghurt · ⏎ log`. One keystroke writes the whole slot as entries (snapshot-copied, then editable) — the desktop form of research S12 ("saved meals loggable in one tap").
+
+Empty slot = an active add row, not `nothing logged` in a dashed box. An empty state that is also the input is one fewer click and one fewer thing to learn.
+
+---
