@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HealthForge · LP3 · Label check (confirm)</title>
+<style>
+  /* Same language: 1 dp = 1 px, 15.24 dp grid, #FFF / #BBB on #000,
+     no fills, no boxes. A pushed screen: SDK top bar with Back, no bottom bar. */
+  :root{
+    --ink:#FFF; --dim:#BBB; --bg:#000;
+    --u:15.24px;
+    --panel-w:411px; --panel-h:472px;
+    --topbar:45.7px;
+    --inset:15.24px;          /* detail screens: 1 u each side (AC4) */
+    --pw:19.6px; --detail:15.7px; --head:29.9px;
+    --doc:#7E7E7E; --tick:#4A4A4A;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:#141414;color:var(--doc);
+    font-family:"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    display:flex;align-items:flex-start;justify-content:center;
+    padding:28px 20px 40px;overflow-x:hidden;
+  }
+  .stage{position:relative;width:790px;height:742px;transform-origin:50% 0;flex:0 0 auto}
+
+  .panel{
+    position:absolute;left:104px;top:96px;
+    width:var(--panel-w);height:var(--panel-h);
+    background:var(--bg);color:var(--ink);overflow:hidden;
+    font-variant-numeric:tabular-nums;
+  }
+  .panel .grid{
+    position:absolute;inset:0;pointer-events:none;z-index:3;
+    background-image:
+      linear-gradient(to right, rgba(255,255,255,.075) 0 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,.075) 0 1px, transparent 1px);
+    background-size:var(--u) var(--u);
+    opacity:0;transition:opacity .12s linear;
+  }
+  .panel.showgrid .grid{opacity:1}
+
+  /* ---------- SDK top bar: Back + title ---------- */
+  .topbar{height:var(--topbar);display:flex;align-items:center;padding:0 var(--u);gap:10px}
+  .back{width:12px;height:12px;border-left:1px solid var(--ink);border-bottom:1px solid var(--ink);
+        transform:rotate(45deg);flex:0 0 auto;margin-left:2px}
+  .topbar .t{font-size:var(--detail);letter-spacing:.14em;color:var(--ink)}
+  .topbar .r{margin-left:auto;font-size:var(--detail);color:var(--dim);letter-spacing:.06em}
+
+  .body{
+    height:calc(var(--panel-h) - var(--topbar));
+    display:flex;flex-direction:column;
+    padding:0 var(--inset);
+  }
+
+  /* ---------- scrolling review list ---------- */
+  .scroll{flex:1 1 auto;overflow:hidden;padding-top:12px}
+
+  .caption{display:flex;justify-content:space-between;gap:10px;
+    font-size:var(--detail);line-height:19px;color:var(--dim);letter-spacing:.075em;white-space:nowrap}
+  .caption + .caption{margin-top:4px}
+  .caption .r{color:var(--dim);letter-spacing:.05em}
+
+  .derived{margin-top:12px}
+  .drow{display:flex;align-items:baseline;height:23px;justify-content:space-between;gap:10px}
+  .drow .k{font-size:14px;color:var(--dim);letter-spacing:.02em}
+  .drow .v{font-size:14px;color:var(--ink);text-align:right;white-space:nowrap}
+
+  .rule{height:1px;background:var(--dim);width:100%;margin-top:12px}
+
+  /* ---------- editable field rows: 44 dp, nothing tappable is smaller ---------- */
+  .field{display:flex;align-items:center;height:44px}
+  .field .k{flex:1 1 auto;font-size:var(--pw);color:var(--ink);letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .field .k em{font-style:normal;font-size:var(--detail);color:var(--dim);margin-left:5px}
+  .field .v{
+    font-size:var(--pw);color:var(--ink);text-align:right;white-space:nowrap;
+    padding-right:10px;
+  }
+  .field .v.missing{color:var(--dim);font-size:var(--detail)}
+  .field .v.low{
+    text-decoration:underline;
+    text-decoration-thickness:1px;
+    text-underline-offset:4px;
+  }
+  .field .chev{width:8px;text-align:right;font-size:var(--detail);color:var(--dim);flex:0 0 8px}
+
+  /* ---------- pinned decision block ---------- */
+  .decision{flex:0 0 auto;padding-bottom:9px}
+  .actions{display:flex;gap:10px;margin-top:11px}
+  .btn{
+    flex:1 1 0;height:44px;display:flex;align-items:center;justify-content:center;
+    border:1px solid var(--ink);font-size:14px;letter-spacing:.09em;
+    color:var(--ink);text-align:center;white-space:nowrap;
+  }
+  .btn.sec{border-color:var(--dim);color:var(--dim)}
+  .hint{margin-top:9px;font-size:13px;line-height:16px;color:var(--dim);letter-spacing:.02em}
+  .hint b{font-weight:400;color:var(--dim)}
+
+  /* ---------- doc chrome ---------- */
+  .rail{position:absolute;font-size:10.5px;letter-spacing:.08em;color:var(--doc)}
+  .rail-left{left:0;top:96px;width:96px;height:472px}
+  .rail-left .h{position:absolute;right:8px;transform:translateY(-50%);white-space:nowrap}
+  .rail-left .mark{position:absolute;right:0;width:8px;height:1px;background:var(--tick)}
+  .rail-left .bracket{position:absolute;right:2px;width:1px;background:var(--tick)}
+
+  .rail-right{left:521px;top:96px;width:150px;height:472px}
+  .rail-right .c{position:absolute;left:0;white-space:nowrap;font-size:10.5px;color:var(--doc)}
+  .rail-right .bl{position:absolute;height:1px;background:var(--tick)}
+  .rail-right .vt{position:absolute;width:1px;background:var(--tick)}
+
+  .docbar{position:absolute;left:104px;top:36px;right:0;display:flex;align-items:baseline;gap:14px}
+  .docbar h1{font-size:11px;font-weight:500;letter-spacing:.16em;color:#D8D8D8}
+  .docbar .hint2{font-size:10.5px;color:var(--doc);letter-spacing:.04em}
+  .docbar button{font:inherit;font-size:10.5px;letter-spacing:.1em;color:var(--doc);
+    background:none;border:1px solid var(--tick);padding:3px 7px;cursor:pointer;border-radius:0}
+  .docbar button[aria-pressed="true"]{color:#000;background:#D8D8D8;border-color:#D8D8D8}
+
+  .stagefoot{position:absolute;left:104px;top:594px;width:411px;
+    font-size:10.5px;line-height:1.65;color:var(--doc);letter-spacing:.02em}
+  .stagefoot b{font-weight:500;color:#C9C9C9}
+
+  /* ---------- embed mode: the gallery shows these panels 1:1 ---------- */
+  body.embed{padding:0;display:block;overflow:hidden}
+  body.embed .docbar,
+  body.embed .rail,
+  body.embed .stagefoot,
+  body.embed .notes{display:none}
+  body.embed .stage{width:411px;height:472px;margin:14px auto}
+  body.embed .panel{left:0;top:0}
+  .notes{position:absolute;left:536px;top:596px;width:244px;font-size:10px;line-height:1.65;color:#6E6E6E}
+</style>
+</head>
+<body>
+
+<div class="stage" id="stage">
+
+  <div class="docbar">
+    <h1>LABEL CHECK · CONFIRM</h1>
+    <span class="hint2">after the photo · 411 × 472 dp</span>
+    <button id="gt" aria-pressed="false">GRID 15.24</button>
+  </div>
+
+  <div class="rail rail-left">
+    <div class="mark" style="top:0"></div>
+    <div class="h" style="top:22.85px">45.7</div>
+    <div class="mark" style="top:45.7px"></div>
+    <div class="bracket" style="top:45.7px;height:426.3px"></div>
+    <div class="h" style="top:236px">426 body</div>
+    <div class="mark" style="top:471.9px"></div>
+    <div class="h" style="top:486px">no bottom bar — pushed</div>
+  </div>
+
+  <!-- ============================ PANEL ============================ -->
+  <section class="panel" id="panel">
+    <div class="grid" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <i class="back"></i>
+      <div class="t">LABEL</div>
+      <div class="r">27 · 80</div>
+    </header>
+
+    <main class="body">
+      <div class="scroll">
+        <div class="caption"><span>READ FROM THE PANEL · 9 OF 13</span><span class="r">4.1 S</span></div>
+        <div class="caption"><span>UNDERLINED = LOW CONFIDENCE</span></div>
+
+        <div class="derived">
+          <div class="drow"><span class="k">Serving size</span><span class="v">2 slices · 56 g</span></div>
+          <div class="drow"><span class="k">Per serving</span><span class="v">210 kcal · 6 P · 38 C · 4 F</span></div>
+          <div class="drow"><span class="k">Per 100 g</span><span class="v">375 kcal · 11 P · 68 C · 7 F</span></div>
+        </div>
+
+        <div class="rule"></div>
+
+        <div class="field">
+          <div class="k">Calories<em>serving</em></div>
+          <div class="v low">210</div>
+          <div class="chev">›</div>
+        </div>
+        <div class="field">
+          <div class="k">Sodium<em>mg</em></div>
+          <div class="v low">320</div>
+          <div class="chev">›</div>
+        </div>
+        <div class="field">
+          <div class="k">Vitamin D<em>µg</em></div>
+          <div class="v missing">not on panel</div>
+          <div class="chev">›</div>
+        </div>
+        <div class="field">
+          <div class="k">Protein<em>g</em></div>
+          <div class="v">6</div>
+          <div class="chev">›</div>
+        </div>
+      </div>
+
+      <div class="decision">
+        <div class="rule" style="margin-top:0"></div>
+        <div class="actions">
+          <div class="btn">SAVE AS MY FOOD</div>
+          <div class="btn sec">TYPE IT MYSELF</div>
+        </div>
+        <div class="hint">Camera key 27 + 80 consumed here · <b>Back</b> to re-shoot</div>
+      </div>
+    </main>
+  </section>
+  <!-- ========================== /PANEL ============================ -->
+
+  <div class="rail rail-right">
+    <div class="c" style="top:60px">13 fields attempted</div>
+    <div class="c" style="top:74px">9 read · 3 low · 1 absent</div>
+
+    <div class="bl" style="top:120px;width:30px"></div>
+    <div class="vt" style="top:114px;height:13px"></div>
+    <div class="vt" style="top:114px;left:30px;height:13px"></div>
+    <div class="c" style="top:132px">3 derived lines</div>
+    <div class="c" style="top:146px">recompute as you type</div>
+
+    <div class="bl" style="top:190px;width:30px"></div>
+    <div class="vt" style="top:184px;height:13px"></div>
+    <div class="vt" style="top:184px;left:30px;height:13px"></div>
+    <div class="c" style="top:202px">44 dp row</div>
+    <div class="c" style="top:216px">tap → text editor</div>
+
+    <div class="c" style="top:262px">low confidence =</div>
+    <div class="c" style="top:276px">1 dp underline</div>
+    <div class="c" style="top:290px">absent = words</div>
+
+    <div class="c" style="top:336px">pinned: the decision</div>
+    <div class="c" style="top:350px">never scrolls away</div>
+  </div>
+
+  <div class="stagefoot">
+    <b>The screen is the review.</b> No number becomes a food until a human taps SAVE. Flagged fields come first — the three the model is least sure of are the three you are asked to look at.
+    Hierarchy here is weight and colour only: both buttons carry a 1 dp border, neither is filled.
+  </div>
+
+  <div class="notes">
+    Underline, not colour and not a badge: a 1 dp rule under the digits is the only emphasis the language allows.<br>
+    "not on panel" is a row you can tap, never a 0.<br>
+    No spinner: the read time is one caption line. No bottom bar — a pushed screen owns the key and does nothing with it.
+  </div>
+</div>
+
+<script>
+  if (location.search.indexOf('embed') > -1) document.body.classList.add('embed');
+
+  (function () {
+    var stage = document.getElementById('stage');
+    function fit() {
+      var embed = document.body.classList.contains('embed');
+      var s = embed
+        ? Math.min(1, (window.innerWidth - 8) / 411, (window.innerHeight - 8) / 472)
+        : Math.min(1.45, (window.innerHeight - 40) / 742, (window.innerWidth - 32) / 790);
+      stage.style.transform = 'scale(' + Math.max(0.55, s) + ')';
+      stage.style.marginBottom = (742 * Math.max(0.55, s) - 742) + 'px';
+    }
+    window.addEventListener('resize', fit); fit();
+  })();
+  (function () {
+    var b = document.getElementById('gt'), p = document.getElementById('panel');
+    b.addEventListener('click', function () {
+      var on = p.classList.toggle('showgrid');
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  })();
+</script>
+</body>
+</html>
