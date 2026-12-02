@@ -144,8 +144,8 @@ export function getWorkoutPlanById(db: Db, id: number): WorkoutPlanView | null {
   return row !== undefined ? rowToPlan(row) : null;
 }
 
-/** Every exercise id the input references must exist in the library. */
-/** P15: exported for the MCP dry-run path so invalid exercise ids fail identically dry and wet. */
+/** Every exercise id the input references must exist in the library.
+ * P15: exported for the MCP dry-run path so invalid exercise ids fail identically dry and wet. */
 export function assertExerciseIds(db: Db, input: PushWorkoutPlanInput): void {
   const ids = new Set<number>();
   for (const week of input.weeks) {

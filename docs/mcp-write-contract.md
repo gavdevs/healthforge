@@ -15,8 +15,8 @@ unwritten.
 - **write** — creates or updates rows the owner can undo from the web UI
   (snapshot-guarded; history is never rewritten).
 - **destructive** — archives or closes the active something. History is
-  preserved; the active state changes. Demands an explicit schema parameter,
-  not prose: `confirm: true`.
+  preserved; the active state changes. Demands `confirm: true` — declared in
+  the tool schema, enforced in the handler.
 
 ## Confirmation demands
 

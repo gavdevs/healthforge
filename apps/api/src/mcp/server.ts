@@ -99,11 +99,6 @@ REVIEW: get_weekly_summary returns adherence, weight trend + rate, expenditure e
  * the bridge tools' contract rows; unset, the bridge is hidden entirely and
  * the block stays the base text (FR-11).
  */
-/**
- * The bridge variant (MEALFORGE_URL set) renders its RECIPES paragraph from
- * the bridge tools' contract rows; unset, the bridge is hidden entirely and
- * the block stays the base text (FR-11).
- */
 function bridgeParagraph(rows: readonly ToolContractRow[]): string {
   const retryLine = rows.map((r) => `${r.tool}: ${r.retry}`).join('; ');
   return `\n\nRECIPES: map ingredient lines in the web Recipes section — never guessed. ${retryLine}.`;
