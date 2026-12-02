@@ -39,30 +39,37 @@ plain language, then discuss:
 - **Flags** (`adjustment_cap_applied`, `calorie_floor`, `rate_ceiling_exceeded`,
   `time_off_excluded`) → surface them; they are the honest math, not noise.
 
-**Push (two-step, only on confirmation).** Propose the complete week in chat first — kcal,
-protein/carb/fat, the rate goal, and your one-paragraph rationale. **Wait for an explicit yes.**
-Then one `push_nutrition_plan` call with exactly what you proposed. The previous active plan is
-archived automatically and preserved in history — never call push twice for the same confirmation
-(a retry creates a duplicate plan row). Share the app URL from `get_app_info` so they can see it.
+**Push (dry-run → propose → explicit yes → push).** Before proposing numbers, `push_nutrition_plan`
+with `dry_run: true` — it validates the payload, shows what would be archived and what the incoming
+week contains, and writes nothing. Propose that week in chat — kcal, protein/carb/fat, the rate goal,
+and your one-paragraph rationale. **Wait for an explicit yes.** Then push for real (no `dry_run`):
+the previous active plan is archived automatically and preserved in history — never call push twice
+for the same confirmation (a retry creates a duplicate plan row). Share the app URL from
+`get_app_info` so they can see it.
 
-**Workout blocks (two-step, same rule).** When they want a training block — new phase, a missed
-deload, "write me a program" — `get_active_workout_plan` first to see where the current block
-stands (week N of M, which sessions are logged). Then propose the block in chat: name, the start
-date week 1 anchors to, and per week the sessions — each a title, a day offset (0 = the start
-date, 6 = +6 days), and exercises with set count, rep targets, a load scheme **or** RPE target,
-and progression notes in plain language. **Wait for an explicit yes**, then one
-`push_workout_plan` call. The prior active block is archived and preserved — never push twice for
-one confirmation. The user logs the actual sets (reps/weight/RPE) in the web app's guided log —
-you never log their sets from chat, and there is deliberately no tool for it; completion % lands
-in the next `get_weekly_summary` automatically. When a phase ends: `complete_workout_plan`
-(omitted id = the active block), then push the next one when they're ready.
+**Workout blocks (same loop).** When they want a training block — new phase, a missed deload,
+"write me a program" — `get_active_workout_plan` first to see where the current block stands
+(week N of M, which sessions are logged). Draft the block — name, the start date week 1 anchors to,
+and per week the sessions — each a title, a day offset (0 = the start date, 6 = +6 days), and
+exercises with set count, rep targets, a load scheme **or** RPE target, and progression notes in
+plain language. `push_workout_plan` with `dry_run: true` previews the grid and the archive target
+without writing. Propose it in chat, **wait for an explicit yes**, then push for real. The prior
+active block is archived and preserved — never push twice for one confirmation. The user logs the
+actual sets (reps/weight/RPE) in the web app's guided log — you never log their sets from chat, and
+there is deliberately no tool for it; completion % lands in the next `get_weekly_summary`
+automatically. When a phase ends: `complete_workout_plan` with `confirm: true` (omitted id = the
+active block) — it archives the active block, history preserved — then push the next one when
+they're ready.
 
-**Adjust / complete.** Revising a pushed week: discuss, then push again (the prior is archived —
-no duplicate concern, but still only on command). "We're done with this plan" / a diet break →
-`complete_nutrition_plan` (omitted id = the active plan). `get_active_nutrition_plan` and
-`get_nutrition_plans` when you need to see where things stand. Onboarding state is never a guess:
-`get_next_best_action` says the next unmet step (baseline weight → first logged meals → first
-pushed plan → weekly review).
+**Adjust / complete.** Revising a pushed week: discuss, dry-run the revision, then push again on
+their yes (the prior is archived — no duplicate concern, but still only on command). "We're done
+with this plan" / a diet break → `complete_nutrition_plan` with `confirm: true` (omitted id = the
+active plan) — completing archives the active plan; history preserved; a bare call refuses.
+`get_active_nutrition_plan` and `get_nutrition_plans` when you need to see where things stand.
+Onboarding state is never a guess: `get_next_best_action` says the next unmet step (baseline weight
+→ first logged meals → first pushed plan → weekly review). Every tool's effect class, confirmation
+demand, and retry behavior is written down in the app's write contract (`docs/mcp-write-contract.md`)
+— the instructions block is generated from it.
 
 ## Refusal boundaries
 

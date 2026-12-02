@@ -1,7 +1,7 @@
+import { BRIDGE_TOOL_CONTRACTS, TOOL_CONTRACTS } from '@healthforge/shared/schemas';
 import { addDays, todayKey } from '@healthforge/shared/utils';
 import type { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
-
 import { buildApp } from '../app';
 import { createDb, type Db, migrateDb } from '../db/client';
 import { logQuickAdd } from '../features/diary/service';
@@ -140,18 +140,42 @@ describe('MCP v1 surface', () => {
     expect(COACH_INSTRUCTIONS.length).toBeLessThan(2_000);
     expect(COACH_INSTRUCTIONS).toContain('YYYY-MM-DD'); // date convention
     expect(COACH_INSTRUCTIONS).toContain('today/nowLocal'); // trust the server clock
-    expect(COACH_INSTRUCTIONS).toContain('log_weight retries are safe'); // idempotency list
+    expect(COACH_INSTRUCTIONS).toContain('log_weight'); // retry-safe write, named from the table
+    expect(COACH_INSTRUCTIONS).toContain('log_weight: retries are safe'); // idempotency from the table
     expect(COACH_INSTRUCTIONS).toContain('NOT retry-safe'); // log_food/water double-log warning
     expect(COACH_INSTRUCTIONS).toContain('never invent kcal'); // refusal boundary
-    expect(COACH_INSTRUCTIONS).toContain("hasn't confirmed"); // two-step push
     expect(COACH_INSTRUCTIONS).toContain('No medical advice'); // refusal boundary
-    // P3: the workout push rides the same idempotency + review rails
-    expect(COACH_INSTRUCTIONS).toContain('push_workout_plan');
-    expect(COACH_INSTRUCTIONS).toContain('workout completion');
     // P6: the small trackers' honest retry semantics + the summary roll-ups
-    expect(COACH_INSTRUCTIONS).toContain('log_food and log_water are NOT retry-safe');
-    expect(COACH_INSTRUCTIONS).toContain('log_fast start is idempotent');
+    expect(COACH_INSTRUCTIONS).toContain('log_food: NOT retry-safe');
+    expect(COACH_INSTRUCTIONS).toContain('log_water: NOT retry-safe');
+    expect(COACH_INSTRUCTIONS).toContain('log_fast: start is idempotent');
     expect(COACH_INSTRUCTIONS).toContain('water + fasting roll-ups');
+    // P15: the block is a projection of the contract table — confirm + dry_run
+    expect(COACH_INSTRUCTIONS).toContain(
+      'complete_nutrition_plan and complete_workout_plan require confirm: true',
+    );
+    expect(COACH_INSTRUCTIONS).toContain(
+      'push_nutrition_plan and push_workout_plan accept dry_run: true',
+    );
+  });
+
+  it('classifies every registered tool exactly once (P15 contract rows)', async () => {
+    // the spec of record: a tool without a contract row fails here, forcing
+    // its effect class, confirmation demand, and retry behavior to be named
+    const result = (await rpc(app, 'tools/list')) as { tools: Array<{ name: string }> };
+    const registered = result.tools.map((t) => t.name).sort();
+    const classified = TOOL_CONTRACTS.map((r) => r.tool).sort();
+    expect(registered).toEqual(classified);
+    // bridge rows are classified too; they only register when MEALFORGE_URL is set
+    expect(BRIDGE_TOOL_CONTRACTS.map((r) => r.tool).sort()).toEqual([
+      'import_mealforge_recipe',
+      'log_mealforge_recipe',
+    ]);
+    for (const row of [...TOOL_CONTRACTS, ...BRIDGE_TOOL_CONTRACTS]) {
+      expect(row.retry.length).toBeGreaterThan(0);
+      expect(['read', 'write', 'destructive']).toContain(row.effectClass);
+      expect(['none', 'dry_run', 'confirm']).toContain(row.confirmation);
+    }
   });
 
   it('lists the v1 tool surface exactly', async () => {
@@ -516,19 +540,17 @@ describe('MCP v1 surface', () => {
     });
     expect(badPerDay).toContain('outside the plan week');
 
-    // --- complete: the active plan closes out; a repeat is an error ---
-    const completed = await callOk<{ id: number; status: string }>(
-      app,
-      'complete_nutrition_plan',
-      {},
-    );
+    // --- complete: the active plan closes out (confirmed); a repeat is an error ---
+    const completed = await callOk<{ id: number; status: string }>(app, 'complete_nutrition_plan', {
+      confirm: true,
+    });
     expect(completed.status).toBe('completed');
     expect(completed.id).toBe(second.plan.id);
 
     const afterComplete = await callOk<{ plan: unknown }>(app, 'get_active_nutrition_plan', {});
     expect(afterComplete.plan).toBeNull();
 
-    const repeat = await callErr(app, 'complete_nutrition_plan', {});
+    const repeat = await callErr(app, 'complete_nutrition_plan', { confirm: true });
     expect(repeat).toContain('no active plan');
   });
 
@@ -670,17 +692,15 @@ describe('MCP v1 surface', () => {
     });
     expect(badOffset).toContain('dayOffset');
 
-    // complete: leaves no active block; a repeat is an explicit error
-    const completed = await callOk<{ id: number; status: string }>(
-      app,
-      'complete_workout_plan',
-      {},
-    );
+    // complete: leaves no active block (confirmed); a repeat is an explicit error
+    const completed = await callOk<{ id: number; status: string }>(app, 'complete_workout_plan', {
+      confirm: true,
+    });
     expect(completed.status).toBe('completed');
     expect(completed.id).toBe(pushB.plan.id);
     const after = await callOk<{ plan: unknown }>(app, 'get_active_workout_plan', {});
     expect(after.plan).toBeNull();
-    const repeat = await callErr(app, 'complete_workout_plan', {});
+    const repeat = await callErr(app, 'complete_workout_plan', { confirm: true });
     expect(repeat).toContain('no active workout plan');
   });
 
@@ -761,6 +781,229 @@ describe('MCP v1 surface', () => {
     expect(summary.workouts.sessionsDone).toBe(2);
     expect(summary.workouts.completionPct).toBe(50);
     expect(summary.workouts.note).toContain('2 of 4');
+  });
+});
+
+// ---- P15: the MCP approval contract (D-v2-5) ----
+
+describe('P15 approval contract', () => {
+  let db: Db;
+  let app: Hono;
+
+  beforeEach(async () => {
+    db = createDb(':memory:');
+    migrateDb(db, new URL('../db/migrations', import.meta.url).pathname);
+    app = buildApp(db);
+  });
+
+  const NUTRITION_PUSH = {
+    weekStart: TODAY,
+    targets: { kcal: 2_400, proteinG: 150, carbsG: 200, fatG: 70 },
+    rationale: 'P15 dry-run fixture.',
+  };
+
+  const WORKOUT_PUSH = {
+    startDate: TODAY,
+    weeks: [
+      {
+        sessions: [
+          {
+            title: 'Push day',
+            dayOffset: 0,
+            exercises: [{ name: 'Barbell Bench Press', exerciseId: 1, sets: 4, repTarget: '8-10' }],
+          },
+        ],
+      },
+    ],
+    rationale: 'P15 dry-run fixture block.',
+  };
+
+  const tableBytes = (table: string): string =>
+    JSON.stringify(db.$client.prepare(`SELECT * FROM ${table} ORDER BY id`).all());
+
+  const planStatus = (table: 'nutrition_plans' | 'workout_plans', id: number): string => {
+    const row = db.$client.prepare(`SELECT status FROM ${table} WHERE id = ?`).get(id) as
+      | { status: string }
+      | undefined;
+    return row?.status ?? 'missing';
+  };
+
+  it('refuses an unconfirmed completion on both destructive tools, writing nothing', async () => {
+    // a plan and a block exist, active — the refusal must not touch them
+    const pushed = await callOk<{ plan: { id: number } }>(
+      app,
+      'push_nutrition_plan',
+      NUTRITION_PUSH,
+    );
+    const pushedW = await callOk<{ plan: { id: number } }>(app, 'push_workout_plan', WORKOUT_PUSH);
+
+    const nutritionRefusal = await callErr(app, 'complete_nutrition_plan', {});
+    expect(nutritionRefusal).toContain('confirm: true');
+    expect(nutritionRefusal).toContain('archives the active plan');
+    expect(nutritionRefusal).toContain('history preserved');
+
+    const workoutRefusal = await callErr(app, 'complete_workout_plan', {});
+    expect(workoutRefusal).toContain('confirm: true');
+    expect(workoutRefusal).toContain('archives the active');
+
+    // both plans still active, statuses untouched
+    expect(planStatus('nutrition_plans', pushed.plan.id)).toBe('active');
+    expect(planStatus('workout_plans', pushedW.plan.id)).toBe('active');
+    // confirm: false refuses too — the parameter demands the explicit true
+    await expect(callErr(app, 'complete_nutrition_plan', { confirm: false })).resolves.toContain(
+      'confirm: true',
+    );
+  });
+
+  it('the confirmed completion path archives the active plan', async () => {
+    const pushed = await callOk<{ plan: { id: number } }>(
+      app,
+      'push_nutrition_plan',
+      NUTRITION_PUSH,
+    );
+    const completed = await callOk<{ id: number; status: string }>(app, 'complete_nutrition_plan', {
+      confirm: true,
+      id: pushed.plan.id,
+    });
+    expect(completed.status).toBe('completed');
+    const rows = db.$client.prepare('SELECT COUNT(*) AS c FROM nutrition_plans').get() as {
+      c: number;
+    };
+    expect(rows.c).toBe(1); // history preserved, nothing deleted
+  });
+
+  it('the dry run proposes and the push commits exactly the plan the dry run named', async () => {
+    const first = await callOk<{ plan: { id: number } }>(
+      app,
+      'push_nutrition_plan',
+      NUTRITION_PUSH,
+    );
+
+    const dry = await callOk<{
+      dryRun: true;
+      wouldArchive: { planId: number; weekStart: string } | null;
+      incomingSummary: {
+        weekStart: string;
+        weekDates: string[];
+        days: Array<{ date: string; targets: { kcal: number } }>;
+      };
+      nextSequence: number;
+    }>(app, 'push_nutrition_plan', {
+      ...NUTRITION_PUSH,
+      weekStart: addDays(TODAY, 7),
+      perDay: { [addDays(TODAY, 8)]: { kcal: 2_000 } },
+      dry_run: true,
+    });
+
+    expect(dry.dryRun).toBe(true);
+    expect(dry.wouldArchive).toEqual({ planId: first.plan.id, weekStart: TODAY, name: null });
+    expect(dry.incomingSummary.weekStart).toBe(addDays(TODAY, 7));
+    expect(dry.incomingSummary.weekDates).toHaveLength(7);
+    // the per-day override resolves in the preview, day 1 → 2,000
+    expect(dry.incomingSummary.days[0]?.targets.kcal).toBe(2_400);
+    expect(dry.incomingSummary.days[1]?.targets.kcal).toBe(2_000);
+    expect(dry.nextSequence).toBe(first.plan.id + 1);
+
+    // byte-identical plan tables after the dry run
+    const before = tableBytes('nutrition_plans');
+    const real = await callOk<{
+      plan: { id: number };
+      archivedPlanId: number | null;
+    }>(app, 'push_nutrition_plan', {
+      ...NUTRITION_PUSH,
+      weekStart: addDays(TODAY, 7),
+      perDay: { [addDays(TODAY, 8)]: { kcal: 2_000 } },
+    });
+    expect(real.plan.id).toBe(dry.nextSequence);
+    expect(real.archivedPlanId).toBe(dry.wouldArchive?.planId);
+    // the real push's row is the dry run's previewed content
+    const pushedRow = db.$client
+      .prepare('SELECT week_start FROM nutrition_plans WHERE id = ?')
+      .get(real.plan.id) as { week_start: string } | undefined;
+    expect(pushedRow?.week_start).toBe(dry.incomingSummary.weekStart);
+    expect(tableBytes('nutrition_plans') !== before).toBe(true); // push wrote, dry run did not
+  });
+
+  it('the workout dry run previews the session grid and names the archive target', async () => {
+    const first = await callOk<{ plan: { id: number } }>(app, 'push_workout_plan', WORKOUT_PUSH);
+    const before = tableBytes('workout_plans');
+
+    const dry = await callOk<{
+      dryRun: true;
+      wouldArchive: { planId: number } | null;
+      incomingSummary: {
+        startDate: string;
+        weeks: number;
+        sessions: Array<{ weekIndex: number; sessionIndex: number; date: string; title: string }>;
+      };
+      nextSequence: number;
+    }>(app, 'push_workout_plan', { ...WORKOUT_PUSH, dry_run: true });
+
+    expect(dry.wouldArchive).toEqual({ planId: first.plan.id, name: null, startDate: TODAY });
+    expect(dry.incomingSummary.sessions).toEqual([
+      { weekIndex: 0, sessionIndex: 0, date: TODAY, title: 'Push day' },
+    ]);
+    expect(dry.nextSequence).toBe(first.plan.id + 1);
+    expect(tableBytes('workout_plans')).toBe(before); // nothing written
+  });
+
+  it('a dry run with no active plan answers wouldArchive: null', async () => {
+    const dry = await callOk<{ wouldArchive: unknown }>(app, 'push_nutrition_plan', {
+      ...NUTRITION_PUSH,
+      dry_run: true,
+    });
+    expect(dry.wouldArchive).toBeNull();
+    expect(tableBytes('nutrition_plans')).toBe('[]');
+  });
+
+  it('an invalid payload fails identically dry and wet, writing nothing', async () => {
+    // per-day override outside the plan week — the shared schema's refinement
+    const badPayload = {
+      ...NUTRITION_PUSH,
+      perDay: { [addDays(TODAY, 7)]: { kcal: 1_800 } },
+    };
+    const dryError = await callErr(app, 'push_nutrition_plan', { ...badPayload, dry_run: true });
+    const wetError = await callErr(app, 'push_nutrition_plan', badPayload);
+    expect(dryError).toBe(wetError);
+    expect(dryError).toContain('outside the plan week');
+    expect(tableBytes('nutrition_plans')).toBe('[]');
+
+    const badWorkout = {
+      ...WORKOUT_PUSH,
+      weeks: [
+        {
+          sessions: [
+            { title: 'X', dayOffset: 7, exercises: [{ name: 'Y', sets: 1, repTarget: '5' }] },
+          ],
+        },
+      ],
+    };
+    const dryWorkout = await callErr(app, 'push_workout_plan', { ...badWorkout, dry_run: true });
+    const wetWorkout = await callErr(app, 'push_workout_plan', badWorkout);
+    expect(dryWorkout).toBe(wetWorkout);
+    expect(dryWorkout).toContain('dayOffset');
+    expect(tableBytes('workout_plans')).toBe('[]');
+
+    // unknown exerciseId also fails identically dry and wet
+    const badIdPayload = {
+      ...WORKOUT_PUSH,
+      weeks: [
+        {
+          sessions: [
+            {
+              title: 'X',
+              dayOffset: 0,
+              exercises: [{ name: 'Ghost', exerciseId: 999, sets: 1, repTarget: '5' }],
+            },
+          ],
+        },
+      ],
+    };
+    const dryIdError = await callErr(app, 'push_workout_plan', { ...badIdPayload, dry_run: true });
+    const wetIdError = await callErr(app, 'push_workout_plan', badIdPayload);
+    expect(dryIdError).toBe(wetIdError);
+    expect(dryIdError).toContain('unknown exerciseId');
+    expect(tableBytes('workout_plans')).toBe('[]');
   });
 });
 

@@ -16,20 +16,26 @@
 import type {
   LogFoodInput,
   LogMealforgeRecipeInput,
-  PushNutritionPlanInput,
-  PushWorkoutPlanInput,
   WeightLogInput,
 } from '@healthforge/shared/schemas';
 import {
+  BRIDGE_TOOL_CONTRACTS,
   DateKeySchema,
   FastProtocolSchema,
   LocalIsoSchema,
   LogMealforgeRecipeSchema,
+  type MacroTargets,
   MealTypeSchema,
+  type NutritionPlanView,
+  type PushNutritionPlanInput,
   PushNutritionPlanSchema,
+  type PushWorkoutPlanInput,
   PushWorkoutPlanSchema,
+  TOOL_CONTRACTS,
+  type ToolContractRow,
+  type WorkoutPlanView,
 } from '@healthforge/shared/schemas';
-import { todayKey } from '@healthforge/shared/utils';
+import { addDays, dailyTargetsFor, todayKey } from '@healthforge/shared/utils';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
@@ -61,7 +67,9 @@ import { dayStatus, nextBestAction, weeklySummary } from '../features/weekly/ser
 import { logWeight, weightSeries } from '../features/weight/service';
 import {
   activeWorkoutView,
+  assertExerciseIds,
   completeWorkoutPlan,
+  getActiveWorkoutPlan,
   pushWorkoutPlan,
 } from '../features/workouts/service';
 
@@ -69,30 +77,67 @@ function appUrl(): string {
   return process.env.APP_URL ?? 'http://localhost:3000';
 }
 
-// The instructions block (§6 craft notes). Kept under 2,000 chars — a unit
-// test enforces the budget so coach context stays cheap. The bridge variant
-// (MEALFORGE_URL set) appends the recipe-tool retry semantics; unset, the
-// bridge is hidden entirely and the block stays the base text (FR-11).
-const COACH_INSTRUCTIONS_BASE = `HealthForge coach loop — the app records; you decide.
+// P15: the instructions block is a projection of the shared contract table
+// (@healthforge/shared/schemas TOOL_CONTRACTS) — the block, the contract doc
+// and the tests render from the same rows and cannot drift apart. The fixed
+// sections carry the date convention and the refusal boundaries; the
+// IDEMPOTENCY/CONFIRM paragraph is generated from the table.
+const INSTRUCTIONS_HEAD = `HealthForge coach loop — the app records; you decide.
 
-DATES: everything runs on the user's local calendar day ("YYYY-MM-DD"). Every status/summary response carries today/nowLocal — trust them, never compute dates from your clock. Never log a date the user did not mention.
+DATES: everything runs on the user's local calendar day ("YYYY-MM-DD"). Every status/summary response carries today/nowLocal — trust them, never compute dates from your clock. Never log a date the user did not mention.`;
 
-IDEMPOTENCY: log_weight retries are safe (one per day; a repeat replaces it). push_nutrition_plan and push_workout_plan archive the previous active plan, so a retry creates a new row — push only on explicit confirmation. log_food and log_water are NOT retry-safe — a repeat double-logs (water: another glass); confirm amounts first. log_fast start is idempotent: a repeat returns the running fast unchanged; end closes it, none open → an honest error. get_* tools are read-only.
+const INSTRUCTIONS_TAIL = `
 
-REFUSALS: never invent kcal or macros — search_foods first; if you can't find it, say so and ask. Never edit history without explicit confirmation. Never push a plan the user hasn't confirmed in chat: propose the targets, push on their yes (two-step). No medical advice — refer medical questions to a professional. Progress photos are unreachable over MCP.
+REFUSALS: never invent kcal or macros — search_foods first; if you can't find it, ask. Never edit history without explicit confirmation. Never log an unmentioned date. No medical advice — refer medical questions to a professional. Progress photos are unreachable over MCP.
 
-BARCODES: a code → lookup_barcode (cache → bundled USDA GTIN pack → FatSecret → OFF): one product. A pack answer is kcal-only — offer the quick entry; skipPack: true continues for macros. A miss: offer a custom food or quick entry, never a guessed label.
+BARCODES: a code → lookup_barcode (cache → pack → FatSecret → OFF): one product. A pack answer is kcal-only — offer quick entry; skipPack: true continues for macros. A miss: offer a custom food or quick entry, never a guessed label.
 
-REVIEW: get_weekly_summary returns adherence, weight trend + rate, expenditure estimate, suggested targets with flags, workout completion, water + fasting roll-ups. Insufficient data: don't push a number — ask for logging. Engine numbers are suggestions; rationale rides along.`;
+REVIEW: get_weekly_summary returns adherence, weight trend + rate, expenditure estimate, suggested targets with flags, workout completion, water + fasting roll-ups. Insufficient data: don't push a number — ask for logging. Engine numbers are suggestions.`;
 
-const BRIDGE_INSTRUCTIONS = `
+/**
+ * The bridge variant (MEALFORGE_URL set) renders its RECIPES paragraph from
+ * the bridge tools' contract rows; unset, the bridge is hidden entirely and
+ * the block stays the base text (FR-11).
+ */
+/**
+ * The bridge variant (MEALFORGE_URL set) renders its RECIPES paragraph from
+ * the bridge tools' contract rows; unset, the bridge is hidden entirely and
+ * the block stays the base text (FR-11).
+ */
+function bridgeParagraph(rows: readonly ToolContractRow[]): string {
+  const retryLine = rows.map((r) => `${r.tool}: ${r.retry}`).join('; ');
+  return `\n\nRECIPES: map ingredient lines in the web Recipes section — never guessed. ${retryLine}.`;
+}
 
-RECIPES: import_mealforge_recipe(recipeId) mirrors a chef recipe needs-mapping — the owner maps its ingredients in the web Recipes section; never guess a mapping. Import is retry-safe: a repeat re-syncs the mirror (mapping + history untouched). log_mealforge_recipe logs grams or portions of a MAPPED recipe (NOT retry-safe).`;
+/**
+ * The idempotency/confirmation paragraph, generated from the contract table.
+ * Destructive first (the confirm discipline), then the write tools' retry
+ * behavior — the order the coach needs when deciding.
+ */
+function contractParagraph(rows: readonly ToolContractRow[]): string {
+  const lines: string[] = [];
+  const destructive = rows.filter((r) => r.effectClass === 'destructive');
+  if (destructive.length > 0) {
+    lines.push(
+      `CONFIRM: ${destructive.map((r) => r.tool).join(' and ')} require confirm: true — a bare call refuses (it archives the active plan; history preserved).`,
+    );
+  }
+  const dryRun = rows.filter((r) => r.confirmation === 'dry_run');
+  if (dryRun.length > 0) {
+    lines.push(
+      `DRY RUN: ${dryRun.map((r) => r.tool).join(' and ')} accept dry_run: true — validate the payload and preview without writing; push only on explicit confirmation.`,
+    );
+  }
+  for (const r of rows.filter((r) => r.effectClass === 'write' && r.confirmation === 'none')) {
+    lines.push(`${r.tool}: ${r.retry}.`);
+  }
+  lines.push('get_* tools are read-only.');
+  return lines.join(' ');
+}
 
 export function coachInstructions(opts: { mealforge: boolean }): string {
-  return opts.mealforge
-    ? `${COACH_INSTRUCTIONS_BASE}${BRIDGE_INSTRUCTIONS}`
-    : COACH_INSTRUCTIONS_BASE;
+  const base = `${INSTRUCTIONS_HEAD}\n\n${contractParagraph(TOOL_CONTRACTS)}${INSTRUCTIONS_TAIL}`;
+  return opts.mealforge ? `${base}${bridgeParagraph(BRIDGE_TOOL_CONTRACTS)}` : base;
 }
 
 /** The base (bridge-disabled) block — the variant tests pin against. */
@@ -120,6 +165,94 @@ async function toolCall(body: () => unknown): Promise<ToolResult> {
     const message = error instanceof Error ? error.message : String(error);
     return fail(`healthforge: ${message}`);
   }
+}
+
+/**
+ * P15 dry_run (D-v2-5): what a real push would do, computed without writing —
+ * the plan that would be archived (identity or "none active"), and the row
+ * the push would insert (computed week dates + resolved per-day targets, and
+ * the id the new row will get). `nextSequence` is max(id)+1: SQLite reuses a
+ * deleted top id, but plans are never deleted, so this is the coming row.
+ */
+function nutritionDryRun(
+  db: Db,
+  prior: NutritionPlanView | null,
+  input: PushNutritionPlanInput,
+): {
+  dryRun: true;
+  wouldArchive: { planId: number; name: string | null; weekStart: string } | null;
+  incomingSummary: {
+    weekStart: string;
+    weekDates: string[];
+    days: Array<{ date: string; targets: MacroTargets | null }>;
+    proteinFloorG: number | null;
+    rateGoalKgPerWeek: number | null;
+  };
+  nextSequence: number;
+} {
+  const nextIdRow = db.$client
+    .prepare('SELECT COALESCE(MAX(id), 0) + 1 AS next FROM nutrition_plans')
+    .get() as { next: number };
+  return {
+    dryRun: true,
+    wouldArchive:
+      prior === null ? null : { planId: prior.id, name: prior.name, weekStart: prior.weekStart },
+    incomingSummary: {
+      weekStart: input.weekStart,
+      weekDates: Array.from({ length: 7 }, (_, i) => addDays(input.weekStart, i)),
+      days: Array.from({ length: 7 }, (_, i) => {
+        const date = addDays(input.weekStart, i);
+        return { date, targets: dailyTargetsFor(input, date) };
+      }),
+      proteinFloorG: input.proteinFloorG ?? null,
+      rateGoalKgPerWeek: input.rateGoalKgPerWeek ?? null,
+    },
+    nextSequence: nextIdRow.next,
+  };
+}
+
+/** The workout twin: the block that would be archived + the incoming session grid, dated. */
+function workoutDryRun(
+  db: Db,
+  prior: WorkoutPlanView | null,
+  input: PushWorkoutPlanInput,
+): {
+  dryRun: true;
+  wouldArchive: { planId: number; name: string | null; startDate: string } | null;
+  incomingSummary: {
+    startDate: string;
+    weeks: number;
+    sessions: Array<{ weekIndex: number; sessionIndex: number; date: string; title: string }>;
+  };
+  nextSequence: number;
+} {
+  assertExerciseIds(db, input);
+  const nextIdRow = db.$client
+    .prepare('SELECT COALESCE(MAX(id), 0) + 1 AS next FROM workout_plans')
+    .get() as { next: number };
+  const sessions: Array<{ weekIndex: number; sessionIndex: number; date: string; title: string }> =
+    [];
+  for (const [weekIndex, week] of input.weeks.entries()) {
+    for (const [sessionIndex, session] of week.sessions.entries()) {
+      sessions.push({
+        weekIndex,
+        sessionIndex,
+        date: addDays(input.startDate, weekIndex * 7 + session.dayOffset),
+        title: session.title,
+      });
+    }
+  }
+  return {
+    dryRun: true,
+    wouldArchive:
+      prior === null ? null : { planId: prior.id, name: prior.name, startDate: prior.startDate },
+    incomingSummary: {
+      startDate: input.startDate,
+      weeks: input.weeks.length,
+      sessions,
+    },
+    nextSequence: nextIdRow.next,
+  };
 }
 
 const MacroTargetsShape = {
@@ -177,7 +310,7 @@ export function createMcpServer(
     {
       title: 'Push a weekly nutrition plan',
       description:
-        'Push the week the user just confirmed: daily kcal + protein/carb/fat targets, a plain-language rationale (stored verbatim), optional per-day overrides (date → partial targets inside the plan week), a protein floor, and the signed rate goal (kg/week) the engine should suggest around. The previously active plan is archived and preserved in history. Two-step rule: only call this after the user confirms the targets in chat.',
+        'Push the week the user just confirmed: daily kcal + protein/carb/fat targets, a plain-language rationale (stored verbatim), optional per-day overrides (date → partial targets inside the plan week), a protein floor, and the signed rate goal (kg/week) the engine should suggest around. The previously active plan is archived and preserved in history. Two-step rule: only call this after the user confirms the targets in chat; dry_run: true previews what would be archived and the incoming week without writing.',
       inputSchema: {
         name: z.string().trim().min(1).max(120).optional(),
         weekStart: DateKeySchema,
@@ -186,12 +319,19 @@ export function createMcpServer(
         proteinFloorG: z.number().finite().nonnegative().max(1_000).optional(),
         rateGoalKgPerWeek: z.number().finite().min(-2).max(2).optional(),
         rationale: z.string().trim().min(1).max(2_000),
+        /** P15: validate + preview the archive diff without writing */
+        dry_run: z.boolean().optional(),
       },
     },
     (args) =>
       toolCall(async () => {
-        // re-parse through the shared schema for the perDay-in-week refinement
+        // re-parse through the shared schema for the perDay-in-week refinement —
+        // the same parse dry and wet, so an invalid payload fails identically
         const input = PushNutritionPlanSchema.parse(args) as PushNutritionPlanInput;
+        const prior = getActiveNutritionPlan(db);
+        if (args.dry_run === true) {
+          return nutritionDryRun(db, prior, input);
+        }
         const { plan, archived } = await pushNutritionPlan(db, input, 'coach');
         return {
           plan,
@@ -241,11 +381,26 @@ export function createMcpServer(
     {
       title: 'Complete a nutrition plan',
       description:
-        'Close out a plan week (omitted id = the active plan). Completing leaves no active plan — push the next week when the user is ready.',
-      inputSchema: { id: z.number().int().positive().optional() },
+        'Close out a plan week (omitted id = the active plan). Completing archives the active plan — history is preserved, but no plan stays active — so it demands confirm: true; a bare call refuses. Push the next week when the user is ready.',
+      inputSchema: {
+        id: z.number().int().positive().optional(),
+        /** P15: the destructive-confirmation parameter (D-v2-5) — refusing in-handler
+         * keeps the refusal an isError result the model can self-correct from */
+        confirm: z
+          .boolean()
+          .optional()
+          .describe('must be true: completing archives the active plan'),
+      },
     },
     (args) =>
-      toolCall(() => completeNutritionPlan(db, typeof args.id === 'number' ? args.id : undefined)),
+      toolCall(() => {
+        if (args.confirm !== true) {
+          throw new Error(
+            'complete_nutrition_plan requires confirm: true — completing archives the active plan (history preserved), leaving no active plan',
+          );
+        }
+        return completeNutritionPlan(db, typeof args.id === 'number' ? args.id : undefined);
+      }),
   );
 
   // ---- workout plan lifecycle (FR-10) ----
@@ -290,11 +445,17 @@ export function createMcpServer(
           .min(1)
           .max(12),
         rationale: z.string().trim().min(1).max(2_000),
+        /** P15: validate + preview the archive diff without writing */
+        dry_run: z.boolean().optional(),
       },
     },
     (args) =>
       toolCall(async () => {
         const input = PushWorkoutPlanSchema.parse(args) as PushWorkoutPlanInput;
+        const prior = getActiveWorkoutPlan(db);
+        if (args.dry_run === true) {
+          return workoutDryRun(db, prior, input);
+        }
         const { plan, archived } = pushWorkoutPlan(db, input, 'coach');
         return {
           plan,
@@ -358,11 +519,26 @@ export function createMcpServer(
     {
       title: 'Complete a workout plan',
       description:
-        'Archive a block (omitted id = the active plan). Completing leaves no active block — push the next one when the user is ready.',
-      inputSchema: { id: z.number().int().positive().optional() },
+        'Archive a block (omitted id = the active plan). Completing archives the active block — history is preserved, but no block stays active — so it demands confirm: true; a bare call refuses. Push the next one when the user is ready.',
+      inputSchema: {
+        id: z.number().int().positive().optional(),
+        /** P15: the destructive-confirmation parameter (D-v2-5) — refusing in-handler
+         * keeps the refusal an isError result the model can self-correct from */
+        confirm: z
+          .boolean()
+          .optional()
+          .describe('must be true: completing archives the active block'),
+      },
     },
     (args) =>
-      toolCall(() => completeWorkoutPlan(db, typeof args.id === 'number' ? args.id : undefined)),
+      toolCall(() => {
+        if (args.confirm !== true) {
+          throw new Error(
+            'complete_workout_plan requires confirm: true — completing archives the active workout block (history preserved), leaving no active block',
+          );
+        }
+        return completeWorkoutPlan(db, typeof args.id === 'number' ? args.id : undefined);
+      }),
   );
 
   // ---- the review surface (FR-9) ----
