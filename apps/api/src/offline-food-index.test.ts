@@ -498,6 +498,31 @@ describe('searchLive barcode view runs the same offline hops (P14)', () => {
     expect(calls).toEqual([]);
     packs.close();
   });
+
+  it('finds a cached EAN-13 row from its 12-digit UPC-A form (the same padding resolveBarcode does)', async () => {
+    const packs = loadBundledPacks({ dir, log: () => undefined });
+    // drafts are cached under the canonical GTIN-13, so a UPC-A scan (12
+    // digits) matches only via the padding — never via an exact column hit
+    await upsertFood(db, {
+      source: 'off',
+      sourceRef: '0049000005639',
+      barcode: '0049000005639',
+      name: 'Sprite',
+      brand: 'Coca-Cola',
+      provenance: 'label',
+      nutrientCount: 5,
+      per100g: { kcal: 40 },
+      micros: {},
+      portions: [],
+      searchText: 'Sprite',
+    });
+    const calls: string[] = [];
+    const upc = '049000005639';
+    expect((await resolveBarcode(db, deadApi(calls), upc, { packs })).via).toBe('cache');
+    expect(await searchLive(db, deadApi(calls), upc, packs)).toEqual([]);
+    expect(calls).toEqual([]);
+    packs.close();
+  });
 });
 
 describe('update-packs (P14)', () => {

@@ -413,6 +413,19 @@ function hasNutrition(draft: ApiFoodDraft | null): draft is ApiFoodDraft {
  * barcode view (P8): same rungs, same adapters, but a search returns sections
  * and never writes.
  */
+/**
+ * Hop 0 of every barcode chain: the local cache, in both the scanned form and
+ * the canonical GTIN-13 form a draft is stored as. One helper, because a
+ * second chain that matched only the exact digits would spend a live call on
+ * a UPC-A scan whose row is cached as EAN-13.
+ */
+function cachedBarcodeRows(db: Db, digits: string): FoodRow[] {
+  const exact = searchFoodRows(db, digits);
+  if (exact.barcodeExact) return exact.rows;
+  const gtin13 = toGtin13(digits);
+  return gtin13 === null || gtin13 === digits ? [] : searchFoodRows(db, gtin13).rows;
+}
+
 export async function resolveBarcode(
   db: Db,
   foodApi: FoodApi,
@@ -442,13 +455,7 @@ export async function resolveBarcode(
   const gtin13 = toGtin13(digits);
 
   // hop 0: the local cache — repeat scans must never hit the network
-  const exact = searchFoodRows(db, digits);
-  const cachedRows = exact.barcodeExact
-    ? exact.rows
-    : gtin13 !== null && gtin13 !== digits
-      ? searchFoodRows(db, gtin13).rows
-      : [];
-  const cached = cachedRows[0];
+  const cached = cachedBarcodeRows(db, digits)[0];
   if (cached) {
     return {
       ...empty,
@@ -691,7 +698,7 @@ export async function searchLive(
   // Both end the section list rather than filling it: the cache's rows are the
   // caller's local results already, and the spec forbids any search procedure
   // from returning pack rows (the pack is a product lookup, not a search).
-  if (barcode && (searchFoodRows(db, trimmed).barcodeExact || packs?.gtins?.lookup(trimmed))) {
+  if (barcode && (cachedBarcodeRows(db, trimmed).length > 0 || packs?.gtins?.lookup(trimmed))) {
     return [];
   }
 
