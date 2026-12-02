@@ -569,3 +569,58 @@ Keep `@media (prefers-color-scheme: dark)` as-is; every new surface must be chec
 `role="grid"` on the ledger with real row/column indices so screen readers announce "protein, 12 grams, row 3, breakfast". Selection is `aria-selected`, and the inspector is `aria-live="polite"` on selection change only — not on keystrokes inside an editor. The palette is a `role="listbox"` with `aria-activedescendant`. Every keyboard shortcut is discoverable in a `?` sheet, because a keyboard-first app that hides its keys is a keyboard-only app for the one person who wrote it.
 
 ---
+
+## 8. Delivery
+
+### 8.1 What this design requires from the API
+
+The UI proposal is mostly renderable against today's tRPC shapes. Four additions are genuinely new and should be specced before S3/S4 build:
+
+| Shape | Needed by | Note |
+|---|---|---|
+| `plan.meals[]` — slot key, per-day kcal + macro targets, optional items | Plan grid (§5.1) | Today `nutrition_plans.targets` is one flat target |
+| `checkin.proposal` — persisted object: id, deltas, guardrail trace, rationale, state | Check-in (§5.4/5.5) | Today `weekly.summary` returns a suggestion with no lifecycle |
+| `diary.entries.sortIndex` + reorder mutation | Ledger drag (§4.4) | — |
+| `foods.searchBundle(src)` — `local` / `usda-index` / `barcode-pack` source tags on results | Search states (§4.5) | Needed to render `kcal only` and offline groups honestly |
+
+Everything else (inline grams edit, undo, inspector selection, sources panel) is derivable from existing queries.
+
+### 8.2 Phases
+
+| Phase | Scope | Done when | Risk |
+|---|---|---|---|
+| **S0 — tokens + shell** | `index.css` additions, rail, top bar, inspector frame, density toggle, router restructure (`/` `/plan` `/training` `/body` `/check-in` `/recipes` `/settings`, redirects from old paths) | Every existing page renders inside the shell with no functional change | Low. Route renames break any bookmarked `?date=` links — keep them as redirects |
+| **S1 — ledger** | Week ribbon, macro band, slot headers, `MacroVector cell`, inline grams edit, portion popover, food swap, undo, micro strip/matrix | A full day logs and edits with keyboard only; totals never disagree with row sums in a snapshot test | Medium. Optimistic totals vs. server totals can drift — assert the band is computed from the same reducer as the API |
+| **S2 — palette** | ⌘K, three families, barcode short-circuit, `EntryEditSheet`/`FoodSearchSheet` deletion | Logging a new food is ≤4 keystrokes; a cached food is 0 network calls | Medium. Search state moves out of the sheet — one owner for debounce/cache-write or it will double-write |
+| **S3 — plan grid** | Slot×day grid, inline cell edit, diet-style chip, `plan.meals[]` | Editing a slot target updates the ledger band within one refresh | Medium — API shape above |
+| **S4 — check-in** | Evidence/proposal split, guardrail trace, accept/decline/edit, proposal state machine, insufficient-data state | Accept and decline both persist a decision record and leave week history correct; a failed completeness gate renders the blocked state, not a proposal | High — the most new domain logic in the redesign |
+| **S5 — recipes** | Two-pane mapping editor, line states, consequence pane, cooked-weight basis switch | A 11-line recipe maps with ⌘⏎ and reconciles within 2% of the manual log (FR-11 acceptance) | Low; the hard part exists |
+| **S6 — body + training** | Chart annotations/brush, photo calendar, set rows with ghost values, inspector charts | — | Low |
+| **S7 — settings/sources** | Units per-field, artifact install/remove, export | — | Low |
+
+S0–S2 is one continuous piece of work; stopping after S2 already fixes the two worst faults (gutter, modals). S3–S4 are the reason to do this at all.
+
+### 8.3 Performance notes
+
+- The ledger re-renders per keystroke during a grams edit. Keep the edited vector in local state and reconcile once on commit; do not invalidate `diary.getDay` per character.
+- Virtualise only above ~150 entries in a day — below that, DOM cost is noise and virtualisation costs scroll fidelity.
+- Charts: aggregate in the query layer (weekly buckets beyond 90 d), never in Recharts.
+- Route-level code splitting already implied by TanStack Router; the palette's food-search module must **not** be in the ledger's initial chunk if it pulls the WASM/FTS layer.
+
+### 8.4 Explicit non-goals
+
+Mobile-web parity (D10). Touch-first gestures. Themes beyond the existing light/dark pair. Any new gamification (streaks, badges, rings — research I4). A separate "keto mode" route (D8). Onboarding flows: single user, single install.
+
+### 8.5 Open questions for the owner
+
+1. **Week-first vs day-first default.** Should `/` land on *today with the ribbon above it* (proposed) or on a full week ledger with today's rows expanded? The second is a bigger commitment to D1 and better for Sunday review; the first is less disruptive.
+2. **Slot names are data or config?** Plan grid rows are `breakfast/lunch/dinner/snack` today (`MEAL_TYPES`). A 5th "post-training" slot is one line of config or a schema change — which?
+3. **Does `edit` at check-in mutate the proposal or create a `manual` plan?** Proposed: mutate the proposal, keep `pushedBy: coach`, record `editedBy: owner`. Cheaper, but it blurs the authority split the spec is careful about.
+4. **Photo grid density.** One month per screen (≈5 rows) or a year at a glance (52 rows, thumbnails unreadable)? Proposed: month, with a year strip for navigation.
+5. **Barcode-pack rows in the ledger:** allowed to log with hatched macros (proposed), or blocked until a full-vector food is chosen? Blocking is safer and worse; the research says never block, the honesty argument says never pretend.
+
+### 8.6 One paragraph, if the rest is skimmed
+
+Rail, canvas, inspector. The ledger's column order *is* the macro panel's column order, and it's one component. Missing data is hatched and counted; derived data is dotted and dimmed. The plan is a slot×day grid whose cells you can log from, and the check-in is a diff with three buttons — accept, decline with a reason, or edit then accept — persisted as a decision, not a screen. Search is ⌘K with local results that never wait on a network. Recipes get the two-pane editor they already deserved. Nothing is a card, nothing is a ring, and every destructive action is undoable rather than confirmed.
+
+---
