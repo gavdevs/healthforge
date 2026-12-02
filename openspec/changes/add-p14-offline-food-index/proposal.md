@@ -25,8 +25,8 @@ when the network does not."
 
 The research also surfaced one correction that shapes this design: the ~20 MiB
 offline slice on the market's mind is **two different artifacts** — a
-*searchable food catalog* (openCalory's, 130K dedup'd foods) and a *barcode
-pack* (Chompass's: 461K US GTINs, name/brand/kcal-only, unsearchable). Fusing
+_searchable food catalog_ (openCalory's, 130K dedup'd foods) and a _barcode
+pack_ (Chompass's: 461K US GTINs, name/brand/kcal-only, unsearchable). Fusing
 them produces the muddle: a kcal-only GTIN pack silently answering a text
 search as if it knew macros. This change builds both, named separately, with
 their limits stated in the UI.
@@ -53,11 +53,11 @@ their limits stated in the UI.
 - **Search order gains one layer.** Cached + custom + recipe rows (unchanged,
   always first), then the **bundled index** (rows returned as provenance `lab`,
   source `usda`, marked "bundled — on-device"), then the existing live merge.
-    Live ranking law (`docs/sources-and-weighting.md`) is untouched: the
-    bundled section presents within the usda rank position, and a live USDA row
-    with the same fdcId collapses into the bundled row (same `source +
+  Live ranking law (`docs/sources-and-weighting.md`) is untouched: the
+  bundled section presents within the usda rank position, and a live USDA row
+  with the same fdcId collapses into the bundled row (same `source +
     sourceRef` identity; idempotent cache-on-selection stays). Cross-source
-    rows never merge — the P11 no-dedupe rule holds.
+  rows never merge — the P11 no-dedupe rule holds.
 - **Barcode pack as one rung in the existing chain.** The P11/P9 chain gains
   the pack after the local cache and before FatSecret:
   cache → `usda-gtins` pack → FatSecret → OFF. A pack answer is offered as an
