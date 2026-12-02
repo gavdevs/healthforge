@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HealthForge · LP3 · Today — the nutrition label</title>
+<style>
+  /* ------------------------------------------------------------------
+     LP3 design language, exact: 1 dp = 1 px, 15.24 dp grid,
+     #FFF / #BBB on #000, no fills or boxes — alignment and 1 dp rules only.
+     Type sizes are the SDK scale converted for a 472 dp tall panel
+     (designVerticalPxToSp: designPx * screenHeightDp / 600).
+     ------------------------------------------------------------------ */
+  :root{
+    --ink:#FFF;
+    --dim:#BBB;
+    --bg:#000;
+
+    --u:15.24px;              /* one grid unit (411.4 / 27)       */
+    --panel-w:411px;
+    --panel-h:472px;
+    --topbar:45.7px;          /* SDK LightTopBar, 3 u — untouched */
+    --bottombar:45.7px;       /* per proposal §2.1 (see gallery note) */
+    --inset:3.81px;           /* 0.25 u body inset                */
+
+    --col-name:281px;
+    --col-val:76px;           /* 5 u                              */
+    --col-pct:38px;           /* 2.5 u                            */
+    --gutter:4px;
+
+    --pw:19.6px;              /* ParagraphWide 25 design px       */
+    --detail:15.7px;          /* Detail 20 design px              */
+    --head:29.9px;            /* Heading 38 design px             */
+
+    --doc:#7E7E7E;            /* doc chrome only — never on panel */
+    --tick:#4A4A4A;
+  }
+
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:#141414;
+    color:var(--doc);
+    font-family:"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    display:flex;align-items:flex-start;justify-content:center;
+    padding:28px 20px 40px;
+    overflow-x:hidden;
+  }
+
+  .stage{position:relative;width:790px;height:742px;transform-origin:50% 0;flex:0 0 auto}
+
+  /* ---------- the device canvas ---------- */
+  .panel{
+    position:absolute;left:104px;top:96px;
+    width:var(--panel-w);height:var(--panel-h);
+    background:var(--bg);color:var(--ink);
+    overflow:hidden;
+    font-variant-numeric:tabular-nums;
+  }
+  .panel .grid{
+    position:absolute;inset:0;pointer-events:none;z-index:3;
+    background-image:
+      linear-gradient(to right, rgba(255,255,255,.075) 0 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,.075) 0 1px, transparent 1px);
+    background-size:var(--u) var(--u);
+    opacity:0;transition:opacity .12s linear;
+  }
+  .panel.showgrid .grid{opacity:1}
+
+  /* ---------- SDK top bar (45.7 dp, untouched) ---------- */
+  .topbar{
+    height:var(--topbar);
+    display:flex;align-items:center;justify-content:space-between;
+    padding:0 var(--u);
+  }
+  .topbar .t{
+    font-size:var(--detail);letter-spacing:.14em;color:var(--ink);
+  }
+  .topbar .a{font-size:var(--detail);color:var(--dim)}
+
+  /* ---------- body 380.6 dp ---------- */
+  .body{
+    height:calc(var(--panel-h) - var(--topbar) - var(--bottombar));
+    display:flex;flex-direction:column;
+    padding:0 var(--inset);
+  }
+  .scroll{flex:1 1 auto;overflow:hidden;padding-top:2px}
+
+  .caption{
+    font-size:var(--detail);color:var(--dim);
+    letter-spacing:.09em;line-height:18px;
+  }
+  .caption .n{color:var(--dim)}
+  .eyebrow{margin-bottom:3px}
+
+  /* ---------- calories block: the hero number ---------- */
+  .kcal{margin-top:0}
+  .kcal-row{display:flex;align-items:baseline;height:30px}
+  .kcal-row .kname{flex:1 1 var(--col-name);font-size:var(--pw);color:var(--ink);letter-spacing:.02em}
+  .kcal-row .kval{
+    width:var(--col-val);text-align:right;font-size:var(--head);padding-right:4px;
+    line-height:1;letter-spacing:-.01em;
+  }
+  .kcal-row .kpct{width:var(--col-pct);text-align:right;font-size:var(--detail);color:var(--ink);padding-left:0}
+  .kcal-sub{
+    text-align:right;font-size:var(--detail);color:var(--dim);
+    line-height:19px;margin-top:0;
+  }
+  .meter{
+    position:relative;height:1px;background:var(--dim);margin-top:5px;width:100%;
+  }
+  .meter i{position:absolute;left:0;top:0;height:1px;background:var(--ink);display:block}
+
+  .rule{height:1px;background:var(--dim);width:100%}
+  .rule.g1{margin-top:16px}
+  .rule.g2{margin-top:6px}
+  .caption.after{margin-top:9px;margin-bottom:1px}
+
+  /* ---------- nutrient rows ---------- */
+  .row{
+    display:flex;align-items:center;height:24px;
+  }
+  .row .name{
+    flex:1 1 var(--col-name);font-size:var(--pw);color:var(--ink);
+    letter-spacing:.01em;line-height:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    padding-right:6px;
+  }
+  .row .name.sub{color:var(--ink);padding-left:var(--u)}
+  .row .name.sub::before{content:"";display:inline-block;width:0}
+
+  .row .val{
+    width:var(--col-val);display:flex;justify-content:flex-end;align-items:baseline;gap:3px;
+    padding-right:4px;
+    line-height:24px;white-space:nowrap;
+  }
+  .row .val b{font-weight:400;font-size:var(--pw);color:var(--ink)}
+  .row .val .unit{font-size:var(--detail);color:var(--dim)}
+
+  .row .pct{
+    width:var(--col-pct);text-align:right;font-size:15px;
+    color:var(--ink);line-height:24px;padding-left:0;letter-spacing:-.01em;
+  }
+  .row .pct.empty{color:var(--dim)}          /* a limit with no target */
+
+  /* ---------- the honest null ----------
+     "not tracked" is ~44 px wide at Detail; it cannot sit in a 38 dp column
+     without being truncated into a lie. The words take both numeric columns,
+     and the empty value slot carries a 1 dp hatch: absence has a texture,
+     it never borrows the shape of a zero. */
+  .row.untracked .val{
+    flex:0 0 var(--col-val);width:var(--col-val);height:13px;
+    background-image:repeating-linear-gradient(135deg,
+      rgba(187,187,187,.7) 0 1px, transparent 1px 5px);
+    background-position:center;
+    background-repeat:no-repeat;
+    background-size:100% 12px;
+  }
+  .row.untracked .nt{
+    flex:0 0 var(--col-pct);
+    text-align:right;font-size:14px;color:var(--dim);
+    line-height:24px;white-space:nowrap;
+  }
+
+  /* ---------- pinned staleness line ---------- */
+  .footnote{
+    flex:0 0 auto;height:21px;display:flex;align-items:center;
+    font-size:var(--detail);color:var(--dim);letter-spacing:.02em;
+  }
+
+  /* ---------- SDK bottom bar ---------- */
+  .bottombar{
+    height:var(--bottombar);
+    display:flex;align-items:center;justify-content:space-between;
+    padding:0 calc(2 * var(--u));
+  }
+  .bottombar svg{display:block;width:22.9px;height:22.9px}
+  .bottombar .off{color:var(--dim)}
+  .bottombar .on{color:var(--ink)}
+
+  /* ---------- doc chrome: measurement rail ---------- */
+  .rail{position:absolute;font-size:10.5px;letter-spacing:.08em;color:var(--doc)}
+  .rail .lbl{white-space:nowrap}
+  .rail .tick{position:absolute;background:var(--tick)}
+
+  /* left: vertical heights */
+  .rail-left{left:0;top:96px;width:96px;height:472px}
+  .rail-left .h{position:absolute;right:8px;transform:translateY(-50%)}
+  .rail-left .mark{position:absolute;left:auto;right:0;width:8px;height:1px;background:var(--tick)}
+  .rail-left .bracket{position:absolute;right:2px;width:1px;background:var(--tick)}
+
+  /* right: column widths */
+  .rail-right{left:521px;top:96px;width:140px;height:472px}
+  .rail-right .c{position:absolute;font-size:10.5px;color:var(--doc);white-space:nowrap}
+  .rail-right .bl{position:absolute;height:1px;background:var(--tick)}
+  .rail-right .vt{position:absolute;width:1px;background:var(--tick)}
+
+  .docbar{position:absolute;left:104px;top:36px;right:0;display:flex;align-items:baseline;gap:14px}
+  .docbar h1{font-size:11px;font-weight:500;letter-spacing:.16em;color:#D8D8D8}
+  .docbar .hint{font-size:10.5px;color:var(--doc);letter-spacing:.04em}
+  .docbar button{
+    font:inherit;font-size:10.5px;letter-spacing:.1em;color:var(--doc);
+    background:none;border:1px solid var(--tick);padding:3px 7px;cursor:pointer;
+    border-radius:0;
+  }
+  .docbar button[aria-pressed="true"]{color:#000;background:#D8D8D8;border-color:#D8D8D8}
+
+  .stagefoot{position:absolute;left:104px;top:594px;width:411px;
+    font-size:10.5px;line-height:1.65;color:var(--doc);letter-spacing:.02em}
+  .stagefoot b{font-weight:500;color:#C9C9C9}
+
+
+  /* ---------- embed mode: the gallery shows these panels 1:1 ---------- */
+  body.embed{padding:0;display:block;overflow:hidden}
+  body.embed .docbar,
+  body.embed .rail,
+  body.embed .stagefoot,
+  body.embed .notes{display:none}
+  body.embed .stage{width:411px;height:472px;margin:14px auto}
+  body.embed .panel{left:0;top:0}
+  .notes{position:absolute;left:536px;top:596px;width:244px;font-size:10px;line-height:1.65;color:#6E6E6E}
+  .notes p + p{margin-top:8px}
+</style>
+</head>
+<body>
+
+<div class="stage" id="stage">
+
+  <div class="docbar">
+    <h1>TODAY · THE NUTRITION LABEL</h1>
+    <span class="hint">411 × 472 dp · 1 dp = 1 px</span>
+    <button id="gt" aria-pressed="false">GRID 15.24</button>
+  </div>
+
+  <!-- left rail: bar heights -->
+  <div class="rail rail-left">
+    <div class="mark" style="top:0"></div>
+    <div class="h" style="top:22.85px">45.7</div>
+    <div class="mark" style="top:45.7px"></div>
+    <div class="bracket" style="top:45.7px;height:380.6px"></div>
+    <div class="h" style="top:236px">381 body</div>
+    <div class="mark" style="top:426.3px"></div>
+    <div class="h" style="top:449px">45.7</div>
+    <div class="mark" style="top:471.9px"></div>
+  </div>
+
+  <!-- ============================ PANEL ============================ -->
+  <section class="panel" id="panel">
+    <div class="grid" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <div class="t">TODAY</div>
+      <div class="a">Server</div>
+    </header>
+
+    <main class="body">
+      <div class="scroll">
+
+        <div class="caption eyebrow">NUTRITION · WED 2 DEC</div>
+
+        <div class="kcal">
+          <div class="kcal-row">
+            <div class="kname">Calories</div>
+            <div class="kval">1,840</div>
+            <div class="kpct">80%</div>
+          </div>
+          <div class="kcal-sub">2,300 plan · 460 left</div>
+          <div class="meter"><i style="width:80%"></i></div>
+        </div>
+
+        <div class="caption after">% OF PLAN</div>
+
+        <div class="row">
+          <div class="name">Protein</div>
+          <div class="val"><b>150</b><span class="unit">g</span></div>
+          <div class="pct">83%</div>
+        </div>
+        <div class="row">
+          <div class="name">Carbohydrate</div>
+          <div class="val"><b>26</b><span class="unit">g</span></div>
+          <div class="pct">87%</div>
+        </div>
+        <div class="row">
+          <div class="name sub">Fiber</div>
+          <div class="val"><b>11</b><span class="unit">g</span></div>
+          <div class="pct">37%</div>
+        </div>
+        <div class="row">
+          <div class="name sub">Sugars</div>
+          <div class="val"><b>5</b><span class="unit">g</span></div>
+          <div class="pct empty">—</div>
+        </div>
+        <div class="row">
+          <div class="name">Fat</div>
+          <div class="val"><b>132</b><span class="unit">g</span></div>
+          <div class="pct">75%</div>
+        </div>
+
+        <div class="rule g2"></div>
+        <div class="caption after">% OF DAILY VALUE · 14 OF 25 TRACKED</div>
+
+        <div class="row">
+          <div class="name">Sodium</div>
+          <div class="val"><b>3,420</b><span class="unit">mg</span></div>
+          <div class="pct">149%</div>
+        </div>
+        <div class="row">
+          <div class="name sub">Saturated fat</div>
+          <div class="val"><b>41</b><span class="unit">g</span></div>
+          <div class="pct">205%</div>
+        </div>
+        <div class="row untracked">
+          <div class="name sub">Cholesterol</div>
+          <div class="val"></div>
+          <div class="nt">not tracked</div>
+        </div>
+        <div class="row">
+          <div class="name">Calcium</div>
+          <div class="val"><b>210</b><span class="unit">mg</span></div>
+          <div class="pct">16%</div>
+        </div>
+
+      </div>
+      <div class="footnote">Updated 4 min ago</div>
+    </main>
+
+    <nav class="bottombar" aria-label="Sections">
+      <span class="on" title="Today">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M3.5 10.6 12 3.6l8.5 7v9.4h-5.6v-5.9H9.1v5.9H3.5z"/>
+        </svg>
+      </span>
+      <span class="off" title="Log">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+          <circle cx="10.4" cy="10.4" r="6.4"/><path d="M15.2 15.2 20.6 20.6"/>
+        </svg>
+      </span>
+      <span class="off" title="Body">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+          <path d="M4 7.2h16M4 12h16M4 16.8h10"/>
+        </svg>
+      </span>
+      <span class="off" title="Plan">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M4.5 5.5h15v11h-9.2L6.4 19.6v-3.1H4.5z"/>
+        </svg>
+      </span>
+    </nav>
+  </section>
+  <!-- ========================== /PANEL ============================ -->
+
+  <!-- right rail: the three numeric columns -->
+  <div class="rail rail-right">
+    <div class="bl" style="top:70px;left:0;width:0"></div>
+    <div class="c" style="top:74px;left:0">281 name</div>
+
+    <div class="c" style="top:110px;left:0">76 (5u)</div>
+    <div class="bl" style="top:126px;left:0;width:26px"></div>
+    <div class="vt" style="top:120px;left:0;height:13px"></div>
+    <div class="vt" style="top:120px;left:26px;height:13px"></div>
+
+    <div class="c" style="top:146px;left:0">38 (2.5u)</div>
+    <div class="bl" style="top:162px;left:0;width:16px"></div>
+    <div class="vt" style="top:156px;left:0;height:13px"></div>
+    <div class="vt" style="top:156px;left:16px;height:13px"></div>
+
+    <div class="c" style="top:190px;left:0;width:96px;line-height:1.5">value right edge<br>fixed for 25 rows</div>
+  </div>
+
+  <div class="stagefoot">
+    <b>Label, not form.</b> One right edge per numeric column: name (281) · value (76 = 5 u, unit in #BBB so digits dominate) · percent (38 = 2.5 u).
+    Two bases, one caption each: macros vs the plan, micros vs the FDA Daily Value. The kcal row is the only meter on the screen.
+  </div>
+
+  <div class="notes">
+    Rows 24 dp — read-only, so no 44 dp touch minimum (proposal §4.2).<br>
+    Wheel-scrolls: 22 more DV rows, then Water · Weight · Workout as three read-only lines.<br>
+    Camera key 27 opens Capture. 80 consumed.
+    <p style="margin-top:10px">Day behind the numbers: 220 g ground beef · 4 eggs · 1 avocado · 30 g butter · spinach.
+    4 P + 4 C + 9 F = 1,848 kcal, so the block adds up the way a label should.</p>
+  </div>
+</div>
+
+<script>
+  // scale the 411 × 472 panel to the viewport; never rescale its contents
+  if (location.search.indexOf('embed') > -1) document.body.classList.add('embed');
+
+  (function () {
+    var stage = document.getElementById('stage');
+    function fit() {
+      var embed = document.body.classList.contains('embed');
+      var s = embed
+        ? Math.min(1, (window.innerWidth - 8) / 411, (window.innerHeight - 8) / 472)
+        : Math.min(1.45, (window.innerHeight - 40) / 742, (window.innerWidth - 32) / 790);
+      stage.style.transform = 'scale(' + Math.max(0.55, s) + ')';
+      stage.style.marginBottom = (742 * Math.max(0.55, s) - 742) + 'px';
+    }
+    window.addEventListener('resize', fit); fit();
+  })();
+
+  (function () {
+    var b = document.getElementById('gt'), p = document.getElementById('panel');
+    b.addEventListener('click', function () {
+      var on = p.classList.toggle('showgrid');
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  })();
+</script>
+</body>
+</html>
