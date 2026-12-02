@@ -481,3 +481,91 @@ Sources is the surface that makes the two offline artifacts legible (research S3
 Each artifact has its own install/remove control and its own size. A single "offline data" toggle would recreate exactly the confusion the research note spends a page correcting.
 
 ---
+
+## 7. Component and token spec
+
+### 7.1 The spine: `MacroVector`
+
+One component, five variants, one column contract. This is the thing that keeps eight surfaces from drifting apart.
+
+```tsx
+type MacroVector = { kcal: number; proteinG: number; carbsG: number; fiberG: number;
+                     netCarbsG: number | null; fatG: number };            // all nullable in practice
+
+<MacroVector variant="cell"    />  // ledger/clip row — fixed widths, derived dimmed
+<MacroVector variant="band"    />  // day totals — remaining-first, targets inline
+<MacroVector variant="delta"   />  // check-in — old → new with sign
+<MacroVector variant="compact" />  // palette row, one line
+<MacroVector variant="bars"    />  // recipe consequence pane, share-of-kcal bars
+```
+
+`netCarbsG` is `number | null` **by design**: null when fiber is unknown, because `carbs − unknown ≠ carbs`. That single type decision makes D5/D6 unrepresentable otherwise, and it propagates to the check-in (a plan with unknown fiber can't claim a net-carb target).
+
+### 7.2 Cell states
+
+| State | Visual | Applies to |
+|---|---|---|
+| measured | `--ink`, tabular | kcal/P/C/fiber/fat |
+| derived | `.85` opacity, dotted header underline | net carbs, subtotals, %DV |
+| missing | hatch (`repeating-linear-gradient(45°, --line 0 1px, transparent 1px 4px)`), `—` | any nutrient not reported |
+| over target | `--ember` value + 2px left rule | kcal, any macro |
+| stale | `--ink-soft` + `snapshot` glyph in inspector only | entries older than the food's last revision |
+| pending | value at `.6` + 120ms `opacity` transition | optimistic mutation in flight |
+
+Six states, one of which (pending) is transient. Anything else is a variant of these — resist adding an `error` *cell* state; mutation errors belong in the row's undo slot, not in the number.
+
+### 7.3 The two reserved patterns
+
+**Hatch = "no data exists."** One texture, used for: missing nutrients, time-off days, barcode-pack macro cells, and days with no entries in the ribbon. It is the only non-solid fill in the system, so it reads as "absent" everywhere it appears.
+
+**Dot = "derived by arithmetic."** A `·` prefix in mono (`· 144`) marks computed values in prose contexts. In tables the dotted underline does the job.
+
+### 7.4 Token additions
+
+Append to `index.css` (namespaced, no palette change):
+
+| Token | Values | Purpose |
+|---|---|---|
+| `--rail-w` | `224px` / `56px` | rail width, transition 140ms |
+| `--inspector-w` | `360px` | inspector |
+| `--row-h` | `30px` / `38px` | density |
+| `--gutter` | `16px` / `24px` | canvas padding |
+| `--pad-cell` | `4px 8px` / `8px 12px` | cell padding |
+| `--cell-num-w` | `48px` / `56px` | numeric column widths |
+| `--hatch` | the gradient above | the missing-data texture |
+| `--shadow-pop` | `0 12px 32px -8px rgb(0 0 0/.18)` | palette, popovers — only shadow in the system |
+| `--focus` | `2px solid var(--pulse)` + `2px offset` | visible on *every* focusable, no exceptions |
+
+Keep `@media (prefers-color-scheme: dark)` as-is; every new surface must be checked in both. The hatch needs a dark variant (`--line` on `--card` is already low-contrast enough).
+
+### 7.5 States that pages must implement
+
+| State | Rule |
+|---|---|
+| Loading | Skeleton rows at `--row-h` with the real column widths. No spinners, no layout shift when data lands. |
+| Empty | The input is the empty state (§4.7). If it must be text, it names the one action. |
+| Offline | A single 24px bar under the top bar: `local data · live search unavailable`. Never a modal. |
+| Mutation error | Inline in the row's action slot, with `retry`; the optimistic value reverts. |
+| No plan | The ledger still works; the macro band says `settings goals` and the plan route offers `waiting for coach · push one manually`. |
+
+### 7.6 Component inventory
+
+| Current | Fate |
+|---|---|
+| `ProvenanceBadge` | Keep; add `kcal only` variant |
+| `MicroPanel`, `CoveragePanel` | Merge into `MicroStrip` (collapsed) + `MicroMatrix` (expanded) |
+| `FoodRows` | Becomes `MacroVector variant="cell"` + row shell |
+| `QuantitySheet` | Becomes `PortionPopover` (anchored, not modal) |
+| `FoodSearchSheet` | Delete; replaced by `CommandPalette` + `SearchGroup` |
+| `EntryEditSheet` | Delete; replaced by inspector + inline cells |
+| `SheetFrame` | Delete with the above |
+| `QuickAddForm`, `CustomFoodForm`, `GoalsEditor` | Move into inspector / popovers, keep the form state modules |
+| `TrackerCards` | Delete; fast/water become rail ambient + day-header control |
+| `BarcodeScanSheet` | Keep for the phone-web path only, out of the desktop shell |
+| `DataSourcesNote` | Absorbed into `/settings#sources` |
+
+### 7.7 Accessibility
+
+`role="grid"` on the ledger with real row/column indices so screen readers announce "protein, 12 grams, row 3, breakfast". Selection is `aria-selected`, and the inspector is `aria-live="polite"` on selection change only — not on keystrokes inside an editor. The palette is a `role="listbox"` with `aria-activedescendant`. Every keyboard shortcut is discoverable in a `?` sheet, because a keyboard-first app that hides its keys is a keyboard-only app for the one person who wrote it.
+
+---
