@@ -1,11 +1,11 @@
 # hc-result — add-p15-mcp-approval-contract (P15)
 
-**Outcome:** done + review round traité. Implémenté, vérifié, et commité sur
-`spec/v2-research-wave` : `1470261` (feat), `dc11910` (report), `ba36e79`
-(tasks tick + tidy), `e114259` (re-run note), puis la review round :
-`<commit fixes>` (findings 1-5 du review) et `<commit doc>` (hc-result). No
-push, no PR, no merge. No openspec dir archived. The sibling
-`v2-band-equipment` worktree was not touched.
+**Outcome:** done, review round addressed. Implemented, verified, and committed
+on `spec/v2-research-wave`: `1470261` (feature), `ba36e79` + `dc11910`
+(tasks tick + tidy + report), `e114259` (re-run note), then the review round:
+`e8e0e0e` (findings 1-5 fixes) and `84e70e4` (hc-result update). No push, no
+PR, no merge. No openspec dir archived. The sibling `v2-band-equipment`
+worktree was not touched.
 
 ## What shipped
 
@@ -57,16 +57,16 @@ push, no PR, no merge. No openspec dir archived. The sibling
   `confirm: true`. Contract-row classification test pins registered tools ==
   classified tools.
 
-## Review round (hc-review.md P15, request-changes) — TRAITÉ
+## Review round (hc-review.md P15, request-changes) — ADDRESSED
 
-| #   | Sévérité | Finding                                                                                                                            | Fix appliqué                                                                                                                                                                                   |
-| --- | -------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | MEDIUM   | Le test nutrition dry-run capturait sa baseline APRÈS le dry run (un write du dry run passait inaperçu) ; une seule table vérifiée | Baseline `beforeNutrition`/`beforeWorkout` capturée AVANT le dry run ; identité byte des DEUX tables assertée juste après le dry run ; le `!== beforeNutrition` final reste après le vrai push |
-| 2   | LOW      | La classification bridge-off ne couvrait pas le bridge-on (un futur outil bridge non classifié passait)                            | AC6 (recipes.test.ts) asserte `tools/list` == union `[TOOL_CONTRACTS, BRIDGE_TOOL_CONTRACTS]` — un outil bridge non classifié échoue                                                           |
-| 3   | LOW      | `nextSequence` = MAX(id)+1 : sous-prédirait si des rows étaient supprimées ; doc énonçait un invariant non garanti                 | Lecture de `sqlite_sequence` (`MAX(seq)`, high-water mark AUTOINCREMENT monotone) dans les 2 dry-runs + doc précisé (« prévision, pas réservation »)                                           |
-| 4   | LOW      | La doc était un rendu manuel déjà dérivé en 2 cellules (log_weight, import_mealforge) sans test de parité                          | 2 cellules corrigées + NOUVEAU `mcp-contract-doc.test.ts` (3 tests) : parse les tables markdown du doc et compare cellule à cellule aux rows partagés — plus aucune dérive possible            |
-| 5   | LOW      | Delta spec pin 20 outils (19 réels + 2 bridge)                                                                                     | Delta spec : « 19 base tools, +2 mealforge-bridge tools when the bridge is configured, pinned by test »                                                                                        |
-| 6   | INFO     | Baseline lint : `hc-result.md` ajoutait 1 erreur markdown-format                                                                   | Corrigé : `biome format --write hc-result.md` (0 erreur désormais) — le reste des erreurs repo est P14/prose pré-existante                                                                     |
+| #   | Severity | Finding                                                                                                                         | Fix applied                                                                                                                                                                                           |
+| --- | -------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | MEDIUM   | The nutrition dry-run test captured its baseline AFTER the dry run (a dry-run write would go unnoticed); only one table checked | Baseline `beforeNutrition`/`beforeWorkout` captured BEFORE the dry run; byte identity of BOTH tables asserted right after the dry run; final `!== beforeNutrition` assertion kept after the real push |
+| 2   | LOW      | Bridge-off classification did not cover bridge-on (a future unclassified bridge tool would pass)                                | AC6 (recipes.test.ts) now asserts `tools/list` == union `[TOOL_CONTRACTS, BRIDGE_TOOL_CONTRACTS]` — an unclassified bridge tool fails the test                                                        |
+| 3   | LOW      | `nextSequence` = MAX(id)+1 would under-predict if rows were ever deleted; doc stated an unenforced invariant                    | Both dry-runs now read `sqlite_sequence` (`MAX(seq)`, monotone AUTOINCREMENT high-water mark) + doc reworded ("prediction, not reservation")                                                          |
+| 4   | LOW      | The doc was a hand-edited rendering, already drifted in 2 cells (log_weight, import_mealforge) with no parity test              | 2 drifted cells fixed + NEW `mcp-contract-doc.test.ts` (3 tests): parses the doc's markdown tables and compares them cell-by-cell to the shared rows — no drift possible anymore                      |
+| 5   | LOW      | Delta spec pinned 20 tools (actually 19 base + 2 bridge)                                                                        | Delta spec: "19 base tools, +2 mealforge-bridge tools when the bridge is configured, pinned by test"                                                                                                  |
+| 6   | INFO     | Lint baseline: `hc-result.md` added 1 markdown-format error                                                                     | Fixed: `biome format --write hc-result.md` (0 errors now) — remaining repo errors are pre-existing P14/prose files                                                                                    |
 
 ## Checks run (all with system Node 22, `PATH=/usr/sbin:/usr/bin:$PATH`)
 
