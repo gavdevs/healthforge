@@ -304,5 +304,188 @@ Barcode                  5012345678900  ← read-only, from the scan
 - Show a spinner. The extraction wait is **one line**: `Reading the label…` in the footer, replaced by the
   draft or by `Could not read that label — type it instead` (with the photo kept in the queue, §8.3).
 
-<!-- section:end -->
+---
+
+## 6. Persistence: what row gets written (d)
+
+### 6.1 Target row
+
+`foods` already has every column this needs (`apps/api/src/db/schema.ts`): `source`, `sourceRef`,
+`barcode`, `name`, `brand`, `provenance`, `nutrientCount`, the seven core per-100 g columns, a `micros`
+JSON vector, `portions`, `verified`, `searchText`.
+
+| Column | Value | Note |
+|---|---|---|
+| `source` | `'user'` | owner-curated, editable in the web UI (`foods.updateCustom` allows `source = 'user'` only) |
+| `sourceRef` | `NULL` | user rows have no external ref; the unique index `(source, source_ref)` treats NULLs as distinct, so a second label photo of the same product is **not** blocked by the database — §6.3 handles it in code |
+| `barcode` | the scanned code, GTIN-13 | this is what makes the row win the barcode lookup next time |
+| `provenance` | `'user'` | the badge the app renders is "your food", not "label" |
+| `nutrientCount` | count of non-null core + micro values actually entered | the app's existing honesty metric; a label with 9 fields shows 9, not 33 |
+| `per100g` / `micros` | converted values (§4.5) | micros keys must be canonical (`calcium`, `iron`, `potassium`, `vitamin-d`, `saturated-fat`, `cholesterol`) so the day panel sums them |
+| `portions` | `[{name: "2 slices", grams: 56}]` when the label gave a serving | source data, not a guess |
+| `verified` | `false` | nothing on this path is staff-verified |
+
+### 6.2 Server change required (small, and it is not optional)
+
+`CustomFoodInputSchema` today is `{name, brand, per100g, portions}`
+(`packages/shared/src/schemas/foods.ts:111`) and `createCustomFood` hardcodes `barcode: null` and
+`micros: {}` (`apps/api/src/features/foods/service.ts:666–681`). So a label-derived food created through
+the existing path **loses the barcode and every micronutrient** — which would make the feature a
+downgrade on the barcode path it came from.
+
+Proposed delta (additive, all optional, old clients unaffected):
+
+```ts
+export const CustomFoodInputSchema = z.object({
+  name: z.string().min(1).max(200),
+  brand: z.string().max(120).nullish(),
+  per100g: Per100gSchema,
+  portions: z.array(PortionSchema).max(20).default([]),
+  barcode: BarcodeSchema.nullish(),          // NEW
+  micros: MicroVectorSchema.optional(),      // NEW — canonical keys only
+  origin: z.enum(['typed', 'label-photo']).default('typed'),  // NEW — how the row was made
+});
+```
+
+`createCustomFood` then writes `barcode` and `micros` instead of the placeholders, and `searchText`
+gains the barcode digits so a numeric search finds it. `micros` must be validated against
+`CANONICAL_MICROS` keys and `DAILY_VALUES` units, with unknown keys **rejected** (not stored under a
+source-namespace key) — a wrong unit there would silently corrupt a day's coverage.
+
+### 6.3 Dedupe and precedence rules
+
+| Situation | Behaviour |
+|---|---|
+| Owner photographs a label for a code that already resolves to an **OFF/FatSecret** row | `lookupBarcode` already returns the external row *before* any photo is offered, so this only happens when the owner photographs anyway. Save creates the user row; then **barcode resolution must prefer the user row**: the owner read the packet in their hand, and the external row is crowd data. Order becomes cache(user) → cache(external) → live. [OPINION — the alternative, "first answer wins", keeps two rows for one code forever] |
+| Owner photographs a label for a code that already has a **user** row | Confirm screen shows `This barcode is already your food · <name>` with `REPLACE` / `KEEP BOTH`; replace runs `foods.updateCustom` on the existing id, so diary history is untouched (snapshots are per-entry, `diary_entries.snapshot`) |
+| Same photo submitted twice (double-tap, retry) | Server-side idempotency on `sha256(image) + barcode` for 10 minutes returns the same draft; the *save* stays non-idempotent on purpose (a deliberate second save is a second food) |
+| Owner photographs a label with **no** barcode | allowed; `barcode` stays NULL and the row is only findable by name. Capture says so: `No barcode — this food will be name-only` |
+
+---
+
+## 7. MCP path (e): the secondary route, and what it honestly cannot do
+
+Existing tools (`apps/api/src/mcp/server.ts`): `search_foods`, `get_food`, `lookup_barcode`, `log_food`
+(with a `quick` kcal variant), plus plans/workouts/weight/water/recipes. **There is no create-food tool
+and no image input anywhere in the surface.**
+
+| Need | MCP today | Proposal |
+|---|---|---|
+| Identify a product by code | `lookup_barcode` ✔ | none |
+| Log a food that already exists | `log_food` ✔ | none |
+| Log a one-off with known numbers | `log_food` `quick` ✔ | none |
+| **Create an owner-curated food** | ✘ | **`create_custom_food`** — `{name, brand, barcode?, per100g, portions?, micros?, confirmed: true}`; refuses without `confirmed: true` |
+| Extract values from a label photo | ✘ | **not proposed** — MCP tool *inputs* do not carry binary well (a base64 blob in a JSON argument is a 300 KB string in a chat transcript); the owner photographs with the phone, or uploads in the web UI |
+
+Two contract notes from the research (§Q7: MCP is real but unstandardised — no shared approval
+primitive, no idempotency contract):
+
+1. Adopt the `confirmed: true` convention for writes that create durable objects (Almanac's `confirm`
+   pattern), and state non-idempotency in the description the way `log_food` already does ("NOT
+   retry-safe: a repeated call double-logs").
+2. `create_custom_food` returns the full `get_food` payload (id + per-100 g + portions + micros), so a
+   caller can chain `log_food` without a second read — Almanac's self-contained-response rule.
+
+**Where the MCP path genuinely wins:** the owner is in a chat with Coach, holding a packet, and says
+"add this: 210 kcal per 56 g, 6 P, 38 C, 4 F, 320 mg sodium". One tool call, no phone. That is a real
+route and it costs one tool, not a camera pipeline — and it is the only route that works when the vision
+provider is down.
+
+---
+
+## 8. Cost, latency, offline (f)
+
+### 8.1 Latency budget (one photo, warm)
+
+| Step | Typical | Notes |
+|---|---|---|
+| Shutter → JPEG in cache | 0.2–0.6 s | CameraX capture on a mid-range sensor; no preview analyser running |
+| Upload (tailnet, ~300 KB) | 0.3–2 s [UNVERIFIED] | depends on the phone's uplink; 4G is the worst case |
+| Downscale + validate | < 100 ms | sharp on the server |
+| Vision call | 3–10 s [UNVERIFIED — provider-dependent] | the dominant term; the small-vision class is chosen for this |
+| **Total to a draft on screen** | **4–13 s** | one footer line, `Reading the label…`, with `Back` still live |
+
+### 8.2 Cost
+
+| Item | Basis | Estimate |
+|---|---|---|
+| Image tokens | 1568 px long edge ≈ 1.1–1.6 k image tokens [ESTIMATE] | — |
+| Output tokens | ~400 (JSON + confidences) | — |
+| **Per photo** | provider rate card × the above | **$0.002–$0.01** [ESTIMATE, UNVERIFIED — price against the owner's Synthetic bill, not this document] |
+| Volume | 5–10 new products/week | ≈ $0.02–$0.40/month |
+| Server CPU | sharp decode + resize | negligible; no GPU |
+
+A hard daily cap (`LABEL_VISION_MAX_USD_PER_DAY`) exists because an unattended retry loop against a paid
+endpoint is the only way this becomes expensive.
+
+### 8.3 Offline: queue and send, never a silent loss
+
+| Rule | Implementation |
+|---|---|
+| A capture is durable before it is sent | JPEG written to `context.cacheDir/labels/`, then a queue entry `{id, file, barcode?, capturedAt, attempts}` in the existing DataStore preferences (same file as the server origin) |
+| Nothing uploads while the panel is dark | flush only in `willShow`; a cancellation on `willHide` cancels the request and **keeps** the queue entry |
+| No foreground service needed | unlike a chat reply, the owner is standing on the confirm screen; if they leave, the upload is retried next open. The skill's ~10-minute FGS exception is not required here and must not be added "for symmetry" |
+| Queue cap | 5 photos; the 6th capture is refused with `5 photos waiting to send — connect to the server first` |
+| Expiry | a queued photo older than 7 days is dropped with a one-line notice in Log (`2 old label photos discarded`) — never silently |
+| Status | Log footer: `2 label photos waiting to send`; Today footer: the same line in `#BBB` |
+| Offline capture is still useful | the confirm screen can render **only after** the server answers, so an offline capture ends at `Saved — will read when connected`. There is no on-device extraction to fall back to, and pretending otherwise would be a lie discovered at the till |
+
+### 8.4 Failure matrix
+
+| Failure | Phone shows | Retry |
+|---|---|---|
+| No server configured / unreachable | `Saved — will send when connected` (queue) | automatic on next `willShow` |
+| `401` / `403` | `The server rejected the photo` + `Check the server in Settings` | manual, no loop |
+| `413` | `That photo is too large` — should be unreachable at ~300 KB | no |
+| `415` / decode fails | `The server could not read the image file` | re-shoot |
+| Vision provider down / no key | `Label reading is unavailable — type the values instead` and the confirm screen opens in **Draft** mode | no |
+| Timeout (> 25 s) | `Reading took too long — type it instead`, photo kept in queue | once, then manual |
+| Model returns unparseable JSON | server retries once, then `unavailable` | once |
+| Label blurred / partial | `Could not read that label` + Draft mode, barcode already filled | re-shoot or type |
+| Panel has no gram serving size | confirm screen: `Serving size in grams?` — required, empty | owner types it |
+| Barcode on the panel ≠ the scanned code | `This panel may not be the product you scanned`; save allowed, barcode kept as scanned | owner decides |
+| Spend cap hit | `Daily label budget reached` | tomorrow, or type it |
+
+---
+
+## 9. Privacy
+
+| Fact | Statement to the owner |
+|---|---|
+| Where the photo goes | phone → owner's HealthForge server → the configured vision provider. Nowhere else. |
+| Retention on the server | **default: none.** The buffer is decoded in memory, sent, dropped; nothing is written to `photosDir`. An opt-in `LABEL_PHOTO_RETAIN=true` keeps the image next to the created food for audit |
+| Retention at the provider | outside this app's control; Settings names the provider rather than implying a privacy guarantee the pipeline cannot make |
+| What is logged | request id, byte count, ms, model id, field count, flags. **Not** the image, not the extracted values |
+| No key configured | the feature reports `unavailable`; the phone never falls back to another provider |
+
+---
+
+## 10. Acceptance criteria (none run for this document — no build was executed)
+
+| AC | Check | Evidence |
+|---|---|---|
+| AC1 | `:app:lightSdkValidateDependencies --rerun-tasks` passes with **no** new declared dependency | Gradle output |
+| AC2 | A still is captured and 150–350 KB lands in `cacheDir/labels/` | `adb shell ls -l` + `file` |
+| AC3 | Server returns a draft with per-field confidence for a well-lit label | integration test with a committed real fixture |
+| AC4 | A correction on the confirm screen survives the text-editor round-trip | unit test on the screen state holder + device check |
+| AC5 | Nothing is written to `foods` until `SAVE`; an abandoned confirm screen leaves zero rows | integration test counting rows |
+| AC6 | The saved row carries `source='user'`, the barcode, non-empty `micros`, `nutrientCount` = entered fields | `sqlite3` query |
+| AC7 | Barcode resolution returns the user row ahead of the OFF row for the same code | integration test |
+| AC8 | Airplane-mode capture queues, survives a force-stop, sends on next open | device check + DataStore dump (skill: write `DEFAULT_DATASTORE.preferences_pb` directly when the keyboard is the obstacle) |
+| AC9 | A cropped/blurred label reaches Draft mode with the barcode pre-filled and no fabricated numbers | fixture + screenshot |
+| AC10 | No spinner, no dialog, no new colour: only `#FFF`/`#BBB` on `#000`, 1 dp rules | `scripts/design-guard.sh` + screenshot |
+
+---
+
+## 11. Open decisions
+
+| # | Decision | Recommendation |
+|---|---|---|
+| L1 | SDK fork commit for `LightPhotoCapture`, or ship the redesign and leave capture on the typed path | [OPINION] do it — the dependency already lives inside the SDK; the alternative is a feature that cannot exist on this hardware |
+| L2 | Vision provider + model id | small-vision class against the owner's Synthetic key; benchmark two models on 10 real labels before committing (§1.1 has no published number and this document must not invent one) |
+| L3 | Does `SAVE AS MY FOOD` also log one serving? | **no** — grams-first is the accuracy; a save that logs quietly reintroduces "1 portion = 1 serving" guessing |
+| L4 | User row beats OFF row on barcode lookup? | yes (§6.3), stated in Settings so the precedence is never a surprise |
+| L5 | Keep the photo next to the food for audit (`LABEL_PHOTO_RETAIN`) | default off; the confirm screen is the audit |
+| L6 | EU/UK per-100 g labels | supported for free (§4.3 `basis`), and they skip the conversion entirely — worth testing first because the failure surface is smaller |
+
 
