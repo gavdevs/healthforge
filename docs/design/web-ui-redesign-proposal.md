@@ -74,3 +74,113 @@ Three structural faults, in order of cost:
 **Good bones, keep:** token naming (`--paper/--card/--ink/--pulse/--ember`), the provenance badge with nutrient count, `formatWeightGrams`'s dual-unit readout (`3.5 lb (1,588 g)`), the snapshot rule's visibility in entry rows, and the fact that every number on screen already comes from one shared zod schema — the column contract in D3 has a type to attach to.
 
 ---
+
+## 3. Shell, navigation, keyboard
+
+### 3.1 The frame
+
+```
+┌──────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ HealthForge    ‹  Mon 1 – Sun 7 Dec  ›   [ today ]      ⌘K  Search or command   ◐ ⚙    │ 56px
+├───────────┬──────────────────────────────────────────────────────────┬───────────────────┤
+│ LEDGER  g l│  TODAY  ·  Wed 3 Dec                                     │ INSPECTOR         │
+│ Plan    g p│  ┌────────────────────────────────────────────────────┐  │                   │
+│ Training g t│  │ 1,842     368 left       P 142/180  C 168/210 …   │  │ Greek yoghurt     │
+│ Body    g b│  └────────────────────────────────────────────────────┘  │ 200 g · lab · 22  │
+│ Recipes g r│  BREAKFAST                                    512 kcal    │                   │
+│ Check-in g c│  ● Greek yoghurt      200 g   118  12   6   4   lab·22 │  kcal   118       │
+│           │  ● Rolled oats         80 g   304  10  54   6   lab·18 │  P       12   g   │
+│           │  + log                                                │  C        6   g   │
+│           │  LUNCH …                                               │  fiber    4   g   │
+│           │                                                        │  net C    2   g   │
+│ ─────────  │                                                        │  fat      4   g   │
+│ Settings  │                                                        │ ──────────────    │
+│ ● sources │                                                        │ [ edit ] [ dup ]  │
+└───────────┴──────────────────────────────────────────────────────────┴───────────────────┘
+   224px                              canvas (fluid)                        360px
+```
+
+Grid: `224px | minmax(0,1fr) | 360px`, gap 0, `--gutter` padding inside canvas (24px desktop / 16px compact). Max canvas content 1180px, centred, so a 2560px monitor doesn't stretch a 7-column table to 2000px of whitespace between numbers. Rule: **tables get a max width; charts do not.**
+
+### 3.2 Zones and their contracts
+
+| Zone | Owns | Never owns | Collapse behaviour |
+|---|---|---|---|
+| **Rail** | Navigation, ambient state (API health, active plan identity, current fast timer) | Content, filters | ⌘B → 56px icon rail; below 1100px auto-collapses |
+| **Canvas** | The route's primary object (week ledger, plan grid, mapping editor, chart) | Object detail | Always present |
+| **Inspector** | Detail for exactly one selected object + its actions | Lists, navigation | ⌘. → hidden; below 1100px becomes a 420px overlay from the right |
+| **Top bar** | Period stepper, command palette trigger, plan identity chip, density toggle | Anything per-row | Fixed, 56px |
+
+The **inspector is the load-bearing replacement for every sheet**. Selection is a first-class route-search param (`?sel=entry:412`), so an inspector state survives reload, back-button, and a deep link from Coach ("here's the entry I logged for you" is just a URL). That is the concrete win over `EntryEditSheet`: state that a bot can address.
+
+### 3.3 Rail items
+
+Six primary, two utility. Fasting/water stop being cards on the diary and become *ambient rail widgets* (a running fast is a timer badge on the rail; water is a one-click `+250 ml` in the day header). This is the direct fix for "water and fasting occupy the second-most-valuable slot on the page".
+
+| Item | Route | Key | What the rail shows without navigating |
+|---|---|---|---|
+| Ledger | `/` (redirect from `/diary`) | `g l` | Today's kcal remaining as a 3px progress hairline under the label |
+| Plan | `/plan` | `g p` | Week number + diet-style chip |
+| Training | `/training` | `g t` | Today's session name, or "rest" |
+| Body | `/body` | `g b` | Weight trend arrow + rate (e.g. `↓0.4 kg/wk`) |
+| Recipes | `/recipes` | `g r` | Count of `needs-mapping` recipes as a count badge — the only badge in the app |
+| Check-in | `/check-in` | `g c` | A dot when a proposal is pending acceptance |
+| Settings | `/settings` | `g s` | — |
+| Sources | `/settings#sources` | — | Health dot: green (local + live APIs), amber (one API down, local fine), red (local DB error) |
+
+### 3.4 Command palette (⌘K)
+
+One input, three query families, ranked by cost to answer:
+
+| Rank | Family | Example | Behaviour |
+|---|---|---|---|
+| 1 | Actions | "log 200g greek yoghurt to lunch", "start fast", "export json" | Verb grammar, matched from the current period context |
+| 2 | Foods | "chick", "cottage", `0123456789012` | Local FTS5 results render *instantly* (<16ms, no spinner); live USDA/OFF arrive as a second group below with a subtle "loading" shimmer that never moves the local rows |
+| 3 | Navigate | "progress", "plan wk 2" | `g`-prefixed equivalents shown as key hints |
+
+Palette result row = one line, the canonical vector, and the provenance badge: `Greek yoghurt, 2% — Fage   [lab·22]   118  12  6  4  2  4`. ⏎ logs the default portion to the *contextual* slot (the slot the cursor was in when ⌘K opened); ⌥⏎ opens the portion popover; → opens in inspector. A 8–14 digit numeric query short-circuits to a barcode lookup and shows the pack row with a `kcal only` badge (D6/§4.5).
+
+[OPINION] Do not build a "recently used" strip *and* a palette. The palette's empty state is the recent list; a second surface for the same data is how mobile apps end up with three ways to log a coffee.
+
+### 3.5 Keyboard map
+
+| Key | Scope | Action |
+|---|---|---|
+| `⌘K` / `/` | global | Palette |
+| `g` then `l p t b r c s` | global | Navigate |
+| `←` `→` | top bar / week grid | Previous/next period |
+| `t` | global | Today |
+| `j` `k` | any list/table | Move selection (inspector follows, no click) |
+| `⏎` | selected row | Primary action (edit grams / open) |
+| `e` | selected entry | Focus grams cell → type → `⏎` commits, `esc` reverts |
+| `⌫` | selected entry | Delete with 5s inline undo (never a confirm dialog) |
+| `a` | meal slot header | Add to that slot (palette pre-scoped) |
+| `⌘.` | global | Toggle inspector |
+| `⌘B` | global | Toggle rail |
+| `⌘⇧D` | global | Density: compact ↔ comfortable |
+| `⌘Z` | global | Undo last mutation (optimistic, scoped to session) |
+
+Undo is the design's answer to destructive-action dialogs: a 5-second inline `undo` chip in the row's place. `⌘Z` extends that to the last 20 mutations. Deletes already require `confirm: true` at the MCP boundary (§6 of spec) — the UI never needs to ask, because it can always take it back.
+
+### 3.6 Type ranks, density, elevation
+
+| Rank | Use | Spec |
+|---|---|---|
+| R1 | Page title; the one number that answers the page | Georgia 20px/1.2 `--ink`; figure in `--font-quant` 32px/1 `tabular-nums` |
+| R2 | Section heads, every row value | 11px uppercase `tracking-[0.08em]` `--ink-soft`; values `--font-quant` 13px `tabular-nums` |
+| R3 | Metadata, badges, footnotes | 11px `--ink-soft`, badges at 10px with `--line` border |
+
+Nothing else. Today's pages have at least six sizes doing R1's job.
+
+Density is two named modes, not a slider:
+
+| Token | Compact | Comfortable |
+|---|---|---|
+| `--row-h` | 30px | 38px |
+| `--gutter` | 16px | 24px |
+| `--font-row` | 12px | 13px |
+| `--pad-cell` | 4px 8px | 8px 12px |
+
+Compact is the default at ≥1280px — a week of food fits on one screen at 30px rows, which is the whole point of D1. Elevation is two levels only: `0` = paper, `1` = card + `1px --line`; popovers and the palette get the single shadow in the system (`0 12px 32px -8px rgb(0 0 0 / .18)`), which is the only place it appears.
+
+---
