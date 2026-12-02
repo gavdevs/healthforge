@@ -47,6 +47,12 @@ All pnpm/nx/vitest/tsc/biome/openspec commands ran under system Node 22 (`mise e
 - `nx --no-cache` is ignored by this nx version; used `--skip-nx-cache` (output: "Cache: Skipped").
 - `hc-review.md` is the reviewer's file at the worktree root; left uncommitted.
 
+## Follow-up tightening (second review pass)
+
+- **v2 envelopes must carry `equipment`** — a `.superRefine` refuses a *v2* file missing the equipment table (corrupt export, not an old one); the v1 tolerance path stays. Tested.
+- **Band mode can log an honest miss** — the web save path dropped 0-rep rows as "skipped", making F4's honest zero unreachable from the app. Typed 0-rep band sets now save; blank rows still skip; weight mode and the save-enable gate match.
+- **proposal.md / tasks.md wording aligned** — both now describe the shipped set shape (`equipment { romMm, stack[] }`, not `equipmentIds[]`) and the pinned ROM property (linear on a flat-force stack, non-decreasing otherwise), matching spec.md's F6 amendment.
+
 ## Decisions needed (owner)
 
 - **The export version question (F3), decided:** version bumped to 2 with v1 still importable, rather than freezing v1. Rationale: an old owner backup must restore; a fresh export must carry the user's equipment (it is user-authored data, like diary rows). The v1 path is test-pinned.

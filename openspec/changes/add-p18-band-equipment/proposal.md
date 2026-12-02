@@ -33,11 +33,12 @@ module, and one logging surface.
   `maxElongationMm` — numbers the owner copies off the band's printed
   labeling (or measures with a luggage scale), marked as the estimate basis
   they are. Bands sort by minimum force, then label, in every picker.
-- **Sets carry an equipment section.** A logged set MAY carry
-  `equipmentIds[]`, a `doubled` flag per band (a doubled band pulls as two),
-  and `romMm` — the elongation range swept by the rep (anchor-to-endpoint;
-  a body-height-derived default the owner can correct once per exercise).
-  Weight-based sets are unchanged; a set is one or the other.
+- **Sets carry an equipment section.** A logged set MAY carry an
+  `equipment { romMm, stack[] {equipmentId, doubled} }` section (a doubled
+  band pulls as two) — `romMm` is the elongation range swept by the rep
+  (anchor-to-endpoint; a body-height-derived default the owner can correct
+  once per exercise). Weight-based sets are unchanged; a set is one or the
+  other.
 - **Band volume is an integral, clearly labeled.** Per set, compute the
   stack's composite force curve (each band linear between its spec points,
   doubled bands ×2), then volume = ∫F dx over `romMm` by composite Simpson
@@ -68,7 +69,7 @@ against); changing weight-set logging one bit.
   `workout_logs.exercises` JSON), `packages/shared/src/utils/bands.ts`
   (pure math: `stackForceCurve`, `bandSetVolume`, `bandMeanForce` — property
   tests: monotonicity in elongation, doubling doubles force, volume scales
-  with reps and ROM, zero- ROM → zero volume), `features/workouts/{service,router}.ts`,
+  with reps, non-decreasing in ROM, zero-ROM → zero volume), `features/workouts/{service,router}.ts`,
   web session logger + exercise detail charts, settings-free owner UI for
   the equipment list.
 - **Data:** additive; existing logs parse as equipment-less sets.

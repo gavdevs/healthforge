@@ -7,7 +7,7 @@ the v2 wave worktree; merge order lands after P17 regardless of timing.
 
 - [x] Drizzle migration: `equipment` table (label, kind, force spec cols for
       bands, createdAt/updatedAt); `workout_logs.exercises` JSON set shape
-      gains optional `equipmentIds[]`, per-band `doubled`, `romMm`,
+      gains optional `equipment: { romMm, stack[] {equipmentId, doubled} }`,
       computed-at-log `meanForceN` + `volumeJ` snapshot fields; migration +
       parse tests for pre-P18 logs.
 - [x] `packages/shared/src/utils/bands.ts`: `bandForceCurveAt(band, mm)`,
@@ -15,8 +15,9 @@ the v2 wave worktree; merge order lands after P17 regardless of timing.
       `bandMeanForce`. Force spec in newtons internally; kg display converts
       via one constant.
 - [x] Property tests (fast-check): per-band monotonicity in elongation,
-      doubling doubles force at every point, volume ∝ reps and ROM,
-      zero-ROM → zero volume, single-band = halved doubled-band.
+      doubling doubles force at every point, volume ∝ reps, volume ∝ ROM on
+      a flat-force stack and non-decreasing in ROM otherwise, zero-ROM →
+      zero volume, single-band = halved doubled-band.
 
 ## 2. Service + validation
 

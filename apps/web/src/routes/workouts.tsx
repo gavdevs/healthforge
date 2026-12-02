@@ -172,7 +172,11 @@ function SessionForm({
   const equipmentList = equipmentQuery.data ?? [];
 
   const filled = drafts.some((d) =>
-    d.sets.some((s) => parseNum(s.reps) !== null && Number(s.reps) > 0),
+    // band mode: any explicit reps value counts (0 = an honest miss worth
+    // logging, F4); weight mode: a real attempt needs reps > 0
+    d.bands
+      ? d.sets.some((s) => parseNum(s.reps) !== null)
+      : d.sets.some((s) => parseNum(s.reps) !== null && Number(s.reps) > 0),
   );
 
   const save = (): void => {
@@ -190,12 +194,16 @@ function SessionForm({
           // remember the corrected ROM per exercise (settings-free, local)
           remember: d.bands && rom !== null && rom > 0 ? rom : null,
           sets: d.sets
+            // a typed 0-rep band set is an honest miss — logged as zero
+            // work (F4). Blank rows (the set was skipped) drop either
+            // way; weight mode additionally drops explicit zeros, the
+            // same gate `filled` uses
+            .filter((s) => (d.bands ? parseNum(s.reps) !== null : (parseNum(s.reps) ?? 0) > 0))
             .map((s) => ({
               reps: parseNum(s.reps) ?? 0,
               kg: d.bands ? 0 : (parseNum(s.kg) ?? 0),
               rpe: parseNum(s.rpe),
             }))
-            .filter((s) => s.reps > 0)
             .map((s) => ({ ...s, equipment })),
         };
       })

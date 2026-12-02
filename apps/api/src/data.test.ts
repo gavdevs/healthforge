@@ -400,5 +400,14 @@ describe('export/import round-trip (NFR-4, AC4)', () => {
     const v1Result = importAll(db3, v1);
     expect(v1Result.inserted.equipment).toBe(0);
     expect(v1Result.totalRows).toBeGreaterThan(0);
+
+    // but a *v2* envelope missing the equipment table is corrupt, not old:
+    // the refusal is explicit — no silent zero-equipment restore
+    const mangled = JSON.parse(JSON.stringify(envelope1)) as {
+      version: number;
+      tables: Record<string, unknown> & { equipment?: unknown };
+    };
+    delete mangled.tables.equipment;
+    expect(() => importAll(db2, mangled)).toThrow(/must carry the equipment table/);
   });
 });

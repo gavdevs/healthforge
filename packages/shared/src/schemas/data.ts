@@ -67,16 +67,28 @@ const tablesShape = Object.fromEntries(
   ]),
 ) as unknown as TablesShape;
 
-export const ExportEnvelopeSchema = z.object({
-  format: z.literal(EXPORT_FORMAT),
-  /** v2 exports equipment; v1 envelopes (pre-P18) import unchanged */
-  version: z.union([z.literal(EXPORT_VERSION_1), z.literal(EXPORT_VERSION)]),
-  /** ISO timestamp of the export (server clock) */
-  exportedAt: z.string(),
-  /** human note riding in the file — the photo-bytes honesty line */
-  note: z.string().optional(),
-  tables: z.object(tablesShape),
-});
+export const ExportEnvelopeSchema = z
+  .object({
+    format: z.literal(EXPORT_FORMAT),
+    /** v2 exports equipment; v1 envelopes (pre-P18) import unchanged */
+    version: z.union([z.literal(EXPORT_VERSION_1), z.literal(EXPORT_VERSION)]),
+    /** ISO timestamp of the export (server clock) */
+    exportedAt: z.string(),
+    /** human note riding in the file — the photo-bytes honesty line */
+    note: z.string().optional(),
+    tables: z.object(tablesShape),
+  })
+  .superRefine((envelope, ctx) => {
+    // a *v2* envelope missing the equipment key is a corrupted export, not
+    // a v1 one — refuse rather than silently dropping the user's bands
+    if (envelope.version === EXPORT_VERSION && envelope.tables.equipment === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['tables', 'equipment'],
+        message: 'a v2 HealthForge export must carry the equipment table',
+      });
+    }
+  });
 export type ExportEnvelope = z.infer<typeof ExportEnvelopeSchema>;
 
 export interface ImportResult {
