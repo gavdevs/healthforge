@@ -9,7 +9,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { addDays, dateKeyToLocalMs, todayKey } from '@healthforge/shared/utils';
+import { EXPORT_VERSION_1 } from '@healthforge/shared/schemas';
+import { addDays, dateKeyToLocalMs, NEWTONS_PER_KG, todayKey } from '@healthforge/shared/utils';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -17,6 +18,7 @@ import { createDb, type Db, migrateDb } from './db/client';
 import { recipeIngredientMap, recipes } from './db/schema';
 import { exportAll, importAll } from './features/data/service';
 import { getDay } from './features/diary/service';
+import { createEquipment, listEquipment } from './features/equipment/service';
 import { upsertFood } from './features/foods/service';
 import { getNutritionPlans, pushNutritionPlan } from './features/plans/service';
 import { ingestPhoto, setBodyMetric } from './features/progress/service';
@@ -355,5 +357,57 @@ describe('export/import round-trip (NFR-4, AC4)', () => {
       c: number;
     };
     expect(diaryLeft.c).toBe(0); // nothing from the failed import landed
+  });
+
+  it('round-trips equipment (P18): a band spec survives export→import; v1 envelopes import', async () => {
+    // a band with the research example's printed labeling
+    const band = createEquipment(db1, {
+      label: 'heavy band',
+      kind: 'band',
+      bandSpec: {
+        minForceN: 15 * NEWTONS_PER_KG,
+        maxForceN: 35 * NEWTONS_PER_KG,
+        restLengthMm: 1_000,
+        maxElongationMm: 2_500,
+      },
+    });
+
+    const envelope1 = exportAll(db1);
+    expect(envelope1.version).toBe(2);
+    expect(envelope1.tables.equipment).toHaveLength(1);
+
+    const db2 = createDb(':memory:');
+    migrateDb(db2, MIGRATIONS);
+    const result = importAll(db2, JSON.parse(JSON.stringify(envelope1)));
+    expect(result.inserted.equipment).toBe(1);
+
+    // the restored band is byte-identical, read through the picker's path
+    const restored = listEquipment(db2);
+    expect(restored).toHaveLength(1);
+    expect(restored[0]?.label).toBe('heavy band');
+    expect(restored[0]?.id).toBe(band.id); // ids preserved — logged stacks resolve
+    expect(restored[0]?.bandSpec).toEqual(band.bandSpec);
+
+    // a v1 envelope (pre-P18: no equipment key, version 1) still imports
+    const v1 = JSON.parse(JSON.stringify(envelope1)) as {
+      version: number;
+      tables: Record<string, unknown>;
+    };
+    v1.version = EXPORT_VERSION_1;
+    delete v1.tables.equipment;
+    const db3 = createDb(':memory:');
+    migrateDb(db3, MIGRATIONS);
+    const v1Result = importAll(db3, v1);
+    expect(v1Result.inserted.equipment).toBe(0);
+    expect(v1Result.totalRows).toBeGreaterThan(0);
+
+    // but a *v2* envelope missing the equipment table is corrupt, not old:
+    // the refusal is explicit — no silent zero-equipment restore
+    const mangled = JSON.parse(JSON.stringify(envelope1)) as {
+      version: number;
+      tables: Record<string, unknown> & { equipment?: unknown };
+    };
+    delete mangled.tables.equipment;
+    expect(() => importAll(db2, mangled)).toThrow(/must carry the equipment table/);
   });
 });

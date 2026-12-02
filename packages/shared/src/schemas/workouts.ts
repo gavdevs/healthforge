@@ -73,6 +73,109 @@ export interface WorkoutPlanView {
   completedAt: number | null;
 }
 
+// ---- equipment (P18): bands are data, modelled with an honest estimate ----
+
+/** Equipment kinds; `band` is the only one that carries a force spec. */
+export const EquipmentKindSchema = z.enum(['band', 'free_weight', 'machine', 'bodyweight']);
+export type EquipmentKind = z.infer<typeof EquipmentKindSchema>;
+
+/**
+ * A band's force spec (P18 spec): `minForceN` at rest, `maxForceN` at
+ * `maxElongationMm`. Copied off the band's printed labeling or measured
+ * with a luggage scale — numbers the owner enters, marked as the estimate
+ * basis they are. Internal unit is newtons; kg display converts via
+ * NEWTONS_PER_KG in utils/bands.
+ */
+export const BandSpecSchema = z
+  .object({
+    minForceN: z.number().finite().positive().max(10_000),
+    maxForceN: z.number().finite().positive().max(10_000),
+    /** band length at rest, mm */
+    restLengthMm: z.number().finite().positive().max(5_000),
+    /** elongation where maxForceN applies, mm (the stretched length) */
+    maxElongationMm: z.number().finite().positive().max(10_000),
+  })
+  .superRefine((spec, ctx) => {
+    if (spec.maxForceN < spec.minForceN) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'maxForceN must be at least minForceN — force never falls as a band stretches',
+      });
+    }
+    if (spec.maxElongationMm <= spec.restLengthMm) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'maxElongationMm must exceed restLengthMm — no load range to integrate over',
+      });
+    }
+  });
+export type BandSpec = z.infer<typeof BandSpecSchema>;
+
+export const EquipmentSchema = z.object({
+  id: z.number().int().positive(),
+  label: z.string().trim().min(1).max(80),
+  kind: EquipmentKindSchema,
+  /** present only for bands — the force spec is the estimate basis */
+  bandSpec: BandSpecSchema.nullish(),
+  /** epoch ms */
+  createdAt: z.number(),
+  /** epoch ms */
+  updatedAt: z.number(),
+});
+export type EquipmentView = z.infer<typeof EquipmentSchema>;
+
+export const CreateEquipmentSchema = z
+  .object({
+    label: z.string().trim().min(1).max(80),
+    kind: EquipmentKindSchema,
+    bandSpec: BandSpecSchema.nullish(),
+  })
+  .superRefine((item, ctx) => {
+    if (item.kind === 'band' && item.bandSpec == null) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'a band needs a force spec (minForceN..maxForceN over rest..maxElongation)',
+      });
+    }
+    if (item.kind !== 'band' && item.bandSpec != null) {
+      ctx.addIssue({ code: 'custom', message: 'only bands carry a force spec' });
+    }
+  });
+export type CreateEquipmentInput = z.infer<typeof CreateEquipmentSchema>;
+
+export const UpdateEquipmentSchema = z.object({
+  id: z.number().int().positive(),
+  label: z.string().trim().min(1).max(80).optional(),
+  kind: EquipmentKindSchema.optional(),
+  /** null clears the spec; a band must always keep one */
+  bandSpec: BandSpecSchema.nullish(),
+});
+export type UpdateEquipmentInput = z.infer<typeof UpdateEquipmentSchema>;
+
+// ---- the band stack a set may carry (P18) ----
+
+/**
+ * One band's contribution to a set's stack: which equipment row, and
+ * whether the band is doubled (a doubled band pulls as two).
+ */
+export const BandStackItemSchema = z.object({
+  equipmentId: z.number().int().positive(),
+  doubled: z.boolean(),
+});
+export type BandStackItem = z.infer<typeof BandStackItemSchema>;
+
+/**
+ * The equipment section of one logged set (spec): the band stack and the
+ * elongation range the rep sweeps (mm). A set is one kind of load — the
+ * log-level refine refuses a set carrying both a weight and a stack.
+ */
+export const BandStackSchema = z.object({
+  stack: z.array(BandStackItemSchema).min(1).max(8),
+  /** the rep's elongation range, mm (anchor-to-endpoint sweep) */
+  romMm: z.number().finite().positive().max(5_000),
+});
+export type BandStack = z.infer<typeof BandStackSchema>;
+
 // ---- session logging (the guided log's write path) ----
 
 export const LoggedSetSchema = z.object({
@@ -81,6 +184,15 @@ export const LoggedSetSchema = z.object({
   /** actual weight, kg everywhere (bodyweight-only exercises log 0) */
   kg: z.number().finite().min(0).max(600),
   rpe: z.number().finite().min(1).max(10).nullish(),
+  /** the band stack — present only on band sets; weight sets omit it */
+  equipment: BandStackSchema.nullish(),
+  /** computed at log time (P18 snapshot rule) — never a client input: the
+   * service recalculates band sets on every write, so a stale value cannot
+   * survive, and weight sets never carry them. Null = basis missing. */
+  meanForceN: z.number().finite().positive().nullish(),
+  // 0 is legal: a 0-rep band set stores honest zero work (not null — the
+  // basis exists), so nonnegative, not positive (review F4)
+  volumeJ: z.number().finite().nonnegative().nullish(),
 });
 export type LoggedSet = z.infer<typeof LoggedSetSchema>;
 
@@ -114,6 +226,19 @@ export const LogWorkoutSessionSchema = z
         message:
           'planId, weekIndex, and sessionIndex together identify a planned session — pass all three or none',
       });
+    }
+    // P18 honest fence (spec): a set is one kind of load — a stack and a
+    // nonzero weight on the same set is ambiguous data, refused.
+    for (const [ei, exercise] of log.exercises.entries()) {
+      for (const [si, set] of exercise.sets.entries()) {
+        if (set.equipment != null && set.kg > 0) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['exercises', ei, 'sets', si],
+            message: 'a set is one kind of load — log the band stack or the weight, not both',
+          });
+        }
+      }
     }
   });
 export type LogWorkoutSessionInput = z.infer<typeof LogWorkoutSessionSchema>;
@@ -214,6 +339,23 @@ export interface RepMaxSeries {
   points: RepMaxPoint[];
 }
 
+// ---- the band-volume series (P18) — kept out of the weight math ----
+
+/** One date's band work for an exercise: Σ stored volumeJ over its band sets. */
+export interface BandVolumePoint {
+  date: string;
+  /** Σ volumeJ of that exercise's band sets logged that date, or null when
+   * every band set that day stored no volume (missing force basis) */
+  volumeJ: number | null;
+}
+
+export interface BandVolumeSeries {
+  /** library name when resolved, else the logged name */
+  exercise: string;
+  /** one point per log date, ascending */
+  points: BandVolumePoint[];
+}
+
 export interface WorkoutStatsView {
   window: { start: string; end: string; days: number };
   logCount: number;
@@ -221,4 +363,6 @@ export interface WorkoutStatsView {
   volumeByMuscleGroup: VolumeByMuscleGroup[];
   /** descending by total tonnage — the select defaults to the first */
   repMaxes: RepMaxSeries[];
+  /** band sets' own volume series per exercise — never in the weight math */
+  bandVolume: BandVolumeSeries[];
 }

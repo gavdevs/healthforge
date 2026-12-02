@@ -9,6 +9,7 @@
 import type {
   ActiveWorkoutView,
   LoggedExercise,
+  LoggedSet,
   LogWorkoutSessionInput,
   PushWorkoutPlanInput,
   WorkoutCompletionView,
@@ -20,6 +21,8 @@ import type {
 } from '@healthforge/shared/schemas';
 import {
   addDays,
+  bandMeanForce,
+  bandSetVolume,
   bestSetByEpley,
   bestSetByReps,
   epley1RM,
@@ -35,6 +38,7 @@ import { and, eq } from 'drizzle-orm';
 
 import type { Db } from '../../db/client';
 import { workoutLogs, workoutPlans } from '../../db/schema';
+import { resolveStack } from '../equipment/service';
 
 interface PlanRow {
   id: number;
@@ -310,11 +314,100 @@ export function activeWorkoutView(db: Db, today: string = todayKey()): ActiveWor
 }
 
 /**
+ * Compute each band set's volume snapshot at log time (P18): the stack's
+ * composite force curve against the equipment rows *as they are now*,
+ * mean force and ∫F dx by Simpson stored on the set. Later equipment
+ * edits never touch these — the same snapshot rule as food entries.
+ * Underspecified stacks (unknown id, non-band, or spec-less band) store
+ * no volume at all — null, not zero — with the basis-gap recorded on the
+ * set so the UI can say what is missing.
+ */
+function snapshotBandSets(db: Db, exercises: LoggedExercise[]): LoggedExercise[] {
+  return exercises.map((exercise) => ({
+    ...exercise,
+    sets: exercise.sets.map((set) => {
+      // weight sets never carry snapshot fields — the server owns them,
+      // so a client-sent value is dead data and is stripped (review F7)
+      if (set.equipment == null) {
+        const stripped = { ...set };
+        delete (stripped as Partial<LoggedSet>).meanForceN;
+        delete (stripped as Partial<LoggedSet>).volumeJ;
+        return stripped;
+      }
+      const { bands, missingIds, unknownIds } = resolveStack(db, set.equipment.stack);
+      const romMm = set.equipment.romMm;
+      if (missingIds.length > 0 || unknownIds.length > 0 || bands.length === 0) {
+        return { ...set, meanForceN: null, volumeJ: null };
+      }
+      return {
+        ...set,
+        meanForceN: bandMeanForce(bands, romMm),
+        volumeJ: bandSetVolume(bands, romMm, set.reps),
+      };
+    }),
+  }));
+}
+
+/** The part of a set the snapshot is a function of: the stack (which bands,
+ * doubled or not), the sweep range, and the rep count. True = the incoming
+ * set is the same measurement as the stored one, so its snapshot carries
+ * over unchanged. */
+function sameSnapshotBasis(
+  stored: LoggedSet | undefined,
+  incoming: LoggedSet,
+): stored is LoggedSet {
+  if (stored === undefined) return false;
+  if (stored.equipment == null || incoming.equipment == null) return false;
+  return (
+    stored.reps === incoming.reps &&
+    stored.kg === incoming.kg &&
+    stored.equipment.romMm === incoming.equipment.romMm &&
+    stored.equipment.stack.length === incoming.equipment.stack.length &&
+    stored.equipment.stack.every(
+      (item, i) =>
+        incoming.equipment?.stack[i]?.equipmentId === item.equipmentId &&
+        incoming.equipment?.stack[i]?.doubled === item.doubled,
+    )
+  );
+}
+
+/**
+ * The replace path's half of the snapshot rule (review F2): a re-save of an
+ * already-logged session — a note fix, a one-rep correction, the web happily
+ * re-posting the whole session — must not re-derive band volumes against the
+ * band's *current* spec. Sets whose stack/ROM/reps are unchanged keep their
+ * stored meanForceN/volumeJ; only new or changed band sets re-snapshot.
+ */
+function preserveSnapshots(
+  computed: LoggedExercise[],
+  existing: LoggedExercise[],
+): LoggedExercise[] {
+  return computed.map((exercise, ei) => {
+    // positions align only while the exercise list itself is unchanged —
+    // a renamed/reordered exercise re-snapshots rather than borrowing
+    const prior = existing[ei];
+    if (prior?.name !== exercise.name) return exercise;
+    return {
+      ...exercise,
+      sets: exercise.sets.map((set, si) => {
+        const stored = prior.sets[si];
+        if (sameSnapshotBasis(stored, set)) {
+          return { ...set, meanForceN: stored.meanForceN, volumeJ: stored.volumeJ };
+        }
+        return set;
+      }),
+    };
+  });
+}
+/**
  * Log a session (the guided log's write path). Rows against a planned session
  * upsert on (planId, weekIndex, sessionIndex) — a re-log replaces, so the
  * flow is retry-safe; free rows (no plan ref) always append.
  */
 export function logWorkoutSession(db: Db, input: LogWorkoutSessionInput): WorkoutLogView {
+  // band sets get their volume snapshots computed here, once — later
+  // equipment edits never rewrite them (P18 snapshot rule)
+  const exercises = snapshotBandSets(db, input.exercises);
   const hasPlanRef =
     input.planId !== null &&
     input.planId !== undefined &&
@@ -345,12 +438,19 @@ export function logWorkoutSession(db: Db, input: LogWorkoutSessionInput): Workou
       1,
     )[0];
     if (existing !== undefined) {
-      // retry-safe replace — the upsert key keeps one row per planned session
+      // retry-safe replace — the upsert key keeps one row per planned
+      // session. Unchanged band sets keep their stored snapshots: the
+      // spec's snapshot rule holds on re-saves too (review F2).
+      const existingSets = parseJson<LoggedExercise[]>(
+        existing.exercises,
+        [],
+        `log ${existing.id}`,
+      );
       db.update(workoutLogs)
         .set({
           date: input.date,
           sessionTitle: input.sessionTitle,
-          exercises: input.exercises,
+          exercises: preserveSnapshots(exercises, existingSets),
           durationMin: input.durationMin ?? null,
           notes: input.notes ?? null,
           updatedAt: now,
@@ -376,7 +476,7 @@ export function logWorkoutSession(db: Db, input: LogWorkoutSessionInput): Workou
       weekIndex: hasPlanRef ? (input.weekIndex as number) : null,
       sessionIndex: hasPlanRef ? (input.sessionIndex as number) : null,
       sessionTitle: input.sessionTitle,
-      exercises: input.exercises,
+      exercises,
       durationMin: input.durationMin ?? null,
       notes: input.notes ?? null,
     })
@@ -449,6 +549,11 @@ function muscleGroupsOf(
  * History stats over a trailing window (FR-10): tonnage per muscle group (a
  * set's volume counts for every group its exercise lists — the inclusive,
  * hand-checkable view) and a per-exercise Epley e1RM series over log dates.
+ *
+ * P18 honest fence: band sets never enter the weight math — no tonnage,
+ * no e1RM, no best-set — they get their own band-volume series instead
+ * (spec: comparability is the point, keep them separate). An exercise
+ * whose log mixes barbell and band sets shows up in both halves.
  */
 export function workoutStats(db: Db, days: number, today: string = todayKey()): WorkoutStatsView {
   const end = today;
@@ -473,14 +578,19 @@ export function workoutStats(db: Db, days: number, today: string = todayKey()): 
     }
   >();
 
+  const bandVolume = new Map<string, Map<string, { totalJ: number | null; anyBasis: boolean }>>();
+
   for (const log of rows.map(rowToLog)) {
     for (const exercise of log.exercises) {
       const groups = muscleGroupsOf(exercise, index);
-      const exerciseTonnage = tonnage(exercise.sets);
+      // P18 fence: band sets are excluded from every weight number below
+      const weightSets = exercise.sets.filter((s) => s.equipment == null);
+      const bandSets = exercise.sets.filter((s) => s.equipment != null);
+      const exerciseTonnage = tonnage(weightSets);
       for (const group of groups) {
         const bucket = volume.get(group) ?? { volumeKg: 0, setCount: 0 };
         bucket.volumeKg += exerciseTonnage;
-        bucket.setCount += exercise.sets.length;
+        bucket.setCount += weightSets.length;
         volume.set(group, bucket);
       }
 
@@ -491,30 +601,48 @@ export function workoutStats(db: Db, days: number, today: string = todayKey()): 
           : undefined) ?? index.byName.get(exercise.name.toLowerCase());
       const displayName = libraryRow?.name ?? exercise.name;
 
-      const best = bestSetByEpley(exercise.sets);
-      // bodyweight-only logs have no e1RM to rank by — the best-rep set
-      // still shows on the chart (kg 0, e1RM null, reps real)
-      const displaySet = best ?? bestSetByReps(exercise.sets);
-      const series = repMaxes.get(displayName) ?? {
-        tonnage: 0,
-        bestE1rm: null as number | null,
-        bestKg: null as number | null,
-        points: [],
-      };
-      series.tonnage += exerciseTonnage;
-      const point = {
-        date: log.date,
-        e1rm: best !== null ? epley1RM(best.kg, best.reps) : null,
-        kg: displaySet?.kg ?? 0,
-        reps: displaySet?.reps ?? 0,
-      };
-      if (point.e1rm !== null) {
-        if (series.bestE1rm === null || point.e1rm > series.bestE1rm) series.bestE1rm = point.e1rm;
+      if (weightSets.length > 0) {
+        const best = bestSetByEpley(weightSets);
+        // bodyweight-only logs have no e1RM to rank by — the best-rep set
+        // still shows on the chart (kg 0, e1RM null, reps real)
+        const displaySet = best ?? bestSetByReps(weightSets);
+        const series = repMaxes.get(displayName) ?? {
+          tonnage: 0,
+          bestE1rm: null as number | null,
+          bestKg: null as number | null,
+          points: [],
+        };
+        series.tonnage += exerciseTonnage;
+        const point = {
+          date: log.date,
+          e1rm: best !== null ? epley1RM(best.kg, best.reps) : null,
+          kg: displaySet?.kg ?? 0,
+          reps: displaySet?.reps ?? 0,
+        };
+        if (point.e1rm !== null) {
+          if (series.bestE1rm === null || point.e1rm > series.bestE1rm)
+            series.bestE1rm = point.e1rm;
+        }
+        if (best !== null && (series.bestKg === null || best.kg > series.bestKg))
+          series.bestKg = best.kg;
+        series.points.push(point);
+        repMaxes.set(displayName, series);
       }
-      if (best !== null && (series.bestKg === null || best.kg > series.bestKg))
-        series.bestKg = best.kg;
-      series.points.push(point);
-      repMaxes.set(displayName, series);
+
+      if (bandSets.length > 0) {
+        // the band series: Σ stored volumeJ per log date; null when every
+        // band set that day stored no volume (missing force basis)
+        const day = bandVolume.get(displayName) ?? new Map();
+        const point = day.get(log.date) ?? { totalJ: null, anyBasis: false };
+        for (const set of bandSets) {
+          if (set.volumeJ != null) {
+            point.totalJ = (point.totalJ ?? 0) + set.volumeJ;
+            point.anyBasis = true;
+          }
+        }
+        day.set(log.date, point);
+        bandVolume.set(displayName, day);
+      }
     }
   }
 
@@ -530,12 +658,21 @@ export function workoutStats(db: Db, days: number, today: string = todayKey()): 
       points: s.points.sort((a, b) => a.date.localeCompare(b.date)),
     }))
     .sort((a, b) => b.points.length - a.points.length || (b.bestE1rm ?? 0) - (a.bestE1rm ?? 0));
+  const bandVolumeSeries = [...bandVolume.entries()]
+    .map(([exercise, days]) => ({
+      exercise,
+      points: [...days.entries()]
+        .map(([date, p]) => ({ date, volumeJ: p.anyBasis ? p.totalJ : null }))
+        .sort((a, b) => a.date.localeCompare(b.date)),
+    }))
+    .sort((a, b) => b.points.length - a.points.length);
 
   return {
     window: { start, end, days },
     logCount: rows.length,
     volumeByMuscleGroup,
     repMaxes: series,
+    bandVolume: bandVolumeSeries,
   };
 }
 
