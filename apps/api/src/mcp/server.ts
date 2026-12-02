@@ -37,6 +37,7 @@ import type { Db } from '../db/client';
 import { logFood as diaryLogFood, logQuickAdd } from '../features/diary/service';
 import type { FoodApi } from '../features/foodapi/types';
 import type { BundledPacks } from '../features/foods/bundled-loader';
+import { BARCODE_RE } from '../features/foods/fts';
 import {
   getFoodRow,
   resolveBarcode,
@@ -80,13 +81,13 @@ IDEMPOTENCY: log_weight retries are safe (one per day; a repeat replaces it). pu
 
 REFUSALS: never invent kcal or macros — search_foods first; if you can't find it, say so and ask. Never edit history without explicit confirmation. Never push a plan the user hasn't confirmed in chat: propose the targets, push on their yes (two-step). No medical advice — refer medical questions to a professional. Progress photos are unreachable over MCP.
 
-BARCODES: a code or scan → lookup_barcode (cache → FatSecret GTIN-13 → Open Food Facts): one product, per-100 g, portions. A miss means no source knows it — offer a custom food or quick entry, never a guessed label.
+BARCODES: a code → lookup_barcode (cache → bundled USDA GTIN pack → FatSecret → OFF): one product. A pack answer is kcal-only — offer the quick entry; skipPack: true continues for macros. A miss: offer a custom food or quick entry, never a guessed label.
 
-REVIEW: get_weekly_summary returns adherence, weight trend + rate, expenditure estimate, suggested targets with flags, workout completion, and water + fasting roll-ups. Insufficient data: don't push a number — ask for logging. Engine numbers are suggestions; rationale rides along.`;
+REVIEW: get_weekly_summary returns adherence, weight trend + rate, expenditure estimate, suggested targets with flags, workout completion, water + fasting roll-ups. Insufficient data: don't push a number — ask for logging. Engine numbers are suggestions; rationale rides along.`;
 
 const BRIDGE_INSTRUCTIONS = `
 
-RECIPES: import_mealforge_recipe(recipeId) mirrors a chef recipe needs-mapping — the owner maps its ingredients in the web Recipes section; never guess or offer a mapping. Import is retry-safe: a repeat re-syncs the mirror in place (mapping + history untouched). log_mealforge_recipe logs grams or portions of a MAPPED recipe to a meal occasion (NOT retry-safe — the idempotency rule).`;
+RECIPES: import_mealforge_recipe(recipeId) mirrors a chef recipe needs-mapping — the owner maps its ingredients in the web Recipes section; never guess a mapping. Import is retry-safe: a repeat re-syncs the mirror (mapping + history untouched). log_mealforge_recipe logs grams or portions of a MAPPED recipe (NOT retry-safe).`;
 
 export function coachInstructions(opts: { mealforge: boolean }): string {
   return opts.mealforge
@@ -461,6 +462,17 @@ export function createMcpServer(
       toolCall(async () => {
         const local = await searchLocal(db, args.query, 20, packs);
         const live = args.live !== false ? await searchLive(db, foodApi, args.query, packs) : null;
+        // P14: a code the GTIN pack answers is a product lookup, not a text
+        // search — no search procedure returns pack rows (the pack is reachable
+        // only through the barcode chain), so point at lookup_barcode instead
+        // of spending live calls on a code the pack already holds.
+        const barcodeHint =
+          BARCODE_RE.test(args.query) && packs?.gtins?.lookup(args.query) != null
+            ? {
+                barcode: args.query,
+                note: 'the offline USDA GTIN pack answers this code (kcal-only) — call lookup_barcode for it; continue with skipPack: true for full macros',
+              }
+            : null;
         return {
           query: args.query,
           today: todayKey(),
@@ -468,6 +480,7 @@ export function createMcpServer(
           // P14: verified on-device rows, offline and zero-network; a live row
           // with the same source+sourceRef collapses into these (marked bundled)
           bundled: local.bundled,
+          ...(barcodeHint !== null ? { barcodeHint } : {}),
           ...(live !== null ? { live } : { note: 'live search skipped (live: false)' }),
         };
       }),

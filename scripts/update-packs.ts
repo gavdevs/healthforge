@@ -4,8 +4,15 @@
 //
 //   pnpm --dir apps/api exec tsx ../../scripts/update-packs.ts [--dir ./data/packs]
 //
-// Any digest failure aborts with the previous packs intact.
+// Any digest failure aborts with the previous packs intact. Relative paths
+// resolve against the repository root, not the invoking cwd (see
+// build-food-index.ts's note).
+import { isAbsolute, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { updatePacks } from '../apps/api/src/features/foods/pack-update';
+
+const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 /** `--name=value` or `--name value`; null when absent. */
 function argValue(name: string): string | null {
@@ -20,7 +27,8 @@ function argValue(name: string): string | null {
   return null;
 }
 
-const dir = argValue('dir') ?? process.env.PACKS_DIR ?? './data/packs';
+const rawDir = argValue('dir') ?? process.env.PACKS_DIR ?? './data/packs';
+const dir = isAbsolute(rawDir) ? rawDir : resolve(REPO_ROOT, rawDir);
 
 updatePacks({ dir })
   .then((result) => {

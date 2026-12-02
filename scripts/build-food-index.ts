@@ -5,12 +5,26 @@
 //   pnpm --dir apps/api exec tsx ../../scripts/build-food-index.ts \
 //     --input ./data/usda-downloads --out ./data/packs
 //
+// Relative paths resolve against the REPOSITORY ROOT, never the invoking cwd:
+// `pnpm --dir apps/api exec` chdirs into apps/api, and a build that silently
+// wrote `apps/api/data/packs` while the server reads `./data/packs` ships an
+// empty layer. One rule, no per-caller chdir.
+//
 // Dataset versions default to the FDC publication date encoded in the input
 // filenames ("FoodData_Central_foundation_food_json_2025-10-30.json") when
 // present; --foundation= / --sr-legacy= / --fndds= / --branded= override.
 import { readdirSync } from 'node:fs';
+import { isAbsolute, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { type BuildOptions, buildFoodIndex } from '../apps/api/src/features/foods/pack-build';
+
+/** The repo root, derived from this file's own location (scripts/..). */
+const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+function repoPath(value: string): string {
+  return isAbsolute(value) ? value : resolve(REPO_ROOT, value);
+}
 
 /** `--name=value` or `--name value`; null when absent. */
 function argValue(name: string): string | null {
@@ -37,8 +51,10 @@ function datasetVersion(inputDir: string, needle: string): string {
   return match?.[1] ?? 'unpinned';
 }
 
-const inputDir = argValue('input') ?? process.env.USDA_DOWNLOAD_DIR ?? './data/usda-downloads';
-const outDir = argValue('out') ?? process.env.PACKS_DIR ?? './data/packs';
+const inputDir = repoPath(
+  argValue('input') ?? process.env.USDA_DOWNLOAD_DIR ?? './data/usda-downloads',
+);
+const outDir = repoPath(argValue('out') ?? process.env.PACKS_DIR ?? './data/packs');
 const builtAt = argValue('built-at') ?? undefined;
 
 const opts: BuildOptions = {

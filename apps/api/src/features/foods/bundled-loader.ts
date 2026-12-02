@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
 import type {
@@ -12,7 +12,7 @@ import type {
   PackManifest,
   PackStatus,
 } from '@healthforge/shared/schemas';
-import { PackManifestSchema } from '@healthforge/shared/schemas';
+import { PackBarcodeHitSchema, PackManifestSchema } from '@healthforge/shared/schemas';
 import type { MicroVector, Per100gValues } from '@healthforge/shared/utils';
 import Database from 'better-sqlite3';
 
@@ -23,6 +23,12 @@ import { tokenizeQuery } from './fts';
 // artifacts (gzipped, digest-verified against their manifest) are opened
 // in-process at boot. Nothing here touches the network, and every failure is
 // an honest degradation: one log line, then exactly the pre-P14 behavior.
+//
+// Digest verification proves the bytes are the ones the manifest names — not
+// that they hold the schema this loader expects. A bad release can therefore
+// carry a digested file with renamed tables; the statements below are prepared
+// eagerly inside a try/catch so that case degrades like any other corruption
+// instead of taking the server down.
 
 export const DEFAULT_PACKS_DIR = './data/packs';
 export const PACK_MANIFEST_FILE = 'pack-manifest.json';
@@ -37,12 +43,13 @@ export interface BundledFood {
   per100g: Per100gValues;
   micros: MicroVector;
   portions: Array<{ name: string; grams: number }>;
+  /** the artifact's own FTS text (common names, descriptions, brand) */
+  searchText: string;
 }
 
 export interface BundledGtins {
   /** canonical lookup: exact digits or the GTIN-13 padding both match */
   lookup(barcode: string): PackBarcodeHit | null;
-  rows: number;
 }
 
 export interface BundledPacks {
@@ -65,14 +72,28 @@ export interface LoadBundledPacksOptions {
 /** One process-wide line for an entirely absent optional layer (test noise). */
 let missingLayerLogged = false;
 
-function sha256Of(bytes: Buffer): string {
-  return createHash('sha256').update(bytes).digest('hex');
+/**
+ * Resolve the configured packs dir. A relative default means "the installed
+ * app's data dir": in dev the server runs from `apps/api`, so `./data/packs`
+ * must mean the repo root's. Walk up to the workspace root when it is there,
+ * and fall back to cwd in a production image (dist at /app, cwd /app).
+ */
+function resolvePacksDir(configured: string): string {
+  if (isAbsolute(configured)) return configured;
+  let dir = process.cwd();
+  for (;;) {
+    if (existsSync(join(dir, 'pnpm-workspace.yaml'))) return resolve(dir, configured);
+    const parent = dirname(dir);
+    if (parent === dir) return resolve(process.cwd(), configured);
+    dir = parent;
+  }
 }
 
 function readManifest(dir: string): PackManifest | null {
-  const path = join(dir, PACK_MANIFEST_FILE);
   try {
-    return PackManifestSchema.parse(JSON.parse(readFileSync(path, 'utf8')));
+    return PackManifestSchema.parse(
+      JSON.parse(readFileSync(join(dir, PACK_MANIFEST_FILE), 'utf8')),
+    );
   } catch {
     return null;
   }
@@ -84,22 +105,36 @@ interface OpenedArtifact {
   tempPath: string | null;
 }
 
-function missingStatus(
+function fallenStatus(
   key: PackArtifactKey,
-  file: string | null,
+  state: 'missing' | 'corrupt',
   reason: string,
   manifest: PackManifest | null,
 ): PackArtifactStatus {
   const art = manifest?.artifacts[key];
   return {
     key,
-    file,
-    state: file === null ? 'missing' : 'corrupt',
+    file: art?.file ?? null,
+    state,
     reason,
     builtAt: manifest?.builtAt ?? null,
     datasets: manifest?.datasets[key] ?? [],
     rows: art?.rows ?? null,
     bytes: art?.bytes ?? null,
+  };
+}
+
+function servingStatus(key: PackArtifactKey, manifest: PackManifest): PackArtifactStatus {
+  const art = manifest.artifacts[key];
+  return {
+    key,
+    file: art.file,
+    state: 'serving',
+    reason: null,
+    builtAt: manifest.builtAt,
+    datasets: manifest.datasets[key],
+    rows: art.rows,
+    bytes: art.bytes,
   };
 }
 
@@ -116,63 +151,45 @@ function openArtifact(
 ): OpenedArtifact {
   const art: PackArtifact = manifest.artifacts[key];
   const path = join(dir, art.file);
-  if (!existsSync(path)) {
-    log(`offline food layer: ${art.file} is absent — the bundled ${key} layer is off`);
-    return {
-      db: null,
-      status: missingStatus(key, art.file, 'file is absent', manifest),
-      tempPath: null,
-    };
-  }
+  const off = (state: 'missing' | 'corrupt', reason: string): OpenedArtifact => {
+    log(
+      `offline food layer: ${art.file} is ${state} (${reason}) — the bundled ${key} layer is off`,
+    );
+    return { db: null, status: fallenStatus(key, state, reason, manifest), tempPath: null };
+  };
+
+  if (!existsSync(path)) return off('missing', 'file is absent');
   let compressed: Buffer;
   try {
     compressed = readFileSync(path);
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    log(`offline food layer: ${art.file} could not be read (${reason}) — bundled ${key} layer off`);
-    return { db: null, status: missingStatus(key, art.file, reason, manifest), tempPath: null };
+    return off('corrupt', error instanceof Error ? error.message : String(error));
   }
-  if (compressed.byteLength !== art.bytes || sha256Of(compressed) !== art.sha256) {
-    const reason = `digest mismatch — expected ${art.sha256} / ${art.bytes} bytes`;
-    log(
-      `offline food layer: ${art.file} does not match its manifest (${reason}) — bundled ${key} layer off`,
-    );
-    return { db: null, status: missingStatus(key, art.file, reason, manifest), tempPath: null };
+  if (
+    compressed.byteLength !== art.bytes ||
+    createHash('sha256').update(compressed).digest('hex') !== art.sha256
+  ) {
+    return off('corrupt', `digest mismatch — expected ${art.sha256} / ${art.bytes} bytes`);
   }
   let sqliteBytes: Buffer;
   try {
     sqliteBytes = gunzipSync(compressed);
   } catch (error) {
-    const reason = `not a gzip artifact (${error instanceof Error ? error.message : String(error)})`;
-    log(`offline food layer: ${art.file} is corrupt (${reason}) — bundled ${key} layer off`);
-    return { db: null, status: missingStatus(key, art.file, reason, manifest), tempPath: null };
+    return off('corrupt', `not gzip (${error instanceof Error ? error.message : String(error)})`);
   }
   const tempDir = mkdtempSync(join(tmpdir(), 'healthforge-pack-'));
   const tempPath = join(tempDir, `${key}.sqlite`);
   writeFileSync(tempPath, sqliteBytes);
   try {
     const db = new Database(tempPath, { readonly: true, fileMustExist: true });
-    return { db, status: { ...servingStatus(key, manifest), reason: null }, tempPath };
+    return { db, status: servingStatus(key, manifest), tempPath };
   } catch (error) {
     rmSync(tempDir, { recursive: true, force: true });
-    const reason = `not a SQLite artifact (${error instanceof Error ? error.message : String(error)})`;
-    log(`offline food layer: ${art.file} is corrupt (${reason}) — bundled ${key} layer off`);
-    return { db: null, status: missingStatus(key, art.file, reason, manifest), tempPath: null };
+    return off(
+      'corrupt',
+      `not a SQLite file (${error instanceof Error ? error.message : String(error)})`,
+    );
   }
-}
-
-function servingStatus(key: PackArtifactKey, manifest: PackManifest): PackArtifactStatus {
-  const art = manifest.artifacts[key];
-  return {
-    key,
-    file: art.file,
-    state: 'serving',
-    reason: null,
-    builtAt: manifest.builtAt,
-    datasets: manifest.datasets[key],
-    rows: art.rows,
-    bytes: art.bytes,
-  };
 }
 
 /** Freshness is visible, never enforced: a verified old artifact keeps serving. */
@@ -199,11 +216,16 @@ const TRIGRAM_SQL = `
   ORDER BY bm25(foods_trigram)
   LIMIT ?`;
 
+const DETAIL_SQL = 'SELECT * FROM foods WHERE fdc_id = ? LIMIT 1';
+
+const GTIN_SQL =
+  'SELECT gtin, name, brand, kcal_per_serving, serving_description FROM gtins WHERE gtin IN (?, ?) LIMIT 1';
+
 interface RawBundledRow {
   fdc_id: number;
   name: string;
   brand: string | null;
-  provenance: string;
+  search_text: string;
   nutrient_count: number;
   kcal: number | null;
   protein_g: number | null;
@@ -242,15 +264,16 @@ function toBundledFood(row: RawBundledRow): BundledFood {
     },
     micros: parseJson<MicroVector>(row.micros, {}),
     portions: parseJson<Array<{ name: string; grams: number }>>(row.portions, []),
+    searchText: row.search_text ?? '',
   };
 }
 
 export function loadBundledPacks(opts: LoadBundledPacksOptions = {}): BundledPacks {
-  const dir = opts.dir ?? process.env.PACKS_DIR ?? DEFAULT_PACKS_DIR;
+  const dir = resolvePacksDir(opts.dir ?? process.env.PACKS_DIR ?? DEFAULT_PACKS_DIR);
   const log = opts.log ?? ((line: string) => console.warn(line));
   const emptyStatus = (): PackStatus => ({
-    foodIndex: missingStatus('foodIndex', null, 'no pack manifest', null),
-    gtins: missingStatus('gtins', null, 'no pack manifest', null),
+    foodIndex: fallenStatus('foodIndex', 'missing', 'no pack manifest', null),
+    gtins: fallenStatus('gtins', 'missing', 'no pack manifest', null),
   });
 
   const manifest = readManifest(dir);
@@ -273,83 +296,141 @@ export function loadBundledPacks(opts: LoadBundledPacksOptions = {}): BundledPac
 
   const index = openArtifact(dir, 'foodIndex', manifest, log);
   const gtins = openArtifact(dir, 'gtins', manifest, log);
-  for (const key of ['foodIndex', 'gtins'] as const) {
+
+  // A digest-verified file can still hold the wrong schema (a bad release,
+  // not tampering). Prepare every statement up front so that case is caught
+  // here — one line, layer off — instead of escaping into buildApp().
+  let searchStatement: Database.Statement | null = null;
+  let trigramStatement: Database.Statement | null = null;
+  let detailStatement: Database.Statement | null = null;
+  if (index.db !== null) {
+    try {
+      searchStatement = index.db.prepare(SEARCH_SQL);
+      trigramStatement = index.db.prepare(TRIGRAM_SQL);
+      detailStatement = index.db.prepare(DETAIL_SQL);
+    } catch (error) {
+      index.db.close();
+      index.db = null;
+      const reason = `unexpected schema (${error instanceof Error ? error.message : String(error)})`;
+      log(
+        `offline food layer: ${index.status.file ?? 'foodIndex'} is corrupt (${reason}) — the bundled foodIndex layer is off`,
+      );
+      index.status = fallenStatus('foodIndex', 'corrupt', reason, manifest);
+    }
+  }
+  let gtinStatement: Database.Statement | null = null;
+  if (gtins.db !== null) {
+    try {
+      gtinStatement = gtins.db.prepare(GTIN_SQL);
+    } catch (error) {
+      gtins.db.close();
+      gtins.db = null;
+      const reason = `unexpected schema (${error instanceof Error ? error.message : String(error)})`;
+      log(
+        `offline food layer: ${gtins.status.file ?? 'gtins'} is corrupt (${reason}) — the bundled gtins layer is off`,
+      );
+      gtins.status = fallenStatus('gtins', 'corrupt', reason, manifest);
+    }
+  }
+
+  // age is only worth mentioning for a layer that actually serves
+  for (const [key, status] of [
+    ['foodIndex', index.status],
+    ['gtins', gtins.status],
+  ] as const) {
+    if (status.state !== 'serving') continue;
     const line = staleLine(key, manifest);
     if (line !== null) log(line);
   }
 
-  const indexDb = index.db;
-  const gtinDb = gtins.db;
-
-  const searchStatement = indexDb?.prepare(SEARCH_SQL);
-  const trigramStatement = indexDb?.prepare(TRIGRAM_SQL);
-  const detailStatement = indexDb?.prepare('SELECT * FROM foods WHERE fdc_id = ? LIMIT 1');
-  const gtinStatement = gtinDb?.prepare(
-    'SELECT gtin, name, brand, kcal_per_serving, serving_description FROM gtins WHERE gtin IN (?, ?) LIMIT 1',
-  );
+  // Per-loader (never module-wide): two instances in one process are two
+  // different artifacts, and a shared cache would serve one's rows for the
+  // other. The sheet asks the local search and the live merge for the same
+  // string on every keystroke, and both need the same bundled rows (the list
+  // and the collapse set) — one FTS5 query per keystroke, not two.
+  const searchCache = new Map<string, BundledFood[]>();
 
   return {
     status: { foodIndex: index.status, gtins: gtins.status },
     search(query: string, limit: number): BundledFood[] {
-      if (searchStatement === undefined || trigramStatement === undefined) return [];
+      if (searchStatement === null || trigramStatement === null) return [];
+      const key = `${limit}\u0000${query}`;
+      const hit = searchCache.get(key);
+      if (hit !== undefined) return hit;
       const tokens = tokenizeQuery(query);
       if (tokens.length === 0) return [];
-      const seen = new Set<number>();
-      const out: BundledFood[] = [];
-      const push = (rows: RawBundledRow[]): void => {
-        for (const row of rows) {
-          if (seen.has(row.fdc_id)) continue;
-          seen.add(row.fdc_id);
-          out.push(toBundledFood(row));
-          if (out.length >= limit) return;
+      try {
+        const seen = new Set<number>();
+        const out: BundledFood[] = [];
+        const push = (rows: RawBundledRow[]): void => {
+          for (const row of rows) {
+            if (seen.has(row.fdc_id)) continue;
+            seen.add(row.fdc_id);
+            out.push(toBundledFood(row));
+            if (out.length >= limit) return;
+          }
+        };
+        push(searchStatement.all(tokens.map((t) => `${t}*`).join(' '), limit) as RawBundledRow[]);
+        if (out.length < limit) {
+          const trigramTokens = tokens.filter((t) => t.length >= 3);
+          if (trigramTokens.length > 0) {
+            push(trigramStatement.all(trigramTokens.join(' '), limit * 2) as RawBundledRow[]);
+          }
         }
-      };
-      const prefix = tokens.map((t) => `${t}*`).join(' ');
-      push(searchStatement.all(prefix, limit) as RawBundledRow[]);
-      if (out.length < limit) {
-        const trigramTokens = tokens.filter((t) => t.length >= 3);
-        if (trigramTokens.length > 0) {
-          push(trigramStatement.all(trigramTokens.join(' '), limit * 2) as RawBundledRow[]);
-        }
+        const rows = out.slice(0, limit);
+        if (searchCache.size > 64) searchCache.clear();
+        searchCache.set(key, rows);
+        return rows;
+      } catch {
+        // a late runtime error degrades to "no bundled row", never a 500
+        return [];
       }
-      return out.slice(0, limit);
     },
     detail(fdcId: string): BundledFood | null {
-      if (detailStatement === undefined) return null;
-      const row = detailStatement.get(fdcId) as RawBundledRow | undefined;
-      return row === undefined ? null : toBundledFood(row);
+      if (detailStatement === null) return null;
+      try {
+        const row = detailStatement.get(fdcId) as RawBundledRow | undefined;
+        return row === undefined ? null : toBundledFood(row);
+      } catch {
+        return null;
+      }
     },
     gtins:
-      gtinStatement === undefined
+      gtinStatement === null
         ? null
         : {
-            rows: manifest.artifacts.gtins.rows,
             lookup(barcode: string): PackBarcodeHit | null {
               const digits = barcode.replace(/\D/g, '');
               if (digits.length === 0) return null;
-              const padded = toGtin13(digits) ?? digits;
-              const row = gtinStatement.get(digits, padded) as
-                | {
-                    gtin: string;
-                    name: string;
-                    brand: string | null;
-                    kcal_per_serving: number;
-                    serving_description: string;
-                  }
-                | undefined;
-              if (row === undefined) return null;
-              return {
-                barcode: row.gtin,
-                name: row.name,
-                brand: row.brand,
-                kcalPerServing: row.kcal_per_serving,
-                servingDescription: row.serving_description,
-              };
+              try {
+                const row = gtinStatement.get(digits, toGtin13(digits) ?? digits) as
+                  | {
+                      gtin: string;
+                      name: string;
+                      brand: string | null;
+                      kcal_per_serving: number;
+                      serving_description: string;
+                    }
+                  | undefined;
+                if (row === undefined) return null;
+                // validate at the artifact boundary: a malformed pack row is
+                // not an answer, it is corruption
+                const parsed = PackBarcodeHitSchema.safeParse({
+                  barcode: row.gtin,
+                  name: row.name,
+                  brand: row.brand,
+                  kcalPerServing: row.kcal_per_serving,
+                  servingDescription: row.serving_description,
+                });
+                return parsed.success ? parsed.data : null;
+              } catch {
+                return null;
+              }
             },
           },
     close(): void {
-      indexDb?.close();
-      gtinDb?.close();
+      index.db?.close();
+      gtins.db?.close();
       for (const temp of [index.tempPath, gtins.tempPath]) {
         if (temp !== null) rmSync(dirname(temp), { recursive: true, force: true });
       }

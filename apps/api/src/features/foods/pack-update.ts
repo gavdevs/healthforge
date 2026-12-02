@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { PackArtifactKey, PackManifest } from '@healthforge/shared/schemas';
@@ -58,6 +58,16 @@ export async function updatePacks(opts: UpdatePacksOptions = {}): Promise<Update
   const manifestRaw = await fetchBytes(fetchImpl, manifestUrl);
   const manifest = PackManifestSchema.parse(JSON.parse(manifestRaw.toString('utf8')));
 
+  // digests prove integrity, not usefulness: a release cut from a broken build
+  // can be perfectly consistent and still carry 0 rows, which would silently
+  // empty the offline layer. Refuse it and keep the previous packs.
+  for (const key of ['foodIndex', 'gtins'] as const) {
+    const art = manifest.artifacts[key];
+    if (art.rows <= 0) {
+      throw new Error(`refusing the swap: ${art.file} claims 0 rows — previous packs left intact`);
+    }
+  }
+
   const downloads = new Map<PackArtifactKey, Buffer>();
   for (const key of ['foodIndex', 'gtins'] as const) {
     const art = manifest.artifacts[key];
@@ -103,15 +113,4 @@ export async function updatePacks(opts: UpdatePacksOptions = {}): Promise<Update
     `update-packs: swapped in the ${manifest.builtAt} release (${artifacts.map((a) => `${a.file} ${a.rows} rows`).join(', ')})`,
   );
   return { updated: true, builtAt: manifest.builtAt, artifacts };
-}
-
-/** The manifest currently on disk, if any (a deploy-time sanity read). */
-export function localManifest(dir: string): PackManifest | null {
-  const path = join(dir, PACK_MANIFEST_FILE);
-  if (!existsSync(path)) return null;
-  try {
-    return PackManifestSchema.parse(JSON.parse(readFileSync(path, 'utf8')));
-  } catch {
-    return null;
-  }
 }

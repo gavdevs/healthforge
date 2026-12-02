@@ -6,7 +6,10 @@ makes no live calls and no USDA downloads. Gated on D-v2-1 —
 
 ## 1. Build pipeline + manifest
 
-- [x] `scripts/build-food-index.ts` (nx target): reads pinned USDA
+- [x] `scripts/build-food-index.ts` (nx target `food-index:pack`, deliberately
+      not `build` — CI's `nx run-many --target=build` must never need USDA
+      downloads; relative paths resolve against the repo root, never the
+      invoking cwd): reads pinned USDA
       Foundation/SR Legacy/FNDDS archive files from a configurable directory,
       and emits `food-index.sqlite.gz` (rows: fdcId, name, searchText,
       per-100g core + micros, portions `{name,grams}` + a trigram FTS5 table)
@@ -68,7 +71,8 @@ makes no live calls and no USDA downloads. Gated on D-v2-1 —
 - [x] `nx run-many --target=test` no-cache (shared/web/api green; light-phone's
       Gradle target needs a JVM this host's mise config does not pin — untouched
       by P14); `tsc --noEmit` api + web; `openspec validate --all --strict`
-      (20/20). `biome check .` still reports two pre-existing format errors on
+      (20/20). `biome check .` still reports three pre-existing format errors on
       files this change does not touch (`docs/v2-decisions-2026-12-02.md`,
-      `add-p15…/proposal.md`). `kanban_request_review` is an external board tool
-      — not present in this repo; recorded in `hc-result.md`.
+      `add-p14…/proposal.md`, `add-p15…/proposal.md`) — all three identical at
+      the base commit. `kanban_request_review` is an external board tool — not
+      present in this repo; recorded in `hc-result.md`.
