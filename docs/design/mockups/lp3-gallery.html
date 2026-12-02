@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HealthForge · LP3 · v2 design wireframes</title>
+<style>
+  :root{
+    --ink:#FFF;
+    --dim:#BBB;
+    --doc:#7E7E7E;
+    --doc2:#5E5E5E;
+    --tick:#3A3A3A;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{background:#141414}
+  body{
+    background:#141414;color:var(--doc);
+    font-family:"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    padding:56px 40px 96px;
+  }
+  .wrap{max-width:1080px;margin:0 auto}
+
+  /* ---------- masthead ---------- */
+  .mast{display:flex;align-items:baseline;justify-content:space-between;gap:24px;flex-wrap:wrap}
+  .mast h1{font-size:13px;font-weight:500;letter-spacing:.2em;color:#E6E6E6}
+  .mast .tag{font-size:10.5px;letter-spacing:.16em;color:var(--doc2)}
+  .lede{margin-top:16px;max-width:620px;font-size:13px;line-height:1.7;color:var(--doc)}
+  .lede b{font-weight:500;color:#D0D0D0}
+  .rule{height:1px;background:var(--tick);margin:28px 0 0}
+
+  /* ---------- the two screens ---------- */
+  .screens{display:flex;gap:40px;margin-top:34px;flex-wrap:wrap}
+  figure{flex:0 1 439px;min-width:380px}
+  .frame{
+    position:relative;width:100%;max-width:439px;height:500px;
+    background:#0C0C0C;overflow:hidden;
+  }
+  .frame iframe{display:block;width:100%;height:100%;border:0;background:#0C0C0C}
+  figcaption{margin-top:22px}
+  .cap-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+  .cap-h .n{font-size:10.5px;letter-spacing:.16em;color:var(--doc2)}
+  .cap-h .t{font-size:11px;letter-spacing:.16em;color:#D8D8D8}
+  .cap-h a{font-size:10.5px;letter-spacing:.12em;color:var(--doc);text-decoration:none;border-bottom:1px solid var(--tick);padding-bottom:1px}
+  .cap-h a:hover{color:#FFF;border-color:#FFF}
+  figcaption ul{margin:14px 0 0;padding:0;list-style:none}
+  figcaption li{
+    position:relative;padding-left:14px;margin-top:10px;
+    font-size:11.5px;line-height:1.65;color:#9A9A9A;
+  }
+  figcaption li::before{
+    content:"";position:absolute;left:0;top:8px;width:6px;height:1px;background:#6A6A6A;
+  }
+  figcaption li b{font-weight:500;color:#D0D0D0}
+
+  /* ---------- the three decisions ---------- */
+  section{margin-top:56px}
+  h2{font-size:10.5px;font-weight:500;letter-spacing:.2em;color:var(--doc2)}
+  .cols{display:flex;gap:32px;margin-top:0;flex-wrap:wrap}
+  .col{flex:1 1 260px;border-top:1px solid var(--tick);padding-top:14px;margin-top:14px}
+  .col .k{font-size:10.5px;letter-spacing:.14em;color:var(--doc2)}
+  .col h3{font-size:13px;font-weight:500;letter-spacing:.04em;color:#E0E0E0;margin-top:7px;line-height:1.4}
+  .col p{font-size:11.5px;line-height:1.7;color:#909090;margin-top:8px}
+  .col p b{font-weight:500;color:#CFCFCF}
+
+  /* ---------- measurement table ---------- */
+  table{width:100%;border-collapse:collapse;margin-top:16px;font-size:11.5px}
+  th,td{text-align:left;padding:8px 12px 8px 0;vertical-align:top;border-bottom:1px solid #232323}
+  th{font-weight:500;font-size:10.5px;letter-spacing:.14em;color:var(--doc2);border-bottom-color:var(--tick)}
+  td:first-child{color:#C9C9C9;white-space:nowrap}
+  td{color:#8A8A8A;line-height:1.55}
+  td.n{font-variant-numeric:tabular-nums;color:#C9C9C9}
+
+  /* ---------- footer ---------- */
+  footer{margin-top:56px;border-top:1px solid var(--tick);padding-top:16px;
+    display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;
+    font-size:10.5px;letter-spacing:.1em;color:var(--doc2)}
+  footer a{color:var(--doc);text-decoration:none;border-bottom:1px solid var(--tick)}
+  footer a:hover{color:#FFF;border-color:#FFF}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="mast">
+    <h1>HEALTHFORGE · LIGHT PHONE III · V2 DESIGN</h1>
+    <div class="tag">SPEC/V2-DESIGN · 2026-12-02</div>
+  </div>
+
+  <p class="lede">
+    Two screens from the approved proposals, drawn at <b>1 dp = 1 px</b> on the 411 × 472 dp panel,
+    on the 15.24 dp grid. <b>#FFF and #BBB on #000, no fills and no boxes</b> — every separation here is
+    alignment or a 1 dp rule. Both panels below are the live files, not pictures of them.
+  </p>
+
+  <div class="rule"></div>
+
+  <div class="screens">
+
+    <figure>
+      <div class="frame">
+        <iframe src="lp3-today.html?embed=1" title="Today — the nutrition label" scrolling="no"></iframe>
+      </div>
+      <figcaption>
+        <div class="cap-h">
+          <span class="t">01 · TODAY — THE LABEL</span>
+          <a href="lp3-today.html">OPEN SHEET</a>
+        </div>
+        <ul>
+          <li><b>The label metaphor.</b> Name / 5 u value / 2.5 u percent, one right edge shared by the
+              calories row and all 25 nutrient rows. Nothing is glued into a sentence.</li>
+          <li><b>Two bases, one caption each.</b> Energy and macros are measured against the plan;
+              micros against the FDA Daily Value. Two references never mix inside a column.</li>
+          <li><b>Honesty.</b> A nutrient no logged food carried is <b>not tracked</b> — a word and a hatched
+              slot, never a 0 and never a 0 %.</li>
+        </ul>
+      </figcaption>
+    </figure>
+
+    <figure>
+      <div class="frame">
+        <iframe src="lp3-capture.html?embed=1" title="Label check — confirm screen" scrolling="no"></iframe>
+      </div>
+      <figcaption>
+        <div class="cap-h">
+          <span class="t">02 · LABEL CHECK — CONFIRM</span>
+          <a href="lp3-capture.html">OPEN SHEET</a>
+        </div>
+        <ul>
+          <li><b>One decision per screen.</b> SAVE AS MY FOOD or TYPE IT MYSELF, pinned so the choice
+              never scrolls away. The shutter does not save; only the button does.</li>
+          <li><b>Confidence without colour.</b> A 1 dp underline marks the fields the model is least sure
+              of, and they are listed first — the screen is the review.</li>
+          <li><b>Absence is words.</b> A field printed but unread is <b>not on panel</b>, still tappable.
+              Nothing is pre-filled with a plausible number, including 0.</li>
+        </ul>
+      </figcaption>
+    </figure>
+
+  </div>
+
+  <section>
+    <h2>THREE DECISIONS THAT CARRY THE REST</h2>
+    <div class="cols">
+      <div class="col">
+        <div class="k">01 / STRUCTURE</div>
+        <h3>The label metaphor</h3>
+        <p>The owner already knows how to read a printed nutrition panel, so the homepage borrows its
+           grammar: a hero number, a column of values, a right-aligned percent, sub-nutrients indented
+           one grid unit. It replaces six glued <b>“1,240 / 2,300 kcal”</b> strings with a table you can
+           scan in the two seconds a doorway allows.</p>
+      </div>
+      <div class="col">
+        <div class="k">02 / TRUST</div>
+        <h3>Honesty rules</h3>
+        <p><b>null is a word, never a zero.</b> A nutrient with no intake from any logged food reads
+           <em>not tracked</em>; a limit with no plan target reads an em dash; a field the camera could
+           not read reads <em>not on panel</em>. The count of untracked rows is stated once in the caption,
+           never per row — and the stale snapshot is dimmed, never hidden.</p>
+      </div>
+      <div class="col">
+        <div class="k">03 / INTERACTION</div>
+        <h3>One decision per screen</h3>
+        <p>Today answers <em>how is the day going</em>; the confirm screen asks <em>is this food right</em>
+           and nothing else. Four sections, one job each — the fifth icon was a duplicate, so it went.
+           Nothing auto-commits, nothing spins: a wait is one line of text in the footer.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>MEASURED OFF THE PANEL</h2>
+    <table>
+      <tr><th>WHAT</th><th>VALUE</th><th>WHY IT MATTERS</th></tr>
+      <tr><td>Panel</td><td class="n">411 × 472 dp</td><td>1080 × 1240 px @ 420 dpi. Both files are drawn at 1 dp = 1 px and scaled, never re-laid-out.</td></tr>
+      <tr><td>Grid</td><td class="n">15.24 dp</td><td>27 × 31 units; the GRID button on each sheet overlays it.</td></tr>
+      <tr><td>Top / bottom bar</td><td class="n">45.7 / 45.7 dp</td><td>3 units, SDK-owned. Content column = 411 − 2 × 0.25 u = 403 dp.</td></tr>
+      <tr><td>Columns</td><td class="n">281 · 76 · 38</td><td>Name, value (5 u), percent (2.5 u) — the right edge is identical on all 25 rows.</td></tr>
+      <tr><td>Read-only rows</td><td class="n">24 dp</td><td>Nothing on the label is tappable, so the 44 dp touch minimum does not apply; tappable rows on the confirm screen are 44 dp.</td></tr>
+      <tr><td>In one screenful</td><td class="n">8 nutrient rows</td><td>Calories + 5 macros + 3 micros at true type sizes. The remaining 22 DV rows are one wheel scroll — that is the argument for the row order.</td></tr>
+      <tr><td>Percent column</td><td class="n">38 dp</td><td>Holds “205 %” but not “not tracked” — 44 dp of words at Detail. Absence therefore takes both numeric columns and states itself in words.</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>WHAT IS DELIBERATELY NOT HERE</h2>
+    <div class="cols">
+      <div class="col">
+        <div class="k">NO FILLS</div>
+        <h3>No card, no chip, no bar</h3>
+        <p>The sidebar of a typical app — rounded cards, a ring per nutrient, a coloured badge — is absent.
+           The only filled thing in the system is a selected pill, and the only meter is one 1 dp line under
+           the calories. Emphasis is weight and size, never colour, because colour would imply a judgement
+           about a limit that the data cannot make.</p>
+      </div>
+      <div class="col">
+        <div class="k">NO CHROME</div>
+        <h3>No spinner, no scrollbar, no modal</h3>
+        <p>A wait is <em>Reading the label…</em>; a low-confidence count is a caption, not a dialog; the
+           list scrolls on the wheel with no indicator and no gutter. Both sheets claim camera keys 27 and
+           80 on every pixel — only Today acts on them.</p>
+      </div>
+      <div class="col">
+        <div class="k">ONE CORRECTION</div>
+        <h3>Bar height is optimistic</h3>
+        <p>The proposal budgets a 45.7 dp bottom bar (it marks the value UNVERIFIED). The pinned SDK’s
+           <em>LightBottomBar</em> is <b>4 grid units = 61 dp</b>. These sheets keep the approved 45.7 dp so
+           the 403 / 381 dp arithmetic matches the document; on device the body is 15.3 dp shorter, which
+           costs roughly two thirds of one row.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>SOURCE · docs/design/lp3-redesign-proposal.md · docs/design/label-scan-food-capture-spec.md</span>
+    <span><a href="lp3-today.html">lp3-today.html</a> &nbsp;·&nbsp; <a href="lp3-capture.html">lp3-capture.html</a></span>
+  </footer>
+
+</div>
+</body>
+</html>
