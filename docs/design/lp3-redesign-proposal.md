@@ -110,5 +110,116 @@ honest.
 | Amount | pushed | yes | consumed | grams + meal pill row |
 | Server setup | pushed | yes | consumed | unchanged |
 
+---
+
+## 4. Today: the nutrition-label homepage
+
+The owner likes the totals homepage; the redesign keeps it and makes it *read* like the printed label
+he already knows how to parse. Three rules govern it:
+
+1. **One right edge per numeric column.** Values right-align in a 5 u column, percentages in a 2.5 u
+   column. A row is `name ......... value  pct`. Nothing is glued into a sentence.
+2. **Two bases, labelled once each.** Energy + macros compare against **the plan** (that is the
+   question the owner asks); micronutrients compare against **the FDA Daily Value** (that is the only
+   reference the data can honestly support — `DAILY_VALUES` is exactly that table). Each group carries
+   one caption line stating its basis, in `#BBB`.
+3. **`null` is a word, never a zero.** A nutrient that no logged food carried reports `not tracked`;
+   a nutrient with a plan target but no intake reports `—`. This is upstream policy
+   (`COVERAGE_HONESTY_NOTE`, `coverage/service.ts`) and it is the single thing that makes the block
+   trustworthy enough to look at daily. The count of untracked rows is stated once, never per row.
+
+### 4.1 Wireframe (411 × 472 dp, drawn to scale in grid units)
+
+```
+┌ 45.7 dp SDK top bar ────────────────────────────┐  ← owned by LightTopBar, untouched
+│ TODAY                              [Server]     │
+├─────────────────────────────────────────────────┤  body 381 dp
+│ NUTRITION · WED 2 DEC                           │  Heading (Detail, #BBB, upper)
+│                                                 │
+│ Calories                        1,240  54%      │  Heading variant, #FFF
+│                                  2,300 plan     │  Detail, #BBB
+│ ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬░░░░░░░░░░░░░░░░░░     │  1 dp Meter — the only meter here
+│                                   540 left      │  Detail, #BBB
+│ ─────────────────────────────────────────────── │  1 dp Rule
+│ % OF PLAN                                       │  caption, Detail, #BBB
+│ Protein                            42 g   84%   │  44 dp row
+│ Carbohydrate                      120 g   44%   │
+│   Fiber                             9 g   32%   │  indented 1 u
+│   Sugars                           28 g    —    │
+│ Fat                                38 g    —    │
+│ ─────────────────────────────────────────────── │
+│ % OF DAILY VALUE · 14 of 25 tracked             │  caption with the honesty count
+│ Sodium                          1,850 mg   80%  │
+│   Saturated fat                    11 g   55%   │
+│   Cholesterol                       —   not tr. │  #BBB, em dash in the value column
+│ Calcium                           210 mg   16%  │
+│ Iron                              4.1 mg   23%  │
+│ Vitamin D                           —   not tr. │
+│ ⋮  (wheel-scrolled list continues to 25 rows)   │
+│ ─────────────────────────────────────────────── │
+│ Water                          1.25 / 2 L       │  KeyValueRow, read-only
+│ Weight                    82.4 kg · −0.3/wk      │  KeyValueRow, read-only
+│ Workout                  2 of 4 · upper today    │  one line, #BBB
+│ Updated 4 min ago                                │  footer notice, #BBB
+└─────────────────────────────────────────────────┘
+│  [HOME]      [SEARCH]      [LIST]      [COMPOSE] │  45.7 dp LightBottomBar, icons 1.5f
+└─────────────────────────────────────────────────┘
+```
+
+### 4.2 Column and type spec
+
+| Element | Width | Variant | Colour | Rule |
+|---|---|---|---|---|
+| Nutrient name | `weight(1f)` (≈281 dp) | `ParagraphWide` | `#FFF` | one line, ellipsis; sub-nutrients prefixed with 2 spaces, not a bullet |
+| Value | 5 u = 76 dp, `TextAlign.End` | `ParagraphWide` | `#FFF` | number + unit, unit in `Detail`/`#BBB` so digits dominate |
+| Percent / status | 2.5 u = 38 dp, `TextAlign.End` | `Detail` | `#FFF` when carried, `#BBB` when not | `84%` · `—` · `not tr.` |
+| Group caption | full | `Detail`, uppercase | `#BBB` | exactly one per basis group |
+| Row height | — | — | — | read-only rows `heightIn(min = 23.dp)`; **no** 44 dp minimum because nothing is tappable. Tappable rows (Log list, Body) keep 44 dp. |
+
+Percent formatting: `Math.round(pct)` with a `%`; below 1 % show `<1%`; limits (sodium, saturated fat,
+cholesterol) get no cap-style emphasis — a limit at 55 % is not "good" and the app must not colour it.
+
+**Rejected:** a 2 dp "label" rule under Calories. It reads as a fill and it fights "1 dp rule only".
+[OPINION] The 1 dp rule plus 0.5 u of air separates the kcal block just as clearly.
+
+### 4.3 Row order (the 8-row window is the argument)
+
+| # | Row | Why here |
+|---|---|---|
+| 1 | Calories vs plan + remaining | the only number the owner checks in a doorway |
+| 2 | Protein | the plan's binding constraint (protein floor is a first-class plan field, `NutritionPlan.proteinFloorG`) |
+| 3 | Carbohydrate, Fiber, Sugars | label order; fibre is the one carb sub-row with a DV |
+| 4 | Fat (+ Saturated fat) | label order; saturated is a *limit* and belongs with sodium |
+| 5 | Sodium | the only limit the owner can actually move in a day |
+| 6 | Calcium, Iron, Potassium, Vitamin C, Vitamin D | the five micros that change a food choice |
+| 7 | remaining 19 DV rows | completeness, not the glance |
+| 8 | Water · Weight · Workout · footer | "everything else", three read-only lines, never sections |
+
+### 4.4 Data contract (server work this needs)
+
+| Need | Source today | Change |
+|---|---|---|
+| kcal, macros, goals | `diary.getDay` → `DiaryDay.totals` / `goals` | none |
+| 25 DV rows + per-row `carried` | `coverage.day` (`apps/api/src/features/coverage/router.ts`) — **already exists, tRPC, no MCP exposure by design** | none server-side; **new client read** |
+| one-line workout completion | `workouts.active` → `WorkoutView.completion` | none |
+| water / weight | `trackers.waterDay`, `weight.series` | none |
+
+So the homepage is a client change plus one new cached read: `ReadCache` gains a `coverage:<date>` route
+alongside `todayRoute`, written in the same `fetch()` pass so the label never renders half-fresh. The
+client model is a new `CoverageDay` (`rows: List<CoverageRow>`, `carriedCount`, `referenceCount`,
+`honestyNote`) mirroring `CoveragePayload`. No `@Serializable` field may be required — the server may
+add rows.
+
+### 4.5 States
+
+| State | Render |
+|---|---|
+| Cache exists, network in flight | full label in `#FFF` + footer `Updating…`; numbers are not dimmed for a routine refresh |
+| Fetch failed, cache exists | full label + footer `Offline · last read 09:12`. Never an error block. |
+| No cache, fetch failed | `No data — check the server and network` in the body, one line, plus `Server` still reachable from the top bar |
+| Day has no entries | label renders with `0` kcal and every row `not tracked`; a single line under the caption: `Nothing logged yet — camera key to add the first food` |
+| Plan absent | `% OF PLAN` caption replaced by `% OF DAILY VALUE` for macros too, and the kcal line reads `1,240 kcal` with `Goals from settings` |
+
 <!-- section:end -->
+
 
