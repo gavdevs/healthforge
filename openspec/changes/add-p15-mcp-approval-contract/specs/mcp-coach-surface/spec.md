@@ -6,7 +6,8 @@
 
 The MCP endpoint SHALL expose the v1 coach surface — nutrition plan
 lifecycle, workout plan lifecycle, weekly review, nudges, weight and food
-logging, search, and app info (20 tools, pinned by test). Every tool SHALL
+logging, search, and app info (19 base tools, +2 mealforge-bridge tools when
+the bridge is configured, pinned by test). Every tool SHALL
 wrap the same service functions the tRPC routes call, and failures SHALL
 return `isError` text results.
 

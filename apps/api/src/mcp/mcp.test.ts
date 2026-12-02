@@ -879,6 +879,10 @@ describe('P15 approval contract', () => {
       NUTRITION_PUSH,
     );
 
+    // byte-identity baseline BEFORE the dry run — the dry run must not write
+    const beforeNutrition = tableBytes('nutrition_plans');
+    const beforeWorkout = tableBytes('workout_plans');
+
     const dry = await callOk<{
       dryRun: true;
       wouldArchive: { planId: number; weekStart: string } | null;
@@ -904,8 +908,10 @@ describe('P15 approval contract', () => {
     expect(dry.incomingSummary.days[1]?.targets.kcal).toBe(2_000);
     expect(dry.nextSequence).toBe(first.plan.id + 1);
 
-    // byte-identical plan tables after the dry run
-    const before = tableBytes('nutrition_plans');
+    // the dry run left BOTH plan tables byte-identical
+    expect(tableBytes('nutrition_plans')).toBe(beforeNutrition);
+    expect(tableBytes('workout_plans')).toBe(beforeWorkout);
+
     const real = await callOk<{
       plan: { id: number };
       archivedPlanId: number | null;
@@ -921,7 +927,7 @@ describe('P15 approval contract', () => {
       .prepare('SELECT week_start FROM nutrition_plans WHERE id = ?')
       .get(real.plan.id) as { week_start: string } | undefined;
     expect(pushedRow?.week_start).toBe(dry.incomingSummary.weekStart);
-    expect(tableBytes('nutrition_plans') !== before).toBe(true); // push wrote, dry run did not
+    expect(tableBytes('nutrition_plans') !== beforeNutrition).toBe(true); // push wrote, dry run did not
   });
 
   it('the workout dry run previews the session grid and names the archive target', async () => {

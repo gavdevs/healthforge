@@ -57,7 +57,7 @@ unwritten.
 | get_day_status            | read        | none         | read-only — safe to repeat                                                                                                                                                                  | never invents totals — empty trackers answer zero, not a guess                                    |
 | get_next_best_action      | read        | none         | read-only — safe to repeat                                                                                                                                                                  | never infers onboarding state — it reports the next unmet step                                    |
 | get_weight_trend          | read        | none         | read-only — safe to repeat                                                                                                                                                                  | never interpolates a weigh-in that was never logged into the entries                              |
-| log_weight                | write       | none         | retry-safe — one weigh-in per day, a repeat for the same date replaces it                                                                                                                   | never converts units — kg in, convert lb before calling; never logs an unmentioned date           |
+| log_weight                | write       | none         | retries are safe — one per day; a repeat for the same date replaces it                                                                                                                      | never converts units or logs an unmentioned date                                                  |
 | search_foods              | read        | none         | read-only — safe to repeat                                                                                                                                                                  | never invents a food that isn't in the results                                                    |
 | get_food                  | read        | none         | read-only — safe to repeat                                                                                                                                                                  | never invents per-100g values — the row carries what was sourced                                  |
 | lookup_barcode            | read        | none         | read-only — safe to repeat (a cache hit answers the repeat)                                                                                                                                 | never guesses a label on a miss — found: false offers a custom food or quick entry instead        |
@@ -67,10 +67,10 @@ unwritten.
 
 ### The mealforge bridge (only when MEALFORGE_URL is configured)
 
-| Tool                    | Class | Confirmation | Retry behavior                                                                                                 | Never does                                                                                     |
-| ----------------------- | ----- | ------------ | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| import_mealforge_recipe | write | none         | retry-safe — a repeat re-syncs the mirror in place (the owner's mapping and every logged entry stay untouched) | never guesses a mapping — an ingredient line maps only in the web Recipes section              |
-| log_mealforge_recipe    | write | none         | NOT retry-safe — a repeat double-logs                                                                          | never logs an unmapped recipe — needs-mapping refuses with a pointer to the web mapping screen |
+| Tool                    | Class | Confirmation | Retry behavior                          | Never does                                                                                     |
+| ----------------------- | ----- | ------------ | --------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| import_mealforge_recipe | write | none         | retry-safe — a repeat re-syncs in place | never guesses a mapping — the owner maps ingredient lines in the web Recipes section           |
+| log_mealforge_recipe    | write | none         | NOT retry-safe — a repeat double-logs   | never logs an unmapped recipe — needs-mapping refuses with a pointer to the web mapping screen |
 
 ## The dry-run payload (`push_nutrition_plan` / `push_workout_plan`)
 
@@ -83,8 +83,10 @@ invalid payload fails identically dry and wet) and returns, writing nothing:
   returns the 7 week dates with each day's resolved targets (base + per-day
   override); the workout push returns the full session grid with each
   session's computed date.
-- `nextSequence` — the id the real push's row will get (`max(id)+1`; plan
-  rows are never deleted, so the sequence is dense).
+- `nextSequence` — the expected id of the real push's row (read from
+  AUTOINCREMENT's `sqlite_sequence` high-water mark, so it stays correct
+  even if a row were ever deleted; concurrent pushes from another process
+  can still take the id first — the dry run is a preview, not a reservation).
 
 The loop: `dry_run: true` → propose what it returned in chat → owner's
 explicit yes → the real push. The real push archives exactly the plan the

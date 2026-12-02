@@ -185,8 +185,14 @@ function nutritionDryRun(
   };
   nextSequence: number;
 } {
+  // sqlite_sequence is AUTOINCREMENT's monotonic high-water mark — unlike
+  // MAX(id) it survives deleted top rows, so the prediction holds across any
+  // future delete path. The MAX() aggregate always returns one row (no
+  // sqlite_sequence row yet on a fresh DB → next = 1).
   const nextIdRow = db.$client
-    .prepare('SELECT COALESCE(MAX(id), 0) + 1 AS next FROM nutrition_plans')
+    .prepare(
+      "SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM sqlite_sequence WHERE name = 'nutrition_plans'",
+    )
     .get() as { next: number };
   return {
     dryRun: true,
@@ -222,8 +228,11 @@ function workoutDryRun(
   nextSequence: number;
 } {
   assertExerciseIds(db, input);
+  // sqlite_sequence: AUTOINCREMENT's monotonic high-water mark, see nutritionDryRun
   const nextIdRow = db.$client
-    .prepare('SELECT COALESCE(MAX(id), 0) + 1 AS next FROM workout_plans')
+    .prepare(
+      "SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM sqlite_sequence WHERE name = 'workout_plans'",
+    )
     .get() as { next: number };
   const sessions: Array<{ weekIndex: number; sessionIndex: number; date: string; title: string }> =
     [];
