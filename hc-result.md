@@ -3,7 +3,7 @@
 **Outcome: DONE** (review fixes applied; one environment note, resolved — see Checks)
 
 **Branch:** `spec/v2-band-equipment`
-**Commit:** `5fec0a9d93` — "P18 band equipment: force-curve stacks, Simpson volume, honest fences" (base, 17 paths) + the review-fix commit on top of it ("P18 review fixes: upgrade-path migration, re-save snapshot rule, export coverage", 16 paths — HEAD of this branch; `git log -1` for its sha). Not pushed; no PR; merge gate untouched.
+**Commit:** `5fec0a9d93` — "P18 band equipment: force-curve stacks, Simpson volume, honest fences" (base, 17 paths) + the review-fix commit ("P18 review fixes: upgrade-path migration, re-save snapshot rule, export coverage", 16 paths) + the follow-up tightening commit ("P18 follow-ups: v2 export fence, honest band misses, docs shape wording", 6 paths) on top of it — `git log` for their shas. Not pushed; no PR; merge gate untouched.
 
 ## What was built
 
@@ -33,11 +33,11 @@
 ## Checks run (exact results — this pass, after the last edit)
 
 - `pnpm exec nx run-many --target=test --projects=shared,api,web --skip-nx-cache`: **exit 0, 3 tasks succeeded.** Per-project vitest (same runner, no cache): **shared 10 files/108 passed; api 21 files/161 passed + 3 skipped (pre-existing skips); web 11 files/43 passed.** (+5 api tests over base: migration upgrade-path, re-save snapshot, export round-trip, 0-rep volume, weight-set strip.)
-- `biome check .`: **exit 0** ("Checked 292 files … Found 83 warnings, 1 info" — pre-existing baseline diagnostics, none from this change; `--write` applied first and its proposal.md/emphasis edits kept).
+- `biome check .`: previously committed with **1 format error in hc-result.md itself** (biome rewrites `*v2*` → `_v2_`), so the earlier "exit 0" claim at that commit was false — round-2 F1. Fixed (`biome check --write hc-result.md`) and re-verified: **exit 0**; the remaining "83 warnings + 1 info" are pre-existing baseline hits in untouched files, none from this change.
 - `tsc --noEmit -p apps/api`: **clean.** `tsc --noEmit -p apps/web`: **clean.** (`-p packages/shared` is not a valid gate — composite rootDir; the api/web projects type it transitively and are clean.)
 - `openspec validate --all --strict`: **17 passed, 0 failed.**
 - `apps/light-phone` `:app:testDebugUnitTest` (gradle, `temurin-17`, `sdk.dir=/home/gav/android-sdk` — local.properties, gitignored): **BUILD SUCCESSFUL** — 62 tasks, 18 executed + 40 from cache on first run, green. (The base commit's "environment gap" no longer applies: the SDK is present once `local.properties` exists; P18 touches no Kotlin code.)
-- Worked example (spec gate, unchanged): doubled 15–35 kg band, 300 mm ROM, 10 reps → mean force 333.4261 N (≈34.0 kg), volume 1000.2783 J, asserted to 1e-3.
+- Round-2 re-run (after the 8 fixes): `nx run-many --target=test --skip-nx-cache` **exit 0, 5 tasks green** (light-phone:prep, light-phone:test — gradle BUILD SUCCESSFUL, shared, api, web); per-project vitest: **api 161 passed + 3 skipped, web 43 passed** (shared unchanged at 108); `biome check .` **exit 0**; `tsc` api + web **clean**; `openspec validate --all --strict` **17/17**; the migrations upgrade-path test re-run green after the journal edit (**8/8**).
 
 All pnpm/nx/vitest/tsc/biome/openspec commands ran under system Node 22 (`mise exec node@22 -- …`); better-sqlite3 was never rebuilt under Node 26.
 
@@ -49,10 +49,20 @@ All pnpm/nx/vitest/tsc/biome/openspec commands ran under system Node 22 (`mise e
 
 ## Follow-up tightening (second review pass)
 
-- **v2 envelopes must carry `equipment`** — a `.superRefine` refuses a *v2* file missing the equipment table (corrupt export, not an old one); the v1 tolerance path stays. Tested.
+- **v2 envelopes must carry `equipment`** — a `.superRefine` refuses a _v2_ file missing the equipment table (corrupt export, not an old one); the v1 tolerance path stays. Tested.
 - **Band mode can log an honest miss** — the web save path dropped 0-rep rows as "skipped", making F4's honest zero unreachable from the app. Typed 0-rep band sets now save; blank rows still skip; weight mode and the save-enable gate match.
-- **proposal.md / tasks.md wording aligned** — both now describe the shipped set shape (`equipment { romMm, stack[] }`, not `equipmentIds[]`) and the pinned ROM property (linear on a flat-force stack, non-decreasing otherwise), matching spec.md's F6 amendment.
+- **proposal.md / tasks.md wording aligned** — both describe the shipped set shape (`equipment { romMm, stack[] }`, not `equipmentIds[]`) and the pinned ROM property (linear on a flat-force stack, non-decreasing otherwise), matching spec.md's F6 amendment.
 
+## Second-round review (hf-p18-rev1) — all 8 findings addressed
+
+- **R2-F1 (MEDIUM, false lint claim)** — the committed hc-result.md itself failed `biome check .` (biome rewrites `*v2*` → `_v2_`), so the "exit 0" claim at `ae398fb` was false. Formatted (`biome check --write`), the claim corrected above, and the gate re-verified: exit 0 (83 warnings + 1 info are pre-existing baseline hits in untouched files).
+- **R2-F2 (MEDIUM, stale spec shape)** — spec.md's ADDED requirement now says `equipment { romMm, stack[] }` with per-band `equipmentId` + `doubled` entries, matching `BandStackSchema`; openspec 17/17 after the edit.
+- **R2-F3 (LOW, unreachable spec correction)** — `EquipmentSection` now has an edit affordance: `edit` loads the band's spec into the form (kg-printed), `save correction` calls `equipment.update` (the snapshot rule's assumed correction path: logged volumes keep their snapshots, future sets use the new numbers), with cancel. `remove` gained a confirm naming the basis-blanking consequence for logged stacks.
+- **R2-F4 (LOW, stale docs shape)** — docs/band-equipment.md now shows `equipment { romMm, stack[] }` with `{ equipmentId, doubled }` entries.
+- **R2-F5 (LOW, silent weight-shaped saves)** — a band-mode draft with no stack or bad ROM is skipped whole on save instead of shipping kg-0 weight rows into the wrong leaderboard; weight mode unchanged.
+- **R2-F6 (LOW, journal version)** — 0008's `"version": "7"` aligned to `"6"` like every sibling (migrator keys on tag/when only); the upgrade-path test re-run green (migrations 8/8) after the change.
+- **R2-F7 (LOW, meanForceN never rendered)** — the collapsed session summary now renders each band set as `N reps (V J, mean X kgf — estimate, from band specs)` when a basis exists; kg-converted via `NEWTONS_PER_KG`.
+- **R2-F8 (LOW, missing estimate label)** — the same summary line carries the "estimate, from band specs" qualifier the proposal requires wherever band volume appears.
 ## Decisions needed (owner)
 
 - **The export version question (F3), decided:** version bumped to 2 with v1 still importable, rather than freezing v1. Rationale: an old owner backup must restore; a fresh export must carry the user's equipment (it is user-authored data, like diary rows). The v1 path is test-pinned.

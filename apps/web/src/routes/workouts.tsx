@@ -183,11 +183,13 @@ function SessionForm({
     const exercises = drafts
       .map((d) => {
         const rom = parseNum(d.rom);
-        // band mode: every filled set carries the stack; no weight is sent
-        const equipment =
-          d.bands && d.stack.length > 0 && rom !== null && rom > 0
-            ? { romMm: rom, stack: d.stack }
-            : null;
+        // band mode: every filled set carries the stack; no weight is
+        // sent. A basis-less band draft (empty stack or bad ROM) is
+        // skipped whole — its sets would otherwise be stored as
+        // weight-shaped rows in the wrong leaderboard (round-2 F5)
+        const bandBasis = d.bands && d.stack.length > 0 && rom !== null && rom > 0;
+        if (d.bands && !bandBasis) return null;
+        const equipment = bandBasis && rom !== null ? { romMm: rom, stack: d.stack } : null;
         return {
           name: d.name,
           exerciseId: d.exerciseId,
@@ -207,6 +209,7 @@ function SessionForm({
             .map((s) => ({ ...s, equipment })),
         };
       })
+      .filter((d): d is NonNullable<typeof d> => d !== null)
       .filter((d) => d.sets.length > 0);
     if (exercises.length === 0) return;
     // remember this exercise's ROM once — the next session prefills it
@@ -524,11 +527,16 @@ function SessionCard({
             .map(
               (e) =>
                 `${e.name} ${e.sets
-                  .map((s) =>
-                    s.equipment != null
-                      ? `${s.reps} reps${s.volumeJ != null ? ` (${Math.round(s.volumeJ)} J)` : ''}`
-                      : `${s.reps}×${s.kg}`,
-                  )
+                  .map((s) => {
+                    if (s.equipment == null) return `${s.reps}×${s.kg}`;
+                    // band sets report honest estimates, never measurements
+                    const est = Math.round(s.volumeJ ?? 0);
+                    const meanKg =
+                      s.meanForceN != null
+                        ? Math.round((s.meanForceN / NEWTONS_PER_KG) * 10) / 10
+                        : null;
+                    return `${s.reps} reps${s.volumeJ != null ? ` (${est} J${meanKg != null ? `, mean ${meanKg} kgf` : ''} — estimate, from band specs)` : ''}`;
+                  })
                   .join(' / ')}`,
             )
             .join(' · ')}
@@ -870,10 +878,20 @@ function EquipmentSection(): React.ReactElement {
       void utils.workouts.active.invalidate();
     },
   });
+  const updateMutation = trpc.equipment.update.useMutation({
+    onSuccess: () => {
+      void utils.equipment.list.invalidate();
+      void utils.workouts.active.invalidate();
+    },
+  });
   const deleteMutation = trpc.equipment.delete.useMutation({
     onSuccess: () => void utils.equipment.list.invalidate(),
   });
 
+  // editing an existing band's spec (round-2 F3): the correction path the
+  // snapshot rule assumes — logged volumes are untouched, future sets use the
+  // corrected numbers. null = the "add a band" form, not an edit.
+  const [editingId, setEditingId] = useState<number | null>(null);
   const [label, setLabel] = useState('');
   const [minKg, setMinKg] = useState('');
   const [maxKg, setMaxKg] = useState('');
@@ -889,23 +907,39 @@ function EquipmentSection(): React.ReactElement {
     Number(maxMm) > Number(restMm) &&
     Number(maxKg) >= Number(minKg);
 
-  const add = (): void => {
+  const submit = (): void => {
     if (label.trim() === '' || !specFilled) return;
-    createMutation.mutate({
-      label: label.trim(),
-      kind: 'band',
-      bandSpec: {
-        minForceN: Number(minKg) * NEWTONS_PER_KG,
-        maxForceN: Number(maxKg) * NEWTONS_PER_KG,
-        restLengthMm: Number(restMm),
-        maxElongationMm: Number(maxMm),
-      },
-    });
+    const bandSpec = {
+      minForceN: Number(minKg) * NEWTONS_PER_KG,
+      maxForceN: Number(maxKg) * NEWTONS_PER_KG,
+      restLengthMm: Number(restMm),
+      maxElongationMm: Number(maxMm),
+    };
+    if (editingId !== null) {
+      // the correction path the snapshot rule assumes: logged volumes stay,
+      // future sets use the corrected numbers
+      updateMutation.mutate({ id: editingId, bandSpec });
+    } else {
+      createMutation.mutate({ label: label.trim(), kind: 'band', bandSpec });
+    }
+    setEditingId(null);
     setLabel('');
     setMinKg('');
     setMaxKg('');
     setRestMm('');
     setMaxMm('');
+  };
+
+  /** Load a band's spec into the form for correction (round-2 F3). */
+  const startEdit = (item: EquipmentItem): void => {
+    const spec = item.bandSpec;
+    if (spec == null) return;
+    setEditingId(item.id);
+    setLabel(item.label);
+    setMinKg(String(Math.round((spec.minForceN / NEWTONS_PER_KG) * 10) / 10));
+    setMaxKg(String(Math.round((spec.maxForceN / NEWTONS_PER_KG) * 10) / 10));
+    setRestMm(String(spec.restLengthMm));
+    setMaxMm(String(spec.maxElongationMm));
   };
 
   return (
@@ -931,13 +965,34 @@ function EquipmentSection(): React.ReactElement {
                 </span>
               )}
             </span>
-            <button
-              type="button"
-              onClick={() => deleteMutation.mutate({ id: item.id })}
-              className="rounded-lg border border-line px-2 py-0.5 text-[0.65rem] text-ink-soft"
-            >
-              remove
-            </button>
+            <span className="flex shrink-0 items-center gap-1.5">
+              {item.bandSpec != null && (
+                <button
+                  type="button"
+                  onClick={() => startEdit(item)}
+                  className="rounded-lg border border-line px-2 py-0.5 text-[0.65rem] text-ink-soft"
+                >
+                  {editingId === item.id ? 'editing' : 'edit'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  // deleting a band logged sets reference basis-blanks their
+                  // future re-derivation — make that an explicit choice
+                  if (
+                    window.confirm(
+                      `remove ${item.label}? logged band sets keep their stored volume, but re-deriving them later will find no basis`,
+                    )
+                  ) {
+                    deleteMutation.mutate({ id: item.id });
+                  }
+                }}
+                className="rounded-lg border border-line px-2 py-0.5 text-[0.65rem] text-ink-soft"
+              >
+                remove
+              </button>
+            </span>
           </li>
         ))}
         {items.length === 0 && (
@@ -948,7 +1003,11 @@ function EquipmentSection(): React.ReactElement {
       </ul>
 
       <div className="mt-2 rounded-2xl border border-line bg-card p-3">
-        <p className="text-[0.65rem] font-medium">add a band</p>
+        <p className="text-[0.65rem] font-medium">
+          {editingId !== null
+            ? 'edit this band — logged volumes keep their snapshots'
+            : 'add a band'}
+        </p>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
           <input
             type="text"
@@ -1007,15 +1066,39 @@ function EquipmentSection(): React.ReactElement {
           </label>
           <button
             type="button"
-            disabled={label.trim() === '' || !specFilled || createMutation.isPending}
-            onClick={add}
+            disabled={
+              label.trim() === '' ||
+              !specFilled ||
+              createMutation.isPending ||
+              updateMutation.isPending
+            }
+            onClick={submit}
             className="rounded-lg bg-pulse px-3 py-1.5 font-medium text-white disabled:opacity-40"
           >
-            add
+            {editingId !== null ? 'save correction' : 'add'}
           </button>
+          {editingId !== null && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingId(null);
+                setLabel('');
+                setMinKg('');
+                setMaxKg('');
+                setRestMm('');
+                setMaxMm('');
+              }}
+              className="rounded-lg border border-line px-3 py-1.5 text-xs text-ink-soft"
+            >
+              cancel
+            </button>
+          )}
         </div>
         {createMutation.isError && (
           <p className="mt-1 text-[0.65rem] text-rose">{createMutation.error.message}</p>
+        )}
+        {updateMutation.isError && (
+          <p className="mt-1 text-[0.65rem] text-rose">{updateMutation.error.message}</p>
         )}
         {label.trim() !== '' && !specFilled && (
           <p className="mt-1 text-[0.6rem] text-ink-soft">

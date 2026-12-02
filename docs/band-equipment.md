@@ -38,8 +38,9 @@ clamped at both ends (`minForceN` below rest, `maxForceN` past max).
 every point — doubling a band is exactly two copies of it.
 
 **Volume is the integral of the stack's curve over the rep's range.** A
-band set carries `equipmentIds[]` with a `doubled` flag each and `romMm`
-— the elongation range the rep sweeps, anchor-to-endpoint. Per set:
+band set carries `equipment { romMm, stack[] }` with each stack entry
+`{ equipmentId, doubled }` — `romMm` is the elongation range the rep sweeps,
+anchor-to-endpoint. Per set:
 
 $$V = \int_0^{rom} F(x)\,dx \times \text{reps}$$
 

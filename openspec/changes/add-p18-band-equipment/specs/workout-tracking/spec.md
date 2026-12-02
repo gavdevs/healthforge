@@ -26,11 +26,11 @@ snapshots).
 
 ### Requirement: A band set logs a stack with a doubled flag and a range of motion
 
-A logged set MAY carry an equipment section: `equipmentIds[]`, a `doubled`
-flag per band, and `romMm`. A band set SHALL NOT simultaneously carry weight
-values, and band sets SHALL NOT enter weight-PR, projected-1RM, or best-set
-math; band volume SHALL render as its own series in the exercise charts,
-labeled "estimate — from band specs".
+A logged set MAY carry an equipment section: `equipment { romMm, stack[] }`
+with per-band `equipmentId` + `doubled` flag entries. A band set SHALL NOT
+simultaneously carry weight values, and band sets SHALL NOT enter weight-PR,
+projected-1RM, or best-set math; band volume SHALL render as its own series
+in the exercise charts, labeled "estimate — from band specs".
 
 #### Scenario: band sets stay out of the weight leaderboard
 
