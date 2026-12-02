@@ -47,3 +47,30 @@ Not a rewrite of the visual language — the palette is good and distinctive (wa
 [OPINION] Keep the Georgia display face for page titles only, and go all-in on tabular monospace for every number. A serif title over a mono ledger reads as a *record book*, which is exactly the product's claim ("what you actually ate", snapshot rule). Dropping the serif and shipping Inter-everything would make this indistinguishable from Linear, which is not a compliment here — HealthForge should look like an instrument, not a SaaS.
 
 ---
+
+## 2. Current state audit
+
+Measured from source, not from memory.
+
+| Surface | Current shape (source) | Desktop cost |
+|---|---|---|
+| `__root.tsx` | `mx-auto max-w-2xl` column, `fixed` bottom nav, 7 items, `pb-24` | 672px of content in a 1440px window — 53% of the screen is gutter. Bottom nav is thumb-reach ergonomics on a mouse device. |
+| `diary.tsx` | Stack: date nav → totals card → water/fast cards → 4 meal sections → micro panel → coverage panel | Meal slots are 400px apart, so cross-slot scanning (the actual daily question: "what's left for dinner") is impossible without scrolling. Water and fasting occupy the second-most-valuable slot on the page. Totals card re-orders macros (P/C/F) vs. entry rows (`P… C… F…` inline) vs. plan card. |
+| `diary.tsx` interactions | `FoodSearchSheet`, `EntryEditSheet`, `GoalsEditor` in `SheetFrame` | Three modal overlays for the three most frequent actions. No keyboard path. Each sheet is a full focus trap for a 2-field edit. |
+| `checkin.tsx` | 7 stacked cards, all at `text-2xl` weight, no decision control | Everything is equally loud, so nothing leads. The **decision** (accept/decline a proposed plan) does not exist in the UI at all — the page is read-only evidence. |
+| `plans.tsx` | Active plan card + adherence table + history list | Plan and adherence are on different pages from the diary, which is the only place adherence is actionable. |
+| `progress.tsx` | H1 → weigh-in form → `LineChart` → photo timeline → two-date compare | The chart is the right spine. Photos as a linear timeline is a phone pattern; desktop has room for a calendar grid. |
+| `recipes.tsx` | Chef list → local mirror → mapping screen of rows | The mapping screen is already the most desktop-shaped surface in the app (914 lines, per-line search). It needs a two-pane layout, not a redesign. |
+| `workouts.tsx` | Today's session checklist → volume chart → rep-max chart → recent | Fine structure; needs the same shell and one annotation layer. |
+| `data.tsx` | Export/import | Becomes a settings surface, not a peer nav item. |
+| `components/` | 17 files; `FoodRows`, `QuantitySheet`, `ProvenanceBadge`, `MicroPanel`, `CoveragePanel`, `TrackerCards` | ~6 survive with edits, ~5 become inspector/palette internals, 3 (`SheetFrame`-based) are deleted. Inventory in §7.6. |
+
+Three structural faults, in order of cost:
+
+1. **Every page is an island.** No persistent object survives navigation. Selecting a row, opening a day, then opening the plan loses all three. The inspector (D2) is the fix.
+2. **One weight for everything.** `text-xl` titles and `text-2xl` numbers appear 20+ times; the pages have no hierarchy between "this is the answer" and "this is support". The redesign assigns exactly three ranks (§3.6).
+3. **The phone shapes are load-bearing in the data flow** — search-as-sheet is why `FoodSearchSheet` owns its own debounce, cache write and "recently used" state. Moving search to a palette forces that state up into a query layer, which is where it belonged.
+
+**Good bones, keep:** token naming (`--paper/--card/--ink/--pulse/--ember`), the provenance badge with nutrient count, `formatWeightGrams`'s dual-unit readout (`3.5 lb (1,588 g)`), the snapshot rule's visibility in entry rows, and the fact that every number on screen already comes from one shared zod schema — the column contract in D3 has a type to attach to.
+
+---
