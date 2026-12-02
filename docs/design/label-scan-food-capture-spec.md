@@ -33,11 +33,11 @@ not the **portion**. That is also why §5's confirm screen is mandatory and why 
 
 - No automatic logging. A label photo creates a *food*, never a diary entry; the entry still needs grams and a meal.
 - No reading of marketing copy, QR codes, recipe cards, or handwritten labels (v1).
-- No on-device OCR/vision. ML Kit's on-device text recogniser is technically in the barcode-scanning
-  family's dependency tree [UNVERIFIED: `com.google.mlkit:text-recognition` is not in the pinned SDK's
-  dependency list], and an on-device OCR pass would still need the same confirm screen for worse
-  results — not worth a second extraction path.
-- No multi-panel stitching (a label that wraps around a box edge is a manual-entry fallback, §6.4).
+- No on-device OCR. `sdk:ui` declares `com.google.mlkit:barcode-scanning` only — no text-recognition
+  artifact — and ML Kit's text recogniser is not in the tool dependency allowlist either, so on-device
+  OCR would face exactly the same allowlist wall as CameraX (§3.1). It would also still need the same
+  confirm screen for worse results: not worth a second extraction path.
+- No multi-panel stitching (a label that wraps around a box edge is a manual-entry fallback, §5.1).
 
 ---
 
@@ -160,7 +160,7 @@ re-checks the real byte count, the content-type allowlist, and the **actual deco
 | `barcode` | optional string | `^\d{8,14}$` when present — the code the owner just scanned, if any |
 | `locale` | optional string | hint for decimal comma vs point and for `µg`/`mcg` |
 
-Response is a **draft**, and the endpoint persists **nothing**: no row, no file kept (see §10), no
+Response is a **draft**, and the endpoint persists **nothing**: no row, no file kept (see §9), no
 cache. Extraction is stateless by construction so that a wrong extraction can never become a food.
 
 ### 4.2 Image handling
@@ -169,7 +169,7 @@ cache. Extraction is stateless by construction so that a wrong extraction can ne
    exactly like the progress-photo gate.
 2. `rotate()` (EXIF orientation), then resize to **long edge 1568 px** without enlarging, re-encode JPEG
    q85. Rationale: vision token cost scales with pixels and accuracy on printed digits saturates well
-   below the camera's native resolution [UNVERIFIED: no ablation run — this is the number to test in §11].
+   below the camera's native resolution [UNVERIFIED: no ablation run — this is the number to test in §10].
 3. Crop is the owner's job, not the server's: the capture screen's viewfinder overlay tells them to fill
    the frame with the panel. Server-side auto-crop of a nutrition table is a research project.
 

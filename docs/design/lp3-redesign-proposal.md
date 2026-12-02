@@ -310,7 +310,7 @@ flag it as a v2 candidate, do not fake it with a local button).
 | `LabelScanScreen.kt` + `LabelConfirmScreen.kt` (new) | companion spec §4–5 |
 
 Estimated net: −300 lines of duplicated section code, +450 lines of new screens. No new Gradle
-dependency (see companion spec §3.1 — the *only* place a dependency question arises is the camera
+dependency (see companion spec §3.2 — the *only* place a dependency question arises is the camera
 capture, and the answer there is "inside the SDK", not "in the app").
 
 ---
@@ -321,7 +321,7 @@ capture, and the answer there is "inside the SDK", not "in the app").
 |---|---|---|
 | **P1** | 4-section IA; label homepage with macros + `coverage.day`; Body/Plan consolidation | pure client, no server change, immediately fixes F1–F3 |
 | **P2** | Capture screen; camera key → Capture; Barcode-miss ladder gains "photograph the label" | one screen, sets up the feature |
-| **P3** | Label photo end-to-end (SDK capture capability + server extraction + confirm) | the companion spec; gated on §3.1 option A |
+| **P3** | Label photo end-to-end (SDK capture capability + server extraction + confirm) | the companion spec; gated on §3.2 option A |
 | **P4** | MCP `create_custom_food` from a confirmed label draft | secondary path, no device work |
 
 ---
@@ -348,7 +348,7 @@ capture, and the answer there is "inside the SDK", not "in the app").
 | R1 | `coverage.day` walks every diary snapshot in the window on each call (`coverage/service.ts` `assemble`) — fine at 10–20 entries/day [UNVERIFIED: no measurement] | cache the payload per date in `ReadCache`; it only changes on a write |
 | R2 | Two bases (`% plan`, `% DV`) could confuse | the captions are explicit and appear once per group; if the owner finds it noisy, collapse the macro group to `% plan` only and hide the DV caption [OPINION] |
 | R3 | Four sections vs the owner's five | reversible: the IA is an enum and a list of four icons |
-| R4 | The label photo path depends on an SDK capability that does not exist yet | companion spec §3.1 presents three options and the cost of each; P1–P2 ship without it |
+| R4 | The label photo path depends on an SDK capability that does not exist yet | companion spec §3.2 presents three options and the cost of each; P1–P2 ship without it |
 | Q1 | Should `Water` stay on Today or move wholly to Body? (currently proposed: one read-only line on Today, logging in Body) | owner |
 | Q2 | Is 25 DV rows wanted, or the 12 that matter? | owner — the full list is one scroll and honest; 12 is faster |
 | Q3 | Show label `%DV` as printed on a product, or HealthForge's own DV table? | **recommend never importing a product's printed %DV** — labels use the 2016 table with added-sugars; mixing two references is how a diary lies |
