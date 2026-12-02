@@ -1,0 +1,48 @@
+[
+  {
+    "fdcId": 9001,
+    "description": "Granola bar, chocolate chip",
+    "dataType": "Branded",
+    "brandOwner": "Acme Snacks",
+    "brandName": "Acme",
+    "gtinUpc": "012345678905",
+    "servingSize": 40,
+    "servingSizeUnit": "g",
+    "householdServingFullText": "1 bar",
+    "foodNutrients": [
+      { "nutrient": { "id": 1008, "name": "Energy", "unitName": "kcal" }, "amount": 450 },
+      { "nutrient": { "id": 1003, "name": "Protein", "unitName": "g" }, "amount": 8 },
+      { "nutrient": { "id": 1004, "name": "Total lipid (fat)", "unitName": "g" }, "amount": 18 },
+      {
+        "nutrient": { "id": 1005, "name": "Carbohydrate, by difference", "unitName": "g" },
+        "amount": 64
+      }
+    ]
+  },
+  {
+    "fdcId": 9002,
+    "description": "Sparkling water, lime",
+    "dataType": "Branded",
+    "brandOwner": "Test Brand Inc",
+    "brandName": "Test Brand",
+    "gtinUpc": "5449000000996",
+    "servingSize": 330,
+    "servingSizeUnit": "ml",
+    "householdServingFullText": "1 can",
+    "foodNutrients": [
+      { "nutrient": { "id": 1008, "name": "Energy", "unitName": "kcal" }, "amount": 0 }
+    ]
+  },
+  {
+    "fdcId": 9003,
+    "description": "Unbarcoded cereal",
+    "dataType": "Branded",
+    "brandOwner": "No Code Foods",
+    "brandName": "No Code",
+    "servingSize": 30,
+    "servingSizeUnit": "g",
+    "foodNutrients": [
+      { "nutrient": { "id": 1008, "name": "Energy", "unitName": "kcal" }, "amount": 380 }
+    ]
+  }
+]

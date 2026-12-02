@@ -1,0 +1,115 @@
+name: Food index
+
+# P14 (D-v2-1): keep the offline artifacts current. This is the ONLY place the
+# USDA bulk datasets are downloaded — CI test jobs use the committed fixture in
+# apps/api/src/features/foods/fixtures/usda-food-fixture.
+#
+# Rebuilds both artifacts from current USDA FoodData Central downloads, re-cuts
+# the manifest, and publishes them as rolling release assets tagged
+# `food-index`. `scripts/update-packs.ts` verifies and pulls them on the host at
+# deploy time.
+on:
+  schedule:
+    # Mondays 08:17 UTC — weekly keeps the catalog close to current.
+    - cron: "17 8 * * 1"
+  workflow_dispatch:
+
+env:
+  # Pinned upstream archives (public domain). Bump the filename AND its version
+  # together when FDC publishes a new archive — the version written into the
+  # manifest is the date of the bytes actually built, never a scraped guess.
+  FDC_BASE: https://fdc.nal.usda.gov/fdc-datasets
+  FOUNDATION_ZIP: FoodData_Central_foundation_food_json_2025-10-30.zip
+  SR_LEGACY_ZIP: FoodData_Central_sr_legacy_food_json_2025-04-24.zip
+  FNDDS_ZIP: FoodData_Central_survey_food_json_2024-10-31.zip
+  BRANDED_ZIP: FoodData_Central_branded_food_json_2025-10-30.zip
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The Branded archive is ~1.5-2 GB of JSON — past Node's maximum string
+      # length — so nothing in this pipeline may hold a whole document. Note
+      # that plain `jq -c '.[]'` does NOT qualify: it builds the whole tree
+      # first (measured at ~12x input size, i.e. ~24 GB for a 2 GB archive).
+      # Only `--stream` is incremental, so the depth is probed from the first
+      # stream event and the array is re-read through `fromstream` below.
+      - name: Download USDA bulk datasets (public domain only)
+        run: |
+          set -euo pipefail
+          mkdir -p data/usda-downloads
+          fetch() {
+            local zip="$1" out="$2" depth
+            curl -fsSL "$FDC_BASE/$zip" -o "/tmp/$zip"
+            unzip -p "/tmp/$zip" '*.json' > "/tmp/$out.json"
+            # depth 1 = bare `[...]`; depth 2 = `{"BrandedFoods":[...]}` and friends
+            depth=$(jq -n --stream -c 'first(inputs) | .[0][0] | if type == "number" then 1 elif type == "string" then 2 else error("unexpected JSON shape") end' "/tmp/$out.json")
+            jq -n --stream -c "fromstream($depth|truncate_stream(inputs))" "/tmp/$out.json" \
+              > "data/usda-downloads/$out.jsonl"
+            rm -f "/tmp/$out.json"
+          }
+          fetch "$FOUNDATION_ZIP" foundation
+          fetch "$SR_LEGACY_ZIP" sr-legacy
+          fetch "$FNDDS_ZIP" fndds
+          fetch "$BRANDED_ZIP" branded
+          wc -l data/usda-downloads/*.jsonl
+
+      - name: Build the artifacts
+        run: |
+          set -euo pipefail
+          # versions come from the archives we actually built from
+          version_of() { echo "$1" | grep -oE '20[0-9]{2}-[0-9]{2}-[0-9]{2}' | tail -1; }
+          # paths are absolute: `pnpm --dir apps/api exec` chdirs into apps/api,
+          # and a relative --out there would write apps/api/data/packs while the
+          # publish step reads the workspace root's data/packs
+          pnpm --dir apps/api exec tsx ../../scripts/build-food-index.ts \
+            --input "$GITHUB_WORKSPACE/data/usda-downloads" \
+            --out "$GITHUB_WORKSPACE/data/packs" \
+            --foundation="$(version_of "$FOUNDATION_ZIP")" \
+            --sr-legacy="$(version_of "$SR_LEGACY_ZIP")" \
+            --fndds="$(version_of "$FNDDS_ZIP")" \
+            --branded="$(version_of "$BRANDED_ZIP")"
+          ls -l data/packs
+
+      - name: Publish rolling release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # A rolling tag whose assets are replaced in place. Never delete the
+          # release first: a failed upload would leave hosts with a 404 manifest
+          # until someone re-ran by hand. `gh release upload --clobber` swaps
+          # each asset atomically from the consumer's point of view, and the
+          # manifest is uploaded LAST so no host verifies a new manifest against
+          # a half-replaced artifact set.
+          NOTES="Rebuilt ${{ github.run_id }} at $(date -u +%Y-%m-%dT%H:%M:%SZ) from pinned USDA FDC downloads. Verify against pack-manifest.json (sha256 + byte size) before swapping on a host: scripts/update-packs.ts does exactly that."
+          if gh release view food-index >/dev/null 2>&1; then
+            gh release edit food-index --notes "$NOTES"
+            gh release upload food-index \
+              data/packs/food-index.sqlite.gz \
+              data/packs/usda-gtins.sqlite.gz \
+              --clobber
+            gh release upload food-index data/packs/pack-manifest.json --clobber
+          else
+            gh release create food-index \
+              data/packs/food-index.sqlite.gz \
+              data/packs/usda-gtins.sqlite.gz \
+              data/packs/pack-manifest.json \
+              --title "Offline food index (weekly rebuild)" \
+              --notes "$NOTES"
+          fi

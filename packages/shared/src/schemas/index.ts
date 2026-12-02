@@ -4,6 +4,7 @@ export * from './data';
 export * from './diary';
 export * from './engine';
 export * from './foods';
+export * from './packs';
 export * from './plans';
 export * from './progress';
 export * from './recipes';

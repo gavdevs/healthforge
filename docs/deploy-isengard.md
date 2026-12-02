@@ -67,6 +67,28 @@ label data), and no key at all for Open Food Facts. Empty FatSecret keys remove
 the source entirely — the app runs exactly as it did before P8. See
 `docs/fatsecret.md` for the whitelist/Premier caveats.
 
+## Offline food packs (P14)
+
+The data mount carries `data/packs/` beside the DB and `photos/`:
+`food-index.sqlite.gz`, `usda-gtins.sqlite.gz`, and `pack-manifest.json`. The
+weekly `food-index` workflow publishes rebuilt artifacts as release assets; pull
+them on the host at deploy (or any time) — _outside_ the container, then the
+loader picks them up on the next restart:
+
+```bash
+# from a checkout on the host (Node 22)
+pnpm install --frozen-lockfile
+pnpm --dir apps/api exec tsx ../../scripts/update-packs.ts \
+  --dir /mnt/cache/appdata/healthforge/data/packs
+# then recreate so the boot-time verification re-runs
+ssh isengard "docker exec dockge sh -c 'cd /mnt/user/appdata/dockge/stacks/healthforge && docker compose up -d --force-recreate'"
+```
+
+Every file is verified against the release manifest before a single rename; a
+failed digest aborts and leaves the previous packs serving. A verified-but-old
+pack keeps serving — check the Data page's _Offline food layer_ block for its
+build date and USDA dataset versions.
+
 ## Exact commands
 
 The Unraid host has **no `docker compose` CLI** — every compose command goes

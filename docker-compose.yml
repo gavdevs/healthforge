@@ -29,4 +29,6 @@ services:
       - OFF_COUNTRY=${OFF_COUNTRY:-us}
       - MEALFORGE_URL=${MEALFORGE_URL:-}
     volumes:
+      # ./data carries the DB, photos/, and (P14) packs/ — the verified offline
+      # artifacts land in ./data/packs via scripts/update-packs.ts on the host.
       - ./data:/app/data

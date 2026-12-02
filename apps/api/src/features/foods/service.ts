@@ -10,6 +10,7 @@ import type {
   FoodSource,
   LiveFood,
   LiveSourceResult,
+  PackBarcodeHit,
   Per100gValuesInput,
   Portion,
   UpdateCustomFoodInput,
@@ -24,6 +25,7 @@ import { describeUnavailable, isRateLimit } from '../foodapi/availability';
 // barcode resolution reuses it so both agree on the canonical form
 import { toGtin13 } from '../foodapi/fatsecret';
 import type { ApiFoodDraft, FoodApi, SourceOutcome } from '../foodapi/types';
+import type { BundledFood, BundledPacks } from './bundled-loader';
 import {
   BARCODE_RE,
   FOOD_COLUMNS,
@@ -180,13 +182,52 @@ export async function getCachedByRef(
   return hit ? getFoodRow(db, hit.id) : null;
 }
 
+/**
+ * P14: a bundled catalog row, shaped as the live row the sheet already renders
+ * (source + sourceRef identify it; selecting it caches it). `bundled: true`
+ * is what the UI badges as "bundled — on-device".
+ */
+export function bundledToLiveFood(food: BundledFood): LiveFood {
+  return {
+    source: 'usda',
+    sourceRef: food.fdcId,
+    name: food.name,
+    brand: food.brand,
+    barcode: null,
+    provenance: 'lab',
+    nutrientCount: food.nutrientCount,
+    per100g: food.per100g,
+    portions: food.portions,
+    cached: false,
+    bundled: true,
+    micros: food.micros,
+  };
+}
+
+/**
+ * Cache-first search, extended by P14: cached/custom/recipe rows first
+ * (unchanged), then rows from the verified on-device catalog. Zero network.
+ * A cached USDA row of the same fdcId wins its slot; the bundled row is not
+ * repeated for it.
+ */
 export async function searchLocal(
   db: Db,
   query: string,
   limit = 20,
-): Promise<LocalSearchResult & { results: FoodCard[] }> {
+  packs?: BundledPacks | null,
+): Promise<LocalSearchResult & { results: FoodCard[]; bundled: LiveFood[] }> {
   const found = searchFoodRows(db, query, limit);
-  return { ...found, results: found.rows.map(rowToCard) };
+  const cachedRefs = new Set(
+    found.rows.filter((r) => r.source === 'usda' && r.source_ref !== null).map((r) => r.source_ref),
+  );
+  const bundled =
+    packs?.status.foodIndex.state === 'serving'
+      ? packs
+          .search(query, limit)
+          .filter((f) => !cachedRefs.has(f.fdcId))
+          .map(bundledToLiveFood)
+      : [];
+  return { ...found, results: found.rows.map(rowToCard), bundled };
 }
 
 function rawRows(db: Db, where: string, order: string, limit: number): FoodRow[] {
@@ -230,9 +271,35 @@ export async function selectFood(
   db: Db,
   foodApi: FoodApi,
   input: { source: LiveSource; sourceRef: string },
+  packs?: BundledPacks | null,
 ): Promise<FoodCard> {
   const cached = await getCachedByRef(db, input.source, input.sourceRef);
   if (cached) return rowToCard(cached); // instant, zero network
+
+  // P14: a bundled USDA row is selected without any network — the verified
+  // artifact is authoritative for its own fdcId, and the ordinary idempotent
+  // upsert makes it an ordinary cached row from then on.
+  if (input.source === 'usda' && packs?.status.foodIndex.state === 'serving') {
+    const bundled = packs.detail(input.sourceRef);
+    if (bundled !== null) {
+      const row = await upsertFood(db, {
+        source: 'usda',
+        sourceRef: bundled.fdcId,
+        barcode: null,
+        name: bundled.name,
+        brand: bundled.brand,
+        provenance: 'lab',
+        nutrientCount: bundled.nutrientCount,
+        per100g: bundled.per100g,
+        micros: bundled.micros,
+        portions: bundled.portions,
+        // the artifact's own FTS text (aliases/common names), so caching a
+        // bundled row never narrows what it matches once picked
+        searchText: bundled.searchText,
+      });
+      return rowToCard(row);
+    }
+  }
 
   // USDA has a dedicated detail endpoint; OFF's product endpoint is both its
   // detail and its barcode lookup; FatSecret's food.get is its detail.
@@ -310,11 +377,18 @@ export interface BarcodeResolution {
   /** the GTIN-13 sent upstream (8- and 12-digit codes are padded) */
   gtin13: string | null;
   found: boolean;
-  via: 'cache' | 'off' | 'fatsecret' | null;
+  via: 'cache' | 'pack' | 'off' | 'fatsecret' | null;
   /** the cached row: always set on a cache hit, and on a live hit with cache: true */
   food: FoodCard | null;
   /** the live product when cache: false — the caller decides whether to write */
   draft: ApiFoodDraft | null;
+  /**
+   * P14: a GTIN-pack answer — name, brand, kcal per serving, serving
+   * description only. Never zeros for macros the pack does not carry.
+   */
+  pack: PackBarcodeHit | null;
+  /** true when the pack answered and no macro vector exists yet */
+  packOnly: boolean;
   attempts: BarcodeAttempt[];
   note: string | null;
 }
@@ -339,11 +413,24 @@ function hasNutrition(draft: ApiFoodDraft | null): draft is ApiFoodDraft {
  * barcode view (P8): same rungs, same adapters, but a search returns sections
  * and never writes.
  */
+/**
+ * Hop 0 of every barcode chain: the local cache, in both the scanned form and
+ * the canonical GTIN-13 form a draft is stored as. One helper, because a
+ * second chain that matched only the exact digits would spend a live call on
+ * a UPC-A scan whose row is cached as EAN-13.
+ */
+function cachedBarcodeRows(db: Db, digits: string): FoodRow[] {
+  const exact = searchFoodRows(db, digits);
+  if (exact.barcodeExact) return exact.rows;
+  const gtin13 = toGtin13(digits);
+  return gtin13 === null || gtin13 === digits ? [] : searchFoodRows(db, gtin13).rows;
+}
+
 export async function resolveBarcode(
   db: Db,
   foodApi: FoodApi,
   barcode: string,
-  opts: { cache?: boolean } = {},
+  opts: { cache?: boolean; packs?: BundledPacks | null; skipPack?: boolean } = {},
 ): Promise<BarcodeResolution> {
   const shouldCache = opts.cache ?? true;
   const digits = barcode.replace(/\D/g, '');
@@ -354,6 +441,8 @@ export async function resolveBarcode(
     via: null,
     food: null,
     draft: null,
+    pack: null,
+    packOnly: false,
     attempts: [],
     note: null,
   };
@@ -366,13 +455,7 @@ export async function resolveBarcode(
   const gtin13 = toGtin13(digits);
 
   // hop 0: the local cache — repeat scans must never hit the network
-  const exact = searchFoodRows(db, digits);
-  const cachedRows = exact.barcodeExact
-    ? exact.rows
-    : gtin13 !== null && gtin13 !== digits
-      ? searchFoodRows(db, gtin13).rows
-      : [];
-  const cached = cachedRows[0];
+  const cached = cachedBarcodeRows(db, digits)[0];
   if (cached) {
     return {
       ...empty,
@@ -380,6 +463,22 @@ export async function resolveBarcode(
       found: true,
       via: 'cache',
       food: rowToCard(cached),
+    };
+  }
+
+  // hop 1 (P14): the GTIN pack — after the cache, before any live source. It
+  // answers with what a label said and nothing more; `skipPack` continues the
+  // live chain on demand ("fetch full macros").
+  const packHit = opts.skipPack ? null : (opts.packs?.gtins?.lookup(digits) ?? null);
+  if (packHit !== null) {
+    return {
+      ...empty,
+      gtin13,
+      found: true,
+      via: 'pack',
+      pack: packHit,
+      packOnly: true,
+      note: 'kcal only — no macro data (USDA Branded pack); continue to the live sources for full macros',
     };
   }
 
@@ -448,6 +547,7 @@ export async function foodPortions(
   db: Db,
   foodApi: FoodApi,
   input: { source: LiveSource; sourceRef: string },
+  packs?: BundledPacks | null,
 ): Promise<FoodPortionsResult> {
   const cached = await getCachedByRef(db, input.source, input.sourceRef);
   if (cached) {
@@ -457,6 +557,19 @@ export async function foodPortions(
       portions: cached.portions,
       cached: true,
     };
+  }
+  // P14: a bundled row's portions ride the artifact — no detail call, no
+  // invented sizes; an empty list stays the honest "type grams".
+  if (input.source === 'usda' && packs?.status.foodIndex.state === 'serving') {
+    const bundled = packs.detail(input.sourceRef);
+    if (bundled !== null) {
+      return {
+        source: input.source,
+        sourceRef: input.sourceRef,
+        portions: bundled.portions,
+        cached: true,
+      };
+    }
   }
   // Uncached: reuse the selection path so the detail fetch, the honest failure
   // messages (rate limit included), and the cache write are the same code.
@@ -575,9 +688,19 @@ export async function searchLive(
   db: Db,
   foodApi: FoodApi,
   query: string,
+  packs?: BundledPacks | null,
 ): Promise<LiveSourceResult[]> {
   const trimmed = query.trim();
   const barcode = BARCODE_RE.test(trimmed);
+
+  // P14: a barcode's offline hops answer BEFORE any promise is created, so a
+  // code the cache or the verified pack already answers spends no live call.
+  // Both end the section list rather than filling it: the cache's rows are the
+  // caller's local results already, and the spec forbids any search procedure
+  // from returning pack rows (the pack is a product lookup, not a search).
+  if (barcode && (cachedBarcodeRows(db, trimmed).length > 0 || packs?.gtins?.lookup(trimmed))) {
+    return [];
+  }
 
   // Source order is the owner's law (P9): fatsecret → usda → off. FatSecret is
   // the first source of truth and its text search is attempted first whenever
@@ -625,10 +748,29 @@ export async function searchLive(
     };
   };
 
+  // P14 identity collapse: a bundled USDA row answers for its own fdcId, so a
+  // live USDA row with the same sourceRef is dropped — the food is shown once,
+  // marked "bundled — on-device". Cross-source rows are untouched (P11).
+  // A barcode is a chain, never a catalog lookup.
+  const bundledRefs =
+    !barcode && packs?.status.foodIndex.state === 'serving'
+      ? new Set(packs.search(trimmed, 20).map((f) => f.fdcId))
+      : new Set<string>();
+  const collapse = (sections: LiveSourceResult[]): LiveSourceResult[] =>
+    bundledRefs.size === 0
+      ? sections
+      : sections.map((section) =>
+          section.source === 'usda'
+            ? { ...section, results: section.results.filter((r) => !bundledRefs.has(r.sourceRef)) }
+            : section,
+        );
+
   const fatsecretOutcome = fatsecretPromise === null ? null : await fatsecretPromise;
 
   if (barcode) {
-    // The chain. A rung answers only when it carries nutrition (the same rule
+    // The online rungs are the same ones resolveBarcode runs (FatSecret first,
+    // OFF only when FatSecret has no answer). A rung answers only when it
+    // carries nutrition (the same rule
     // resolveBarcode applies): a product with no numbers cannot be logged, so
     // it is not an answer and OFF is still asked. One code, at most one row.
     const fatsecretDraft = fatsecretOutcome?.ok ? (fatsecretOutcome.value[0] ?? null) : null;
@@ -646,14 +788,14 @@ export async function searchLive(
     if (fatsecretOutcome !== null) sections.push(await shape('fatsecret', fatsecretSection));
     sections.push(await shape('usda', await usdaPromise));
     if (offOutcome !== null) sections.push(await shape('off', offOutcome));
-    return sections;
+    return collapse(sections);
   }
 
   const results: LiveSourceResult[] = [];
   if (fatsecretOutcome !== null) results.push(await shape('fatsecret', fatsecretOutcome));
   results.push(await shape('usda', await usdaPromise));
   if (offTextPromise !== null) results.push(await shape('off', await offTextPromise));
-  return results;
+  return collapse(results);
 }
 
 // ---- custom foods (FR-3) ----

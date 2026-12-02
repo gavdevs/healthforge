@@ -171,7 +171,59 @@ function DataPage(): React.ReactElement {
         )}
       </section>
 
+      <PackStatusPanel />
       <DataSourcesNote />
     </div>
+  );
+}
+
+/**
+ * P14: the on-device artifacts' honesty block — serving/missing/corrupt, build
+ * date, row count and dataset versions per artifact. A verified-but-old pack
+ * still serves; this panel is where its age is visible.
+ */
+function PackStatusPanel(): React.ReactElement | null {
+  const status = trpc.foods.packStatus.useQuery();
+  const data = status.data;
+  if (data === null || data === undefined) {
+    if (status.isLoading) return null;
+    return (
+      <section className="mt-6 rounded-xl border border-line bg-card px-3 py-2.5">
+        <h2 className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
+          Offline food layer
+        </h2>
+        <p className="mt-1.5 text-xs text-ink-soft">
+          no verified pack manifest — live search, cache, and custom foods run exactly as before.
+        </p>
+      </section>
+    );
+  }
+  const artifacts = [data.foodIndex, data.gtins];
+  return (
+    <section className="mt-6 rounded-xl border border-line bg-card px-3 py-2.5">
+      <h2 className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
+        Offline food layer
+      </h2>
+      <ul className="mt-1.5 flex flex-col gap-1.5 text-xs text-ink-soft">
+        {artifacts.map((art) => (
+          <li key={art.key}>
+            <span className="font-medium text-ink">
+              {art.key === 'foodIndex' ? 'search catalog' : 'barcode pack'}
+            </span>{' '}
+            — {art.state}
+            {art.builtAt !== null && <> · built {art.builtAt.slice(0, 10)}</>}
+            {art.rows !== null && <> · {art.rows.toLocaleString()} rows</>}
+            {art.datasets.length > 0 && (
+              <> · {art.datasets.map((d) => `${d.name} ${d.version}`).join(', ')}</>
+            )}
+            {art.reason !== null && <> · {art.reason}</>}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1.5 text-[0.7rem] text-ink-soft">
+        verified against the committed manifest at boot; a verified-old artifact still serves, and
+        age is surfaced here, never hidden.
+      </p>
+    </section>
   );
 }

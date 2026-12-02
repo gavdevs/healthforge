@@ -36,6 +36,8 @@ import { z } from 'zod';
 import type { Db } from '../db/client';
 import { logFood as diaryLogFood, logQuickAdd } from '../features/diary/service';
 import type { FoodApi } from '../features/foodapi/types';
+import type { BundledPacks } from '../features/foods/bundled-loader';
+import { BARCODE_RE } from '../features/foods/fts';
 import {
   getFoodRow,
   resolveBarcode,
@@ -79,13 +81,13 @@ IDEMPOTENCY: log_weight retries are safe (one per day; a repeat replaces it). pu
 
 REFUSALS: never invent kcal or macros — search_foods first; if you can't find it, say so and ask. Never edit history without explicit confirmation. Never push a plan the user hasn't confirmed in chat: propose the targets, push on their yes (two-step). No medical advice — refer medical questions to a professional. Progress photos are unreachable over MCP.
 
-BARCODES: a code or scan → lookup_barcode (cache → FatSecret GTIN-13 → Open Food Facts): one product, per-100 g, portions. A miss means no source knows it — offer a custom food or quick entry, never a guessed label.
+BARCODES: a code → lookup_barcode (cache → bundled USDA GTIN pack → FatSecret → OFF): one product. A pack answer is kcal-only — offer the quick entry; skipPack: true continues for macros. A miss: offer a custom food or quick entry, never a guessed label.
 
-REVIEW: get_weekly_summary returns adherence, weight trend + rate, expenditure estimate, suggested targets with flags, workout completion, and water + fasting roll-ups. Insufficient data: don't push a number — ask for logging. Engine numbers are suggestions; rationale rides along.`;
+REVIEW: get_weekly_summary returns adherence, weight trend + rate, expenditure estimate, suggested targets with flags, workout completion, water + fasting roll-ups. Insufficient data: don't push a number — ask for logging. Engine numbers are suggestions; rationale rides along.`;
 
 const BRIDGE_INSTRUCTIONS = `
 
-RECIPES: import_mealforge_recipe(recipeId) mirrors a chef recipe needs-mapping — the owner maps its ingredients in the web Recipes section; never guess or offer a mapping. Import is retry-safe: a repeat re-syncs the mirror in place (mapping + history untouched). log_mealforge_recipe logs grams or portions of a MAPPED recipe to a meal occasion (NOT retry-safe — the idempotency rule).`;
+RECIPES: import_mealforge_recipe(recipeId) mirrors a chef recipe needs-mapping — the owner maps its ingredients in the web Recipes section; never guess a mapping. Import is retry-safe: a repeat re-syncs the mirror (mapping + history untouched). log_mealforge_recipe logs grams or portions of a MAPPED recipe (NOT retry-safe).`;
 
 export function coachInstructions(opts: { mealforge: boolean }): string {
   return opts.mealforge
@@ -136,6 +138,8 @@ export interface CreateMcpServerOptions {
    * like foodApi so the test suite never touches the network.
    */
   mealforge?: MealforgeClient | null;
+  /** P14: the verified on-device packs, or null when the layer is absent */
+  packs?: BundledPacks | null;
 }
 
 export function createMcpServer(
@@ -144,6 +148,7 @@ export function createMcpServer(
   opts: CreateMcpServerOptions = {},
 ): McpServer {
   const mealforge = opts.mealforge !== undefined ? opts.mealforge : defaultMealforgeClient();
+  const packs = opts.packs ?? null;
   const server = new McpServer(
     { name: 'healthforge', version: '0.6.0' },
     {
@@ -447,7 +452,7 @@ export function createMcpServer(
     {
       title: 'Search foods',
       description:
-        "Cache-first food search — the single nutrition surface: local FTS results (instant, loggable by foodId) plus optional live FatSecret/USDA/Open-Food-Facts results (live: true by default; set false for an offline-safe read). FatSecret is the first source of truth; USDA and OFF are backups. Local rows carry per-100g values; live rows carry source + sourceRef for log_food's select-then-log. Never invent a food that isn't here.",
+        "Cache-first food search — the single nutrition surface: local FTS results (instant, loggable by foodId) plus rows from the bundled on-device USDA catalog (`bundled`, offline, zero network; select by sourceRef to cache) plus optional live FatSecret/USDA/Open-Food-Facts results (live: true by default; set false for an offline-safe read). FatSecret is the first source of truth; USDA and OFF are backups. Local rows carry per-100g values; live and bundled rows carry source + sourceRef for log_food's select-then-log. Never invent a food that isn't here.",
       inputSchema: {
         query: z.string().trim().min(1).max(200),
         live: z.boolean().optional(),
@@ -455,12 +460,27 @@ export function createMcpServer(
     },
     (args) =>
       toolCall(async () => {
-        const local = await searchLocal(db, args.query);
-        const live = args.live !== false ? await searchLive(db, foodApi, args.query) : null;
+        const local = await searchLocal(db, args.query, 20, packs);
+        const live = args.live !== false ? await searchLive(db, foodApi, args.query, packs) : null;
+        // P14: a code the GTIN pack answers is a product lookup, not a text
+        // search — no search procedure returns pack rows (the pack is reachable
+        // only through the barcode chain), so point at lookup_barcode instead
+        // of spending live calls on a code the pack already holds.
+        const barcodeHint =
+          BARCODE_RE.test(args.query) && packs?.gtins?.lookup(args.query) != null
+            ? {
+                barcode: args.query,
+                note: 'the offline USDA GTIN pack answers this code (kcal-only) — call lookup_barcode for it; continue with skipPack: true for full macros',
+              }
+            : null;
         return {
           query: args.query,
           today: todayKey(),
           local: local.results,
+          // P14: verified on-device rows, offline and zero-network; a live row
+          // with the same source+sourceRef collapses into these (marked bundled)
+          bundled: local.bundled,
+          ...(barcodeHint !== null ? { barcodeHint } : {}),
           ...(live !== null ? { live } : { note: 'live search skipped (live: false)' }),
         };
       }),
@@ -486,14 +506,30 @@ export function createMcpServer(
     {
       title: 'Look up a product by barcode',
       description:
-        'Resolve ONE product from a barcode (8–14 digits; UPC-A and EAN-13 both work). Chain: local cache (zero network) → FatSecret GTIN-13 (UPC-A padded) → Open Food Facts only when FatSecret has no answer. FatSecret is the first source of truth; the others are backups. Returns the same food shape get_food does — id, per-100g values, named portions, source, sourceRef, provenance, micros — plus which hop answered (via) and any source that could not answer. found: false is an answer, not an error: no source knows that product, so offer a custom food (web: Add food → custom food) or a quick entry instead of guessing. For name searches use search_foods.',
+        'Resolve ONE product from a barcode (8–14 digits; UPC-A and EAN-13 both work). Chain: local cache (zero network) → bundled USDA GTIN pack (offline) → FatSecret GTIN-13 (UPC-A padded) → Open Food Facts only when FatSecret has no answer. FatSecret is the first source of truth; the others are backups. A pack answer (via: "pack") is kcal-only — name, brand, kcal per serving, serving description; packOnly: true means no macro vector exists, so use a quick entry and offer to continue the live chain for full macros (call again with skipPack: true). Any other hit returns the same food shape get_food does — id, per-100g values, named portions, source, sourceRef, provenance, micros — plus which hop answered (via) and any source that could not answer. found: false is an answer, not an error: no source knows that product, so offer a custom food (web: Add food → custom food) or a quick entry instead of guessing. For name searches use search_foods.',
       inputSchema: {
         barcode: z.string().trim().min(8).max(14).regex(/^\d+$/, 'barcode is 8–14 digits'),
+        /** continue past the kcal-only pack rung to the live sources */
+        skipPack: z.boolean().optional(),
       },
     },
     (args) =>
       toolCall(async () => {
-        const resolved = await resolveBarcode(db, foodApi, args.barcode);
+        const resolved = await resolveBarcode(db, foodApi, args.barcode, {
+          packs,
+          ...(args.skipPack ? { skipPack: true } : {}),
+        });
+        if (resolved.via === 'pack') {
+          return {
+            found: true,
+            barcode: resolved.barcode,
+            gtin13: resolved.gtin13,
+            via: 'pack',
+            packOnly: true,
+            pack: resolved.pack,
+            note: resolved.note,
+          };
+        }
         if (!resolved.found || resolved.food === null) {
           return {
             found: false,
@@ -511,6 +547,7 @@ export function createMcpServer(
           barcode: resolved.barcode,
           gtin13: resolved.gtin13,
           via: resolved.via,
+          packOnly: false,
           attempts: resolved.attempts,
           food: { ...rowToCard(row), micros: row.micros },
         };
@@ -584,10 +621,15 @@ export function createMcpServer(
         if (args.foodId !== undefined) {
           foodId = args.foodId;
         } else {
-          const selected = await selectFood(db, foodApi, {
-            source: args.source as 'usda' | 'off' | 'fatsecret',
-            sourceRef: args.sourceRef ?? '',
-          });
+          const selected = await selectFood(
+            db,
+            foodApi,
+            {
+              source: args.source as 'usda' | 'off' | 'fatsecret',
+              sourceRef: args.sourceRef ?? '',
+            },
+            packs,
+          );
           foodId = selected.id;
         }
 

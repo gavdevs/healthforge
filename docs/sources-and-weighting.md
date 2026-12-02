@@ -44,14 +44,41 @@ supersedes the earlier USDA-first default.
 - **Same-name collision:** both rows are shown, ranked; the user picks. This is
   the manual-mapping stance applied to search — the no-auto-matching fence.
 
-## The offline tension
+## The offline layer (P14, owner decision 2026-12-02)
 
 FatSecret cannot be bundled: it is a keyed, per-IP-whitelisted API and its data
-may not be redistributed. "FatSecret first" is therefore a _live_ rule. A future
-bundled USDA index is the offline and fast path — the fallback that answers when
-the network does not — but it is not the primary source of truth. Nothing here
-changes the cache-first behaviour: anything ever picked is served from the local
-FTS index with zero network.
+may not be redistributed. "FatSecret first" is therefore a _live_ rule. The
+offline and fast path is now built: two USDA-derived, digest-verified artifacts
+that answer before any network request. FatSecret remains the live primary.
+
+| Artifact               | Contents                                                                                                              | Answers                              |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `food-index.sqlite.gz` | Foundation + SR Legacy + FNDDS generic foods: per-100 g core + micros, sourced `{name, grams}` portions, trigram FTS5 | text search, offline/first keystroke |
+| `usda-gtins.sqlite.gz` | Branded GTIN → name, brand, kcal per serving, serving description — nothing else                                      | the barcode chain only               |
+
+- **Search order gains one layer.** Cached + custom + recipe rows stay first;
+  bundled catalog rows answer next (provenance `lab`, source `usda`, badged
+  "bundled — on-device"); the live merge still runs. A live USDA row with the
+  same `fdcId` collapses into the bundled row (same identity); cross-source
+  rows never merge — the P11 no-dedupe rule is untouched.
+- **The pack is one rung, not a lane.** Barcode resolution: cache → GTIN pack →
+  FatSecret → OFF. A pack answer is explicit and honest — "kcal only — no macro
+  data" — loggable as a quick entry, with "fetch full macros" continuing the
+  live chain. Text search never returns pack rows.
+- **Verification at load.** Each artifact is checked against the committed
+  `pack-manifest.json` (sha256 + byte size). A missing or corrupt file logs one
+  line and the layer is off; live search is unchanged. A verified artifact
+  serves regardless of age — the Data page shows its build date and dataset
+  versions, so staleness is visible.
+- **Freshness is scheduled.** `.github/workflows/food-index.yml` rebuilds both
+  artifacts weekly from current USDA downloads and publishes them, with a
+  rebuilt manifest, as rolling release assets tagged `food-index`.
+  `scripts/update-packs.ts` verifies and atomically swaps them under
+  `./data/packs/` on the host at deploy. CI test jobs never download USDA data;
+  the suite builds a tiny fixture artifact with the same script.
+
+Nothing here changes the cache-first behaviour: anything ever picked is served
+from the local FTS index with zero network.
 
 ## The one exception — barcode
 
