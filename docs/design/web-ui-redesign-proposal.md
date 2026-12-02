@@ -290,3 +290,118 @@ A slot header is a small object, not a heading: `BREAKFAST · 512 / 600 kcal · 
 Empty slot = an active add row, not `nothing logged` in a dashed box. An empty state that is also the input is one fewer click and one fewer thing to learn.
 
 ---
+
+## 5. Plan and check-in
+
+### 5.1 The plan is a grid, and that grid is the answer to "rich"
+
+Slot × day. Rows are meal slots, columns are days, cells hold that slot's target for that day. The weekly total sits in a pinned right column, the plan's constraints sit in a pinned bottom strip.
+
+```
+┌──────────────────────────────────────── canvas ────────────────────────────────────────┐
+│  PLAN · “Cut, −0.5 kg/wk” · wk 3 of 6   [keto]  [pushed by coach · 30 Nov]  [history ▸] │
+│                                                                                        │
+│              MON      TUE      WED      THU      FRI      SAT      SUN        WEEK     │
+│  Breakfast   520      520      520      520      520      620      620       3,840     │
+│              P38      P38 …                                                    P270    │
+│  Lunch       700      700      700      700      700      800      800       5,100     │
+│  Dinner      740      740      740      740      740      900      900       5,500     │
+│  Snack       250      250      250      250      250        —        —        1,500     │
+│  ───────────────────────────────────────────────────────────────────────────────────── │
+│  Day total  2,210    2,210    2,210    2,210    2,210    2,320    2,320     15,940     │
+│  Shape            ── even ──                    ── +110 on training days ──             │
+│  ───────────────────────────────────────────────────────────────────────────────────── │
+│  floor 1,600 · protein floor 150 g · rate cap 1.0 %/wk · net carbs ≤ 30 g/day (keto)   │
+│                                                                                        │
+│  Rationale  “Hold protein at 180 g while the deficit comes out of fat; carbs cluster   │
+│              around Thu/Sat sessions. Weekend +110 because you train at 09:00 Sat.”    │
+└────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+Why this shape and not a richer one: research Q5 ranks the fields that make a plan feel substantive — named slots with targets (1), items (2), per-day shape (3), rationale (4), accept/decline (5), floors (6). The grid delivers 1, 3 and 6 structurally, puts 2 and 4 directly under it, and 5 on the next surface (§5.4). RP's per-meal *food* templates are deliberately not modelled — that rigidity is its documented failure mode, and mealforge already owns recipe composition.
+
+Interactions on the grid:
+
+| Gesture | Behaviour |
+|---|---|
+| Click a cell | Inline edit kcal for that slot/day; P/C/F redistribute by the plan's split rule, shown as a live delta |
+| Hover a cell | `⏎ log` — writes the slot's planned items to the ledger for that day |
+| Drag a cell's right edge | Copy value across consecutive days (the "weekend is higher" edit) |
+| `[keto]` chip | Opens the diet-style popover, which is a *plan modifier*, not a page (§5.2) |
+| `history ▸` | Inspector lists previous weeks with adherence % and the reason each closed |
+
+### 5.2 Diet style as a plan modifier
+
+| Style | Vector change | Defaults it moves | Search/swap effect |
+|---|---|---|---|
+| Balanced | none | protein 1.6 g/kg, fat 25–30% | none |
+| Keto | net carbs promoted to primary carb column; sugar moved to inspector | net carbs ≤ 30 g/day, fat ↑, protein floor held | swap suggestions prefer low-net-carb foods; recipe mapping warns when a line pushes net carbs over slot budget |
+| Low-carb | carbs demoted to secondary, net carbs inline | net carbs ≤ 75 g/day | same, softer |
+| High-protein | protein column emphasised, floor raised | 2.0–2.2 g/kg | swap prefers P-dense |
+| Custom | any vector rank order | free | none |
+
+The style never changes what is *stored* — entries always carry carbs, fiber and sugar. It changes column rank, threshold defaults, and the swap heuristic. This is why it's a chip on the plan, not a route: a second app mode would fork every surface and every test.
+
+### 5.3 Plan history
+
+A week list in the inspector: `wk 1 · 92% adherence · closed · engine: −180 kcal applied` / `wk 2 · 61% · closed · declined proposal ("travel")`. Two facts per week — what happened, and what the plan did about it. That is the entire history surface; no chart of plan versions.
+
+### 5.4 Check-in is a decision, not a report
+
+Two panes, one screen, no scroll at 1440×900. Left: the evidence the engine used. Right: the proposal, and the three buttons.
+
+```
+┌─────────────────────── canvas ────────────────────────┬────────── right pane ──────────┐
+│  CHECK-IN · wk 3 → wk 4 · window 24 Nov – 30 Nov       │  PROPOSAL                      │
+│                                                        │                                │
+│  ADHERENCE                                             │  kcal   2,210 → 2,030   −180   │
+│  Mon 2,140 / 2,210  −70   ·                            │  P       180 →  180      0     │
+│  Tue 2,410 / 2,210  +200                               │  C       210 →  190     −20    │
+│  Wed 1,840 / 2,210  −370                               │  F        70 →   66      −4    │
+│  Thu   —   / 2,210   not logged                        │                                │
+│  …  completeness 5 / 7 days (71 %)                     │  guardrails                    │
+│                                                        │  · change capped at 300 ✓      │
+│  WEIGHT TREND              ┌──────────────────────┐    │  · floor 1,600 ✓               │
+│  78.4 → 78.1 kg  −0.43 /wk │      ╱╲    ╱         │    │  · protein held ✓              │
+│  ─────────── window ───────│────╱──╲──╱──────────│    │                                │
+│                            └──────────────────────┘    │  “Intake averaged 2,180 with a │
+│                                                        │   0.43 kg/wk drop — expenditure │
+│  EXPENDITURE  2,610 kcal/day ± 120 (2,490–2,730)       │   is ~2,610, so −180 keeps the  │
+│  measured · 6 of 14 days complete · confidence medium   │   rate at −0.5 without moving   │
+│                                                        │   protein.”                     │
+│  [ mark time off ]                                     │                                │
+│                                                        │  [ accept ]  [ decline ]  [ edit ]│
+└────────────────────────────────────────────────────────┴────────────────────────────────┘
+```
+
+Rules that make this a decision surface rather than a dashboard:
+
+1. **The evidence pane is the audit trail.** Every number the right pane used is on the left, with its provenance (`measured` vs `formula`, per research S7). If the owner disagrees with the proposal, he can always see which input he disagrees with.
+2. **Deltas, not absolutes.** The proposal is a diff against the current plan. `2,210 → 2,030 −180` is the whole argument in six characters.
+3. **Guardrail hits are shown even when they didn't bind**, with a ✓ or a clamped value (`+300 (capped from +480)`). A guardrail you can't see is indistinguishable from a bug.
+4. **`decline` requires one word.** A 1-line reason field, stored on the decision object, surfaced in week history. Decline is not a cancel — it is a recorded judgement, which is what makes the next proposal better.
+5. **`edit` enters the same inline cell editor as the plan grid**, then accept. Edit-then-accept is one path, not a separate "custom plan" flow.
+
+### 5.5 Proposal state machine
+
+```mermaid
+stateDiagram-v2
+  [*] --> proposed: engine + coach push
+  proposed --> accepted: owner accepts (or edits→accept)
+  proposed --> declined: owner declines + reason
+  proposed --> superseded: coach pushes a newer proposal
+  proposed --> expired: window closes with no decision
+  accepted --> active: becomes the week's plan (previous → completed)
+  declined --> archived: plan unchanged, decision recorded
+  superseded --> archived
+  expired --> archived: plan unchanged, flagged "no decision"
+  active --> [*]: next check-in
+```
+
+`proposed` is a persisted object with its own id — not a UI state. That matters because Coach pushes it over MCP: the same proposal must render identically whether it arrived through the bot or `pushedBy: manual`, and the accept action must be idempotent if two clients (web tab, chat) act on it.
+
+### 5.6 Insufficient data is a first-class state
+
+When the completeness gate fails (<80% of window days logged), the right pane does not show a proposal. It shows **what is missing and what would unblock it**: `4 of 14 days logged · no proposal this week`, plus the two actions that help (`log missing days`, `mark time off`). The engine's refusal is a designed state, not an empty card — and it is the state that proves the app isn't making numbers up.
+
+---
