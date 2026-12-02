@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="en" data-diet="keto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>Plan — HealthForge desktop mockup</title>
+<meta name="description" content="Static mockup of the HealthForge desktop redesign. No build step, no network.">
+<style>
+/* ─────────────────────────────────────────────────────────────
+   HealthForge desktop — mockup stylesheet
+   Renders docs/design/web-ui-redesign-proposal.md
+   Tokens are the app's existing ones (apps/web/src/index.css),
+   plus the proposal's §7.4 additions. No CDNs, no web fonts.
+   ───────────────────────────────────────────────────────────── */
+:root{
+  --paper:#f6f8f7; --card:#ffffff;
+  --ink:#1f2b2a; --ink-soft:#5b6d6a;
+  --pulse:#2f7d6f; --pulse-deep:#215d52;
+  --ember:#d9962f; --ember-soft:#f7ead4;
+  --rose:#bc4b5c; --line:#dfe6e3; --check:#9aa8a4;
+  --line-faint:#edf1ef;
+  --rail-w:224px; --inspector-w:360px;
+  --row-h:30px; --gutter:24px; --pad-cell:4px 8px;
+  --hatch:repeating-linear-gradient(45deg,var(--line) 0 1px,transparent 1px 4px);
+  --shadow-pop:0 12px 32px -8px rgb(0 0 0 / .18);
+  --font-display:Georgia,'Times New Roman',serif;
+  --font-body:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-quant:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  --cols:minmax(200px,1fr) 84px 68px 60px 60px 60px 68px 60px 76px 28px;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --paper:#131a19; --card:#1c2523; --ink:#e4e8e2; --ink-soft:#a0aca8;
+    --pulse:#6fb3a3; --pulse-deep:#93c9bc; --ember:#d99a45; --ember-soft:#332a1c;
+    --rose:#d97787; --line:#2f3b39; --check:#82948f; --line-faint:#26312f;
+    --shadow-pop:0 12px 32px -8px rgb(0 0 0 / .55);
+  }
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;min-width:1180px;background:var(--paper);color:var(--ink);
+  font:13px/1.45 var(--font-body);-webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--pulse);outline-offset:2px;border-radius:2px}
+*::selection{background:var(--pulse);color:#fff}
+*{scrollbar-width:thin;scrollbar-color:var(--check) transparent}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--check) 55%,transparent);border-radius:6px;border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--check) 85%,transparent);background-clip:content-box}
+h1,h2,h3,p,ul,ol{margin:0}
+ul,ol{padding:0;list-style:none}
+
+/* ── utility ───────────────────────────────────────────────── */
+.q{font-family:var(--font-quant);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.soft{color:var(--ink-soft)}
+.derived{opacity:.85}
+.hatch{background-image:var(--hatch);background-color:transparent}
+kbd{
+  font:10px/1 var(--font-quant);color:var(--ink-soft);
+  border:1px solid var(--line);border-bottom-width:2px;border-radius:3px;
+  padding:2px 4px;background:var(--card);white-space:nowrap;
+}
+.mono-label{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft)}
+
+/* ── app frame: rail · canvas · inspector ──────────────────── */
+.app{display:grid;grid-template-rows:56px minmax(0,1fr);height:100vh}
+.topbar{
+  display:flex;align-items:center;gap:20px;background:var(--card);
+  border-bottom:1px solid var(--line);position:relative;z-index:30;
+}
+.brand{
+  width:var(--rail-w);flex:0 0 var(--rail-w);padding-left:20px;
+  display:flex;align-items:center;gap:9px;
+  font-family:var(--font-display);font-size:15px;letter-spacing:.01em;
+}
+.brand .mark{color:var(--pulse);font-size:12px}
+.period{display:flex;align-items:center;gap:2px}
+.period-label{
+  font-size:12.5px;letter-spacing:.02em;padding:0 10px;min-width:142px;text-align:center;
+}
+.stepper{
+  width:24px;height:24px;display:grid;place-items:center;color:var(--ink-soft);
+  border:1px solid transparent;border-radius:2px;font-size:13px;line-height:1;
+}
+.stepper:hover{border-color:var(--line);color:var(--ink)}
+.btn-today{
+  font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft);
+  border:1px solid var(--line);padding:3px 8px;border-radius:2px;margin-left:8px;
+}
+.btn-today:hover{color:var(--ink);border-color:var(--check)}
+.topbar .spacer{flex:1}
+.plan-chip{
+  font-size:10.5px;letter-spacing:.05em;color:var(--ink-soft);
+  border:1px solid var(--line);border-radius:2px;padding:3px 7px;white-space:nowrap;
+}
+.plan-chip b{font-weight:600;color:var(--ink)}
+.palette-trigger{
+  display:flex;align-items:center;gap:10px;width:300px;height:30px;padding:0 8px 0 10px;
+  border:1px solid var(--line);border-radius:3px;background:var(--paper);
+  color:var(--ink-soft);font-size:12px;text-align:left;
+}
+.palette-trigger:hover{border-color:var(--check);color:var(--ink)}
+.palette-trigger .keys{margin-left:auto;display:flex;gap:3px}
+.topbar-icons{display:flex;align-items:center;gap:6px;padding-right:14px}
+.icon-btn{
+  width:28px;height:28px;display:grid;place-items:center;border-radius:2px;
+  color:var(--ink-soft);font-size:13px;border:1px solid transparent;
+}
+.icon-btn:hover{color:var(--ink);border-color:var(--line);background:var(--paper)}
+
+.body{display:grid;grid-template-columns:var(--rail-w) minmax(0,1fr) var(--inspector-w);min-height:0}
+.body.no-inspector{grid-template-columns:var(--rail-w) minmax(0,1fr)}
+
+/* ── rail ──────────────────────────────────────────────────── */
+.rail{
+  border-right:1px solid var(--line);display:flex;flex-direction:column;
+  padding:16px 0 10px;overflow:auto;background:var(--card);
+}
+.rail-group{
+  font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--check);
+  padding:0 20px 8px;
+}
+.rail-group + .rail-item{margin-top:1px}
+.rail-item{
+  position:relative;display:grid;grid-template-columns:1fr auto;align-items:center;
+  gap:8px;height:30px;padding:0 18px 0 20px;font-size:13px;color:var(--ink);
+}
+.rail-item .ri-key{
+  font:10px/1 var(--font-quant);color:var(--check);opacity:0;transition:opacity .12s;
+}
+.rail-item:hover{background:var(--paper)}
+.rail-item:hover .ri-key{opacity:1}
+.rail-item.is-active{font-weight:600}
+.rail-item.is-active::before{
+  content:"";position:absolute;left:0;top:4px;bottom:4px;width:2px;background:var(--pulse);
+}
+.rail-item .badge{
+  font:9.5px/1 var(--font-quant);background:var(--ember-soft);color:#8a5b12;
+  border-radius:8px;padding:2px 5px;
+}
+@media (prefers-color-scheme:dark){.rail-item .badge{color:var(--ember)}}
+.rail-meter{padding:1px 20px 9px}
+.rail-hair{display:block;height:2px;background:var(--line-faint);margin-top:2px;position:relative}
+.rail-hair > i{display:block;height:100%;background:var(--pulse);opacity:.75}
+.rail-hair-note{display:block;font-size:10px;color:var(--ink-soft);padding-top:4px}
+.rail-spacer{flex:1}
+.rail-ambient{border-top:1px solid var(--line);padding:12px 20px 8px;display:grid;gap:10px}
+.amb-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:11.5px}
+.amb-row .amb-k{font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--check)}
+.amb-fast .q{font-size:13px;color:var(--ink)}
+.amb-fast .q i{font-style:normal;color:var(--pulse)}
+.amb-bar{height:3px;background:var(--line);position:relative;margin-top:-4px}
+.amb-bar > i{position:absolute;inset:0 auto 0 0;background:var(--pulse)}
+.amb-link{font-size:11.5px;color:var(--ink-soft);display:flex;justify-content:space-between}
+.amb-link:hover{color:var(--pulse-deep)}
+.health{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-soft)}
+.dot-health{width:6px;height:6px;border-radius:50%;background:var(--pulse);box-shadow:0 0 0 3px color-mix(in srgb,var(--pulse) 14%,transparent)}
+.rail-foot{
+  border-top:1px solid var(--line);padding:10px 20px 2px;display:flex;justify-content:space-between;
+  font-size:10.5px;color:var(--check);
+}
+.rail-foot a:hover{color:var(--ink)}
+
+/* ── canvas ────────────────────────────────────────────────── */
+.canvas{overflow:auto;padding:var(--gutter) 28px 40px;min-width:0}
+.canvas-inner{max-width:1180px;margin:0 auto}
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding-bottom:14px}
+.page-title{font-family:var(--font-display);font-size:20px;font-weight:400;line-height:1.2}
+.page-sub{font-size:11.5px;color:var(--ink-soft);margin-top:3px}
+.page-head .ph-right{display:flex;align-items:center;gap:8px}
+
+/* ── week ribbon ───────────────────────────────────────────── */
+.ribbon{
+  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;
+  border:1px solid var(--line);background:var(--card);margin-bottom:18px;
+}
+.wday{
+  display:grid;gap:6px;padding:10px 12px 8px;border-left:1px solid var(--line-faint);
+  text-align:left;position:relative;
+}
+.wday:first-child{border-left:0}
+.wday:hover{background:var(--paper)}
+.wday.is-today{background:color-mix(in srgb,var(--pulse) 4%,var(--card))}
+.wday.is-today::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--pulse)}
+.wday .dow{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.wday .dow span{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-soft)}
+.wday .dow b{font:11px/1 var(--font-quant);color:var(--check);font-weight:400}
+.wday.is-today .dow b{color:var(--pulse-deep)}
+.wbar{position:relative;height:52px;display:flex;align-items:flex-end}
+.wbar .track{position:absolute;inset:0;border-bottom:1px solid var(--line-faint)}
+.wbar .fill{width:100%;background:var(--ink-soft);opacity:.55}
+.wbar .fill.ok{background:var(--pulse);opacity:.85}
+.wbar .fill.over{background:var(--ember);opacity:.9}
+.wbar .fill.none{width:100%;height:100%;background-image:var(--hatch);opacity:.7}
+.wbar .tick{position:absolute;left:0;right:0;height:1px;background:var(--ink-soft);opacity:.75}
+.wbar .tick::after{
+  content:"";position:absolute;right:0;top:-2px;width:5px;height:5px;
+  background:var(--ink-soft);opacity:.6;
+}
+.wday .wval{font:12px/1 var(--font-quant);color:var(--ink);font-variant-numeric:tabular-nums}
+.wday.is-empty .wval{color:var(--check)}
+.wday .wsub{font-size:9.5px;letter-spacing:.04em;color:var(--check)}
+
+.ribbon-legend{
+  display:flex;align-items:center;gap:16px;margin:-8px 0 18px;font-size:10.5px;color:var(--ink-soft);
+}
+.ribbon-legend .lg{display:inline-flex;align-items:center;gap:6px}
+.ribbon-legend .sw{width:14px;height:3px;display:inline-block}
+.ribbon-legend .sw.ok{background:var(--pulse)}
+.ribbon-legend .sw.under{background:var(--ink-soft);opacity:.55}
+.ribbon-legend .sw.over{background:var(--ember)}
+.ribbon-legend .sw.tick{background:none;border-top:1px solid var(--ink-soft);height:1px}
+.ribbon-legend .sw.none{height:8px;background-image:var(--hatch);outline:1px solid var(--line-faint)}
+
+/* ── macro band ────────────────────────────────────────────── */
+.band{border:1px solid var(--line);background:var(--card);margin-bottom:6px}
+.band-top{
+  display:flex;align-items:flex-end;gap:18px;padding:12px 12px 10px 14px;
+  border-bottom:1px solid var(--line-faint);
+}
+.band-left{display:flex;align-items:baseline;gap:6px}
+.band-num{font:32px/1 var(--font-quant);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.band-unit{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-soft);margin-right:10px}
+.band-frac{font:13px/1 var(--font-quant);color:var(--ink-soft);padding-bottom:3px}
+.band-frac b{color:var(--ink);font-weight:500}
+.band-target{
+  margin-left:auto;font-size:10.5px;color:var(--ink-soft);border-bottom:1px dotted var(--check);
+  padding-bottom:1px;
+}
+.band-target:hover{color:var(--pulse-deep);border-bottom-color:var(--pulse)}
+.band-target i{font-style:normal;font-family:var(--font-display);color:var(--ink)}
+
+.band-grid{display:grid;grid-template-columns:var(--cols);padding:0}
+.band-cell{
+  padding:7px 6px 5px;border-left:1px solid var(--line-faint);display:grid;gap:4px;
+  align-content:start;
+}
+.band-cell:first-child{border-left:0}
+.band-cell .bc-k{font-size:9px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-soft);white-space:nowrap}
+.band-cell .bc-v{font:11px/1 var(--font-quant);font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.02em}
+.band-cell .bc-v em{font-style:normal;color:var(--check);margin-left:1px}
+.band-cell .bc-bar{height:2px;background:var(--line-faint);position:relative;margin:1px -6px 0}
+.band-cell .bc-v .lb{font-style:normal;color:var(--check);font-size:10px;margin-right:1px}
+.band-cell .bc-bar > i{position:absolute;inset:0 auto 0 0;background:var(--pulse);opacity:.8}
+.band-cell.is-over .bc-v{color:var(--ember)}
+.band-cell.is-over .bc-bar > i{background:var(--ember)}
+.band-cell.is-over{box-shadow:inset 2px 0 0 var(--ember)}
+.band-cell.inset-cell{
+  grid-column:span 1;border-left:1px solid var(--line);
+  background:color-mix(in srgb,var(--paper) 55%,var(--card));
+}
+.band-cell.derived .bc-k{text-transform:none;letter-spacing:.02em;text-decoration:underline dotted;text-underline-offset:3px}
+.band-cell.derived .bc-v{opacity:.85}
+.band-cell.water .bc-k{letter-spacing:.1em}
+.band-water-btn{
+  font:10px/1 var(--font-quant);color:var(--pulse-deep);border:1px solid var(--line);
+  border-radius:2px;padding:3px 5px;justify-self:start;
+}
+.band-water-btn:hover{border-color:var(--pulse);background:color-mix(in srgb,var(--pulse) 6%,transparent)}
+
+/* ── ledger table ──────────────────────────────────────────── */
+.ledger{border:1px solid var(--line);background:var(--card)}
+.ledger-head{display:grid;grid-template-columns:var(--cols);align-items:center;height:26px;
+  border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:-24px;z-index:5}
+.ledger-head > *{padding:0 6px;font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft)}
+.ledger-head .num{text-align:right}
+.ledger-head .net{
+  text-align:right;text-transform:none;letter-spacing:0;font-size:9px;
+  text-decoration:underline dotted;text-underline-offset:3px;
+}
+.ledger-head .net::before{content:"Σ ";font-size:9px;color:var(--check)}
+
+.slot{border-top:1px solid var(--line)}
+.slot:first-of-type{border-top:0}
+.slot-head{
+  display:flex;align-items:center;gap:12px;min-height:34px;padding:5px 12px 5px 14px;
+  background:color-mix(in srgb,var(--paper) 70%,var(--card));
+  border-bottom:1px solid var(--line-faint);
+}
+.slot-head h2{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;font-weight:600}
+.slot-kcal{font:11.5px/1 var(--font-quant);color:var(--ink-soft);font-variant-numeric:tabular-nums}
+.slot-kcal b{color:var(--ink);font-weight:500}
+.slot-track{width:84px;height:3px;background:var(--line);position:relative;flex:0 0 auto}
+.slot-track > i{position:absolute;inset:0 auto 0 0;background:var(--pulse)}
+.slot-pct{font:10px/1 var(--font-quant);color:var(--ink-soft);min-width:26px}
+.slot.is-over .slot-kcal b,.slot.is-over .slot-pct{color:var(--ember)}
+.slot.is-over .slot-track > i{background:var(--ember)}
+.slot-plan{
+  margin-left:auto;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink-soft);
+  border:1px dashed var(--line);border-radius:2px;padding:3px 7px;background:var(--card);
+}
+.slot-plan .keystroke{
+  font:10px/1 var(--font-quant);color:var(--pulse-deep);border:1px solid color-mix(in srgb,var(--pulse) 35%,var(--line));
+  border-radius:2px;padding:2px 4px;
+}
+.slot-plan:hover{border-style:solid;border-color:var(--pulse);color:var(--ink)}
+.slot-actions{display:flex;align-items:center;gap:2px;margin-left:auto}
+.slot-head .slot-actions{margin-left:0}
+.slot-plan + .slot-actions{margin-left:8px}
+.ghost-btn{
+  font-size:11px;color:var(--ink-soft);border:1px solid transparent;border-radius:2px;padding:2px 6px;
+  white-space:nowrap;
+}
+.ghost-btn:hover{color:var(--ink);border-color:var(--line);background:var(--card)}
+
+/* rows */
+.entry{
+  display:grid;grid-template-columns:var(--cols);align-items:center;min-height:var(--row-h);
+  border-bottom:1px solid var(--line-faint);position:relative;
+}
+.entry:last-child{border-bottom:0}
+.entry:hover{background:color-mix(in srgb,var(--paper) 80%,var(--card))}
+.entry:hover .act{opacity:1}
+.entry.is-selected{background:color-mix(in srgb,var(--pulse) 5%,var(--card))}
+.entry.is-selected::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--pulse)}
+.entry > *{padding:var(--pad-cell);min-width:0}
+.entry .food{display:flex;align-items:center;gap:8px;padding-left:14px}
+.entry .food .marker{
+  width:4px;height:4px;flex:0 0 4px;background:var(--check);border-radius:1px;margin-top:1px;
+}
+.entry.is-derived-row .food .marker{background:transparent;border:1px solid var(--check)}
+.entry .fname{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto}
+.entry .fbrand{font-size:10.5px;color:var(--ink-soft);margin-left:6px;white-space:nowrap;flex:0 0 auto}
+.entry .num{text-align:right;font-family:var(--font-quant);font-variant-numeric:tabular-nums;font-size:12.5px}
+.entry .num.net{opacity:.85}
+.entry .prov{display:flex;justify-content:flex-end;padding-right:10px}
+.entry .act{opacity:0;display:flex;justify-content:center;transition:opacity .1s}
+.entry .act button{color:var(--ink-soft);font-size:12px;line-height:1}
+.entry .act button:hover{color:var(--ink)}
+.qty-btn{
+  font:12.5px/1 var(--font-quant);color:var(--ink);text-align:right;width:100%;
+  border-radius:2px;padding:3px 2px;
+}
+.qty-btn:hover{background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+.qty-input{
+  width:100%;font:12.5px/1 var(--font-quant);text-align:right;color:var(--ink);
+  border:1px solid var(--pulse);border-radius:2px;background:var(--card);padding:3px 2px;
+}
+.badge{
+  font:9.5px/1 var(--font-quant);letter-spacing:.01em;color:var(--ink-soft);
+  border:1px solid var(--line);border-radius:2px;padding:2px 4px;white-space:nowrap;
+}
+.badge.kcal-only{color:#8a5b12;border-color:color-mix(in srgb,var(--ember) 45%,var(--line));background:var(--ember-soft)}
+@media (prefers-color-scheme:dark){.badge.kcal-only{color:var(--ember)}}
+.badge.snapshot::before{content:"⌁ ";font-size:8px}
+.add-row{
+  display:flex;align-items:center;gap:8px;min-height:28px;padding:0 14px;color:var(--ink-soft);
+  font-size:11.5px;width:100%;text-align:left;border-bottom:1px solid var(--line-faint);
+}
+.add-row:hover{background:var(--paper);color:var(--ink)}
+.add-row .plus{font-family:var(--font-quant);font-size:12px}
+.add-row kbd{margin-left:auto}
+.undo-chip{
+  display:inline-flex;align-items:center;gap:8px;font-size:11px;color:var(--ink-soft);
+}
+.undo-chip button{color:var(--pulse-deep);text-decoration:underline;text-underline-offset:2px}
+
+/* ── micro strip / matrix ──────────────────────────────────── */
+.micro{border:1px solid var(--line);background:var(--card);margin-top:18px}
+.micro-strip{display:flex;align-items:center;gap:14px;padding:8px 14px;min-height:40px;flex-wrap:wrap}
+.micro-strip .ms-text{font-size:11.5px;color:var(--ink-soft)}
+.micro-strip .ms-text b{color:var(--ink);font-weight:500}
+.micro-cells{display:flex;gap:2px;align-items:flex-end;height:18px}
+.micro-cells i{
+  width:3px;height:100%;background:var(--pulse);opacity:.75;display:block;position:relative;
+}
+.micro-cells i.low{background:var(--ink-soft);opacity:.45}
+.micro-cells i.none{background-image:var(--hatch);background-color:transparent;opacity:1;outline:1px solid var(--line-faint)}
+.micro-strip .ms-expand{margin-left:auto;font-size:10.5px;color:var(--ink-soft)}
+.micro-strip .ms-expand:hover{color:var(--pulse-deep)}
+.micro-matrix{border-top:1px solid var(--line-faint);padding:12px 14px 14px;display:grid;gap:12px}
+.mm-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.mm-head .mono-label{letter-spacing:.1em}
+.mm-head .soft{font-size:10.5px}
+.mm-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 22px}
+.mm-row{display:grid;grid-template-columns:1fr 56px 44px;align-items:center;gap:8px;height:22px;font-size:11px}
+.mm-row .mm-name{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mm-row .mm-val{text-align:right;font-family:var(--font-quant);font-variant-numeric:tabular-nums;color:var(--ink-soft)}
+.mm-row .mm-dv{text-align:right;font-family:var(--font-quant);font-size:10.5px;color:var(--check);position:relative;padding-bottom:3px}
+.mm-row .mm-dv::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--line-faint)}
+.mm-row .mm-dv > b{position:absolute;left:0;bottom:0;height:2px;background:var(--pulse);z-index:1}
+.mm-row.is-none .mm-val,.mm-row.is-none .mm-dv{background-image:var(--hatch);color:var(--check)}
+.mm-foot{display:flex;justify-content:space-between;font-size:10.5px;color:var(--check)}
+
+/* ── inspector ─────────────────────────────────────────────── */
+.inspector{border-left:1px solid var(--line);background:var(--card);overflow:auto;display:flex;flex-direction:column}
+.insp-head{
+  display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 14px;
+  border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card);z-index:3;
+}
+.insp-head .mono-label{letter-spacing:.12em}
+.insp-section{padding:11px 16px;border-bottom:1px solid var(--line-faint)}
+.insp-eyebrow{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--check);margin-bottom:5px}
+.insp-title{font-family:var(--font-display);font-size:16px;line-height:1.25;font-weight:400}
+.insp-meta{font-size:11px;color:var(--ink-soft);margin-top:4px;line-height:1.5}
+.insp-meta .q{font-size:11px}
+.vector{display:grid;gap:0;margin:2px 0 0}
+.vector-row{
+  display:grid;grid-template-columns:1fr 64px 18px;align-items:baseline;gap:6px;
+  padding:5px 0;border-bottom:1px solid var(--line-faint);font-size:11.5px;
+}
+.vector-row:last-child{border-bottom:0}
+.vector-row .vk{color:var(--ink-soft)}
+.vector-row .vv{text-align:right;font:13px/1 var(--font-quant);font-variant-numeric:tabular-nums}
+.vector-row .vu{font-size:9.5px;color:var(--check);font-family:var(--font-quant)}
+.vector-row.is-derived .vk{text-decoration:underline dotted;text-underline-offset:3px}
+.vector-row.is-derived .vv{opacity:.85}
+.vector-row.is-derived .vk::after{content:" ·";color:var(--check)}
+.share{display:flex;align-items:center;gap:8px;font-size:10.5px;color:var(--ink-soft);margin-top:4px}
+.share-bar{flex:1;height:2px;background:var(--line-faint);position:relative}
+.share-bar > i{position:absolute;inset:0 auto 0 0;background:var(--ink-soft);opacity:.55}
+.insp-note{font-size:10.5px;color:var(--check);line-height:1.5}
+.insp-list{display:grid;gap:1px;margin-top:2px}
+.insp-list li{display:flex;justify-content:space-between;gap:10px;font-size:11.5px;padding:4px 6px;margin:0 -6px;border-radius:2px}
+.insp-list li:hover{background:var(--paper)}
+.insp-list li .q{color:var(--ink-soft)}
+.insp-list li.is-current{color:var(--ink);font-weight:500}
+.insp-list li.is-current .q{color:var(--ink)}
+.insp-list li.is-current::after{content:"in use";font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--check);align-self:center}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+.btn{
+  font-size:11.5px;padding:5px 10px;border:1px solid var(--line);border-radius:2px;background:var(--card);
+  color:var(--ink);display:inline-flex;align-items:center;gap:6px;
+}
+.btn:hover{border-color:var(--check);background:var(--paper)}
+.btn.primary{background:var(--pulse-deep);border-color:var(--pulse-deep);color:#fff}
+.btn.primary:hover{background:var(--pulse);border-color:var(--pulse)}
+.btn.danger:hover{border-color:var(--rose);color:var(--rose)}
+.btn kbd{border-color:color-mix(in srgb,currentColor 20%,transparent);background:transparent;color:inherit;opacity:.7}
+
+/* ── command palette ───────────────────────────────────────── */
+.palette-wrap{
+  position:fixed;inset:0;background:rgb(20 30 28 / .22);z-index:100;display:none;
+  padding-top:96px;justify-content:center;align-items:flex-start;
+}
+.palette-wrap.is-open{display:flex}
+.palette{
+  width:620px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow-pop);
+  border-radius:3px;overflow:hidden;
+}
+.palette-input-row{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.palette-input-row .mono-label{letter-spacing:.1em}
+.palette-input{
+  flex:1;border:0;background:none;font:14px/1.4 var(--font-body);color:var(--ink);outline:none;
+}
+.palette-input::placeholder{color:var(--check)}
+.palette-scope{font-size:10px;color:var(--ink-soft);border:1px solid var(--line);border-radius:2px;padding:2px 5px}
+.palette-group{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--check);padding:9px 14px 5px;display:flex;justify-content:space-between}
+.palette-row{
+  display:grid;grid-template-columns:1fr 44px 34px 34px 34px 40px;align-items:center;gap:4px;
+  padding:5px 14px;font-size:12px;cursor:pointer;
+}
+.palette-row .pr-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.palette-row .pr-name small{color:var(--ink-soft);font-size:10.5px;margin-left:6px}
+.palette-row .q{text-align:right;font-size:11.5px;color:var(--ink)}
+.palette-row .q.net{opacity:.8}
+.palette-row:hover{background:var(--paper)}
+.palette-row.is-active{background:color-mix(in srgb,var(--pulse) 8%,var(--card));box-shadow:inset 2px 0 0 var(--pulse)}
+.palette-foot{
+  display:flex;gap:14px;align-items:center;padding:8px 14px;border-top:1px solid var(--line);
+  font-size:10.5px;color:var(--ink-soft);background:color-mix(in srgb,var(--paper) 60%,var(--card));
+}
+.palette-foot .hint{display:inline-flex;align-items:center;gap:5px}
+.palette-foot .spacer{flex:1}
+
+/* ── toast / footer ────────────────────────────────────────── */
+.toast{
+  position:fixed;bottom:18px;left:50%;transform:translateX(-50%) translateY(6px);
+  background:var(--ink);color:var(--paper);font-size:11.5px;padding:7px 12px;border-radius:2px;
+  opacity:0;pointer-events:none;transition:opacity .14s,transform .14s;z-index:120;
+  display:flex;align-items:center;gap:10px;
+}
+.toast.is-on{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast button{color:var(--paper);opacity:.7;text-decoration:underline;text-underline-offset:2px}
+.toast button:hover{opacity:1}
+.mock-note{
+  margin:22px auto 0;max-width:1180px;display:flex;justify-content:space-between;gap:16px;
+  font-size:10.5px;color:var(--check);border-top:1px solid var(--line-faint);padding-top:10px;
+}
+.mock-note .ph-sample{border-bottom:1px dotted var(--check)}
+/* page: plan grid */
+.canvas-inner{position:relative}
+.title-diet{
+  font:9.5px/1 var(--font-quant);letter-spacing:.1em;text-transform:uppercase;color:var(--pulse-deep);
+  border:1px solid color-mix(in srgb,var(--pulse) 30%,var(--line));border-radius:2px;padding:2px 5px;
+  vertical-align:6px;margin-left:6px;
+}
+.diet-chip{
+  display:inline-flex;align-items:center;gap:7px;border:1px solid color-mix(in srgb,var(--pulse) 32%,var(--line));
+  background:color-mix(in srgb,var(--pulse) 6%,var(--card));color:var(--pulse-deep);
+  border-radius:2px;padding:4px 8px;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;
+}
+.diet-chip:hover{border-color:var(--pulse)}
+.diet-chip .chev{font-size:8px;opacity:.7}
+
+.diet-menu{
+  position:absolute;right:0;top:74px;width:352px;z-index:40;background:var(--card);
+  border:1px solid var(--line);border-radius:3px;box-shadow:var(--shadow-pop);padding:6px 0 0;
+}
+.diet-menu[hidden]{display:none}
+.dm-head{font-size:10.5px;color:var(--ink-soft);padding:6px 12px 9px;border-bottom:1px solid var(--line-faint);line-height:1.5}
+.dm-row{display:grid;grid-template-columns:1fr auto;gap:4px 10px;width:100%;text-align:left;padding:7px 12px;border-left:2px solid transparent}
+.dm-row:hover{background:var(--paper)}
+.dm-row.is-on{border-left-color:var(--pulse);background:color-mix(in srgb,var(--pulse) 5%,var(--card))}
+.dm-name{font-size:12px}
+.dm-note{grid-column:1/-1;font-size:10.5px;color:var(--ink-soft)}
+.dm-foot{font-size:10px;color:var(--check);padding:8px 12px;border-top:1px solid var(--line-faint);margin-top:4px}
+
+.grid-hint{display:flex;justify-content:space-between;align-items:baseline;gap:20px;font-size:10.5px;color:var(--ink-soft);margin:0 0 10px}
+.grid-hint .hint-keys{display:inline-flex;align-items:center;gap:4px;color:var(--check)}
+.grid-hint .hint-keys kbd{margin-right:3px}
+
+.pgrid{border:1px solid var(--line);background:var(--card)}
+.prow{display:grid;grid-template-columns:168px repeat(7,minmax(0,1fr)) 92px;border-bottom:1px solid var(--line-faint)}
+.pcell{
+  padding:6px 10px;min-height:52px;border-left:1px solid var(--line-faint);
+  display:flex;flex-direction:column;gap:4px;justify-content:center;text-align:left;position:relative;min-width:0;
+}
+.pcell:first-child{border-left:0}
+.plabel{background:color-mix(in srgb,var(--paper) 55%,var(--card))}
+.slot-name{font-size:12.5px;letter-spacing:.01em}
+.slot-sub{display:flex;gap:7px;font-size:9.5px;color:var(--ink-soft);margin-top:2px}
+.slot-sub i,.c-vec i,.pday b,.pweek{font-style:normal}
+.c-vec .vc,.slot-sub .vc{display:none}
+.c-vec .vn,.slot-sub .vn{display:inline}
+html[data-diet="keto"] .c-vec .vc,html[data-diet="keto"] .slot-sub .vc{display:none}
+html[data-diet="keto"] .c-vec .vn,html[data-diet="keto"] .slot-sub .vn{display:inline}
+html[data-diet="balanced"] .c-vec .vc,html[data-diet="balanced"] .slot-sub .vc,
+html[data-diet="lowcarb"] .c-vec .vc,html[data-diet="lowcarb"] .slot-sub .vc,
+html[data-diet="highprotein"] .c-vec .vc,html[data-diet="highprotein"] .slot-sub .vc{display:inline}
+html[data-diet="balanced"] .c-vec .vn,html[data-diet="balanced"] .slot-sub .vn,
+html[data-diet="highprotein"] .c-vec .vn,html[data-diet="highprotein"] .slot-sub .vn{display:none}
+
+.phead .pcell{min-height:auto;padding:7px 10px;flex-direction:row;align-items:baseline;gap:6px;background:var(--card)}
+.phead .plabel{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--check)}
+.phead .pday span{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-soft)}
+.phead .pday b{font:10.5px/1 var(--font-quant);color:var(--check);font-weight:400}
+.phead .pday.is-today span,.phead .pday.is-today b{color:var(--pulse-deep)}
+
+.pdaycell{cursor:pointer;transition:background .1s}
+.pdaycell:hover{background:color-mix(in srgb,var(--pulse) 5%,var(--card))}
+.pdaycell.is-today{background:color-mix(in srgb,var(--pulse) 3.5%,var(--card))}
+.pdaycell.is-today .c-kcal{color:var(--pulse-deep)}
+.c-kcal{font-size:13px;color:var(--ink);font-family:var(--font-quant);font-variant-numeric:tabular-nums}
+.c-kcal:hover{box-shadow:inset 0 -1px 0 var(--check)}
+.c-vec{display:flex;gap:7px;font-size:9.5px;color:var(--ink-soft);white-space:nowrap;overflow:hidden}
+.c-log{display:none;align-items:center;gap:5px;font-size:10px;color:var(--pulse-deep);white-space:nowrap}
+.c-log kbd{font-size:9px;padding:1px 3px;border-bottom-width:1px}
+.pdaycell:hover .c-vec,.pdaycell:focus-visible .c-vec{display:none}
+.pdaycell:hover .c-log,.pdaycell:focus-visible .c-log{display:flex}
+.pdaycell.is-empty{background-image:var(--hatch);background-color:transparent}
+.pdaycell.is-empty .c-kcal{color:var(--check)}
+.pdaycell.is-empty .c-vec{color:var(--check);opacity:.8}
+.pdaycell.is-logged{background:color-mix(in srgb,var(--pulse) 10%,var(--card))}
+.pdaycell.is-logged .c-log{display:flex;color:var(--pulse-deep)}
+.pdaycell.is-logged .c-vec{display:none}
+.cell-input{
+  width:64px;font:12.5px/1 var(--font-quant);color:var(--ink);border:1px solid var(--pulse);
+  background:var(--card);border-radius:2px;padding:2px 4px;
+}
+
+.pweek{border-left:1px solid var(--line);background:color-mix(in srgb,var(--paper) 45%,var(--card));
+  align-items:flex-end;justify-content:center;font-size:12.5px;color:var(--ink);text-align:right}
+.phead .pweek{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--check);align-items:flex-end;justify-content:flex-end}
+
+.ptotal .pcell{background:color-mix(in srgb,var(--paper) 72%,var(--card));border-top:1px solid var(--line);min-height:44px}
+.ptotal .c-kcal{font-size:12.5px}
+.ptotal .slot-sub{color:var(--check);letter-spacing:.02em}
+.ptotal .pweek{font-weight:500}
+
+.pshape{display:flex;align-items:center;gap:18px;padding:7px 12px;border-bottom:1px solid var(--line-faint);background:var(--card)}
+.pshape-k{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--check);width:156px;flex:0 0 156px}
+.pshape-a,.pshape-b{font-size:10.5px;color:var(--ink-soft);font-family:var(--font-quant);letter-spacing:-.02em}
+.pshape-note{margin-left:auto;font-size:10px;color:var(--check)}
+
+.pcons{display:flex;align-items:center;gap:18px;padding:8px 12px;flex-wrap:wrap;
+  background:color-mix(in srgb,var(--paper) 55%,var(--card));border-bottom:1px solid var(--line-faint)}
+.pcons-k{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--check)}
+.pcons b{font-weight:500;color:var(--ink)}
+.pcons em{font-style:normal;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--pulse-deep)}
+.pcons-note{margin-left:auto;color:var(--check);font-size:10px}
+
+.rationale{margin-top:18px;border:1px solid var(--line);background:var(--card);padding:14px 16px 12px}
+.rationale-k{display:flex;align-items:baseline;gap:10px;margin-bottom:7px}
+.rationale-text{font-family:var(--font-display);font-size:14.5px;line-height:1.65;max-width:78ch;color:var(--ink)}
+.rationale-meta{font-size:10.5px;color:var(--check);margin-top:9px}
+.ph{
+  font-size:8px;letter-spacing:.08em;text-transform:uppercase;color:var(--check);
+  border:1px solid var(--line);border-radius:8px;padding:1px 4px;vertical-align:2px;margin-left:3px;
+}
+
+/* inspector bits */
+.rank-list li{display:grid;grid-template-columns:14px 1fr auto;align-items:baseline;gap:8px;font-size:11.5px;padding:4px 0;border-bottom:1px solid var(--line-faint)}
+.rank-list li:last-child{border-bottom:0}
+.rank-list .rk{font:9.5px/1 var(--font-quant);color:var(--check)}
+.rank-list .ro{font-size:9.5px;color:var(--check);letter-spacing:.04em}
+.rank-list li[data-rank="net"] .rn{text-decoration:underline dotted;text-underline-offset:3px}
+.rank-list li[data-rank="carbs"] .rn,.rank-list li[data-rank="carbs"] .rk{color:var(--ink-soft);opacity:.7}
+
+.hist li{display:grid;grid-template-columns:34px 1fr;gap:3px 8px;padding:7px 0;border-bottom:1px solid var(--line-faint);align-items:baseline}
+.hist li:last-child{border-bottom:0}
+.h-wk{font:10.5px/1 var(--font-quant);color:var(--check);letter-spacing:.02em}
+.h-fact{font-size:11.5px}
+.h-note{grid-column:2;font-size:10.5px;color:var(--ink-soft)}
+.hist li.is-current .h-fact{color:var(--pulse-deep)}
+
+</style>
+</head>
+<body class="app">
+  <a href="#main" class="skip" style="position:absolute;left:-9999px">Skip to content</a>
+  <div class="app">
+
+    <header class="topbar">
+      <a class="brand" href="web-gallery.html"><span class="mark" aria-hidden="true">◆</span>HealthForge</a>
+      <div class="period">
+        <button class="stepper" aria-label="Previous week">‹</button>
+        <span class="period-label">Mon 1 – Sun 7 Dec</span>
+        <button class="stepper" aria-label="Next week">›</button>
+        <button class="btn-today">today</button>
+      </div>
+      <button class="palette-trigger" id="paletteOpen" aria-haspopup="dialog">
+        <span aria-hidden="true">⌘K</span><span>Search or command</span>
+        <span class="keys"><kbd>/</kbd></span>
+      </button>
+      <span class="spacer"></span>
+      <span class="plan-chip">wk 3 · <b>Cut, −0.5 kg/wk</b> · keto</span>
+      <div class="topbar-icons">
+        <button class="icon-btn" aria-label="Toggle appearance">◐</button>
+        <a class="icon-btn" href="#settings" aria-label="Settings">⚙</a>
+      </div>
+    </header>
+    <div class="body">
+
+    <nav class="rail" aria-label="Primary">
+      <p class="rail-group">Ledger</p>
+      <a class="rail-item" href="web-ledger-home.html">Ledger<span class="ri-key">g l</span></a>
+      <div class="rail-meter" aria-hidden="true">
+        <span class="rail-hair"><i style="width:91%"></i></span>
+        <span class="rail-hair-note">188 kcal left today</span>
+      </div>
+      <p class="rail-group" style="padding-top:14px">Programme</p>
+      <a class="rail-item is-active" href="web-plan-grid.html" aria-current=page>Plan<span class="ri-key">g p</span></a>
+      <a class="rail-item" href="web-plan-grid.html#training">Training<span class="ri-key">g t</span></a>
+      <a class="rail-item" href="web-plan-grid.html#body">Body<span class="ri-key">g b</span></a>
+      <a class="rail-item" href="web-plan-grid.html#recipes">Recipes<span class="badge" aria-label="3 recipes need mapping">3</span></a>
+      <a class="rail-item" href="web-check-in.html">Check-in<span class="dot-health" aria-label="proposal pending" style="background:var(--ember);box-shadow:0 0 0 3px color-mix(in srgb,var(--ember) 16%,transparent)"></span></a>
+      <div class="rail-spacer"></div>
+      <div class="rail-ambient">
+        <div class="amb-row amb-k" style="display:block">Ambient</div>
+        <div>
+          <div class="amb-row"><span class="soft">Fast</span><span class="q"><i>16:42</i> / 18 h</span></div>
+          <div class="amb-bar"><i style="width:93%"></i></div>
+          <div class="amb-link" style="margin-top:6px"><span>next meal 18:30</span><span>end fast</span></div>
+        </div>
+        <a class="amb-link" href="#water"><span>Water</span><span class="q">1.5 / 2.5 L</span></a>
+        <a class="amb-link" href="#plan"><span>Plan</span><span class="q" style="color:var(--ink)">wk 3 · keto</span></a>
+      </div>
+      <div class="rail-ambient" style="border-top:0;padding-top:0">
+        <a class="rail-item" href="#settings" style="padding-left:0;height:26px">Settings<span class="ri-key">g s</span></a>
+        <a class="rail-item" href="#sources" style="padding-left:0;height:26px">
+          <span class="health"><span class="dot-health"></span>Sources</span>
+          <span class="ri-key" style="opacity:1">local + live</span>
+        </a>
+      </div>
+      <div class="rail-foot"><a href="web-gallery.html">mockup index</a><a href="#keys" aria-label="Keyboard shortcuts">?</a></div>
+    </nav>
+    <main class="canvas" id="main" tabindex="-1">
+      <div class="canvas-inner">
+        <header class="page-head">
+          <div>
+            <p class="mono-label" style="margin-bottom:5px">Plan · week 3 of 6</p>
+            <h1 class="page-title">“Cut, −0.5 kg/wk” <span class="title-diet">keto</span></h1>
+            <p class="page-sub">4 slots × 7 days · 15,690 kcal planned · pushed by coach 30 Nov 07:12 · no owner edits</p>
+          </div>
+          <div class="ph-right">
+            <button class="diet-chip" id="dietChip" aria-haspopup="listbox" aria-expanded="false" aria-controls="dietMenu">
+              <span class="diet-label">keto</span><span class="chev" aria-hidden="true">▾</span>
+            </button>
+            <button class="btn" data-toast="Inspector → week history · 2 closed weeks, 1 active">history <span aria-hidden="true">▸</span></button>
+          </div>
+        </header>
+
+        <div class="diet-menu" id="dietMenu" role="listbox" aria-label="Diet style" hidden>
+          <p class="dm-head">Diet style is a plan modifier — it re-ranks the vector, it never changes what is stored.</p>
+          <button class="dm-row" role="option" aria-selected="false" data-style="balanced">
+            <span class="dm-name">Balanced</span><span class="dm-note">carbs primary · protein 1.6 g/kg</span>
+          </button>
+          <button class="dm-row is-on" role="option" aria-selected="true" data-style="keto">
+            <span class="dm-name">Keto</span><span class="dm-note">net carbs primary · ≤ 30 g/day · fat ↑</span>
+          </button>
+          <button class="dm-row" role="option" aria-selected="false" data-style="lowcarb">
+            <span class="dm-name">Low-carb</span><span class="dm-note">net carbs inline · ≤ 75 g/day</span>
+          </button>
+          <button class="dm-row" role="option" aria-selected="false" data-style="highprotein">
+            <span class="dm-name">High-protein</span><span class="dm-note">protein emphasised · 2.0–2.2 g/kg</span>
+          </button>
+          <p class="dm-foot">Stored entries always carry carbs, fiber and sugar. Only column rank and defaults move.</p>
+        </div>
+
+        <div class="grid-hint">
+          <span>per-slot targets, per day · a cell is editable, a slot is loggable</span>
+          <span class="hint-keys"><kbd>←</kbd><kbd>→</kbd> week · <kbd>⏎</kbd> log slot · <kbd>e</kbd> edit kcal · drag right edge to copy across days</span>
+        </div>
+
+        <div class="pgrid" role="grid" aria-label="Plan week 3, slot by day"><div class="prow phead" role="row"><div class="pcell plabel">Slot</div><div class="pcell pday" role="columnheader"><span>Mon</span><b>1</b></div><div class="pcell pday" role="columnheader"><span>Tue</span><b>2</b></div><div class="pcell pday" role="columnheader"><span>Wed</span><b>3</b></div><div class="pcell pday" role="columnheader"><span>Thu</span><b>4</b></div><div class="pcell pday" role="columnheader"><span>Fri</span><b>5</b></div><div class="pcell pday" role="columnheader"><span>Sat</span><b>6</b></div><div class="pcell pday" role="columnheader"><span>Sun</span><b>7</b></div><div class="pcell pweek" role="columnheader">Week</div></div><div class="prow" role="row"><div class="pcell plabel"><span class="slot-name">Breakfast</span><span class="slot-sub q"><i class="vp">P38</i><i class="vn">nC4</i><i class="vc">C8</i></span></div><button class="pcell pdaycell" data-slot="Breakfast" data-day="Mon" data-kcal="560" data-p="38" data-c="8" data-net="4" data-fat="42" aria-label="Breakfast, Mon: 560 kcal, 38 g protein"><span class="c-kcal q">560</span><span class="c-vec q"><i class="vp">P38</i><i class="vn">nC4</i><i class="vc">C8</i><i class="vf">F42</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell" data-slot="Breakfast" data-day="Tue" data-kcal="560" data-p="38" data-c="8" data-net="4" data-fat="42" aria-label="Breakfast, Tue: 560 kcal, 38 g protein"><span class="c-kcal q">560</span><span class="c-vec q"><i class="vp">P38</i><i class="vn">nC4</i><i class="vc">C8</i><i class="vf">F42</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell is-today" data-slot="Breakfast" data-day="Wed" data-kcal="560" data-p="38" data-c="8" data-net="4" data-fat="42" aria-label="Breakfast, Wed: 560 kcal, 38 g protein"><span class="c-kcal q">560</span><span class="c-vec q"><i class="vp">P38</i><i class="vn">nC4</i><i class="vc">C8</i><i class="vf">F42</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell" data-slot="Breakfast" data-day="Thu" data-kcal="560" data-p="38" data-c="8" data-net="4" data-fat="42" aria-label="Breakfast, Thu: 560 kcal, 38 g protein"><span class="c-kcal q">560</span><span class="c-vec q"><i class="vp">P38</i><i class="vn">nC4</i><i class="vc">C8</i><i class="vf">F42</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell" data-slot="Breakfast" data-day="Fri" data-kcal="560" data-p="38" data-c="8" data-net="4" data-fat="42" aria-label="Breakfast, Fri: 560 kcal, 38 g protein"><span class="c-kcal q">560</span><span class="c-vec q"><i class="vp">P38</i><i class="vn">nC4</i><i class="vc">C8</i><i class="vf">F42</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell" data-slot="Breakfast" data-day="Sat" data-kcal="640" data-p="40" data-c="8" data-net="4" data-fat="50" aria-label="Breakfast, Sat: 640 kcal, 40 g protein"><span class="c-kcal q">640</span><span class="c-vec q"><i class="vp">P40</i><i class="vn">nC4</i><i class="vc">C8</i><i class="vf">F50</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell" data-slot="Breakfast" data-day="Sun" data-kcal="640" data-p="40" data-c="8" data-net="4" data-fat="50" aria-label="Breakfast, Sun: 640 kcal, 40 g protein"><span class="c-kcal q">640</span><span class="c-vec q"><i class="vp">P40</i><i class="vn">nC4</i><i class="vc">C8</i><i class="vf">F50</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><div class="pcell pweek q">4,080</div></div><div class="prow" role="row"><div class="pcell plabel"><span class="slot-name">Lunch</span><span class="slot-sub q"><i class="vp">P50</i><i class="vn">nC7</i><i class="vc">C14</i></span></div><button class="pcell pdaycell" data-slot="Lunch" data-day="Mon" data-kcal="690" data-p="50" data-c="14" data-net="7" data-fat="48" aria-label="Lunch, Mon: 690 kcal, 50 g protein"><span class="c-kcal q">690</span><span class="c-vec q"><i class="vp">P50</i><i class="vn">nC7</i><i class="vc">C14</i><i class="vf">F48</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell" data-slot="Lunch" data-day="Tue" data-kcal="690" data-p="50" data-c="14" data-net="7" data-fat="48" aria-label="Lunch, Tue: 690 kcal, 50 g protein"><span class="c-kcal q">690</span><span class="c-vec q"><i class="vp">P50</i><i class="vn">nC7</i><i class="vc">C14</i><i class="vf">F48</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell is-today" data-slot="Lunch" data-day="Wed" data-kcal="690" data-p="50" data-c="14" data-net="7" data-fat="48" aria-label="Lunch, Wed: 690 kcal, 50 g protein"><span class="c-kcal q">690</span><span class="c-vec q"><i class="vp">P50</i><i class="vn">nC7</i><i class="vc">C14</i><i class="vf">F48</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell" data-slot="Lunch" data-day="Thu" data-kcal="690" data-p="50" data-c="14" data-net="7" data-fat="48" aria-label="Lunch, Thu: 690 kcal, 50 g protein"><span class="c-kcal q">690</span><span class="c-vec q"><i class="vp">P50</i><i class="vn">nC7</i><i class="vc">C14</i><i class="vf">F48</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell" data-slot="Lunch" data-day="Fri" data-kcal="690" data-p="50" data-c="14" data-net="7" data-fat="48" aria-label="Lunch, Fri: 690 kcal, 50 g protein"><span class="c-kcal q">690</span><span class="c-vec q"><i class="vp">P50</i><i class="vn">nC7</i><i class="vc">C14</i><i class="vf">F48</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell" data-slot="Lunch" data-day="Sat" data-kcal="800" data-p="52" data-c="14" data-net="7" data-fat="60" aria-label="Lunch, Sat: 800 kcal, 52 g protein"><span class="c-kcal q">800</span><span class="c-vec q"><i class="vp">P52</i><i class="vn">nC7</i><i class="vc">C14</i><i class="vf">F60</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell" data-slot="Lunch" data-day="Sun" data-kcal="800" data-p="52" data-c="14" data-net="7" data-fat="60" aria-label="Lunch, Sun: 800 kcal, 52 g protein"><span class="c-kcal q">800</span><span class="c-vec q"><i class="vp">P52</i><i class="vn">nC7</i><i class="vc">C14</i><i class="vf">F60</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><div class="pcell pweek q">5,050</div></div><div class="prow" role="row"><div class="pcell plabel"><span class="slot-name">Dinner</span><span class="slot-sub q"><i class="vp">P52</i><i class="vn">nC9</i><i class="vc">C18</i></span></div><button class="pcell pdaycell" data-slot="Dinner" data-day="Mon" data-kcal="760" data-p="52" data-c="18" data-net="9" data-fat="53" aria-label="Dinner, Mon: 760 kcal, 52 g protein"><span class="c-kcal q">760</span><span class="c-vec q"><i class="vp">P52</i><i class="vn">nC9</i><i class="vc">C18</i><i class="vf">F53</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell" data-slot="Dinner" data-day="Tue" data-kcal="760" data-p="52" data-c="18" data-net="9" data-fat="53" aria-label="Dinner, Tue: 760 kcal, 52 g protein"><span class="c-kcal q">760</span><span class="c-vec q"><i class="vp">P52</i><i class="vn">nC9</i><i class="vc">C18</i><i class="vf">F53</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell is-today" data-slot="Dinner" data-day="Wed" data-kcal="760" data-p="52" data-c="18" data-net="9" data-fat="53" aria-label="Dinner, Wed: 760 kcal, 52 g protein"><span class="c-kcal q">760</span><span class="c-vec q"><i class="vp">P52</i><i class="vn">nC9</i><i class="vc">C18</i><i class="vf">F53</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell" data-slot="Dinner" data-day="Thu" data-kcal="760" data-p="52" data-c="18" data-net="9" data-fat="53" aria-label="Dinner, Thu: 760 kcal, 52 g protein"><span class="c-kcal q">760</span><span class="c-vec q"><i class="vp">P52</i><i class="vn">nC9</i><i class="vc">C18</i><i class="vf">F53</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell" data-slot="Dinner" data-day="Fri" data-kcal="760" data-p="52" data-c="18" data-net="9" data-fat="53" aria-label="Dinner, Fri: 760 kcal, 52 g protein"><span class="c-kcal q">760</span><span class="c-vec q"><i class="vp">P52</i><i class="vn">nC9</i><i class="vc">C18</i><i class="vf">F53</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell" data-slot="Dinner" data-day="Sat" data-kcal="880" data-p="54" data-c="18" data-net="9" data-fat="66" aria-label="Dinner, Sat: 880 kcal, 54 g protein"><span class="c-kcal q">880</span><span class="c-vec q"><i class="vp">P54</i><i class="vn">nC9</i><i class="vc">C18</i><i class="vf">F66</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell" data-slot="Dinner" data-day="Sun" data-kcal="880" data-p="54" data-c="18" data-net="9" data-fat="66" aria-label="Dinner, Sun: 880 kcal, 54 g protein"><span class="c-kcal q">880</span><span class="c-vec q"><i class="vp">P54</i><i class="vn">nC9</i><i class="vc">C18</i><i class="vf">F66</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><div class="pcell pweek q">5,560</div></div><div class="prow" role="row"><div class="pcell plabel"><span class="slot-name">Snack</span><span class="slot-sub q"><i class="vp">P10</i><i class="vn">nC8</i><i class="vc">C15</i></span></div><button class="pcell pdaycell" data-slot="Snack" data-day="Mon" data-kcal="200" data-p="10" data-c="15" data-net="8" data-fat="11" aria-label="Snack, Mon: 200 kcal, 10 g protein"><span class="c-kcal q">200</span><span class="c-vec q"><i class="vp">P10</i><i class="vn">nC8</i><i class="vc">C15</i><i class="vf">F11</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell" data-slot="Snack" data-day="Tue" data-kcal="200" data-p="10" data-c="15" data-net="8" data-fat="11" aria-label="Snack, Tue: 200 kcal, 10 g protein"><span class="c-kcal q">200</span><span class="c-vec q"><i class="vp">P10</i><i class="vn">nC8</i><i class="vc">C15</i><i class="vf">F11</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell is-today" data-slot="Snack" data-day="Wed" data-kcal="200" data-p="10" data-c="15" data-net="8" data-fat="11" aria-label="Snack, Wed: 200 kcal, 10 g protein"><span class="c-kcal q">200</span><span class="c-vec q"><i class="vp">P10</i><i class="vn">nC8</i><i class="vc">C15</i><i class="vf">F11</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell" data-slot="Snack" data-day="Thu" data-kcal="200" data-p="10" data-c="15" data-net="8" data-fat="11" aria-label="Snack, Thu: 200 kcal, 10 g protein"><span class="c-kcal q">200</span><span class="c-vec q"><i class="vp">P10</i><i class="vn">nC8</i><i class="vc">C15</i><i class="vf">F11</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell" data-slot="Snack" data-day="Fri" data-kcal="200" data-p="10" data-c="15" data-net="8" data-fat="11" aria-label="Snack, Fri: 200 kcal, 10 g protein"><span class="c-kcal q">200</span><span class="c-vec q"><i class="vp">P10</i><i class="vn">nC8</i><i class="vc">C15</i><i class="vf">F11</i></span><span class="c-log"><kbd>⏎</kbd> log</span></button><button class="pcell pdaycell is-empty" data-slot="Snack" data-day="Sat" aria-label="Snack, Sat, no target"><span class="c-kcal q">—</span><span class="c-vec q">no snack</span><span class="c-log">+ set</span></button><button class="pcell pdaycell is-empty" data-slot="Snack" data-day="Sun" aria-label="Snack, Sun, no target"><span class="c-kcal q">—</span><span class="c-vec q">no snack</span><span class="c-log">+ set</span></button><div class="pcell pweek q">1,000</div></div><div class="prow ptotal" role="row"><div class="pcell plabel"><span class="slot-name">Day total</span><span class="slot-sub">protein / day</span></div><div class="pcell pdaycell"><span class="c-kcal q">2,210</span><span class="c-vec q"><i class="vplan">P150</i></span></div><div class="pcell pdaycell"><span class="c-kcal q">2,210</span><span class="c-vec q"><i class="vplan">P150</i></span></div><div class="pcell pdaycell is-today"><span class="c-kcal q">2,210</span><span class="c-vec q"><i class="vplan">P150</i></span></div><div class="pcell pdaycell"><span class="c-kcal q">2,210</span><span class="c-vec q"><i class="vplan">P150</i></span></div><div class="pcell pdaycell"><span class="c-kcal q">2,210</span><span class="c-vec q"><i class="vplan">P150</i></span></div><div class="pcell pdaycell"><span class="c-kcal q">2,320</span><span class="c-vec q"><i class="vplan">P146</i></span></div><div class="pcell pdaycell"><span class="c-kcal q">2,320</span><span class="c-vec q"><i class="vplan">P146</i></span></div><div class="pcell pweek q">15,690</div></div><div class="pshape" role="row"><span class="pshape-k">Shape</span><span class="pshape-a">──── even, Mon to Fri ────</span><span class="pshape-b">──── +110 kcal on Sat/Sun, both training days ────</span><span class="pshape-note">±0 from the week 2 shape</span></div><div class="pcons" role="row"><span class="pcons-k">Constraints</span><span>floor <b class="q">1,600</b></span><span>protein floor <b class="q">150 g</b></span><span>rate cap <b class="q">1.0 %/wk</b></span><span>net carbs <b class="q">≤ 30 g/day</b> <em>keto</em></span><span class="pcons-note">none of these bind this week</span></div></div>
+
+        <section class="rationale">
+          <div class="rationale-k">
+            <span class="mono-label">Rationale</span>
+            <span class="soft" style="font-size:10.5px">stored on the plan object · shown at check-in</span>
+          </div>
+          <p class="rationale-text">
+            “Hold protein at 150 g while the deficit comes out of fat. Carbs cluster around the Thu and Sat
+            sessions; net carbs stay under 30 g so the weekend bump is fat, not starch. Weekend +110 because
+            you train at 09:00 on both days and eat lunch later.”
+          </p>
+          <p class="rationale-meta">sample rationale copy <sup class="ph">ph</sup> · engine v0.9.2 · proposal id <span class="q">chk_2026_11_30_a</span></p>
+        </section>
+
+        <div class="mock-note">
+          <span>Week 3 targets · every cell is slot × day · week column is the column sum</span>
+          <span><span class="ph-sample">dotted copy</span> = placeholder wording, layout real</span>
+        </div>
+      </div>
+
+    </main>
+    <aside class="inspector" aria-label="Inspector">
+      <div class="insp-head">
+        <span class="mono-label">Inspector · plan v3.2</span>
+        <button class="ghost-btn" aria-label="Hide inspector">⌘.</button>
+      </div>
+      <div class="insp-section">
+        <p class="insp-eyebrow" id="rankHead">Vector order · keto</p>
+        <ol class="rank-list" id="rankList">
+          <li data-rank="kcal"><span class="rk">1</span><span class="rn">kcal</span><span class="ro">target</span></li>
+          <li data-rank="protein"><span class="rk">2</span><span class="rn">protein</span><span class="ro">measurable</span></li>
+          <li data-rank="net"><span class="rk">3</span><span class="rn">net carbs</span><span class="ro">derived · primary</span></li>
+          <li data-rank="fiber"><span class="rk">4</span><span class="rn">fiber</span><span class="ro">measurable</span></li>
+          <li data-rank="carbs"><span class="rk">5</span><span class="rn">carbs</span><span class="ro">demoted</span></li>
+          <li data-rank="fat"><span class="rk">6</span><span class="rn">fat</span><span class="ro">measurable</span></li>
+        </ol>
+        <p class="insp-note" style="margin-top:9px">
+          This order propagates to every surface: ledger columns, cell sub-lines, check-in deltas, palette rows.
+          Changing the diet chip re-ranks here and there at once.
+        </p>
+      </div>
+      <div class="insp-section">
+        <p class="insp-eyebrow">Week history</p>
+        <ul class="hist">
+          <li class="is-current">
+            <span class="h-wk">wk 3</span>
+            <span class="h-fact">active · 91% adherence so far</span>
+            <span class="h-note q">4 of 7 days</span>
+          </li>
+          <li>
+            <span class="h-wk">wk 2</span>
+            <span class="h-fact">closed · 61% · declined proposal</span>
+            <span class="h-note">reason: “travel, two days unlogged”</span>
+          </li>
+          <li>
+            <span class="h-wk">wk 1</span>
+            <span class="h-fact">closed · 92% · engine applied −180 kcal</span>
+            <span class="h-note q">2,390 → 2,210</span>
+          </li>
+        </ul>
+      </div>
+      <div class="insp-section">
+        <p class="insp-eyebrow">Provenance</p>
+        <p class="insp-meta">
+          pushed by <b>coach</b> over MCP · 30 Nov 07:12<br>
+          proposal <span class="q">chk_2026_11_30_a</span> · accepted 30 Nov 07:40<br>
+          diet style set by owner 24 Nov · rate cap 1.0 %/wk
+        </p>
+      </div>
+      <div class="insp-section" style="border-bottom:0">
+        <p class="insp-eyebrow">Weekly totals</p>
+        <div class="vector">
+          <div class="vector-row"><span class="vk">kcal</span><span class="vv">15,690</span><span class="vu">/wk</span></div>
+          <div class="vector-row"><span class="vk">Protein</span><span class="vv">1,042</span><span class="vu">g</span></div>
+          <div class="vector-row is-derived"><span class="vk">net carbs</span><span class="vv">180</span><span class="vu">g</span></div>
+          <div class="vector-row"><span class="vk">Fat</span><span class="vv">1,118</span><span class="vu">g</span></div>
+        </div>
+      </div>
+</aside>
+    </div>
+  </div>
+
+  <div class="palette-wrap" id="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+    <div class="palette">
+      <div class="palette-input-row">
+        <span class="mono-label">⌘K</span>
+        <input class="palette-input" id="paletteInput" placeholder="Search foods, or type a command — “log 200g ribeye to lunch”"
+               role="combobox" aria-expanded="true" aria-controls="paletteList" aria-activedescendant="pal-0" autocomplete="off">
+        <span class="palette-scope" id="paletteScope">slot · dinner</span>
+      </div>
+      <div id="paletteList" role="listbox" aria-label="Results">
+        <p class="palette-group"><span>Local · 4 results · 0 ms</span><span>cache 4,212 foods</span></p>
+        <div class="palette-row is-active" id="pal-0" role="option" aria-selected="true" data-name="Ribeye steak, grilled" data-kcal="500" data-p="50" data-c="0" data-f="0" data-net="0" data-fat="33">
+          <span class="pr-name">Ribeye steak, grilled <small>beef, choice</small></span>
+          <span class="q">500</span><span class="q">50</span><span class="q">0</span><span class="q net">0</span><span class="q">33</span>
+        </div>
+        <div class="palette-row" id="pal-1" role="option" aria-selected="false" data-name="Ground beef, 80/20" data-kcal="284" data-p="18" data-c="0" data-f="0" data-net="0" data-fat="23">
+          <span class="pr-name">Ground beef, 80/20 <small>per 100 g</small></span>
+          <span class="q">284</span><span class="q">18</span><span class="q">0</span><span class="q net">0</span><span class="q">23</span>
+        </div>
+        <div class="palette-row" id="pal-2" role="option" aria-selected="false" data-name="Cauliflower rice" data-kcal="25" data-p="2" data-c="5" data-f="2" data-net="3" data-fat="0">
+          <span class="pr-name">Cauliflower rice <small>frozen</small></span>
+          <span class="q">25</span><span class="q">2</span><span class="q">5</span><span class="q net">3</span><span class="q">0</span>
+        </div>
+        <div class="palette-row" id="pal-3" role="option" aria-selected="false" data-name="Butter, salted" data-kcal="717" data-p="1" data-c="0" data-f="0" data-net="0" data-fat="81">
+          <span class="pr-name">Butter, salted <small>per 100 g</small></span>
+          <span class="q">717</span><span class="q">1</span><span class="q">0</span><span class="q net">0</span><span class="q">81</span>
+        </div>
+        <p class="palette-group"><span>USDA · searching</span><span>live</span></p>
+        <div class="palette-row" aria-hidden="true" style="opacity:.45">
+          <span class="pr-name hatch" style="height:10px;width:210px;display:block"></span>
+          <span class="q">···</span><span class="q"></span><span class="q"></span><span class="q"></span><span class="q"></span>
+        </div>
+        <p class="palette-group"><span>OFF · unavailable</span><span>503 · local unaffected</span></p>
+      </div>
+      <div class="palette-foot">
+        <span class="hint"><kbd>⏎</kbd> log to dinner</span>
+        <span class="hint"><kbd>⌥⏎</kbd> portion</span>
+        <span class="hint"><kbd>→</kbd> inspector</span>
+        <span class="spacer"></span>
+        <span class="hint"><kbd>esc</kbd> close</span>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+  var wrap = document.getElementById('palette'), input = document.getElementById('paletteInput');
+  var rows = Array.prototype.slice.call(document.querySelectorAll('.palette-row[role=option]'));
+  var idx = 0;
+  function open(){ wrap.classList.add('is-open'); input.value=''; input.focus(); idx=0; paint(); }
+  function close(){ wrap.classList.remove('is-open'); }
+  function paint(){
+    rows.forEach(function(r,i){
+      r.classList.toggle('is-active', i===idx);
+      r.setAttribute('aria-selected', i===idx ? 'true':'false');
+    });
+    if(rows[idx]) input.setAttribute('aria-activedescendant', rows[idx].id);
+  }
+  function filtered(){
+    var q = input.value.trim().toLowerCase();
+    return rows.filter(function(r){ return !q || r.dataset.name.toLowerCase().indexOf(q) > -1; });
+  }
+  input.addEventListener('input', function(){
+    var vis = filtered();
+    rows.forEach(function(r){ r.style.display = vis.indexOf(r) > -1 ? '' : 'none'; });
+    idx = 0; paint();
+  });
+  input.addEventListener('keydown', function(e){
+    var vis = filtered();
+    if(e.key === 'ArrowDown'){ e.preventDefault(); idx = Math.min(idx+1, vis.length-1); paint(); vis[idx].scrollIntoView({block:'nearest'}); }
+    if(e.key === 'ArrowUp'){ e.preventDefault(); idx = Math.max(idx-1, 0); paint(); vis[idx].scrollIntoView({block:'nearest'}); }
+    if(e.key === 'Escape'){ close(); }
+    if(e.key === 'Enter' && vis[idx]){
+      e.preventDefault();
+      var name = vis[idx].dataset.name;
+      close();
+      toast('Logged 200 g ' + name + ' to dinner · <button>undo</button>');
+    }
+  });
+  wrap.addEventListener('mousedown', function(e){ if(e.target === wrap) close(); });
+  document.addEventListener('keydown', function(e){
+    if((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k'){ e.preventDefault(); wrap.classList.contains('is-open') ? close() : open(); }
+    if(e.key === '/' && document.activeElement.tagName !== 'INPUT'){ e.preventDefault(); open(); }
+  });
+  var opener = document.getElementById('paletteOpen');
+  if(opener) opener.addEventListener('click', open);
+  window.openPalette = open;
+})();
+
+function toast(msg){
+  var t = document.getElementById('toast');
+  t.innerHTML = msg;
+  t.classList.add('is-on');
+  clearTimeout(window.__toastT);
+  window.__toastT = setTimeout(function(){ t.classList.remove('is-on'); }, 4000);
+}
+</script>
+<script>
+(function(){
+  /* ── diet style: a plan modifier, not a page ──────────────── */
+  var chip = document.getElementById('dietChip');
+  var menu = document.getElementById('dietMenu');
+  var label = chip.querySelector('.diet-label');
+  var ORDERS = {
+    keto:        ['kcal','protein','net','fiber','carbs','fat'],
+    balanced:    ['kcal','protein','carbs','fiber','net','fat'],
+    lowcarb:     ['kcal','protein','net','carbs','fiber','fat'],
+    highprotein: ['kcal','protein','fat','carbs','fiber','net']
+  };
+  var ROLES = {
+    keto:        {net:'derived · primary', carbs:'demoted'},
+    balanced:    {carbs:'measurable', net:'derived'},
+    lowcarb:     {net:'derived · inline', carbs:'secondary'},
+    highprotein: {fat:'emphasised', net:'derived'}
+  };
+
+  function setDiet(style){
+    document.documentElement.dataset.diet = style;
+    label.textContent = style === 'lowcarb' ? 'low-carb' : style === 'highprotein' ? 'high-protein' : style;
+    menu.querySelectorAll('.dm-row').forEach(function(r){
+      var on = r.dataset.style === style;
+      r.classList.toggle('is-on', on);
+      r.setAttribute('aria-selected', String(on));
+    });
+    var list = document.getElementById('rankList');
+    var items = {};
+    list.querySelectorAll('li').forEach(function(li){ items[li.dataset.rank] = li; });
+    ORDERS[style].forEach(function(k, i){
+      var li = items[k];
+      li.querySelector('.rk').textContent = i + 1;
+      var role = li.querySelector('.ro');
+      role.textContent = (ROLES[style] && ROLES[style][k]) || (k === 'net' ? 'derived' : 'measurable');
+      list.appendChild(li);
+    });
+    document.getElementById('rankHead').textContent = 'Vector order · ' + label.textContent;
+  }
+
+  if(chip && menu){
+    chip.addEventListener('click', function(){
+      var open = menu.hidden;
+      menu.hidden = !open;
+      chip.setAttribute('aria-expanded', String(open));
+    });
+    menu.querySelectorAll('.dm-row').forEach(function(r){
+      r.addEventListener('click', function(){
+        setDiet(r.dataset.style);
+        menu.hidden = true;
+        chip.setAttribute('aria-expanded', 'false');
+        toast('Diet style → ' + label.textContent + ' · column rank changed on ledger, plan and check-in · nothing stored was rewritten');
+      });
+    });
+    document.addEventListener('click', function(e){
+      if(!menu.hidden && !e.target.closest('#dietMenu') && !e.target.closest('#dietChip')) menu.hidden = true;
+    });
+  }
+
+  /* ── cell: click the number to edit, the cell to log ─────── */
+  function recalc(){
+    var slotRows = Array.prototype.slice.call(document.querySelectorAll('.prow')).filter(function(r){
+      return r.querySelector('.pdaycell[data-kcal]');
+    });
+    var totals = [0,0,0,0,0,0,0];
+    slotRows.forEach(function(row){
+      var ch = Array.prototype.slice.call(row.children), sum = 0;
+      for(var i = 1; i <= 7; i++){
+        var k = parseInt(ch[i].dataset.kcal || 0, 10);
+        sum += k; totals[i-1] += k;
+      }
+      ch[8].textContent = sum.toLocaleString('en-US');
+    });
+    var tch = Array.prototype.slice.call(document.querySelector('.ptotal').children);
+    totals.forEach(function(v, i){
+      if(tch[i+1]) tch[i+1].querySelector('.c-kcal').textContent = v.toLocaleString('en-US');
+    });
+    tch[8].textContent = totals.reduce(function(a,b){ return a+b; }, 0).toLocaleString('en-US');
+  }
+
+  function logCell(cell){
+    if(cell.classList.contains('is-empty')){ toast('No target for ' + cell.dataset.slot + ' on ' + cell.dataset.day + ' · set one first'); return; }
+    var before = cell.querySelector('.c-log').innerHTML;
+    cell.classList.add('is-logged');
+    cell.querySelector('.c-log').innerHTML = '✓ logged · undo';
+    toast('Logged ' + cell.dataset.slot.toLowerCase() + ' → ' + cell.dataset.day + ' ledger · ' +
+          cell.dataset.kcal + ' kcal · items snapshot-copied · <button>undo</button>');
+    setTimeout(function(){
+      cell.classList.remove('is-logged');
+      cell.querySelector('.c-log').innerHTML = before;
+    }, 4000);
+  }
+
+  function editCell(cell){
+    var kcalEl = cell.querySelector('.c-kcal');
+    var input = document.createElement('input');
+    input.className = 'cell-input';
+    input.type = 'text';
+    input.inputMode = 'numeric';
+    input.value = cell.dataset.kcal;
+    input.setAttribute('aria-label', 'kcal for ' + cell.dataset.slot + ' ' + cell.dataset.day);
+    kcalEl.replaceWith(input);
+    input.focus(); input.select();
+    var done = false;
+    function commit(ok){
+      if(done) return; done = true;
+      var v = parseInt(input.value.replace(/[^\d]/g, ''), 10);
+      if(ok && v > 0) cell.dataset.kcal = v;
+      kcalEl.textContent = parseInt(cell.dataset.kcal, 10).toLocaleString('en-US');
+      input.replaceWith(kcalEl);
+      recalc();
+      if(ok && v > 0) toast(cell.dataset.slot + ' ' + cell.dataset.day + ' → ' + v + ' kcal · macros redistributed by the plan split · saved');
+    }
+    input.addEventListener('keydown', function(e){
+      if(e.key === 'Enter'){ e.preventDefault(); commit(true); }
+      else if(e.key === 'Escape'){ e.preventDefault(); commit(false); }
+    });
+    input.addEventListener('blur', function(){ commit(true); });
+  }
+
+  document.querySelectorAll('.pdaycell').forEach(function(cell){
+    cell.addEventListener('click', function(e){
+      if(cell.classList.contains('is-empty')){ toast('Set a target for ' + cell.dataset.slot + ' on ' + cell.dataset.day); return; }
+      if(e.target.closest('.c-kcal')) editCell(cell); else logCell(cell);
+    });
+  });
+
+  document.addEventListener('keydown', function(e){
+    if(e.metaKey || e.ctrlKey || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    if((e.key === 'e' || e.key === 'Enter') && document.activeElement.classList.contains('pdaycell')){
+      e.preventDefault();
+      if(e.key === 'Enter') logCell(document.activeElement); else editCell(document.activeElement);
+    }
+  });
+
+  recalc();
+})();
+</script>
+
+</body>
+</html>
