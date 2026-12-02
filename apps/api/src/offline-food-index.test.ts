@@ -4,7 +4,7 @@
 // all exercised as shipped. No live calls, no USDA downloads.
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -355,6 +355,107 @@ describe('build-food-index refuses to emit a degenerate artifact (P14)', () => {
     expect(manifest.artifacts.foodIndex.rows).toBe(4);
     expect(manifest.artifacts.gtins.rows).toBe(1);
     expect(existsSync(join(out, FOOD_INDEX_FILE))).toBe(true);
+    rmSync(input, { recursive: true, force: true });
+    rmSync(out, { recursive: true, force: true });
+  });
+
+  it('leaves no debris in a live packs dir when a required dataset is absent', async () => {
+    const out = await buildFixturePacks();
+    const before = new Map(readdirSync(out).map((f) => [f, readFileSync(join(out, f))]));
+    const input = mkdtempSync(join(tmpdir(), 'healthforge-nobranded-in-'));
+    for (const f of ['foundation.json', 'sr-legacy.json', 'fndds.json']) {
+      writeFileSync(join(input, f), readFileSync(join(FIXTURE_INPUT, f)));
+    }
+    // branded.json deliberately absent: the build must abort before creating
+    // anything, so the serving pack keeps exactly the files it had
+    await expect(
+      buildFoodIndex({ inputDir: input, outDir: out, builtAt: BUILT_AT }),
+    ).rejects.toThrow(/branded\.json/);
+    expect(new Map(readdirSync(out).map((f) => [f, readFileSync(join(out, f))]))).toEqual(before);
+    const packs = loadBundledPacks({ dir: out, log: () => undefined });
+    expect(packs.status.foodIndex.state).toBe('serving');
+    packs.close();
+    rmSync(input, { recursive: true, force: true });
+    rmSync(out, { recursive: true, force: true });
+  });
+
+  it('builds from NDJSON at full fidelity: escaped quotes, nested arrays, huge rows', async () => {
+    // The production path is `jq -c` NDJSON. One row here carries an escaped
+    // quote, nested objects/arrays, and a ~2 MB string — far past any internal
+    // chunk size — and the row count plus first/last row content are pinned so
+    // a dropped or truncated row cannot pass as a partial catalog.
+    const input = mkdtempSync(join(tmpdir(), 'healthforge-jsonl-in-'));
+    const out = mkdtempSync(join(tmpdir(), 'healthforge-jsonl-out-'));
+    const big = 'x'.repeat(2_000_000);
+    const row = (id: number, description: string, extra: Record<string, unknown>): string =>
+      JSON.stringify({
+        fdcId: id,
+        description,
+        dataType: 'Foundation',
+        commonNames: 'a "quoted" alias',
+        nested: [{ deep: [1, 2, { deeper: true }] }],
+        foodNutrients: [
+          { nutrient: { id: 1008, name: 'Energy', unitName: 'kcal' }, amount: 100 + id },
+        ],
+        foodPortions: [{ portionDescription: 'cup', gramWeight: 240 }],
+        ...extra,
+      });
+    const lines = [
+      row(1, 'first row', {}),
+      row(2, 'huge row', { padding: big }),
+      row(3, 'third row', {}),
+      row(4, 'last row', {}),
+    ];
+    writeFileSync(join(input, 'foundation.jsonl'), `${lines.join('\n')}\n`);
+    writeFileSync(join(input, 'sr-legacy.jsonl'), '');
+    writeFileSync(join(input, 'fndds.jsonl'), '');
+    writeFileSync(
+      join(input, 'branded.jsonl'),
+      `${JSON.stringify({
+        fdcId: 9,
+        description: 'Bar',
+        dataType: 'Branded',
+        gtinUpc: '012345678905',
+        servingSize: 40,
+        servingSizeUnit: 'g',
+        foodNutrients: [{ nutrient: { id: 1008, name: 'Energy', unitName: 'kcal' }, amount: 160 }],
+      })}\n`,
+    );
+
+    await buildFoodIndex({ inputDir: input, outDir: out, builtAt: BUILT_AT });
+
+    const packs = loadBundledPacks({ dir: out, log: () => undefined });
+    expect(packs.status.foodIndex.state).toBe('serving');
+    expect(packs.detail('1')?.name).toBe('first row');
+    expect(packs.detail('4')?.name).toBe('last row');
+    expect(packs.detail('3')?.name).toBe('third row');
+    // the 2 MB row parsed whole: name and folded nutrients survived
+    const huge = packs.detail('2');
+    expect(huge?.name).toBe('huge row');
+    expect(huge?.per100g.kcal).toBe(102);
+    const manifest = JSON.parse(readFileSync(join(out, 'pack-manifest.json'), 'utf8')) as {
+      artifacts: { foodIndex: { rows: number } };
+    };
+    expect(manifest.artifacts.foodIndex.rows).toBe(4);
+    packs.close();
+    rmSync(input, { recursive: true, force: true });
+    rmSync(out, { recursive: true, force: true });
+  });
+
+  it('rejects a malformed NDJSON line instead of silently skipping the row', async () => {
+    const input = mkdtempSync(join(tmpdir(), 'healthforge-badline-in-'));
+    const out = mkdtempSync(join(tmpdir(), 'healthforge-badline-out-'));
+    writeFileSync(
+      join(input, 'foundation.jsonl'),
+      `${JSON.stringify({ fdcId: 1, description: 'ok', dataType: 'Foundation' })}\n{"fdcId": 2, "descr\n`,
+    );
+    writeFileSync(join(input, 'sr-legacy.jsonl'), '');
+    writeFileSync(join(input, 'fndds.jsonl'), '');
+    writeFileSync(join(input, 'branded.jsonl'), '');
+    await expect(
+      buildFoodIndex({ inputDir: input, outDir: out, builtAt: BUILT_AT }),
+    ).rejects.toThrow(/could not be read/);
+    expect(readdirSync(out)).toEqual([]);
     rmSync(input, { recursive: true, force: true });
     rmSync(out, { recursive: true, force: true });
   });

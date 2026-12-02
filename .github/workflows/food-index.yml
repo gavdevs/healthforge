@@ -43,10 +43,10 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # The Branded archive is ~1.5-2 GB of JSON: more than Node's maximum
-      # string length, so nothing here may read a whole document. The builder
-      # streams the wrapped document itself and accepts `.json.gz`, so this step
-      # only pipes the bytes through gzip — no parse, no intermediate array.
+      # The Branded archive is ~1.5-2 GB of JSON — past Node's maximum string
+      # length — so nothing in this pipeline may hold a whole document. jq
+      # streams the wrapper into NDJSON (one row per line) at constant memory,
+      # and the builder reads that line by line.
       - name: Download USDA bulk datasets (public domain only)
         run: |
           set -euo pipefail
@@ -54,13 +54,15 @@ jobs:
           fetch() {
             local zip="$1" out="$2"
             curl -fsSL "$FDC_BASE/$zip" -o "/tmp/$zip"
-            unzip -p "/tmp/$zip" '*.json' | gzip -1 > "data/usda-downloads/$out.json.gz"
+            unzip -p "/tmp/$zip" '*.json' \
+              | jq -c 'if type == "array" then .[] else (.FoundationFoods // .SRLegacyFoods // .SurveyFoods // .BrandedFoods // .foods // [])[] end' \
+              > "data/usda-downloads/$out.jsonl"
           }
           fetch "$FOUNDATION_ZIP" foundation
           fetch "$SR_LEGACY_ZIP" sr-legacy
           fetch "$FNDDS_ZIP" fndds
           fetch "$BRANDED_ZIP" branded
-          ls -lh data/usda-downloads
+          wc -l data/usda-downloads/*.jsonl
 
       - name: Build the artifacts
         run: |

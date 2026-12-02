@@ -109,11 +109,38 @@ builder; the previous round's claims are unchanged.
   carried): pre-existing nullable-vs-zero diary schema, explicitly out of P14's
   scope. Recorded as an owner decision, not silently changed.
 
+## Advisory follow-up — the streaming reader was replaced, not patched
+
+Six model advisories landed on the round-3 streaming rewrite. Five were real
+defects or real risks; acting on them meant deleting the hand-rolled scanner
+instead of fixing it four times.
+
+| Advisory                                                                                                                  | Verdict                            | Action                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| staging: worktree now carries another session's P15 files                                                                 | valid                              | staged explicit paths; `git stash list` empty, no conflict markers, one BARCODES line, `hc-review.md` untouched                                                               |
+| scanner had no "array closed" state (`]` at a chunk edge → depth −1 → false "truncated")                                  | **valid bug**                      | scanner deleted (see below)                                                                                                                                                   |
+| streaming reads foundation into the DB before branded, so a broken branded left partial sqlite in a live packs dir        | **valid bug**                      | all four inputs resolved and existence-checked up front; intermediates built in a `mkdtemp` work dir; `outDir` is first touched after both row guards                         |
+| `i = start + 1` indexes `prefix` but consumes `text` — opener found in an earlier chunk misaligns and silently skips rows | **valid bug**                      | scanner deleted                                                                                                                                                               |
+| preserve row/insert order through the rewrite                                                                             | valid, owed                        | fixture rebuild still byte-identical (all three files)                                                                                                                        |
+| test must split elements across the chunk boundary + escaped quotes + nesting                                             | valid, owed                        | NDJSON test carries a 2 MB row, escaped quotes, nested arrays, pinned first/middle/last rows and row count                                                                    |
+| don't hand-roll an incremental parser; use `jq -c` NDJSON in the workflow                                                 | **accepted** — the right risk call | workflow pipes `unzip -p \| jq -c …` to `<name>.jsonl`; `readDataset` reads NDJSON with `readline`; the old whole-document path survives only for fixtures, bounded at 256 MB |
+| finding 2 also leaves sqlite debris in a live `outDir` before the guards                                                  | **valid bug**                      | covered by the temp work dir above; new test asserts a live packs dir is byte-identical after a missing-`branded` abort                                                       |
+
+Net effect: `pack-build.ts` has no JSON scanner. Production data arrives as
+NDJSON from `jq` (constant memory, no parser to get wrong) and is read line by
+line with `readline`; a malformed line fails the build rather than dropping a
+row. Whole-document input is bounded and used only by fixtures.
+
+Proof at production shape, by hand: a 45 MB wrapped document → `jq -c` →
+300,000 lines → builder wrote `300000 catalog rows, 1 GTIN rows`, exit 0. The
+fixture rebuild remains byte-identical for `food-index.sqlite.gz`,
+`usda-gtins.sqlite.gz`, and `pack-manifest.json`.
+
 ## Checks run (after the last edit, on the committed tree)
 
 | Command                                                                                                        | Result                                                                                                                                                                                                                                              |
 | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npx vitest run` in `apps/api`                                                                                 | 21 files, **185 passed / 3 skipped** (incl. 28 in `offline-food-index.test.ts`)                                                                                                                                                                     |
+| `npx vitest run` in `apps/api`                                                                                 | 21 files, **188 passed / 3 skipped** (incl. 31 in `offline-food-index.test.ts`)                                                                                                                                                                     |
 | `npx vitest run` in `apps/web`                                                                                 | 11 files, **46 passed**                                                                                                                                                                                                                             |
 | `npx vitest run` in `packages/shared`                                                                          | 9 files, **93 passed**                                                                                                                                                                                                                              |
 | `npx nx run-many --target=test --skip-nx-cache`                                                                | shared/web/api green; **light-phone:test fails** — pre-existing/environmental (see below)                                                                                                                                                           |
