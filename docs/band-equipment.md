@@ -1,11 +1,9 @@
 # Band equipment (P18)
 
-One page on how HealthForge models resistance bands — an honest, incomplete
-physics model. No OSS workout tracker models bands; the only real
-implementation (Harambe, closed) computes force from band specs, records
-doubled bands, and integrates the force curve for volume. We port those
-concepts with our own constants, disclosed as estimates everywhere they
-surface.
+How HealthForge P18 models resistance bands: its own incomplete physics
+model, labeled as an estimate. This is not a verified description of the
+original Harambe calculator. See the [Harambe setup evidence matrix](research/harambe-setup-evidence.md)
+for the original app, hardware and the proposed per-set workflow.
 
 There is no bundled band catalog and no settings screen — the owner types
 the numbers off the band's printed labeling (or measures with a luggage

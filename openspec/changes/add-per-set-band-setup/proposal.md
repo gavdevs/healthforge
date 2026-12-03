@@ -1,0 +1,30 @@
+# Proposal
+
+## Why
+
+P18 records band stacks and estimated work, but its web editor applies one stack and range to an entire exercise. The owner needs repeatable, per-set equipment records without turning nominal band ratings or unknown routing into force measurements.
+
+## What Changes
+
+- Specify a general equipment catalog and per-set setup, with an optional Harambe preset and explicit reuse of a prior setup.
+- Define when start, end and mean pull and band work are available, how their basis is recorded, and how P18 history is preserved.
+- Extend the reviewed LP3 guided logger and the whole-product Coach review, without another logger, plan-approval flow or units preference.
+- Specify a separately shippable P18 web display/input correction; carry the owner-wide units gate into the existing redesign inventory.
+
+Discovery only: no implementation, owner data writes, force-curve claims about the original app, hardware calibration, automatic progression or release.
+
+## Capabilities
+
+### New Capabilities
+
+- `training-display-units`: shared body, training and band unit behavior at presentation boundaries.
+
+### Modified Capabilities
+
+- `workout-tracking`: per-set setups, force evidence and compatible history.
+- `lp3-guided-workouts`: compact setup selection in the existing guided workout.
+- `coach-workout-review`: band-specific content and comparison rules in the redesign’s existing evidence packet.
+
+## Impact
+
+Workouts web and LP3, equipment and workout log schemas/backup, and the future Coach workout evidence packet. The existing kg/N/mm/J machine units and grams-first diary contract remain unchanged. Apply only after the guided candidate and setup/calibration contract are verified; see the [design](design.md) and [evidence matrix](../../../docs/research/harambe-setup-evidence.md).
