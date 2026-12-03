@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.datastore.core.DataStore
@@ -103,6 +104,7 @@ class HealthForgeHomeScreen(activity: SealedLightActivity) : NativeScreen<Unit>(
             cache = ReadCache(lightContext.dataStore, url),
             scope = scope,
             editText = editText,
+            editWeight = { draft, onSubmit -> navigateTo({ WeightEditorScreen(it, draft) }, onSubmit) },
             openFoodAction = { hit -> openAmountFor(hit) },
             openRecipeAction = { recipe -> openAmountForRecipe(recipe) },
             scanAction = { openScanner() },
@@ -329,6 +331,7 @@ internal class Workspace(
     cache: ReadCache,
     scope: kotlinx.coroutines.CoroutineScope,
     val editText: EditNativeText,
+    val editWeight: (WeightDraft, (Double) -> Unit) -> Unit,
     private val openFoodAction: (FoodHit) -> Unit,
     private val openRecipeAction: (RecipeCard) -> Unit,
     private val scanAction: () -> Unit,
@@ -371,27 +374,60 @@ internal class Workspace(
     }
 }
 
-/** The one text field app: search queries, grams, kilos, the server origin. */
+/** Shared SDK editor for the app's single-line text fields. */
 internal class TextEditorScreen(
     activity: SealedLightActivity,
     private val title: String,
     private val initial: String,
 ) : NativeScreen<String>(activity) {
     @Composable
-    override fun Content() {
-        val text = rememberTextFieldState(initial)
-        val keyboard = rememberKeyboardOptions()
-        LightTheme(colors = LightThemeColors.Dark) {
-            LightTextInputEditor(
-                title = title,
-                state = text,
-                keyboardOptionsFlow = keyboard,
-                singleLine = true,
-                submitLabel = "SAVE",
-                onSubmit = { goBack(it.toString()) },
-                onBack = { goBack(null) },
-                modifier = Modifier.fillMaxSize().background(LightThemeTokens.colors.background),
-            )
-        }
+    override fun Content() = EditorContent(title, initial, onBack = { goBack(null) }) {
+        goBack(it)
+        null
+    }
+}
+
+private class WeightEditorScreen(
+    activity: SealedLightActivity,
+    private val draft: WeightDraft,
+) : NativeScreen<Double>(activity) {
+    @Composable
+    override fun Content() = EditorContent(
+        "Weight (${draft.display.weightUnit})",
+        draft.initial,
+        onSubmit = { text ->
+            val kg = draft.parse(text)
+            if (kg == null) {
+                draft.display.invalidWeight
+            } else {
+                goBack(kg)
+                null
+            }
+        },
+        onBack = { goBack(null) },
+    )
+}
+
+@Composable
+private fun EditorContent(
+    title: String,
+    initial: String,
+    onBack: () -> Unit,
+    onSubmit: (String) -> String?,
+) {
+    val text = rememberTextFieldState(initial)
+    val keyboard = rememberKeyboardOptions()
+    var error by remember { mutableStateOf<String?>(null) }
+    LightTheme(colors = LightThemeColors.Dark) {
+        LightTextInputEditor(
+            title = error ?: title,
+            state = text,
+            keyboardOptionsFlow = keyboard,
+            singleLine = true,
+            submitLabel = "SAVE",
+            onSubmit = { error = onSubmit(it.toString()) },
+            onBack = onBack,
+            modifier = Modifier.fillMaxSize().background(LightThemeTokens.colors.background),
+        )
     }
 }

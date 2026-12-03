@@ -79,6 +79,38 @@ internal fun LogSection(ws: Workspace, state: TodayState, openRecipes: () -> Uni
 
 @Composable
 internal fun BodySection(ws: Workspace, state: TodayState) {
+    Heading("Weight")
+    val display = state.unitsDisplay
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(0.25f.gridUnitsAsDp()),
+    ) {
+        UnitsDisplay.entries.forEach { choice ->
+            ActionButton(
+                choice.label,
+                enabled = !state.savingUnits,
+                selected = choice == display,
+                modifier = Modifier.weight(1f),
+            ) { ws.store.setUnitsDisplay(choice) }
+        }
+    }
+    if (state.savingUnits) BodyText("Saving units…", secondary = true)
+    if (display == null) {
+        BodyText("Connect to load the saved weight units.", secondary = true)
+    } else {
+        val latest = state.weight?.latest
+        TapRow("Weigh in (${display.weightUnit})", latest?.let { display.weight(it.kg) } ?: "not logged") {
+            ws.editWeight(WeightDraft(display, latest?.kg)) { kg -> ws.store.logWeight(kg, display) }
+        }
+        val trend = state.weight?.trend
+        trend?.points?.lastOrNull()?.let { KeyValueRow("Trend", display.weight(it.trendKg)) }
+        trend?.rateKgPerWeek?.let { KeyValueRow("Weekly change", display.weeklyRate(it)) }
+        state.weight?.entries?.takeLast(4)?.asReversed()?.forEach { entry ->
+            KeyValueRow(prettyDate(entry.date), display.weight(entry.kg))
+        }
+    }
+
+    Rule()
     val water = state.water
     Heading("Water")
     if (water == null) {
@@ -100,24 +132,7 @@ internal fun BodySection(ws: Workspace, state: TodayState) {
     }
 
     Rule()
-    Heading("Weight")
-    val latest = state.weight?.latest
-    TapRow("Weigh in", latest?.let { TrpcProtocol.number(it.kg, 1) + " kg" } ?: "not logged") {
-        ws.editText("Weight (kg)", latest?.let { TrpcProtocol.number(it.kg, 1) } ?: "") { text ->
-            val kg = text.trim().replace(',', '.').toDoubleOrNull()
-            if (kg != null && kg in 20.0..400.0) ws.store.logWeight(kg)
-        }
-    }
-    state.weight?.trend?.rateKgPerWeek?.let { rate ->
-        val sign = if (rate > 0) "+" else ""
-        BodyText(sign + TrpcProtocol.number(rate, 2) + " kg/week trend", secondary = true)
-    }
-    state.weight?.entries?.takeLast(4)?.reversed()?.forEach { entry ->
-        KeyValueRow(prettyDate(entry.date), TrpcProtocol.number(entry.kg, 1) + " kg")
-    }
-
-    Rule()
-    WorkoutBlock(state)
+    WorkoutBlock(state.workouts, detailed = false)
 }
 
 @Composable
@@ -172,9 +187,9 @@ internal fun PlanSection(state: TodayState, openWorkout: OpenWorkout) {
                 TrpcProtocol.number(plan.targets.fatG) + " F",
         )
         plan.proteinFloorG?.let { KeyValueRow("Protein floor", TrpcProtocol.number(it) + " g") }
-        plan.rateGoalKgPerWeek?.let {
-            val display = state.unitsDisplay
-            KeyValueRow("Rate goal", "${TrpcProtocol.number(display.fromKg(it), 2)} ${display.mass}/week")
+        val display = state.unitsDisplay
+        if (display != null) plan.rateGoalKgPerWeek?.let {
+            KeyValueRow("Rate goal", display.weeklyRate(it))
         }
         BodyText(plan.rationale, secondary = true)
     }

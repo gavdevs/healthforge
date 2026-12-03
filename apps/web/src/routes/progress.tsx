@@ -3,6 +3,8 @@ import {
   type PhotoPose,
   type ProgressEntryView,
   type UnitsDisplay,
+  WeightLogSchema,
+  type WeightUnit,
 } from '@healthforge/shared/schemas';
 import {
   cmToIn,
@@ -26,7 +28,6 @@ import {
 } from 'recharts';
 import { buildCompareModel } from '../lib/progressCompare';
 import { trpc } from '../lib/trpc';
-import { useUnitsDisplay } from '../lib/units';
 
 // Progress (FR-4 trend + FR-5 photos, spec §2.4/§2.8): the weight trend
 // stays the page's spine; P4 adds the dated progress entries — up to three
@@ -34,14 +35,33 @@ import { useUnitsDisplay } from '../lib/units';
 // two-date compare. Photos serve from the app's own /media route; they
 // never transit MCP by design (the coach surface is text-only numbers).
 //
-// P12: every readout honours the US/metric display preference (storage stays
-// kg/cm); the weigh-in field takes the display unit and converts at submit.
+// P12's display setting controls the readouts. A weigh-in keeps the unit it
+// was started in until it is logged or cleared. Storage stays kg/cm.
 
 const POSE_COLORS: Record<PhotoPose, string> = {
   front: 'bg-pulse/10 text-pulse-deep',
   side: 'bg-ember/10 text-ember',
   back: 'bg-ink-soft/10 text-ink',
 };
+
+const MIN_WEIGHT_KG = 20;
+const MAX_WEIGHT_KG = 400;
+
+interface WeightDraft {
+  text: string;
+  unit: WeightUnit;
+}
+
+function inWeightUnit(kg: number, unit: WeightUnit): number {
+  return unit === 'lb' ? kgToLb(kg) : kg;
+}
+
+function weighInKg(draft: WeightDraft | null): number | null {
+  if (draft === null || draft.text === '') return null;
+  const value = Number(draft.text);
+  const kg = draft.unit === 'lb' ? lbToKg(value) : value;
+  return WeightLogSchema.shape.kg.safeParse(kg).success ? kg : null;
+}
 
 function fmtRate(rate: number | null, display: UnitsDisplay): string {
   if (rate === null) return '—';
@@ -96,15 +116,19 @@ function ProgressPage(): React.ReactElement {
   const logWeight = trpc.weight.log.useMutation({
     onSuccess: () => {
       void utils.weight.series.invalidate();
-      setKgText('');
+      setWeightDraft(null);
     },
   });
-  const display = useUnitsDisplay();
-  const unit: 'kg' | 'lb' = display === 'us' ? 'lb' : 'kg';
+  const units = trpc.settings.getUnitsDisplay.useQuery(undefined, { staleTime: 5 * 60_000 });
+  const display = units.data;
+  const tapeDisplay = display ?? 'us';
+  const unit = display === undefined ? undefined : display === 'us' ? 'lb' : 'kg';
   const setDisplay = trpc.settings.setUnitsDisplay.useMutation({
-    onSuccess: () => {
-      void utils.settings.getUnitsDisplay.invalidate();
-      void utils.weight.series.invalidate();
+    onSuccess: async (confirmed) => {
+      // A read already in flight may predate the write. It must not replace
+      // the value the server just confirmed.
+      await utils.settings.getUnitsDisplay.cancel();
+      utils.settings.getUnitsDisplay.setData(undefined, confirmed);
     },
   });
   const saveEntry = trpc.progress.entry.useMutation({
@@ -134,7 +158,7 @@ function ProgressPage(): React.ReactElement {
     },
   });
 
-  const [kgText, setKgText] = useState('');
+  const [weightDraft, setWeightDraft] = useState<WeightDraft | null>(null);
   const [entryDate, setEntryDate] = useState(todayLocal());
   const [notesText, setNotesText] = useState('');
   const [pickedFiles, setPickedFiles] = useState<Partial<Record<PhotoPose, File>>>({});
@@ -163,20 +187,17 @@ function ProgressPage(): React.ReactElement {
     [leftEntry, rightEntry],
   );
 
-  const toDisplay = (kg: number): number => (unit === 'lb' ? kgToLb(kg) : kg);
-  const parseInput = (v: string): number | null => {
-    const n = Number(v);
-    if (!Number.isFinite(n) || n <= 0) return null;
-    return unit === 'lb' ? lbToKg(n) : n;
-  };
-
+  const draftUnit = weightDraft?.unit ?? unit;
+  const weightKg = weighInKg(weightDraft);
   const points =
-    series.data?.trend.points.map((p) => ({
-      date: p.date,
-      label: shortDate(p.date),
-      raw: p.rawKg != null ? Math.round(toDisplay(p.rawKg) * 10) / 10 : null,
-      trend: Math.round(toDisplay(p.trendKg) * 10) / 10,
-    })) ?? [];
+    unit === undefined
+      ? []
+      : (series.data?.trend.points.map((p) => ({
+          date: p.date,
+          label: shortDate(p.date),
+          raw: p.rawKg === undefined ? null : inWeightUnit(p.rawKg, unit),
+          trend: inWeightUnit(p.trendKg, unit),
+        })) ?? []);
   const rate = series.data?.trend.rateKgPerWeek ?? null;
   const latest = series.data?.latest ?? null;
   const latestTrend = points.length > 0 ? points[points.length - 1]?.trend : null;
@@ -244,55 +265,107 @@ function ProgressPage(): React.ReactElement {
           <span className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
             today's weigh-in
           </span>
-          <div className="flex gap-1 text-xs">
+          <fieldset className="flex gap-1 text-xs">
+            <legend className="sr-only">Body-weight units</legend>
             {(['us', 'metric'] as const).map((d) => (
               <button
                 key={d}
                 type="button"
-                onClick={() => setDisplay.mutate({ display: d })}
+                aria-pressed={display === d}
+                disabled={display === undefined || setDisplay.isPending}
+                onClick={() => {
+                  if (d !== display) setDisplay.mutate({ display: d });
+                }}
                 className={`rounded-full border px-2.5 py-0.5 ${
                   display === d
                     ? 'border-pulse bg-pulse/10 text-pulse-deep'
                     : 'border-line text-ink-soft'
-                }`}
+                } disabled:opacity-60`}
               >
-                {d === 'us' ? 'US' : 'metric'}
+                {d === 'us' ? 'Imperial' : 'Metric'}
               </button>
             ))}
-          </div>
+          </fieldset>
         </div>
+        {setDisplay.isError && (
+          <p role="alert" className="mt-1 text-xs text-rose">
+            Could not save body-weight units: {setDisplay.error.message}
+          </p>
+        )}
+        {display === undefined && units.isError && (
+          <p role="alert" className="mt-1 text-xs text-rose">
+            Could not load body-weight units: {units.error.message}
+          </p>
+        )}
         <div className="mt-2 flex gap-2">
-          <input
-            type="number"
-            inputMode="decimal"
-            min={20}
-            max={500}
-            step="any"
-            placeholder={
-              latest
-                ? String(Math.round(toDisplay(latest.kg) * 10) / 10)
-                : unit === 'lb'
-                  ? '176'
-                  : '80'
-            }
-            value={kgText}
-            onChange={(e) => setKgText(e.target.value)}
-            className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-right font-quant text-lg focus:border-pulse focus:outline-none"
-          />
+          <label className="relative flex min-w-0 flex-1 items-center">
+            <span className="sr-only">
+              Weight{draftUnit === undefined ? '' : ` (${draftUnit})`}
+            </span>
+            <input
+              type="number"
+              inputMode="decimal"
+              min={draftUnit === undefined ? undefined : inWeightUnit(MIN_WEIGHT_KG, draftUnit)}
+              max={draftUnit === undefined ? undefined : inWeightUnit(MAX_WEIGHT_KG, draftUnit)}
+              step="any"
+              aria-invalid={weightDraft !== null && weightKg === null}
+              disabled={draftUnit === undefined || logWeight.isPending}
+              placeholder={
+                draftUnit === undefined
+                  ? undefined
+                  : latest
+                    ? inWeightUnit(latest.kg, draftUnit).toFixed(1)
+                    : draftUnit === 'lb'
+                      ? '176'
+                      : '80'
+              }
+              value={weightDraft?.text ?? ''}
+              onChange={(e) => {
+                if (draftUnit === undefined) return;
+                const { value, validity } = e.currentTarget;
+                setWeightDraft(
+                  value === '' && !validity.badInput ? null : { text: value, unit: draftUnit },
+                );
+              }}
+              className="w-full rounded-xl border border-line bg-paper py-2.5 pr-10 pl-3 text-right font-quant text-lg focus:border-pulse focus:outline-none"
+            />
+            <span
+              aria-hidden
+              className="pointer-events-none absolute right-2 text-sm text-ink-soft"
+            >
+              {draftUnit}
+            </span>
+          </label>
+          {weightDraft !== null && (
+            <button
+              type="button"
+              aria-label="Clear weigh-in"
+              disabled={logWeight.isPending}
+              onClick={() => setWeightDraft(null)}
+              className="px-2 text-sm text-ink-soft"
+            >
+              Clear
+            </button>
+          )}
           <button
             type="button"
-            disabled={parseInput(kgText) === null || logWeight.isPending}
+            disabled={weightKg === null || logWeight.isPending}
             onClick={() => {
-              const kg = parseInput(kgText);
-              if (kg !== null) logWeight.mutate({ date: todayLocal(), kg });
+              if (weightKg !== null) logWeight.mutate({ date: todayLocal(), kg: weightKg });
             }}
             className="shrink-0 rounded-xl bg-pulse px-4 font-medium text-white disabled:opacity-40"
           >
             {logWeight.isPending ? '…' : 'Log'}
           </button>
         </div>
+        {weightDraft !== null && weightKg === null && (
+          <p className="mt-1 text-xs text-rose">
+            Enter a weight between{' '}
+            {weightDraft.unit === 'lb' ? 'approximately 44.1 and 881.8 lb' : '20 and 400 kg'}.
+          </p>
+        )}
         {logWeight.isError && <p className="mt-1 text-xs text-rose">{logWeight.error.message}</p>}
-        {latest && (
+        {latest && display !== undefined && (
           <p className="mt-2 text-xs text-ink-soft">
             last: {formatWeightKg(latest.kg, display)} on {latest.date}
           </p>
@@ -319,7 +392,7 @@ function ProgressPage(): React.ReactElement {
                   : ''
             }`}
           >
-            {fmtRate(rate, display)}
+            {display === undefined ? '—' : fmtRate(rate, display)}
           </p>
           <p className="text-[0.65rem] text-ink-soft">trailing 14 days of trend</p>
         </div>
@@ -327,7 +400,7 @@ function ProgressPage(): React.ReactElement {
 
       {/* raw vs trend */}
       <div className="mt-3 rounded-2xl border border-line bg-card p-2 pt-4">
-        {points.length === 0 ? (
+        {unit === undefined ? null : points.length === 0 ? (
           <p className="px-3 py-6 text-center text-sm text-ink-soft">
             No weigh-ins yet — log one above and the trend starts building.
           </p>
@@ -343,10 +416,12 @@ function ProgressPage(): React.ReactElement {
                 />
                 <YAxis
                   domain={['dataMin - 1', 'dataMax + 1']}
+                  tickFormatter={(value: number) => formatNumber(value)}
                   tick={{ fontSize: 10, fill: 'var(--ink-soft)' }}
                   width={44}
                 />
                 <Tooltip
+                  formatter={(value) => (typeof value === 'number' ? formatNumber(value) : value)}
                   contentStyle={{
                     background: 'var(--card)',
                     border: '1px solid var(--line)',
@@ -379,9 +454,11 @@ function ProgressPage(): React.ReactElement {
         <div className="flex justify-center gap-4 pb-2 text-[0.65rem] text-ink-soft">
           <span className="flex items-center gap-1">
             <span className="inline-block h-0.5 w-4 bg-check" aria-hidden /> raw
+            {unit && ` (${unit})`}
           </span>
           <span className="flex items-center gap-1">
             <span className="inline-block h-0.5 w-4 bg-pulse" aria-hidden /> trend
+            {unit && ` (${unit})`}
           </span>
         </div>
       </div>
@@ -524,7 +601,7 @@ function ProgressPage(): React.ReactElement {
           <EntryCard
             key={entry.date}
             entry={entry}
-            display={display}
+            display={tapeDisplay}
             onDeleteMetric={(metric) => removeMetric.mutate({ date: entry.date, metric })}
             onDeletePhoto={(pose) => removePhoto.mutate({ date: entry.date, pose })}
             onDeleteEntry={() => {
@@ -614,9 +691,9 @@ function ProgressPage(): React.ReactElement {
                             : 'border-line text-ink-soft'
                       }`}
                     >
-                      {d.label}: {tapeText(d.unit, d.left, display)} →{' '}
-                      {tapeText(d.unit, d.right, display)} (
-                      {tapeDeltaText(d.unit, d.delta, display)})
+                      {d.label}: {tapeText(d.unit, d.left, tapeDisplay)} →{' '}
+                      {tapeText(d.unit, d.right, tapeDisplay)} (
+                      {tapeDeltaText(d.unit, d.delta, tapeDisplay)})
                     </span>
                   ))}
                 </div>

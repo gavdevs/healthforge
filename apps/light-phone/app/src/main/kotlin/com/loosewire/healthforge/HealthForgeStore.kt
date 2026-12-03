@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * One screen's worth of state: the day, the plan, the workout block, the water
@@ -23,6 +25,8 @@ data class TodayState(
     val workoutCached: Boolean = false,
     val water: DayWater? = null,
     val weight: WeightSeries? = null,
+    val unitsDisplay: UnitsDisplay? = null,
+    val savingUnits: Boolean = false,
     val recipes: List<RecipeCard> = emptyList(),
     val recents: List<FoodCard> = emptyList(),
     val loading: Boolean = false,
@@ -56,6 +60,8 @@ class HealthForgeStore(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val lock = Any()
+    // A read begun before a confirmed write must not replace it in either state or cache.
+    private val unitsLock = Mutex()
     private val mutable = MutableStateFlow(TodayState(date = today()))
     val state: StateFlow<TodayState> = mutable.asStateFlow()
     private var request: Job? = null
@@ -106,6 +112,8 @@ class HealthForgeStore(
         val cached = reads.read(ReadCache.todayRoute(date), ReadCache.todaySerializer)
         val recipes = reads.read(ReadCache.RECIPES_ROUTE, ReadCache.recipeListSerializer)
         val recents = reads.read(ReadCache.RECENTS_ROUTE, ReadCache.foodListSerializer)
+        val units = reads.read(ReadCache.UNITS_ROUTE, UnitsDisplay.serializer())
+        val weight = reads.read(ReadCache.WEIGHT_ROUTE, ReadCache.weightSerializer)
         publish(token) {
             it.copy(
                 day = cached?.value?.day,
@@ -114,7 +122,8 @@ class HealthForgeStore(
                 workouts = it.workouts ?: cached?.value?.workouts,
                 workoutCached = it.workouts != null || cached?.value?.workouts != null,
                 water = cached?.value?.water ?: it.water,
-                weight = cached?.value?.weight ?: it.weight,
+                weight = weight?.value ?: cached?.value?.weight ?: it.weight,
+                unitsDisplay = it.unitsDisplay ?: units?.value,
                 recipes = recipes?.value ?: it.recipes,
                 recents = recents?.value ?: it.recents,
                 savedAt = cached?.savedAt,
@@ -124,6 +133,13 @@ class HealthForgeStore(
     }
 
     private suspend fun fetch(date: String, token: Long) = coroutineScope {
+        launch {
+            unitsLock.withLock {
+                val display = attempt { client.unitsDisplay() } ?: return@withLock
+                cache?.save(ReadCache.UNITS_ROUTE, UnitsDisplay.serializer(), display)
+                publish(token) { it.copy(unitsDisplay = display) }
+            }
+        }
         val dayRead = async { attempt { client.day(date) } }
         // Older servers may not have coverage.day. Its failure isn't a failed diary read.
         val coverageRead = async { attempt { client.coverage(date) } }
@@ -156,8 +172,8 @@ class HealthForgeStore(
         val savedAt = if (day != null) now() else null
         val snapshot = day?.let {
             TodaySnapshot(
-                day = it, plan = plan?.plan, water = water,
-                weight = weight, missing = missing, coverage = coverage,
+                day = it, plan = plan?.plan, workouts = workouts, water = water,
+                missing = missing, coverage = coverage,
             )
         }
         if (snapshot != null) cache?.save(ReadCache.todayRoute(date), ReadCache.todaySerializer, snapshot)
@@ -165,6 +181,7 @@ class HealthForgeStore(
         if (units != null) cache?.save(ReadCache.UNITS_ROUTE, DisplayUnits.serializer(), units)
         if (recipes != null) cache?.save(ReadCache.RECIPES_ROUTE, ReadCache.recipeListSerializer, recipes)
         if (recents != null) cache?.save(ReadCache.RECENTS_ROUTE, ReadCache.foodListSerializer, recents)
+        if (weight != null) cache?.save(ReadCache.WEIGHT_ROUTE, ReadCache.weightSerializer, weight)
 
         publish(token) {
             val offline = missing.size == 7
@@ -211,10 +228,32 @@ class HealthForgeStore(
         "Logged $ml ml water"
     }
 
-    fun logWeight(kg: Double): Job = write("Could not log weight") { date ->
-        client.logWeight(date, kg)
+    fun logWeight(kg: Double, draftDisplay: UnitsDisplay): Job = write("Could not log weight") { date ->
+        val logged = client.logWeight(date, kg)
         refresh()
-        "Logged " + TrpcProtocol.number(kg, 1) + " kg"
+        "Logged " + draftDisplay.weight(logged.kg)
+    }
+
+    fun setUnitsDisplay(display: UnitsDisplay): Job? = synchronized(lock) {
+        val current = state.value
+        if (stopped || current.savingUnits || current.unitsDisplay == display) return null
+        mutable.value = current.copy(savingUnits = true, error = null, notice = null)
+        scope.launch {
+            try {
+                unitsLock.withLock {
+                    val confirmed = client.setUnitsDisplay(display)
+                    check(confirmed == display)
+                    cache?.save(ReadCache.UNITS_ROUTE, UnitsDisplay.serializer(), confirmed)
+                    publishCurrent { it.copy(unitsDisplay = confirmed, notice = "${confirmed.label} saved") }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                publishCurrent { it.copy(error = "Could not confirm units change") }
+            } finally {
+                publishCurrent { it.copy(savingUnits = false) }
+            }
+        }
     }
 
     fun logFood(foodId: Int, grams: Double, mealType: String): Job =

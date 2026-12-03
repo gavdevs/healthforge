@@ -1,7 +1,15 @@
+import type { UnitsDisplay } from '@healthforge/shared/schemas';
+import {
+  formatNumber,
+  formatRateKgPerWeek,
+  formatWeightKg,
+  kgToLb,
+} from '@healthforge/shared/utils';
 import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { trpc } from '../lib/trpc';
+import { useUnitsDisplay } from '../lib/units';
 
 // The weekly check-in (FR-9): the dashboard view of the same numbers
 // get_weekly_summary returns to Coach — adherence, weight trend + rate, the
@@ -13,15 +21,8 @@ interface Flag {
   detail: string;
 }
 
-function fmtNum(value: number | null | undefined, digits = 0): string {
-  if (value === null || value === undefined) return '—';
-  return String(Math.round(value * 10 ** digits) / 10 ** digits);
-}
-
-function fmtRate(rate: number | null): string {
-  if (rate === null) return '—';
-  const r = Math.round(rate * 100) / 100;
-  return `${r > 0 ? '+' : ''}${r} kg/week`;
+function fmtRate(rate: number | null, display: UnitsDisplay): string {
+  return rate === null ? '—' : formatRateKgPerWeek(rate, display);
 }
 
 function FlagList({ flags }: { flags: Flag[] }): React.ReactElement {
@@ -44,6 +45,7 @@ export const Route = createFileRoute('/checkin')({
 
 function CheckInPage(): React.ReactElement {
   const utils = trpc.useUtils();
+  const display = useUnitsDisplay();
   const summary = trpc.weekly.summary.useQuery();
   const timeOff = trpc.weekly.timeOffList.useQuery();
   const addWindow = trpc.weekly.timeOffCreate.useMutation({
@@ -65,6 +67,13 @@ function CheckInPage(): React.ReactElement {
   const exp = s?.expenditure;
   const suggested = s?.suggested;
   const completenessPct = exp ? Math.round(exp.completeness * 100) : null;
+  const deltaKg = exp?.deltaTrendKg ?? null;
+  const trendDelta =
+    deltaKg === null
+      ? '—'
+      : display === 'metric'
+        ? `${formatNumber(deltaKg, 2)} kg`
+        : `${formatNumber(kgToLb(deltaKg), 2)} lb`;
 
   return (
     <div className="px-5 pt-6 pb-4">
@@ -127,13 +136,13 @@ function CheckInPage(): React.ReactElement {
             <div className="mt-2 flex gap-6">
               <div>
                 <div className="text-2xl font-semibold tabular-nums">
-                  {fmtNum(s.weight.trendKg, 1)}
+                  {s.weight.trendKg === null ? '—' : formatWeightKg(s.weight.trendKg, display)}
                 </div>
-                <div className="text-[0.6rem] text-ink-soft">trend kg</div>
+                <div className="text-[0.6rem] text-ink-soft">trend</div>
               </div>
               <div>
                 <div className="text-2xl font-semibold tabular-nums">
-                  {fmtRate(s.weight.rateKgPerWeek)}
+                  {fmtRate(s.weight.rateKgPerWeek, display)}
                 </div>
                 <div className="text-[0.6rem] text-ink-soft">rate</div>
               </div>
@@ -277,15 +286,15 @@ function CheckInPage(): React.ReactElement {
                   </div>
                   <div>
                     <div className="text-2xl font-semibold tabular-nums">
-                      {fmtRate(exp.observedRateKgPerWeek)}
+                      {fmtRate(exp.observedRateKgPerWeek, display)}
                     </div>
                     <div className="text-[0.6rem] text-ink-soft">observed rate</div>
                   </div>
                 </div>
                 <p className="mt-2 text-xs text-ink-soft">
                   mean intake {Math.round(exp.meanDailyIntakeKcal ?? 0)} kcal/day · Δtrend{' '}
-                  {fmtNum(exp.deltaTrendKg, 2)} kg over {exp.trendSpanDays ?? '—'} days · tissue
-                  blend {Math.round(exp.tissueEnergyDensityKcalPerKg ?? 0)} kcal/kg
+                  {trendDelta} over {exp.trendSpanDays ?? '—'} days · tissue blend{' '}
+                  {Math.round(exp.tissueEnergyDensityKcalPerKg ?? 0)} kcal/kg
                 </p>
               </>
             ) : (
@@ -327,8 +336,8 @@ function CheckInPage(): React.ReactElement {
                   </div>
                 </div>
                 <p className="mt-2 text-xs text-ink-soft">
-                  the engine's math for a {fmtRate(s.rateGoalKgPerWeek)} goal — Coach decides;
-                  guardrails below explain any clamping (raw suggestion{' '}
+                  the engine's math for a {fmtRate(s.rateGoalKgPerWeek, display)} goal — Coach
+                  decides; guardrails below explain any clamping (raw suggestion{' '}
                   {suggested.rawKcal !== null ? Math.round(suggested.rawKcal) : '—'} kcal).
                 </p>
               </>

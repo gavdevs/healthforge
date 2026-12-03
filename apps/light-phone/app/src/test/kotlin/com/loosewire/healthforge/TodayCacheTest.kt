@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -174,45 +175,74 @@ class TodayCacheTest {
     }
 
     @Test
-    fun workoutDraftSurvivesReopeningAndIsScopedToServerAndSession() = runBlocking {
-        val preferences = MemoryPreferences()
-        val session = WorkoutKey(7, 1, 0)
-        val origin = "http://local.invalid:8091"
-        val draft = WorkoutDraft(DATE).withReps(SetKey(0, 2), 16, null).copy(attempted = true)
-        WorkoutDrafts(preferences, origin, session).write(draft)
-        val reopened = WorkoutDrafts(preferences, origin, session)
-        assertEquals(draft, reopened.read())
-        assertNull(WorkoutDrafts(preferences, origin, session.copy(sessionIndex = 1)).read())
-        assertNull(WorkoutDrafts(preferences, "http://other.invalid", session).read())
-        reopened.write(draft.copy(edits = emptyList()))
-        assertNull(reopened.read())
-    }
-
-    @Test
-    fun workoutCacheIsIndependentOfTheDiaryAndReplacedByAFreshMissingPlan() = runBlocking {
-        val missingPlan = AtomicBoolean(false)
-        StubServer { _, path, _ ->
+    fun onlyConfirmedUnitsSurviveOfflineRelaunchAndHistoryStaysCanonical() = runBlocking {
+        val display = AtomicReference("us")
+        val offline = AtomicBoolean(false)
+        val pendingWrite = CompletableDeferred<Unit>()
+        val respond = CountDownLatch(1)
+        StubServer { method, path, body ->
             when (path.substringBefore('?')) {
-                "/trpc/workouts.active" -> if (missingPlan.get()) ok("""{"plan":null,"today":"$DATE"}""")
-                    else missingRoute()
-                "/trpc/diary.getDay" -> ok("""{"date":"$DATE"}""")
-                else -> optionalReads(path)
+                "/trpc/settings.setUnitsDisplay" -> {
+                    if (offline.get()) return@StubServer missingRoute()
+                    val next = when (body) {
+                        """{"display":"metric"}""" -> "metric"
+                        """{"display":"us"}""" -> "us"
+                        else -> return@StubServer missingRoute()
+                    }
+                    if (method != "POST") return@StubServer missingRoute()
+                    if (next == "metric") {
+                        pendingWrite.complete(Unit)
+                        if (!respond.await(5, TimeUnit.SECONDS)) return@StubServer missingRoute()
+                    }
+                    display.set(next)
+                    ok("\"$next\"")
+                }
+                else -> if (offline.get()) missingRoute() else when (path.substringBefore('?')) {
+                    "/trpc/settings.getUnitsDisplay" -> ok("\"${display.get()}\"")
+                    "/trpc/diary.getDay" -> ok("""{"date":"$DATE"}""")
+                    "/trpc/weight.series" -> ok("""{"latest":{"id":7,"date":"$DATE","kg":81.23456789}}""")
+                    else -> optionalReads(path)
+                }
             }
         }.use { server ->
             HealthForgeClient(server.baseUrl).use { client ->
-                val cache = ReadCache(MemoryPreferences(), server.baseUrl)
-                val cached = WorkoutView(plan = WorkoutPlan(id = 7), sessions = listOf(WorkoutSession(date = DATE)))
-                cache.save(ReadCache.WORKOUT_ROUTE, ReadCache.workoutSerializer, cached)
+                val preferences = MemoryPreferences()
+                val cache = ReadCache(preferences, server.baseUrl)
                 val store = HealthForgeStore(client, this, cache, today = { DATE })
                 withTimeout(5_000) { assertNotNull(store.refresh()).join() }
-                assertEquals(cached.sessions, store.state.value.todaysWorkouts())
-                assertTrue(store.state.value.workoutCached)
-                assertFalse(store.state.value.stale)
-                missingPlan.set(true)
-                withTimeout(5_000) { assertNotNull(store.refresh()).join() }
-                assertNull(assertNotNull(store.state.value.workouts).plan)
-                assertTrue(store.state.value.todaysWorkouts().isEmpty())
-                assertFalse(store.state.value.workoutCached)
+                assertEquals(UnitsDisplay.Imperial, store.state.value.unitsDisplay)
+                val toMetric = assertNotNull(store.setUnitsDisplay(UnitsDisplay.Metric))
+                try {
+                    withTimeout(5_000) { pendingWrite.await() }
+                    assertEquals(UnitsDisplay.Imperial, store.state.value.unitsDisplay)
+                    assertTrue(store.state.value.savingUnits)
+                    assertNull(store.state.value.notice)
+                } finally {
+                    respond.countDown()
+                }
+                withTimeout(5_000) { toMetric.join() }
+                assertEquals(UnitsDisplay.Metric, store.state.value.unitsDisplay)
+                assertEquals("Metric saved", store.state.value.notice)
+                withTimeout(5_000) { assertNotNull(store.setUnitsDisplay(UnitsDisplay.Imperial)).join() }
+                assertEquals(UnitsDisplay.Imperial, store.state.value.unitsDisplay)
+                assertEquals("us", display.get())
+
+                offline.set(true)
+                withTimeout(5_000) { assertNotNull(store.setUnitsDisplay(UnitsDisplay.Metric)).join() }
+                assertEquals("Could not confirm units change", store.state.value.error)
+                assertNull(store.state.value.notice)
+                assertEquals(UnitsDisplay.Imperial, store.state.value.unitsDisplay)
+
+                // Preference and weight history are independent of today's diary cache key.
+                val relaunched = HealthForgeStore(client, this, cache, today = { "2026-12-03" })
+                withTimeout(5_000) { assertNotNull(relaunched.refresh()).join() }
+                val state = relaunched.state.value
+                assertEquals("179.1 lb", state.weight?.latest?.let { state.unitsDisplay?.weight(it.kg) })
+                assertEquals(81.23456789, state.weight?.latest?.kg)
+                assertTrue(state.stale)
+                assertNull(ReadCache(preferences, "http://example.invalid").read(
+                    ReadCache.UNITS_ROUTE, UnitsDisplay.serializer(),
+                ))
             }
         }
     }
