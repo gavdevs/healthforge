@@ -52,7 +52,7 @@ export function WaterCard({ date }: { date: string }): React.ReactElement {
   const weekMax = Math.max(1, ...(week.data ?? []).map((d) => d.ml));
 
   return (
-    <section className="rounded-2xl border border-line bg-card p-4">
+    <section className="rounded-ui border border-line bg-card p-4">
       <div className="flex items-baseline justify-between">
         <h2 className="font-display text-base font-semibold">Water</h2>
         <button
@@ -80,14 +80,14 @@ export function WaterCard({ date }: { date: string }): React.ReactElement {
             max={10000}
             value={goalDraft}
             onChange={(e) => setGoalDraft(e.target.value)}
-            className="w-24 rounded-lg border border-line bg-card px-2 py-1"
+            className="w-24 rounded-ui border border-line bg-card px-2 py-1"
             aria-label="Daily water goal in ml"
           />
           <span className="text-ink-soft">ml/day</span>
           <button
             type="submit"
             disabled={setGoal.isPending}
-            className="rounded-lg bg-pulse-deep px-3 py-1 font-medium text-white disabled:opacity-50"
+            className="rounded-ui bg-pulse-deep px-3 py-1 font-medium text-white disabled:opacity-50"
           >
             save
           </button>
@@ -98,9 +98,9 @@ export function WaterCard({ date }: { date: string }): React.ReactElement {
         <span className="font-quant text-2xl font-semibold">{formatMl(ml, display)}</span>
         <span className="text-xs text-ink-soft">of {formatMl(goalMl, display)}</span>
       </div>
-      <div className="mt-2 h-2 overflow-hidden rounded-full bg-line">
+      <div className="mt-2 h-2 overflow-hidden water-meter-mark bg-line">
         <div
-          className={`h-full rounded-full ${pct >= 100 ? 'bg-pulse' : 'bg-pulse/70'}`}
+          className={`h-full water-meter-mark ${pct >= 100 ? 'bg-pulse' : 'bg-pulse/70'}`}
           style={{ width: `${pct}%` }}
           aria-hidden
         />
@@ -113,7 +113,7 @@ export function WaterCard({ date }: { date: string }): React.ReactElement {
             type="button"
             onClick={() => log.mutate({ date, ml: preset })}
             disabled={log.isPending}
-            className="flex-1 rounded-xl border border-line px-2 py-2 text-sm font-medium active:bg-pulse/5 disabled:opacity-40"
+            className="flex-1 rounded-ui border border-line px-2 py-2 text-sm font-medium active:bg-pulse/5 disabled:opacity-40"
           >
             +{preset} ml
           </button>
@@ -126,7 +126,7 @@ export function WaterCard({ date }: { date: string }): React.ReactElement {
           {day.data.entries.map((entry) => (
             <li
               key={entry.id}
-              className="flex items-center gap-1 rounded-full bg-ink-soft/10 px-2 py-0.5 text-xs"
+              className="flex items-center gap-1 rounded-ui bg-ink-soft/10 px-2 py-0.5 text-xs"
             >
               <span className="font-quant">{entry.ml}</span>
               <button
@@ -146,7 +146,7 @@ export function WaterCard({ date }: { date: string }): React.ReactElement {
         {(week.data ?? []).map((d) => (
           <div key={d.date} className="flex-1" title={`${d.date}: ${formatMl(d.ml, display)}`}>
             <div
-              className={`rounded-t ${d.date === date ? 'bg-pulse' : 'bg-pulse/40'}`}
+              className={`water-history-mark ${d.date === date ? 'bg-pulse' : 'bg-pulse/40'}`}
               style={{ height: `${Math.max(2, (d.ml / weekMax) * 28)}px` }}
               aria-hidden
             />
@@ -191,7 +191,7 @@ export function FastCard(): React.ReactElement {
   const openFast = open.data ?? null;
 
   return (
-    <section className="rounded-2xl border border-line bg-card p-4">
+    <section className="rounded-ui border border-line bg-card p-4">
       <div className="flex items-baseline justify-between">
         <h2 className="font-display text-base font-semibold">Fasting</h2>
         {openFast !== null && running && (
@@ -214,7 +214,7 @@ export function FastCard(): React.ReactElement {
             type="button"
             onClick={() => end.mutate({})}
             disabled={end.isPending}
-            className="mt-2 w-full rounded-xl bg-pulse px-3 py-2 text-sm font-medium text-white disabled:opacity-40"
+            className="mt-2 w-full rounded-ui bg-pulse px-3 py-2 text-sm font-medium text-white disabled:opacity-40"
           >
             end fast
           </button>
@@ -229,7 +229,7 @@ export function FastCard(): React.ReactElement {
               title={preset.description}
               onClick={() => start.mutate({ protocol: preset.key })}
               disabled={start.isPending}
-              className="rounded-full border border-line px-3 py-1.5 text-xs font-medium active:bg-pulse/5 disabled:opacity-40"
+              className="rounded-ui border border-line px-3 py-1.5 text-xs font-medium active:bg-pulse/5 disabled:opacity-40"
             >
               {preset.label}
             </button>
@@ -244,7 +244,7 @@ export function FastCard(): React.ReactElement {
             <button
               type="button"
               onClick={() => setEditing(fast)}
-              className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left text-xs active:bg-pulse/5"
+              className="flex w-full items-center justify-between gap-2 rounded-ui px-2 py-1 text-left text-xs active:bg-pulse/5"
             >
               <span className="text-ink-soft">
                 {FAST_PROTOCOLS.find((p) => p.key === fast.protocol)?.label ?? fast.protocol}
@@ -326,7 +326,7 @@ function FastEditSheet({
             type="datetime-local"
             value={startedAt}
             onChange={(e) => setStartedAt(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-line bg-card px-2 py-1.5"
+            className="mt-1 w-full rounded-ui border border-line bg-card px-2 py-1.5"
           />
         </label>
         <label className="block text-xs">
@@ -335,7 +335,7 @@ function FastEditSheet({
             type="datetime-local"
             value={endedAt}
             onChange={(e) => setEndedAt(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-line bg-card px-2 py-1.5"
+            className="mt-1 w-full rounded-ui border border-line bg-card px-2 py-1.5"
           />
         </label>
         <label className="block text-xs">
@@ -343,7 +343,7 @@ function FastEditSheet({
           <select
             value={protocol}
             onChange={(e) => setProtocol(e.target.value as FastProtocol)}
-            className="mt-1 w-full rounded-lg border border-line bg-card px-2 py-1.5"
+            className="mt-1 w-full rounded-ui border border-line bg-card px-2 py-1.5"
           >
             {FAST_PROTOCOLS.map((p) => (
               <option key={p.key} value={p.key}>
@@ -359,7 +359,7 @@ function FastEditSheet({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             maxLength={500}
-            className="mt-1 w-full rounded-lg border border-line bg-card px-2 py-1.5"
+            className="mt-1 w-full rounded-ui border border-line bg-card px-2 py-1.5"
           />
         </label>
 
@@ -373,7 +373,7 @@ function FastEditSheet({
           <button
             type="submit"
             disabled={update.isPending}
-            className="flex-1 rounded-xl bg-pulse px-3 py-2 text-sm font-medium text-white disabled:opacity-40"
+            className="flex-1 rounded-ui bg-pulse px-3 py-2 text-sm font-medium text-white disabled:opacity-40"
           >
             save
           </button>
@@ -381,7 +381,7 @@ function FastEditSheet({
             type="button"
             onClick={() => remove.mutate({ id: fast.id })}
             disabled={remove.isPending}
-            className="rounded-xl border border-line px-3 py-2 text-sm text-ink-soft disabled:opacity-40"
+            className="rounded-ui border border-line px-3 py-2 text-sm text-ink-soft disabled:opacity-40"
           >
             delete
           </button>

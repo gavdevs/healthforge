@@ -53,7 +53,7 @@ export function BarcodeScanSheet({
   }, [onDetected]);
 
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-line bg-card p-3">
+    <div className="flex flex-col gap-2 rounded-ui border border-line bg-card p-3">
       <div className="flex items-center justify-between">
         <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
           scanning — point the camera at the barcode
@@ -61,7 +61,7 @@ export function BarcodeScanSheet({
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-full border border-line px-3 py-1 text-xs text-ink-soft"
+          className="rounded-ui border border-line px-3 py-1 text-xs text-ink-soft"
         >
           cancel
         </button>
@@ -72,7 +72,7 @@ export function BarcodeScanSheet({
         muted
         playsInline
         aria-label="barcode camera preview"
-        className="aspect-video w-full rounded-lg bg-black/80 object-cover"
+        className="aspect-video w-full rounded-ui bg-black/80 object-cover"
       />
       {error !== null && <p className="text-xs text-rose">{error}</p>}
     </div>

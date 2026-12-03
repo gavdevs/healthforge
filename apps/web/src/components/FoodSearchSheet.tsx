@@ -207,7 +207,7 @@ export function FoodSearchSheet({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search your foods, USDA, Open Food Facts — or a barcode"
-            className="w-full rounded-xl border border-line bg-card px-3 py-2.5 text-sm focus:border-pulse focus:outline-none"
+            className="w-full rounded-ui border border-line bg-card px-3 py-2.5 text-sm focus:border-pulse focus:outline-none"
           />
           {/* P9: present only where the browser can actually decode. No API →
               no button (the typed field is the fallback), never a dead control. */}
@@ -216,7 +216,7 @@ export function FoodSearchSheet({
               type="button"
               onClick={() => setScanning(true)}
               aria-label="Scan a barcode with the camera"
-              className="shrink-0 rounded-xl border border-line bg-card px-3 py-2.5 text-sm text-ink-soft"
+              className="shrink-0 rounded-ui border border-line bg-card px-3 py-2.5 text-sm text-ink-soft"
             >
               ▣ scan
             </button>
@@ -234,14 +234,14 @@ export function FoodSearchSheet({
           <button
             type="button"
             onClick={() => setView({ kind: 'quickAdd' })}
-            className="rounded-full border border-line bg-card px-3 py-1.5 text-ink-soft"
+            className="rounded-ui border border-line bg-card px-3 py-1.5 text-ink-soft"
           >
             ⚡ quick add
           </button>
           <button
             type="button"
             onClick={() => setView({ kind: 'customFood' })}
-            className="rounded-full border border-line bg-card px-3 py-1.5 text-ink-soft"
+            className="rounded-ui border border-line bg-card px-3 py-1.5 text-ink-soft"
           >
             ✎ custom food
           </button>
@@ -250,7 +250,7 @@ export function FoodSearchSheet({
         {select.isPending && <p className="text-xs text-ink-soft">caching the selected food…</p>}
         {selectError && <p className="text-xs text-rose">{selectError}</p>}
         {alternatives.length > 0 && (
-          <div className="flex flex-col gap-1.5 rounded-xl border border-dashed border-line bg-card px-3 py-2">
+          <div className="flex flex-col gap-1.5 rounded-ui border border-dashed border-line bg-card px-3 py-2">
             <p className="text-xs text-ink-soft">
               cached from another source — tap one to use it instead (nothing is swapped for you)
             </p>
@@ -263,9 +263,9 @@ export function FoodSearchSheet({
                   setSelectError(null);
                   setView({ kind: 'quantity', food: alt });
                 }}
-                className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left active:bg-pulse/5"
+                className="flex items-center gap-2 rounded-ui px-2 py-1.5 text-left active:bg-pulse/5"
               >
-                <span className="shrink-0 rounded border border-line bg-paper px-1.5 py-px text-[0.6rem] font-semibold tracking-wide text-ink-soft uppercase">
+                <span className="shrink-0 rounded-ui border border-line bg-paper px-1.5 py-px text-[0.6rem] font-semibold tracking-wide text-ink-soft uppercase">
                   {SOURCE_TAGS[alt.source as 'usda' | 'off' | 'fatsecret'] ??
                     (alt.source === 'user' ? 'Your food' : alt.source)}
                 </span>
@@ -325,7 +325,7 @@ export function FoodSearchSheet({
               </>
             )}
             {barcodeLookup.data !== undefined && !barcodeLookup.data.found && (
-              <div className="flex flex-col gap-2 rounded-xl border border-dashed border-line bg-card px-3 py-2">
+              <div className="flex flex-col gap-2 rounded-ui border border-dashed border-line bg-card px-3 py-2">
                 <p className="text-sm text-ink-soft">{barcodeLookup.data.note}</p>
                 {barcodeLookup.data.attempts
                   .filter((attempt) => !attempt.available)
@@ -338,7 +338,7 @@ export function FoodSearchSheet({
                 <button
                   type="button"
                   onClick={() => setView({ kind: 'customFood' })}
-                  className="self-start rounded-full border border-line bg-paper px-3 py-1.5 text-xs text-pulse-deep"
+                  className="self-start rounded-ui border border-line bg-paper px-3 py-1.5 text-xs text-pulse-deep"
                 >
                   ✎ add it as a custom food
                 </button>
@@ -524,8 +524,8 @@ export function SheetFrame({
         onClick={onClose}
         className="absolute inset-0 bg-black/40 backdrop-blur-[2px]"
       />
-      <div className="relative mx-auto max-h-[88dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border-t border-line bg-paper px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl">
-        <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-line" aria-hidden />
+      <div className="relative mx-auto max-h-[88dvh] w-full max-w-2xl overflow-y-auto rounded-ui border-t border-line bg-paper px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl">
+        <div className="mx-auto mb-2 h-1 w-10 rounded-ui bg-line" aria-hidden />
         {children}
       </div>
     </div>

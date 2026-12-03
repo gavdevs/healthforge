@@ -21,7 +21,7 @@ const sourceLabels: Record<FoodSource, string> = {
   recipe: 'Mealforge recipe',
 };
 const controls =
-  'inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-line px-3 text-sm font-medium hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2';
+  'inline-flex min-h-11 cursor-pointer items-center justify-center rounded-ui border border-line px-3 text-sm font-medium hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2';
 const nutrientRows = 'grid gap-x-5 sm:grid-cols-2';
 
 function amount(value: number, unit: string): string {
@@ -70,7 +70,7 @@ function Carbohydrates({ carbs, basis }: { carbs: CarbDetails; basis: Carbohydra
   return (
     <section
       aria-labelledby="logged-food-carbs"
-      className="rounded-xl border border-line bg-card p-4"
+      className="rounded-ui border border-line bg-card p-4"
     >
       <h3 id="logged-food-carbs" className="font-semibold">
         Carbohydrates
@@ -159,7 +159,7 @@ export function LoggedFoodDialog({
     <dialog
       ref={dialogRef}
       aria-labelledby="logged-food-title"
-      className="fixed inset-0 h-dvh max-h-dvh w-full max-w-none overflow-y-auto overscroll-contain bg-paper text-ink backdrop:bg-black/50 sm:m-auto sm:h-fit sm:max-h-[calc(100dvh-3rem)] sm:max-w-xl sm:rounded-2xl sm:border sm:border-line sm:shadow-xl"
+      className="fixed inset-0 h-dvh max-h-dvh w-full max-w-none overflow-y-auto overscroll-contain bg-paper text-ink backdrop:bg-black/50 sm:m-auto sm:h-fit sm:max-h-[calc(100dvh-3rem)] sm:max-w-xl rounded-ui sm:border sm:border-line sm:shadow-xl"
       onCancel={(event) => {
         event.preventDefault();
         back();

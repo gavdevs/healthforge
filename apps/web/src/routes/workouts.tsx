@@ -424,7 +424,7 @@ function SessionForm({
     <div className="mt-2 space-y-3 border-t border-line/60 pt-3">
       {drafts.map((d, ei) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: the planned position is the stable exercise identity
-        <div key={ei} className="rounded-xl bg-paper p-3">
+        <div key={ei} className="rounded-ui bg-paper p-3">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-sm font-medium">{d.name}</span>
             <span className="text-[0.65rem] text-ink-soft">{targetLine(d.target, display)}</span>
@@ -443,7 +443,7 @@ function SessionForm({
             log with bands
           </label>
           {d.bands && (
-            <div className="mt-1.5 rounded-lg border border-line bg-card p-2">
+            <div className="mt-1.5 rounded-ui border border-line bg-card p-2">
               {equipmentList.length === 0 && (
                 <p className="text-[0.65rem] text-ink-soft">
                   no equipment yet — add bands in the equipment list below the charts
@@ -492,7 +492,7 @@ function SessionForm({
                   max={5000}
                   value={d.rom}
                   onChange={(e) => updateDraft(ei, { rom: e.target.value })}
-                  className="w-20 rounded-lg border border-line bg-card px-2 py-1 text-right font-quant"
+                  className="w-20 rounded-ui border border-line bg-card px-2 py-1 text-right font-quant"
                 />
               </label>
               {d.stack.length > 0 && (parseNum(d.rom) ?? 0) <= 0 && (
@@ -519,7 +519,7 @@ function SessionForm({
                     max={500}
                     value={s.reps}
                     onChange={(e) => updateSet(ei, si, { reps: e.target.value })}
-                    className="w-full rounded-lg border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
+                    className="w-full rounded-ui border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
                   />
                 </label>
                 {/* Band rows don't take a free-weight load. */}
@@ -538,7 +538,7 @@ function SessionForm({
                       onChange={(e) =>
                         updateSet(ei, si, { loadEdit: { value: e.target.value, display } })
                       }
-                      className="w-full rounded-lg border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
+                      className="w-full rounded-ui border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
                     />
                   </label>
                 ) : (
@@ -556,7 +556,7 @@ function SessionForm({
                     step="any"
                     value={s.rpe}
                     onChange={(e) => updateSet(ei, si, { rpe: e.target.value })}
-                    className="w-full rounded-lg border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
+                    className="w-full rounded-ui border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
                   />
                 </label>
               </div>
@@ -576,7 +576,7 @@ function SessionForm({
             value={duration}
             onChange={(e) => setDuration(e.target.value)}
             placeholder="55"
-            className="w-24 rounded-lg border border-line bg-card px-2 py-1.5 text-right font-quant focus:border-pulse focus:outline-none"
+            className="w-24 rounded-ui border border-line bg-card px-2 py-1.5 text-right font-quant focus:border-pulse focus:outline-none"
           />
         </label>
         <input
@@ -584,7 +584,7 @@ function SessionForm({
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           placeholder="notes"
-          className="min-w-32 flex-1 rounded-lg border border-line bg-card px-2 py-1.5 focus:border-pulse focus:outline-none"
+          className="min-w-32 flex-1 rounded-ui border border-line bg-card px-2 py-1.5 focus:border-pulse focus:outline-none"
           aria-label="session notes"
         />
       </div>
@@ -595,7 +595,7 @@ function SessionForm({
         type="button"
         disabled={!filled || log.isPending}
         onClick={save}
-        className="w-full rounded-xl bg-pulse py-2.5 font-medium text-white disabled:opacity-40"
+        className="w-full rounded-ui bg-pulse py-2.5 font-medium text-white disabled:opacity-40"
       >
         {log.isPending ? 'saving…' : session.done ? 'replace this log' : 'log this session'}
       </button>
@@ -646,7 +646,7 @@ function SessionCard({
 }): React.ReactElement {
   return (
     <div
-      className={`rounded-2xl border bg-card p-4 ${
+      className={`rounded-ui border bg-card p-4 ${
         session.isToday ? 'border-pulse' : 'border-line'
       }`}
     >
@@ -658,18 +658,18 @@ function SessionCard({
         <span>
           <span className="font-display font-semibold">{session.title}</span>
           {session.isToday && (
-            <span className="ml-1.5 rounded-full bg-pulse/10 px-1.5 py-0.5 text-[0.6rem] font-semibold uppercase text-pulse-deep">
+            <span className="ml-1.5 rounded-ui bg-pulse/10 px-1.5 py-0.5 text-[0.6rem] font-semibold uppercase text-pulse-deep">
               today
             </span>
           )}
           <span className="ml-2 text-xs text-ink-soft">{fmtDate(session.date)}</span>
         </span>
         {session.done ? (
-          <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[0.6rem] font-semibold uppercase tracking-wide text-emerald-800">
+          <span className="shrink-0 rounded-ui bg-emerald-100 px-2 py-0.5 text-[0.6rem] font-semibold uppercase tracking-wide text-emerald-800">
             ✓ done
           </span>
         ) : session.due ? (
-          <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[0.6rem] font-semibold uppercase tracking-wide text-amber-800">
+          <span className="shrink-0 rounded-ui bg-amber-100 px-2 py-0.5 text-[0.6rem] font-semibold uppercase tracking-wide text-amber-800">
             missed
           </span>
         ) : (
@@ -743,7 +743,7 @@ function WorkoutsPage(): React.ReactElement {
       </p>
 
       {view?.plan != null && (
-        <p className="mt-2 rounded-xl bg-ink-soft/10 p-2 text-xs leading-relaxed text-ink-soft">
+        <p className="mt-2 rounded-ui bg-ink-soft/10 p-2 text-xs leading-relaxed text-ink-soft">
           {prescriptionText(view.plan.rationale, display)}
         </p>
       )}
@@ -752,13 +752,13 @@ function WorkoutsPage(): React.ReactElement {
       <div className="mt-4 space-y-3">
         {active.isLoading && <p className="text-sm text-ink-soft">loading…</p>}
         {view !== undefined && view.plan === null && (
-          <div className="rounded-2xl border border-line bg-card p-6 text-center text-sm text-ink-soft">
+          <div className="rounded-ui border border-line bg-card p-6 text-center text-sm text-ink-soft">
             No active workout plan — Coach pushes the next block after the Sunday review
             (push_workout_plan over MCP).
           </div>
         )}
         {view !== undefined && view.plan !== null && sessions.length === 0 && (
-          <div className="rounded-2xl border border-line bg-card p-6 text-center text-sm text-ink-soft">
+          <div className="rounded-ui border border-line bg-card p-6 text-center text-sm text-ink-soft">
             {view.completion.weekIndex === null
               ? `This block runs ${view.plan.weeks.length} weeks from ${fmtDate(view.plan.startDate)} — no sessions are due yet.`
               : 'No sessions scheduled this week.'}
@@ -786,7 +786,7 @@ function WorkoutsPage(): React.ReactElement {
         tonnage (reps × {massUnit}) over the trailing {stats.data?.window.days ?? 90} days — a set
         counts for every group its exercise lists · {stats.data?.logCount ?? 0} sessions logged
       </p>
-      <div className="mt-2 rounded-2xl border border-line bg-card p-2 pt-4">
+      <div className="mt-2 rounded-ui border border-line bg-card p-2 pt-4">
         {volume.length === 0 || volume.every((v) => v.volumeKg === 0) ? (
           <p className="px-3 py-6 text-center text-sm text-ink-soft">
             No logged sets yet — log a session above and the history starts building.
@@ -813,7 +813,7 @@ function WorkoutsPage(): React.ReactElement {
                   contentStyle={{
                     background: 'var(--card)',
                     border: '1px solid var(--line)',
-                    borderRadius: 12,
+                    borderRadius: 'var(--radius-ui)',
                     fontSize: 12,
                   }}
                   labelStyle={{ color: 'var(--ink-soft)' }}
@@ -846,7 +846,7 @@ function WorkoutsPage(): React.ReactElement {
           <select
             value={pickedName ?? ''}
             onChange={(e) => setPicked(e.target.value)}
-            className="mt-2 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm"
+            className="mt-2 w-full rounded-ui border border-line bg-card px-3 py-2 text-sm"
             aria-label="exercise"
           >
             {exerciseNames.map((name) => {
@@ -864,7 +864,7 @@ function WorkoutsPage(): React.ReactElement {
             })}
           </select>
           {series != null && (
-            <div className="mt-2 rounded-2xl border border-line bg-card p-2 pt-4">
+            <div className="mt-2 rounded-ui border border-line bg-card p-2 pt-4">
               <div className="flex gap-6 px-3">
                 <div>
                   <div className="text-xl font-semibold tabular-nums">
@@ -903,7 +903,7 @@ function WorkoutsPage(): React.ReactElement {
                         contentStyle={{
                           background: 'var(--card)',
                           border: '1px solid var(--line)',
-                          borderRadius: 12,
+                          borderRadius: 'var(--radius-ui)',
                           fontSize: 12,
                         }}
                         labelStyle={{ color: 'var(--ink-soft)' }}
@@ -939,7 +939,7 @@ function WorkoutsPage(): React.ReactElement {
           )}
 
           {bandSeries != null && hasBandVolume && (
-            <div className="mt-2 rounded-2xl border border-line bg-card p-2 pt-4">
+            <div className="mt-2 rounded-ui border border-line bg-card p-2 pt-4">
               <div className="flex items-baseline justify-between gap-2 px-3">
                 <span className="text-sm font-medium">band volume</span>
                 <span className="text-[0.6rem] text-ink-soft">
@@ -956,7 +956,7 @@ function WorkoutsPage(): React.ReactElement {
                       contentStyle={{
                         background: 'var(--card)',
                         border: '1px solid var(--line)',
-                        borderRadius: 12,
+                        borderRadius: 'var(--radius-ui)',
                         fontSize: 12,
                       }}
                       labelStyle={{ color: 'var(--ink-soft)' }}
@@ -988,7 +988,7 @@ function WorkoutsPage(): React.ReactElement {
       <h2 className="mt-6 font-display text-base font-semibold">Recent sessions</h2>
       <ul className="mt-2 space-y-1.5">
         {(logs.data ?? []).map((log) => (
-          <li key={log.id} className="rounded-xl bg-ink-soft/10 p-2 text-xs">
+          <li key={log.id} className="rounded-ui bg-ink-soft/10 p-2 text-xs">
             <div className="flex items-baseline justify-between gap-2">
               <span>
                 <span className="font-medium">{log.sessionTitle}</span>
@@ -1003,7 +1003,7 @@ function WorkoutsPage(): React.ReactElement {
           </li>
         ))}
         {(logs.data ?? []).length === 0 && (
-          <li className="rounded-xl bg-ink-soft/10 p-3 text-center text-xs text-ink-soft">
+          <li className="rounded-ui bg-ink-soft/10 p-3 text-center text-xs text-ink-soft">
             nothing logged yet
           </li>
         )}
@@ -1104,7 +1104,7 @@ function EquipmentSection(): React.ReactElement {
         {items.map((item) => (
           <li
             key={item.id}
-            className="flex items-center justify-between gap-2 rounded-xl bg-ink-soft/10 p-2 text-xs"
+            className="flex items-center justify-between gap-2 rounded-ui bg-ink-soft/10 p-2 text-xs"
           >
             <span>
               <span className="font-medium">{item.label}</span>
@@ -1121,7 +1121,7 @@ function EquipmentSection(): React.ReactElement {
                 <button
                   type="button"
                   onClick={() => startEdit(item)}
-                  className="rounded-lg border border-line px-2 py-0.5 text-[0.65rem] text-ink-soft"
+                  className="rounded-ui border border-line px-2 py-0.5 text-[0.65rem] text-ink-soft"
                 >
                   {editingId === item.id ? 'editing' : 'edit'}
                 </button>
@@ -1139,7 +1139,7 @@ function EquipmentSection(): React.ReactElement {
                     deleteMutation.mutate({ id: item.id });
                   }
                 }}
-                className="rounded-lg border border-line px-2 py-0.5 text-[0.65rem] text-ink-soft"
+                className="rounded-ui border border-line px-2 py-0.5 text-[0.65rem] text-ink-soft"
               >
                 remove
               </button>
@@ -1147,13 +1147,13 @@ function EquipmentSection(): React.ReactElement {
           </li>
         ))}
         {items.length === 0 && (
-          <li className="rounded-xl bg-ink-soft/10 p-3 text-center text-xs text-ink-soft">
+          <li className="rounded-ui bg-ink-soft/10 p-3 text-center text-xs text-ink-soft">
             no equipment yet — a band needs its printed kg range and lengths
           </li>
         )}
       </ul>
 
-      <div className="mt-2 rounded-2xl border border-line bg-card p-3">
+      <div className="mt-2 rounded-ui border border-line bg-card p-3">
         <p className="text-[0.65rem] font-medium">
           {editingId !== null
             ? 'edit this band — logged volumes keep their snapshots'
@@ -1165,7 +1165,7 @@ function EquipmentSection(): React.ReactElement {
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder="label"
-            className="min-w-28 flex-1 rounded-lg border border-line bg-card px-2 py-1"
+            className="min-w-28 flex-1 rounded-ui border border-line bg-card px-2 py-1"
           />
           <label className="flex items-center gap-1">
             <span className="text-[0.6rem] text-ink-soft">min kg</span>
@@ -1176,7 +1176,7 @@ function EquipmentSection(): React.ReactElement {
               min={0}
               value={minKg}
               onChange={(e) => setMinKg(e.target.value)}
-              className="w-16 rounded-lg border border-line bg-card px-2 py-1 text-right font-quant"
+              className="w-16 rounded-ui border border-line bg-card px-2 py-1 text-right font-quant"
             />
           </label>
           <label className="flex items-center gap-1">
@@ -1188,7 +1188,7 @@ function EquipmentSection(): React.ReactElement {
               min={0}
               value={maxKg}
               onChange={(e) => setMaxKg(e.target.value)}
-              className="w-16 rounded-lg border border-line bg-card px-2 py-1 text-right font-quant"
+              className="w-16 rounded-ui border border-line bg-card px-2 py-1 text-right font-quant"
             />
           </label>
         </div>
@@ -1201,7 +1201,7 @@ function EquipmentSection(): React.ReactElement {
               min={1}
               value={restMm}
               onChange={(e) => setRestMm(e.target.value)}
-              className="w-20 rounded-lg border border-line bg-card px-2 py-1 text-right font-quant"
+              className="w-20 rounded-ui border border-line bg-card px-2 py-1 text-right font-quant"
             />
           </label>
           <label className="flex items-center gap-1">
@@ -1212,7 +1212,7 @@ function EquipmentSection(): React.ReactElement {
               min={1}
               value={maxMm}
               onChange={(e) => setMaxMm(e.target.value)}
-              className="w-20 rounded-lg border border-line bg-card px-2 py-1 text-right font-quant"
+              className="w-20 rounded-ui border border-line bg-card px-2 py-1 text-right font-quant"
             />
           </label>
           <button
@@ -1224,7 +1224,7 @@ function EquipmentSection(): React.ReactElement {
               updateMutation.isPending
             }
             onClick={submit}
-            className="rounded-lg bg-pulse px-3 py-1.5 font-medium text-white disabled:opacity-40"
+            className="rounded-ui bg-pulse px-3 py-1.5 font-medium text-white disabled:opacity-40"
           >
             {editingId !== null ? 'save correction' : 'add'}
           </button>
@@ -1239,7 +1239,7 @@ function EquipmentSection(): React.ReactElement {
                 setRestMm('');
                 setMaxMm('');
               }}
-              className="rounded-lg border border-line px-3 py-1.5 text-xs text-ink-soft"
+              className="rounded-ui border border-line px-3 py-1.5 text-xs text-ink-soft"
             >
               cancel
             </button>

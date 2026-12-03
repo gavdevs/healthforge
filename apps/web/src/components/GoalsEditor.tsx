@@ -46,7 +46,7 @@ export function GoalsEditor({
       ].map((f) => (
         <label
           key={f.label}
-          className="flex items-center gap-2 rounded-xl border border-line bg-card px-3 py-2"
+          className="flex items-center gap-2 rounded-ui border border-line bg-card px-3 py-2"
         >
           <span className="w-16 shrink-0 text-xs font-medium text-ink-soft">{f.label}</span>
           <input
@@ -73,7 +73,7 @@ export function GoalsEditor({
             fatG: num(fat, 0),
           })
         }
-        className="rounded-xl bg-pulse px-4 py-3 font-medium text-white disabled:opacity-40"
+        className="rounded-ui bg-pulse px-4 py-3 font-medium text-white disabled:opacity-40"
       >
         {setGoals.isPending ? 'saving…' : 'Save goals'}
       </button>

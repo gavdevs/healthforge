@@ -108,7 +108,7 @@ function ChefRecipes({
       <h2 className="font-display text-base font-semibold">Chef recipes</h2>
       {chef.isFetching && <p className="mt-2 text-xs text-ink-soft">asking mealforge…</p>}
       {chef.isError && (
-        <p className="mt-2 rounded-xl border border-ember/40 bg-ember-soft px-3 py-2 text-xs text-ember">
+        <p className="mt-2 rounded-ui border border-ember/40 bg-ember-soft px-3 py-2 text-xs text-ember">
           mealforge did not answer — {chef.error.message}
         </p>
       )}
@@ -141,7 +141,7 @@ function ChefRecipeRow({
   pending: boolean;
 }): React.ReactElement {
   return (
-    <li className="flex items-center gap-3 rounded-xl border border-line bg-card px-3 py-2.5">
+    <li className="flex items-center gap-3 rounded-ui border border-line bg-card px-3 py-2.5">
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">
           {recipe.title}
@@ -155,7 +155,7 @@ function ChefRecipeRow({
         type="button"
         onClick={onImport}
         disabled={pending}
-        className="shrink-0 rounded-full bg-pulse px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40"
+        className="shrink-0 rounded-ui bg-pulse px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40"
       >
         {pending ? 'importing…' : 'import'}
       </button>
@@ -187,7 +187,7 @@ function MirrorList({
             <button
               type="button"
               onClick={() => onOpenMapping(recipe.id)}
-              className="flex w-full items-center gap-3 rounded-xl border border-line bg-card px-3 py-2.5 text-left active:bg-pulse/5"
+              className="flex w-full items-center gap-3 rounded-ui border border-line bg-card px-3 py-2.5 text-left active:bg-pulse/5"
             >
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{recipe.title}</p>
@@ -198,7 +198,7 @@ function MirrorList({
                 </p>
               </div>
               <span
-                className={`shrink-0 rounded border px-1.5 py-px text-[0.6rem] font-semibold tracking-wide ${
+                className={`shrink-0 rounded-ui border px-1.5 py-px text-[0.6rem] font-semibold tracking-wide ${
                   recipe.matchState === 'mapped'
                     ? 'bg-check/15 text-ink-soft border-line'
                     : 'bg-ember-soft text-ember border-ember/40'
@@ -445,7 +445,7 @@ function RecipeMappingSheet({
               </p>
             </div>
             <span
-              className={`rounded border px-1.5 py-px text-[0.6rem] font-semibold tracking-wide ${
+              className={`rounded-ui border px-1.5 py-px text-[0.6rem] font-semibold tracking-wide ${
                 recipe.matchState === 'mapped'
                   ? 'bg-check/15 text-ink-soft border-line'
                   : 'bg-ember-soft text-ember border-ember/40'
@@ -457,7 +457,7 @@ function RecipeMappingSheet({
         )}
 
         {/* the one-time cooked pot weight — the per-cooked-gram basis (§8.3) */}
-        <div className="rounded-xl border border-line bg-card px-3 py-2.5">
+        <div className="rounded-ui border border-line bg-card px-3 py-2.5">
           <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
             cooked pot weight (optional, once)
           </p>
@@ -473,14 +473,14 @@ function RecipeMappingSheet({
               }
               value={cookedWeightInput}
               onChange={(e) => setCookedWeightInput(e.target.value)}
-              className="w-36 rounded-xl border border-line bg-paper px-3 py-2 text-sm focus:border-pulse focus:outline-none"
+              className="w-36 rounded-ui border border-line bg-paper px-3 py-2 text-sm focus:border-pulse focus:outline-none"
             />
             <span className="text-xs text-ink-soft">g cooked</span>
             <button
               type="button"
               onClick={saveCookedWeight}
               disabled={setCookedWeight.isPending}
-              className="rounded-full border border-line px-3 py-1.5 text-xs text-ink-soft disabled:opacity-40"
+              className="rounded-ui border border-line px-3 py-1.5 text-xs text-ink-soft disabled:opacity-40"
             >
               {setCookedWeight.isPending ? 'saving…' : 'save weight'}
             </button>
@@ -537,7 +537,7 @@ function RecipeMappingSheet({
           type="button"
           onClick={save}
           disabled={saveMap.isPending || rows === null}
-          className="rounded-full bg-pulse px-4 py-2.5 text-sm font-medium text-white disabled:opacity-40"
+          className="rounded-ui bg-pulse px-4 py-2.5 text-sm font-medium text-white disabled:opacity-40"
         >
           {saveMap.isPending
             ? 'saving…'
@@ -660,11 +660,11 @@ function MapRow({
   if (state === undefined) return <li className="text-xs text-ink-soft">…</li>;
 
   return (
-    <div className="rounded-xl border border-line bg-card px-3 py-2.5">
+    <div className="rounded-ui border border-line bg-card px-3 py-2.5">
       <div className="flex items-center justify-between gap-2">
         <p className="min-w-0 truncate text-sm font-medium">{row.ingredientText}</p>
         {state.suggested && (
-          <span className="shrink-0 rounded border border-line bg-paper px-1.5 py-px text-[0.6rem] font-semibold tracking-wide text-ink-soft">
+          <span className="shrink-0 rounded-ui border border-line bg-paper px-1.5 py-px text-[0.6rem] font-semibold tracking-wide text-ink-soft">
             SUGGESTED
           </span>
         )}
@@ -704,7 +704,7 @@ function MapRow({
             >
               {state.liveSuggestion.name}
             </button>
-            <span className="shrink-0 rounded border border-dashed border-pulse/40 px-1.5 py-px text-[0.6rem] font-semibold tracking-wide text-pulse-deep">
+            <span className="shrink-0 rounded-ui border border-dashed border-pulse/40 px-1.5 py-px text-[0.6rem] font-semibold tracking-wide text-pulse-deep">
               {SOURCE_TAGS[state.liveSuggestion.source]} · TAP
             </span>
             <button
@@ -720,7 +720,7 @@ function MapRow({
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="flex-1 rounded-xl border border-dashed border-line px-3 py-2 text-left text-xs text-ink-soft"
+            className="flex-1 rounded-ui border border-dashed border-line px-3 py-2 text-left text-xs text-ink-soft"
           >
             pick a food…
           </button>
@@ -735,7 +735,7 @@ function MapRow({
             const raw = e.target.value.trim();
             onGrams(raw.length === 0 ? null : Number(raw));
           }}
-          className="w-24 rounded-xl border border-line bg-paper px-2.5 py-2 text-right text-sm focus:border-pulse focus:outline-none"
+          className="w-24 rounded-ui border border-line bg-paper px-2.5 py-2 text-right text-sm focus:border-pulse focus:outline-none"
           aria-label={`Grams for ${row.ingredientText}`}
         />
       </div>
@@ -748,7 +748,7 @@ function MapRow({
               key={`${p.name}:${p.grams}`}
               type="button"
               onClick={() => onPortion(p)}
-              className={`rounded-full border px-2 py-0.5 text-[0.7rem] ${
+              className={`rounded-ui border px-2 py-0.5 text-[0.7rem] ${
                 p.name === portionName
                   ? 'border-pulse bg-pulse/10 text-pulse-deep'
                   : 'border-line bg-paper text-ink-soft'
@@ -776,7 +776,7 @@ function MapRow({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="search your foods and the live sources…"
-            className="w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm focus:border-pulse focus:outline-none"
+            className="w-full rounded-ui border border-line bg-paper px-3 py-2 text-sm focus:border-pulse focus:outline-none"
           />
           {local.data?.results.slice(0, 6).map((food) => (
             <button
@@ -791,7 +791,7 @@ function MapRow({
                 });
                 setSearchOpen(false);
               }}
-              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left active:bg-pulse/5"
+              className="flex items-center gap-2 rounded-ui px-2 py-1.5 text-left active:bg-pulse/5"
             >
               <span className="min-w-0 flex-1 truncate text-xs font-medium">{food.name}</span>
               <ProvenanceBadge provenance={food.provenance} nutrientCount={food.nutrientCount} />
@@ -807,10 +807,10 @@ function MapRow({
               type="button"
               onClick={() => pickLive(food)}
               disabled={select.isPending}
-              className="flex items-center gap-2 rounded-lg border border-dashed border-line px-2 py-1.5 text-left active:bg-pulse/5 disabled:opacity-40"
+              className="flex items-center gap-2 rounded-ui border border-dashed border-line px-2 py-1.5 text-left active:bg-pulse/5 disabled:opacity-40"
             >
               <span className="min-w-0 flex-1 truncate text-xs font-medium">{food.name}</span>
-              <span className="shrink-0 rounded border border-line bg-paper px-1.5 py-px text-[0.55rem] font-semibold tracking-wide text-ink-soft uppercase">
+              <span className="shrink-0 rounded-ui border border-line bg-paper px-1.5 py-px text-[0.55rem] font-semibold tracking-wide text-ink-soft uppercase">
                 {SOURCE_TAGS[food.source]}
               </span>
               <ProvenanceBadge provenance={food.provenance} nutrientCount={food.nutrientCount} />
@@ -823,7 +823,7 @@ function MapRow({
           {select.isPending && <p className="px-1 text-xs text-ink-soft">caching the food…</p>}
           {pickError && <p className="px-1 text-xs text-rose">{pickError}</p>}
           {alternatives.length > 0 && (
-            <div className="flex flex-col gap-1 rounded-lg border border-dashed border-line bg-card px-2 py-1.5">
+            <div className="flex flex-col gap-1 rounded-ui border border-dashed border-line bg-card px-2 py-1.5">
               <p className="text-[0.7rem] text-ink-soft">
                 cached from another source — tap to map it (nothing is swapped for you)
               </p>
@@ -842,9 +842,9 @@ function MapRow({
                     });
                     setSearchOpen(false);
                   }}
-                  className="flex items-center gap-2 rounded-lg px-1.5 py-1 text-left active:bg-pulse/5"
+                  className="flex items-center gap-2 rounded-ui px-1.5 py-1 text-left active:bg-pulse/5"
                 >
-                  <span className="shrink-0 rounded border border-line bg-paper px-1.5 py-px text-[0.55rem] font-semibold tracking-wide text-ink-soft uppercase">
+                  <span className="shrink-0 rounded-ui border border-line bg-paper px-1.5 py-px text-[0.55rem] font-semibold tracking-wide text-ink-soft uppercase">
                     {alt.source}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-xs font-medium">{alt.name}</span>
@@ -890,7 +890,7 @@ function NutritionPanel({
   const fmt = (v: number | null | undefined): string =>
     v === null || v === undefined ? '—' : `${Math.round(v)}`;
   return (
-    <div className="rounded-xl border border-line bg-card px-3 py-2.5">
+    <div className="rounded-ui border border-line bg-card px-3 py-2.5">
       <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
         computed from the mapped foods
         {partial ? ' (partial — map every line for the real numbers)' : ''}
