@@ -50,7 +50,7 @@ export function EntryEditor({
       </div>
 
       {!isQuick && (
-        <label className="flex items-center gap-2 rounded-xl border border-line bg-card px-3 py-2">
+        <label className="flex items-center gap-2 rounded-ui border border-line bg-card px-3 py-2">
           <span className="w-16 shrink-0 text-xs font-medium text-ink-soft">grams</span>
           <input
             type="number"
@@ -75,7 +75,7 @@ export function EntryEditor({
               type="button"
               aria-pressed={m === entry.mealType}
               onClick={() => update.mutate({ id: entry.id, mealType: m })}
-              className={`rounded-full border px-3 py-1.5 text-xs ${
+              className={`rounded-ui border px-3 py-1.5 text-xs ${
                 m === entry.mealType
                   ? 'border-pulse bg-pulse/10 text-pulse-deep'
                   : 'border-line bg-card text-ink-soft'
@@ -114,7 +114,7 @@ export function EntryEditor({
                 quantity: { kind: 'grams', grams: Number(gramsText) },
               })
             }
-            className="flex-1 rounded-xl bg-pulse px-4 py-3 font-medium text-white disabled:opacity-40"
+            className="flex-1 rounded-ui bg-pulse px-4 py-3 font-medium text-white disabled:opacity-40"
           >
             Update grams
           </button>
@@ -122,7 +122,7 @@ export function EntryEditor({
         <button
           type="button"
           onClick={() => remove.mutate({ id: entry.id }, { onSuccess: onDeleted })}
-          className="rounded-xl border border-rose/50 px-4 py-3 font-medium text-rose disabled:opacity-40"
+          className="rounded-ui border border-rose/50 px-4 py-3 font-medium text-rose disabled:opacity-40"
         >
           Delete
         </button>

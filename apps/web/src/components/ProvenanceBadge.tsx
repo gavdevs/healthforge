@@ -37,7 +37,7 @@ export function ProvenanceBadge({
   return (
     <span className="inline-flex shrink-0 items-center gap-1">
       <span
-        className={`rounded border px-1.5 py-px text-[0.6rem] font-semibold tracking-wide ${style.className}`}
+        className={`rounded-ui border px-1.5 py-px text-[0.6rem] font-semibold tracking-wide ${style.className}`}
       >
         {style.label}
       </span>

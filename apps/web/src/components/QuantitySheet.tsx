@@ -115,7 +115,7 @@ export function QuantitySheet({
               setPortionIndex(null);
               setGramsText(e.target.value);
             }}
-            className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2.5 font-quant text-lg focus:border-pulse focus:outline-none disabled:opacity-50"
+            className="mt-1 w-full rounded-ui border border-line bg-card px-3 py-2.5 font-quant text-lg focus:border-pulse focus:outline-none disabled:opacity-50"
           />
         </label>
       </div>
@@ -129,7 +129,7 @@ export function QuantitySheet({
                 key={p.name}
                 type="button"
                 onClick={() => setPortionIndex(i === portionIndex ? null : i)}
-                className={`rounded-full border px-3 py-1.5 text-xs ${
+                className={`rounded-ui border px-3 py-1.5 text-xs ${
                   i === portionIndex
                     ? 'border-pulse bg-pulse/10 text-pulse-deep'
                     : 'border-line bg-card text-ink-soft'
@@ -142,7 +142,7 @@ export function QuantitySheet({
         </div>
       )}
 
-      <div className="rounded-xl border border-line bg-paper p-3">
+      <div className="rounded-ui border border-line bg-paper p-3">
         <div className="flex items-baseline justify-between">
           <span className="text-xs text-ink-soft">
             {portion
@@ -176,7 +176,7 @@ export function QuantitySheet({
           if (portion === null && !(grams > 0)) return;
           logFood.mutate({ date, mealType: mealType as 'breakfast', foodId: food.id, quantity });
         }}
-        className="rounded-xl bg-pulse px-4 py-3 font-medium text-white disabled:opacity-40"
+        className="rounded-ui bg-pulse px-4 py-3 font-medium text-white disabled:opacity-40"
       >
         {logFood.isPending ? 'logging…' : `Log to ${mealType}`}
       </button>

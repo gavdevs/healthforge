@@ -30,7 +30,7 @@ function FlagList({ flags }: { flags: Flag[] }): React.ReactElement {
   return (
     <ul className="space-y-1.5">
       {flags.map((flag) => (
-        <li key={flag.code} className="rounded-xl bg-ink-soft/10 p-2 text-xs leading-relaxed">
+        <li key={flag.code} className="rounded-ui bg-ink-soft/10 p-2 text-xs leading-relaxed">
           <span className="font-semibold text-pulse-deep">{flag.code}</span>
           <span className="text-ink-soft"> — {flag.detail}</span>
         </li>
@@ -88,7 +88,7 @@ function CheckInPage(): React.ReactElement {
       {s !== undefined && (
         <div className="mt-4 space-y-4">
           {/* adherence */}
-          <section className="rounded-2xl border border-line bg-card p-4">
+          <section className="rounded-ui border border-line bg-card p-4">
             <h2 className="font-display text-base font-semibold">Adherence · last 7 days</h2>
             <table className="mt-2 w-full text-xs">
               <thead>
@@ -131,7 +131,7 @@ function CheckInPage(): React.ReactElement {
           </section>
 
           {/* weight */}
-          <section className="rounded-2xl border border-line bg-card p-4">
+          <section className="rounded-ui border border-line bg-card p-4">
             <h2 className="font-display text-base font-semibold">Weight trend</h2>
             <div className="mt-2 flex gap-6">
               <div>
@@ -155,7 +155,7 @@ function CheckInPage(): React.ReactElement {
 
           {/* workouts (P3): the same completion Coach reads in the summary */}
           {s.workouts !== undefined && (
-            <section className="rounded-2xl border border-line bg-card p-4">
+            <section className="rounded-ui border border-line bg-card p-4">
               <h2 className="font-display text-base font-semibold">Workouts</h2>
               <div className="mt-2 flex gap-6">
                 <div>
@@ -177,7 +177,7 @@ function CheckInPage(): React.ReactElement {
 
           {/* water (P6): the same roll-up Coach reads in the summary */}
           {s.water !== undefined && (
-            <section className="rounded-2xl border border-line bg-card p-4">
+            <section className="rounded-ui border border-line bg-card p-4">
               <h2 className="font-display text-base font-semibold">Water</h2>
               <div className="mt-2 flex items-baseline gap-3">
                 <div>
@@ -198,7 +198,7 @@ function CheckInPage(): React.ReactElement {
                   return (
                     <div key={d.date} className="flex-1" title={`${d.date}: ${d.ml} ml`}>
                       <div
-                        className={`rounded-t ${d.ml >= s.water.goalMl ? 'bg-pulse' : 'bg-pulse/50'}`}
+                        className={`water-history-mark ${d.ml >= s.water.goalMl ? 'bg-pulse' : 'bg-pulse/50'}`}
                         style={{ height: `${Math.max(2, (d.ml / max) * 32)}px` }}
                         aria-hidden
                       />
@@ -212,7 +212,7 @@ function CheckInPage(): React.ReactElement {
 
           {/* fasting (P6): the week's windows */}
           {s.fasting !== undefined && (
-            <section className="rounded-2xl border border-line bg-card p-4">
+            <section className="rounded-ui border border-line bg-card p-4">
               <h2 className="font-display text-base font-semibold">Fasting</h2>
               {s.fasting.fasts.length === 0 ? (
                 <p className="mt-2 text-xs text-ink-soft">no fasts this week.</p>
@@ -232,7 +232,7 @@ function CheckInPage(): React.ReactElement {
                     return (
                       <li
                         key={fast.id}
-                        className="flex items-center justify-between gap-2 rounded-xl bg-ink-soft/10 p-2 text-xs"
+                        className="flex items-center justify-between gap-2 rounded-ui bg-ink-soft/10 p-2 text-xs"
                       >
                         <span>
                           <span className="font-medium">
@@ -267,7 +267,7 @@ function CheckInPage(): React.ReactElement {
           )}
 
           {/* expenditure */}
-          <section className="rounded-2xl border border-line bg-card p-4">
+          <section className="rounded-ui border border-line bg-card p-4">
             <h2 className="font-display text-base font-semibold">Expenditure estimate</h2>
             {exp?.kcalPerDay !== null && exp?.kcalPerDay !== undefined ? (
               <>
@@ -305,30 +305,30 @@ function CheckInPage(): React.ReactElement {
           </section>
 
           {/* suggested targets */}
-          <section className="rounded-2xl border border-line bg-card p-4">
+          <section className="rounded-ui border border-line bg-card p-4">
             <h2 className="font-display text-base font-semibold">Suggested targets</h2>
             {suggested?.reason === 'ok' && suggested.targets !== null ? (
               <>
                 <div className="mt-2 grid grid-cols-4 gap-2 text-center">
-                  <div className="rounded-xl bg-ink-soft/10 p-2">
+                  <div className="rounded-ui bg-ink-soft/10 p-2">
                     <div className="text-base font-semibold tabular-nums">
                       {Math.round(suggested.targets.kcal)}
                     </div>
                     <div className="text-[0.6rem] text-ink-soft">kcal</div>
                   </div>
-                  <div className="rounded-xl bg-ink-soft/10 p-2">
+                  <div className="rounded-ui bg-ink-soft/10 p-2">
                     <div className="text-base font-semibold tabular-nums">
                       {Math.round(suggested.targets.proteinG)}
                     </div>
                     <div className="text-[0.6rem] text-ink-soft">protein</div>
                   </div>
-                  <div className="rounded-xl bg-ink-soft/10 p-2">
+                  <div className="rounded-ui bg-ink-soft/10 p-2">
                     <div className="text-base font-semibold tabular-nums">
                       {Math.round(suggested.targets.carbsG)}
                     </div>
                     <div className="text-[0.6rem] text-ink-soft">carbs</div>
                   </div>
-                  <div className="rounded-xl bg-ink-soft/10 p-2">
+                  <div className="rounded-ui bg-ink-soft/10 p-2">
                     <div className="text-base font-semibold tabular-nums">
                       {Math.round(suggested.targets.fatG)}
                     </div>
@@ -342,7 +342,7 @@ function CheckInPage(): React.ReactElement {
                 </p>
               </>
             ) : (
-              <p className="mt-2 rounded-xl bg-amber-50 p-2.5 text-xs text-amber-800">
+              <p className="mt-2 rounded-ui bg-amber-50 p-2.5 text-xs text-amber-800">
                 insufficient data — the engine declines to invent a number.{' '}
                 {suggested?.reason === 'insufficient_weight_data'
                   ? 'Weigh in more consistently first.'
@@ -357,7 +357,7 @@ function CheckInPage(): React.ReactElement {
           </section>
 
           {/* time-off windows */}
-          <section className="rounded-2xl border border-line bg-card p-4">
+          <section className="rounded-ui border border-line bg-card p-4">
             <h2 className="font-display text-base font-semibold">Time-off windows</h2>
             <p className="mt-1 text-xs text-ink-soft">
               vacation or illness — excluded from the engine's averages, flagged instead of dragging
@@ -367,7 +367,7 @@ function CheckInPage(): React.ReactElement {
               {(timeOff.data ?? []).map((w) => (
                 <li
                   key={w.id}
-                  className="flex items-center justify-between gap-2 rounded-xl bg-ink-soft/10 p-2 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-ui bg-ink-soft/10 p-2 text-xs"
                 >
                   <span>
                     <span className="font-medium">{w.label}</span>
@@ -379,7 +379,7 @@ function CheckInPage(): React.ReactElement {
                   <button
                     type="button"
                     onClick={() => removeWindow.mutate({ id: w.id })}
-                    className="rounded-lg px-2 py-1 text-ink-soft hover:text-pulse-deep"
+                    className="rounded-ui px-2 py-1 text-ink-soft hover:text-pulse-deep"
                   >
                     remove
                   </button>
@@ -402,14 +402,14 @@ function CheckInPage(): React.ReactElement {
                 type="date"
                 value={draft.startDate}
                 onChange={(e) => setDraft({ ...draft, startDate: e.target.value })}
-                className="rounded-lg border border-line bg-card px-2 py-1.5"
+                className="rounded-ui border border-line bg-card px-2 py-1.5"
                 aria-label="from"
               />
               <input
                 type="date"
                 value={draft.endDate}
                 onChange={(e) => setDraft({ ...draft, endDate: e.target.value })}
-                className="rounded-lg border border-line bg-card px-2 py-1.5"
+                className="rounded-ui border border-line bg-card px-2 py-1.5"
                 aria-label="to"
               />
               <input
@@ -417,13 +417,13 @@ function CheckInPage(): React.ReactElement {
                 value={draft.label}
                 onChange={(e) => setDraft({ ...draft, label: e.target.value })}
                 placeholder="label (e.g. Vacation)"
-                className="min-w-32 flex-1 rounded-lg border border-line bg-card px-2 py-1.5"
+                className="min-w-32 flex-1 rounded-ui border border-line bg-card px-2 py-1.5"
                 aria-label="label"
               />
               <button
                 type="submit"
                 disabled={addWindow.isPending || draft.startDate === '' || draft.endDate === ''}
-                className="rounded-lg bg-pulse-deep px-3 py-1.5 font-medium text-white disabled:opacity-50"
+                className="rounded-ui bg-pulse-deep px-3 py-1.5 font-medium text-white disabled:opacity-50"
               >
                 add
               </button>

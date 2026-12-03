@@ -260,7 +260,7 @@ function ProgressPage(): React.ReactElement {
       </p>
 
       {/* weigh-in */}
-      <div className="mt-4 rounded-2xl border border-line bg-card p-4">
+      <div className="mt-4 rounded-ui border border-line bg-card p-4">
         <div className="flex items-baseline justify-between">
           <span className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
             today's weigh-in
@@ -276,7 +276,7 @@ function ProgressPage(): React.ReactElement {
                 onClick={() => {
                   if (d !== display) setDisplay.mutate({ display: d });
                 }}
-                className={`rounded-full border px-2.5 py-0.5 ${
+                className={`rounded-ui border px-2.5 py-0.5 ${
                   display === d
                     ? 'border-pulse bg-pulse/10 text-pulse-deep'
                     : 'border-line text-ink-soft'
@@ -327,7 +327,7 @@ function ProgressPage(): React.ReactElement {
                   value === '' && !validity.badInput ? null : { text: value, unit: draftUnit },
                 );
               }}
-              className="w-full rounded-xl border border-line bg-paper py-2.5 pr-10 pl-3 text-right font-quant text-lg focus:border-pulse focus:outline-none"
+              className="w-full rounded-ui border border-line bg-paper py-2.5 pr-10 pl-3 text-right font-quant text-lg focus:border-pulse focus:outline-none"
             />
             <span
               aria-hidden
@@ -353,7 +353,7 @@ function ProgressPage(): React.ReactElement {
             onClick={() => {
               if (weightKg !== null) logWeight.mutate({ date: todayLocal(), kg: weightKg });
             }}
-            className="shrink-0 rounded-xl bg-pulse px-4 font-medium text-white disabled:opacity-40"
+            className="shrink-0 rounded-ui bg-pulse px-4 font-medium text-white disabled:opacity-40"
           >
             {logWeight.isPending ? '…' : 'Log'}
           </button>
@@ -374,14 +374,14 @@ function ProgressPage(): React.ReactElement {
 
       {/* readouts */}
       <div className="mt-3 grid grid-cols-2 gap-3">
-        <div className="rounded-2xl border border-line bg-card p-4">
+        <div className="rounded-ui border border-line bg-card p-4">
           <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">trend now</p>
           <p className="mt-1 font-quant text-2xl font-semibold">
             {latestTrend != null ? formatNumber(latestTrend, 1) : '—'}
             <span className="ml-1 text-sm font-normal text-ink-soft">{unit}</span>
           </p>
         </div>
-        <div className="rounded-2xl border border-line bg-card p-4">
+        <div className="rounded-ui border border-line bg-card p-4">
           <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">rate</p>
           <p
             className={`mt-1 font-quant text-2xl font-semibold ${
@@ -399,7 +399,7 @@ function ProgressPage(): React.ReactElement {
       </div>
 
       {/* raw vs trend */}
-      <div className="mt-3 rounded-2xl border border-line bg-card p-2 pt-4">
+      <div className="mt-3 rounded-ui border border-line bg-card p-2 pt-4">
         {unit === undefined ? null : points.length === 0 ? (
           <p className="px-3 py-6 text-center text-sm text-ink-soft">
             No weigh-ins yet — log one above and the trend starts building.
@@ -425,7 +425,7 @@ function ProgressPage(): React.ReactElement {
                   contentStyle={{
                     background: 'var(--card)',
                     border: '1px solid var(--line)',
-                    borderRadius: 12,
+                    borderRadius: 'var(--radius-ui)',
                     fontSize: 12,
                   }}
                   labelStyle={{ color: 'var(--ink-soft)' }}
@@ -464,7 +464,7 @@ function ProgressPage(): React.ReactElement {
       </div>
 
       {/* new progress entry */}
-      <div className="mt-5 rounded-2xl border border-line bg-card p-4">
+      <div className="mt-5 rounded-ui border border-line bg-card p-4">
         <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
           new progress entry
         </p>
@@ -473,26 +473,26 @@ function ProgressPage(): React.ReactElement {
             type="date"
             value={entryDate}
             onChange={(e) => setEntryDate(e.target.value)}
-            className="rounded-xl border border-line bg-paper px-3 py-2 text-sm"
+            className="rounded-ui border border-line bg-paper px-3 py-2 text-sm"
           />
           <input
             type="text"
             placeholder="notes (optional) — morning light, empty stomach…"
             value={notesText}
             onChange={(e) => setNotesText(e.target.value)}
-            className="min-w-40 flex-1 rounded-xl border border-line bg-paper px-3 py-2 text-sm focus:border-pulse focus:outline-none"
+            className="min-w-40 flex-1 rounded-ui border border-line bg-paper px-3 py-2 text-sm focus:border-pulse focus:outline-none"
           />
         </div>
         <div className="mt-2 grid grid-cols-3 gap-2">
           {(['front', 'side', 'back'] as const).map((pose) => (
             <label
               key={pose}
-              className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-dashed p-3 text-center text-xs ${
+              className={`flex cursor-pointer flex-col items-center gap-1 rounded-ui border border-dashed p-3 text-center text-xs ${
                 pickedFiles[pose] ? 'border-pulse bg-pulse/5' : 'border-line'
               }`}
             >
               <span
-                className={`rounded-full px-2 py-0.5 font-semibold uppercase ${POSE_COLORS[pose]}`}
+                className={`rounded-ui px-2 py-0.5 font-semibold uppercase ${POSE_COLORS[pose]}`}
               >
                 {pose}
               </span>
@@ -520,7 +520,7 @@ function ProgressPage(): React.ReactElement {
           onClick={() => {
             void submitPhotos();
           }}
-          className="mt-2 w-full rounded-xl bg-pulse px-4 py-2 font-medium text-white disabled:opacity-40"
+          className="mt-2 w-full rounded-ui bg-pulse px-4 py-2 font-medium text-white disabled:opacity-40"
         >
           {uploadBusy ? 'storing…' : 'Save entry'}
         </button>
@@ -540,7 +540,7 @@ function ProgressPage(): React.ReactElement {
       </div>
 
       {/* tape metric editor */}
-      <div className="mt-3 rounded-2xl border border-line bg-card p-4">
+      <div className="mt-3 rounded-ui border border-line bg-card p-4">
         <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
           tape metric for this date
         </p>
@@ -548,7 +548,7 @@ function ProgressPage(): React.ReactElement {
           <select
             value={metricDraft.metric}
             onChange={(e) => setMetricDraft((d) => ({ ...d, metric: e.target.value }))}
-            className="rounded-xl border border-line bg-paper px-3 py-2 text-sm"
+            className="rounded-ui border border-line bg-paper px-3 py-2 text-sm"
           >
             {BODY_METRICS.map((m) => (
               <option key={m.key} value={m.key}>
@@ -564,7 +564,7 @@ function ProgressPage(): React.ReactElement {
             placeholder={metricDraft.metric === 'bodyFatPct' ? '18.2' : '96.5'}
             value={metricDraft.value}
             onChange={(e) => setMetricDraft((d) => ({ ...d, value: e.target.value }))}
-            className="w-28 rounded-xl border border-line bg-paper px-3 py-2 text-right text-sm focus:border-pulse focus:outline-none"
+            className="w-28 rounded-ui border border-line bg-paper px-3 py-2 text-right text-sm focus:border-pulse focus:outline-none"
           />
           <button
             type="button"
@@ -580,7 +580,7 @@ function ProgressPage(): React.ReactElement {
                 value: Number(metricDraft.value),
               });
             }}
-            className="rounded-xl bg-pulse px-4 py-2 font-medium text-white disabled:opacity-40"
+            className="rounded-ui bg-pulse px-4 py-2 font-medium text-white disabled:opacity-40"
           >
             {setMetric.isPending ? '…' : 'Save metric'}
           </button>
@@ -592,7 +592,7 @@ function ProgressPage(): React.ReactElement {
       <h2 className="mt-6 font-display text-lg font-semibold">Photo timeline</h2>
       {entries.isLoading && <p className="mt-2 text-sm text-ink-soft">loading…</p>}
       {list.length === 0 && !entries.isLoading && (
-        <p className="mt-2 rounded-2xl border border-line bg-card p-6 text-center text-sm text-ink-soft">
+        <p className="mt-2 rounded-ui border border-line bg-card p-6 text-center text-sm text-ink-soft">
           No progress entries yet — upload front/side/back above and they land here, newest first.
         </p>
       )}
@@ -621,16 +621,16 @@ function ProgressPage(): React.ReactElement {
       {/* the compare view */}
       <h2 className="mt-6 font-display text-lg font-semibold">Compare two dates</h2>
       {dates.length < 2 ? (
-        <p className="mt-2 rounded-2xl border border-line bg-card p-6 text-center text-sm text-ink-soft">
+        <p className="mt-2 rounded-ui border border-line bg-card p-6 text-center text-sm text-ink-soft">
           Two dated entries unlock the side-by-side compare.
         </p>
       ) : (
-        <div className="mt-3 rounded-2xl border border-line bg-card p-4">
+        <div className="mt-3 rounded-ui border border-line bg-card p-4">
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
             <select
               value={effectiveLeft}
               onChange={(e) => setLeftDate(e.target.value)}
-              className="rounded-xl border border-line bg-paper px-2 py-1.5 text-sm"
+              className="rounded-ui border border-line bg-paper px-2 py-1.5 text-sm"
             >
               {dates.map((d) => (
                 <option key={d} value={d}>
@@ -642,7 +642,7 @@ function ProgressPage(): React.ReactElement {
             <select
               value={effectiveRight}
               onChange={(e) => setRightDate(e.target.value)}
-              className="rounded-xl border border-line bg-paper px-2 py-1.5 text-sm"
+              className="rounded-ui border border-line bg-paper px-2 py-1.5 text-sm"
             >
               {dates.map((d) => (
                 <option key={d} value={d}>
@@ -662,7 +662,7 @@ function ProgressPage(): React.ReactElement {
                 {compare.rows.map((row) => (
                   <div key={row.pose} className="grid grid-cols-[auto_1fr_1fr] items-center gap-2">
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[0.65rem] font-semibold uppercase ${POSE_COLORS[row.pose]}`}
+                      className={`rounded-ui px-2 py-0.5 text-[0.65rem] font-semibold uppercase ${POSE_COLORS[row.pose]}`}
                     >
                       {row.pose}
                     </span>
@@ -683,7 +683,7 @@ function ProgressPage(): React.ReactElement {
                   {compare.deltas.map((d) => (
                     <span
                       key={d.metric}
-                      className={`rounded-full border px-2.5 py-0.5 text-xs ${
+                      className={`rounded-ui border px-2.5 py-0.5 text-xs ${
                         d.delta < 0
                           ? 'border-pulse/40 bg-pulse/10 text-pulse-deep'
                           : d.delta > 0
@@ -718,7 +718,7 @@ function ProgressPage(): React.ReactElement {
           <img
             src={lightbox.src}
             alt={lightbox.alt}
-            className="max-h-[85dvh] max-w-full rounded-xl object-contain"
+            className="max-h-[85dvh] max-w-full rounded-ui object-contain"
           />
         </button>
       )}
@@ -739,7 +739,7 @@ function CompareCell({
 }): React.ReactElement {
   if (photo === null) {
     return (
-      <div className="flex h-20 items-center justify-center rounded-xl border border-dashed border-line text-[0.65rem] text-ink-soft">
+      <div className="flex h-20 items-center justify-center rounded-ui border border-dashed border-line text-[0.65rem] text-ink-soft">
         no photo
       </div>
     );
@@ -748,7 +748,7 @@ function CompareCell({
     <button
       type="button"
       onClick={() => onOpen(`/media/photos/${photo.path}`, 'progress view')}
-      className="block h-20 overflow-hidden rounded-xl border border-line"
+      className="block h-20 overflow-hidden rounded-ui border border-line"
     >
       <img
         src={`/media/photos/${photo.thumbPath}`}
@@ -777,13 +777,13 @@ function EntryCard({
   onOpen: (src: string, alt: string) => void;
 }): React.ReactElement {
   return (
-    <div className="rounded-2xl border border-line bg-card p-4">
+    <div className="rounded-ui border border-line bg-card p-4">
       <div className="flex items-baseline justify-between gap-2">
         <span className="font-display font-semibold">{prettyDate(entry.date)}</span>
         <button
           type="button"
           onClick={onDeleteEntry}
-          className={`rounded-full border px-2.5 py-0.5 text-[0.65rem] ${
+          className={`rounded-ui border px-2.5 py-0.5 text-[0.65rem] ${
             confirmDelete ? 'border-rose bg-rose/10 text-rose' : 'border-line text-ink-soft'
           }`}
         >
@@ -802,7 +802,7 @@ function EntryCard({
               type="button"
               title="remove this metric"
               onClick={() => onDeleteMetric(m.metric)}
-              className="group rounded-full border border-line bg-paper px-2.5 py-0.5 text-xs"
+              className="group rounded-ui border border-line bg-paper px-2.5 py-0.5 text-xs"
             >
               <span className="font-semibold text-pulse-deep">
                 {BODY_METRICS.find((b) => b.key === m.metric)?.label ?? m.metric}
@@ -823,7 +823,7 @@ function EntryCard({
                 onClick={() =>
                   onOpen(`/media/photos/${photo.path}`, `${entry.date} ${photo.pose} view`)
                 }
-                className="block h-28 w-full overflow-hidden rounded-xl border border-line"
+                className="block h-28 w-full overflow-hidden rounded-ui border border-line"
               >
                 <img
                   src={`/media/photos/${photo.thumbPath}`}
@@ -835,11 +835,11 @@ function EntryCard({
                 type="button"
                 title={`remove the ${photo.pose} photo`}
                 onClick={() => onDeletePhoto(photo.pose)}
-                className="absolute top-1 right-1 rounded-full bg-black/50 px-1.5 text-[0.65rem] leading-4 text-white"
+                className="absolute top-1 right-1 rounded-ui bg-black/50 px-1.5 text-[0.65rem] leading-4 text-white"
               >
                 ×
               </button>
-              <span className="absolute bottom-1 left-1 rounded-full bg-black/50 px-1.5 text-[0.6rem] leading-4 text-white uppercase">
+              <span className="absolute bottom-1 left-1 rounded-ui bg-black/50 px-1.5 text-[0.6rem] leading-4 text-white uppercase">
                 {photo.pose}
               </span>
             </div>

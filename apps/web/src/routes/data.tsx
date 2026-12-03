@@ -100,7 +100,7 @@ function DataPage(): React.ReactElement {
       </p>
 
       {/* export */}
-      <section className="mt-4 rounded-2xl border border-line bg-card p-4">
+      <section className="mt-4 rounded-ui border border-line bg-card p-4">
         <h2 className="font-display text-base font-semibold">Export</h2>
         <p className="mt-1 text-xs text-ink-soft">
           foods, diary, weight, body metrics, plans, workouts, recipes + mappings, fasting, water,
@@ -110,7 +110,7 @@ function DataPage(): React.ReactElement {
           type="button"
           onClick={downloadExport}
           disabled={exportQuery.isFetching}
-          className="mt-3 rounded-xl bg-pulse px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
+          className="mt-3 rounded-ui bg-pulse px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
         >
           {exportQuery.isFetching ? 'building…' : 'download export (JSON)'}
         </button>
@@ -118,7 +118,7 @@ function DataPage(): React.ReactElement {
       </section>
 
       {/* import */}
-      <section className="mt-4 rounded-2xl border border-line bg-card p-4">
+      <section className="mt-4 rounded-ui border border-line bg-card p-4">
         <h2 className="font-display text-base font-semibold">Import</h2>
         <p className="mt-1 text-xs text-ink-soft">
           restoring an export <span className="font-medium text-ember">replaces everything</span> in
@@ -134,12 +134,12 @@ function DataPage(): React.ReactElement {
               if (file !== undefined) stageFile(file);
               e.target.value = '';
             }}
-            className="mt-1 w-full rounded-lg border border-line bg-card px-2 py-1.5 text-xs"
+            className="mt-1 w-full rounded-ui border border-line bg-card px-2 py-1.5 text-xs"
           />
         </label>
 
         {staged !== null && (
-          <div className="mt-3 rounded-xl bg-ink-soft/10 p-3 text-xs">
+          <div className="mt-3 rounded-ui bg-ink-soft/10 p-3 text-xs">
             <p>
               <span className="font-medium">{staged.name}</span> — {staged.format} v{staged.version}
               , exported {staged.exportedAt.slice(0, 10)}, {staged.totalRows.toLocaleString()} rows
@@ -155,7 +155,7 @@ function DataPage(): React.ReactElement {
               type="button"
               onClick={() => runImport.mutate(staged.parsed)}
               disabled={runImport.isPending}
-              className="mt-2 rounded-xl bg-ember px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
+              className="mt-2 rounded-ui bg-ember px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
             >
               {runImport.isPending ? 'restoring…' : 'replace this database with the file'}
             </button>
@@ -188,7 +188,7 @@ function PackStatusPanel(): React.ReactElement | null {
   if (data === null || data === undefined) {
     if (status.isLoading) return null;
     return (
-      <section className="mt-6 rounded-xl border border-line bg-card px-3 py-2.5">
+      <section className="mt-6 rounded-ui border border-line bg-card px-3 py-2.5">
         <h2 className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
           Offline food layer
         </h2>
@@ -200,7 +200,7 @@ function PackStatusPanel(): React.ReactElement | null {
   }
   const artifacts = [data.foodIndex, data.gtins];
   return (
-    <section className="mt-6 rounded-xl border border-line bg-card px-3 py-2.5">
+    <section className="mt-6 rounded-ui border border-line bg-card px-3 py-2.5">
       <h2 className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
         Offline food layer
       </h2>

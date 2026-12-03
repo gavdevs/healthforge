@@ -19,7 +19,7 @@ export function MicroPanel({ micros }: { micros: MicroVector }): React.ReactElem
     .sort((a, b) => b[1].value - a[1].value);
 
   return (
-    <details className="rounded-xl border border-line bg-card px-4 py-3">
+    <details className="rounded-ui border border-line bg-card px-4 py-3">
       <summary className="cursor-pointer text-sm font-medium">
         Micronutrients — day totals
         <span className="ml-2 text-xs font-normal text-ink-soft">

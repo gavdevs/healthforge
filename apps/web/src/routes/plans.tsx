@@ -65,11 +65,11 @@ function PlanCard({
 }): React.ReactElement {
   const t = plan.targets;
   return (
-    <div className="rounded-2xl border border-line bg-card p-4">
+    <div className="rounded-ui border border-line bg-card p-4">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-display font-semibold">{plan.name ?? `Plan ${plan.id}`}</h2>
         <span
-          className={`rounded-full px-2 py-0.5 text-[0.6rem] font-semibold uppercase tracking-wide ${
+          className={`rounded-ui px-2 py-0.5 text-[0.6rem] font-semibold uppercase tracking-wide ${
             plan.status === 'active'
               ? 'bg-emerald-100 text-emerald-800'
               : 'bg-ink-soft/15 text-ink-soft'
@@ -87,25 +87,25 @@ function PlanCard({
       </p>
 
       <div className="mt-3 grid grid-cols-4 gap-2 text-center">
-        <div className="rounded-xl bg-ink-soft/10 p-2">
+        <div className="rounded-ui bg-ink-soft/10 p-2">
           <div className="text-base font-semibold tabular-nums">{Math.round(t.kcal)}</div>
           <div className="text-[0.6rem] text-ink-soft">kcal</div>
         </div>
-        <div className="rounded-xl bg-ink-soft/10 p-2">
+        <div className="rounded-ui bg-ink-soft/10 p-2">
           <div className="text-base font-semibold tabular-nums">{Math.round(t.proteinG)}</div>
           <div className="text-[0.6rem] text-ink-soft">protein g</div>
         </div>
-        <div className="rounded-xl bg-ink-soft/10 p-2">
+        <div className="rounded-ui bg-ink-soft/10 p-2">
           <div className="text-base font-semibold tabular-nums">{Math.round(t.carbsG)}</div>
           <div className="text-[0.6rem] text-ink-soft">carbs g</div>
         </div>
-        <div className="rounded-xl bg-ink-soft/10 p-2">
+        <div className="rounded-ui bg-ink-soft/10 p-2">
           <div className="text-base font-semibold tabular-nums">{Math.round(t.fatG)}</div>
           <div className="text-[0.6rem] text-ink-soft">fat g</div>
         </div>
       </div>
 
-      <p className="mt-3 rounded-xl bg-ink-soft/10 p-2.5 text-xs leading-relaxed text-ink-soft">
+      <p className="mt-3 rounded-ui bg-ink-soft/10 p-2.5 text-xs leading-relaxed text-ink-soft">
         “{plan.rationale}”
       </p>
 
@@ -149,7 +149,7 @@ function PlansPage(): React.ReactElement {
       {active.isLoading && <p className="mt-6 text-sm text-ink-soft">loading…</p>}
 
       {!active.isLoading && plan === null && (
-        <div className="mt-4 rounded-2xl border border-dashed border-line bg-card p-6 text-center">
+        <div className="mt-4 rounded-ui border border-dashed border-line bg-card p-6 text-center">
           <p className="text-sm font-medium">No active plan</p>
           <p className="mt-1 text-xs text-ink-soft">
             Ask Coach in chat: “read my weekly summary and propose next week.” The push lands here
@@ -165,7 +165,7 @@ function PlansPage(): React.ReactElement {
             type="button"
             onClick={() => complete.mutate({})}
             disabled={complete.isPending}
-            className="w-full rounded-2xl border border-line bg-card py-3 text-sm font-medium text-ink-soft disabled:opacity-50"
+            className="w-full rounded-ui border border-line bg-card py-3 text-sm font-medium text-ink-soft disabled:opacity-50"
           >
             {complete.isPending ? 'completing…' : 'Complete this plan week'}
           </button>

@@ -17,7 +17,7 @@ function NumField({
   unit: string;
 }): React.ReactElement {
   return (
-    <label className="flex items-center gap-2 rounded-xl border border-line bg-card px-3 py-2">
+    <label className="flex items-center gap-2 rounded-ui border border-line bg-card px-3 py-2">
       <span className="w-16 shrink-0 text-xs font-medium text-ink-soft">{label}</span>
       <input
         type="number"
@@ -86,7 +86,7 @@ export function QuickAddForm({
         onChange={(e) => setName(e.target.value)}
         placeholder="What was it?"
         maxLength={120}
-        className="w-full rounded-xl border border-line bg-card px-3 py-2.5 text-sm focus:border-pulse focus:outline-none"
+        className="w-full rounded-ui border border-line bg-card px-3 py-2.5 text-sm focus:border-pulse focus:outline-none"
       />
       <NumField label="kcal" value={kcal} onChange={setKcal} unit="kcal" />
       <NumField label="protein" value={protein} onChange={setProtein} unit="g" />
@@ -109,7 +109,7 @@ export function QuickAddForm({
             fatG: fat.trim() === '' ? undefined : Number(fat),
           })
         }
-        className="rounded-xl bg-pulse px-4 py-3 font-medium text-white disabled:opacity-40"
+        className="rounded-ui bg-pulse px-4 py-3 font-medium text-white disabled:opacity-40"
       >
         {logQuickAdd.isPending ? 'adding…' : 'Add entry'}
       </button>

@@ -5,7 +5,7 @@
 
 export function DataSourcesNote(): React.ReactElement {
   return (
-    <section className="mt-6 rounded-xl border border-line bg-card px-3 py-2.5">
+    <section className="mt-6 rounded-ui border border-line bg-card px-3 py-2.5">
       <h2 className="text-xs font-semibold tracking-wide text-ink-soft uppercase">Data sources</h2>
       <p className="mt-1.5 text-xs text-ink-soft">
         Food data comes from three live sources, queried at search time, plus one digested offline

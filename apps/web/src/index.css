@@ -1,5 +1,18 @@
 @import "tailwindcss";
 
+@theme static {
+  --radius-ui: 0px;
+}
+
+/* Data marks, not UI containers. Preserve the plotted silhouettes. */
+@utility water-meter-mark {
+  @apply rounded-full;
+}
+
+@utility water-history-mark {
+  @apply rounded-t;
+}
+
 /*
  * healthforge tokens — "graphite & pulse"
  * Light: cool paper, graphite ink, pulse-teal interactive, ember amber accent.

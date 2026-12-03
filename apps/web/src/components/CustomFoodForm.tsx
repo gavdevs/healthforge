@@ -20,7 +20,7 @@ function Per100Field({
   unit: string;
 }): React.ReactElement {
   return (
-    <label className="flex items-center gap-2 rounded-xl border border-line bg-card px-3 py-2">
+    <label className="flex items-center gap-2 rounded-ui border border-line bg-card px-3 py-2">
       <span className="w-20 shrink-0 text-xs font-medium text-ink-soft">{label}</span>
       <input
         type="number"
@@ -127,7 +127,7 @@ export function CustomFoodForm({
         onChange={(e) => setName(e.target.value)}
         placeholder="Food name (e.g. Thai green curry, restaurant)"
         maxLength={200}
-        className="w-full rounded-xl border border-line bg-card px-3 py-2.5 text-sm focus:border-pulse focus:outline-none"
+        className="w-full rounded-ui border border-line bg-card px-3 py-2.5 text-sm focus:border-pulse focus:outline-none"
       />
       <input
         type="text"
@@ -135,7 +135,7 @@ export function CustomFoodForm({
         onChange={(e) => setBrand(e.target.value)}
         placeholder="Brand (optional)"
         maxLength={120}
-        className="w-full rounded-xl border border-line bg-card px-3 py-2.5 text-sm focus:border-pulse focus:outline-none"
+        className="w-full rounded-ui border border-line bg-card px-3 py-2.5 text-sm focus:border-pulse focus:outline-none"
       />
 
       <p className="text-xs font-medium text-ink-soft">per 100 g</p>
@@ -194,7 +194,7 @@ export function CustomFoodForm({
             onChange={(e) =>
               setPortions(portions.map((q) => (q.id === p.id ? { ...q, name: e.target.value } : q)))
             }
-            className="flex-1 rounded-xl border border-line bg-card px-3 py-2 text-sm focus:border-pulse focus:outline-none"
+            className="flex-1 rounded-ui border border-line bg-card px-3 py-2 text-sm focus:border-pulse focus:outline-none"
           />
           <input
             type="number"
@@ -207,13 +207,13 @@ export function CustomFoodForm({
                 portions.map((q) => (q.id === p.id ? { ...q, grams: e.target.value } : q)),
               )
             }
-            className="w-24 rounded-xl border border-line bg-card px-3 py-2 text-right font-quant text-sm focus:border-pulse focus:outline-none"
+            className="w-24 rounded-ui border border-line bg-card px-3 py-2 text-right font-quant text-sm focus:border-pulse focus:outline-none"
           />
           <button
             type="button"
             aria-label="Remove portion"
             onClick={() => setPortions(portions.filter((q) => q.id !== p.id))}
-            className="rounded-xl border border-line px-3 text-ink-soft"
+            className="rounded-ui border border-line px-3 text-ink-soft"
           >
             ✕
           </button>
@@ -222,7 +222,7 @@ export function CustomFoodForm({
       <button
         type="button"
         onClick={() => setPortions([...portions, { id: crypto.randomUUID(), name: '', grams: '' }])}
-        className="self-start rounded-full border border-dashed border-line px-3 py-1.5 text-xs text-ink-soft"
+        className="self-start rounded-ui border border-dashed border-line px-3 py-1.5 text-xs text-ink-soft"
       >
         + add portion
       </button>
@@ -233,7 +233,7 @@ export function CustomFoodForm({
         type="button"
         disabled={!valid || saving}
         onClick={save}
-        className="rounded-xl bg-pulse px-4 py-3 font-medium text-white disabled:opacity-40"
+        className="rounded-ui bg-pulse px-4 py-3 font-medium text-white disabled:opacity-40"
       >
         {saving ? 'saving…' : editing ? 'Save changes' : 'Save & log it'}
       </button>

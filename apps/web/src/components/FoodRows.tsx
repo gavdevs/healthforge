@@ -36,7 +36,7 @@ function PortionsToggle({
       type="button"
       onClick={onToggle}
       aria-expanded={open}
-      className="shrink-0 rounded-full border border-line bg-paper px-2 py-1 text-[0.65rem] font-medium text-pulse-deep"
+      className="shrink-0 rounded-ui border border-line bg-paper px-2 py-1 text-[0.65rem] font-medium text-pulse-deep"
     >
       {open ? '− portions' : count === null ? '+ portions' : `+ portions (${count})`}
     </button>
@@ -59,7 +59,7 @@ function PortionChips({
           key={`${p.name}:${p.grams}`}
           type="button"
           onClick={() => onPick(p)}
-          className="rounded-full border border-line bg-paper px-2.5 py-1 text-xs text-ink active:bg-pulse/5"
+          className="rounded-ui border border-line bg-paper px-2.5 py-1 text-xs text-ink active:bg-pulse/5"
         >
           {formatPortionLabel(p, display)}
         </button>
@@ -134,7 +134,7 @@ export function CachedFoodRow({
   const showPortions = onPickPortion !== undefined && food.portions.length > 0;
   return (
     // :active matches the wrapper while the inner pick button is pressed
-    <div className="flex flex-col rounded-xl border border-line bg-card active:bg-pulse/5">
+    <div className="flex flex-col rounded-ui border border-line bg-card active:bg-pulse/5">
       <div className="flex items-center gap-3 px-3 py-2.5">
         <button
           type="button"
@@ -162,7 +162,7 @@ export function CachedFoodRow({
             type="button"
             aria-label={`Edit ${food.name}`}
             onClick={() => onEdit(food)}
-            className="shrink-0 rounded-full p-1 text-base leading-none text-pulse-deep"
+            className="shrink-0 rounded-ui p-1 text-base leading-none text-pulse-deep"
           >
             ✎
           </button>
@@ -171,7 +171,7 @@ export function CachedFoodRow({
           type="button"
           aria-label={food.isFavorite ? 'Remove favorite' : 'Add favorite'}
           onClick={() => onToggleFavorite(food.id, !food.isFavorite)}
-          className={`shrink-0 rounded-full p-1 text-lg leading-none ${
+          className={`shrink-0 rounded-ui p-1 text-lg leading-none ${
             food.isFavorite ? 'text-ember' : 'text-check'
           }`}
         >
@@ -203,7 +203,7 @@ export function LiveFoodRow({
 }): React.ReactElement {
   const [portionsOpen, setPortionsOpen] = useState(false);
   return (
-    <div className="flex flex-col rounded-xl border border-dashed border-line bg-card">
+    <div className="flex flex-col rounded-ui border border-dashed border-line bg-card">
       <div className="flex items-center gap-2 px-3 py-2.5">
         <button
           type="button"
@@ -221,7 +221,7 @@ export function LiveFoodRow({
               )}
             </p>
             <p className="truncate text-xs text-ink-soft">
-              <span className="mr-1.5 rounded border border-line bg-paper px-1 py-px text-[0.6rem] font-semibold tracking-wide text-ink-soft uppercase">
+              <span className="mr-1.5 rounded-ui border border-line bg-paper px-1 py-px text-[0.6rem] font-semibold tracking-wide text-ink-soft uppercase">
                 {sourceTag}
               </span>
               {subtitleOf(food)}
@@ -263,12 +263,12 @@ export function PackFoodRow({
   onFetchMacros?: () => void;
 }): React.ReactElement {
   return (
-    <div className="flex flex-col rounded-xl border border-dashed border-line bg-card">
+    <div className="flex flex-col rounded-ui border border-dashed border-line bg-card">
       <div className="flex items-center gap-3 px-3 py-2.5">
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{hit.name}</p>
           <p className="truncate text-xs text-ink-soft">
-            <span className="mr-1.5 rounded border border-line bg-paper px-1 py-px text-[0.6rem] font-semibold tracking-wide text-ink-soft uppercase">
+            <span className="mr-1.5 rounded-ui border border-line bg-paper px-1 py-px text-[0.6rem] font-semibold tracking-wide text-ink-soft uppercase">
               USDA pack
             </span>
             {[hit.brand, hit.servingDescription]
@@ -285,7 +285,7 @@ export function PackFoodRow({
         <button
           type="button"
           onClick={onQuickEntry}
-          className="rounded-full border border-line bg-paper px-2.5 py-1 text-xs text-pulse-deep active:bg-pulse/5"
+          className="rounded-ui border border-line bg-paper px-2.5 py-1 text-xs text-pulse-deep active:bg-pulse/5"
         >
           quick entry with these kcal
         </button>
@@ -293,7 +293,7 @@ export function PackFoodRow({
           <button
             type="button"
             onClick={onFetchMacros}
-            className="rounded-full border border-line bg-paper px-2.5 py-1 text-xs text-ink-soft active:bg-pulse/5"
+            className="rounded-ui border border-line bg-paper px-2.5 py-1 text-xs text-ink-soft active:bg-pulse/5"
           >
             fetch full macros
           </button>
@@ -305,7 +305,7 @@ export function PackFoodRow({
 
 export function SourceUnavailableNote({ reason }: { reason: string }): React.ReactElement {
   return (
-    <p className="rounded-xl border border-ember/30 bg-ember-soft px-3 py-2 text-xs text-ink-soft">
+    <p className="rounded-ui border border-ember/30 bg-ember-soft px-3 py-2 text-xs text-ink-soft">
       {reason} — cached, custom, and offline foods below still work.
     </p>
   );
