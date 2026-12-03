@@ -22,9 +22,11 @@ honesty, serving vs grams, bands, plan richness, units, MCP state, fork/study/ig
 4. **Portions are already source data.** USDA `FoodPortion` carries `portionDescription` + `gramWeight`.
    P12's grams-canonical + sourced-portion + explicit "no portions" answer is _better_ than anything
    found in the market. Don't build a portion guesser.
-5. **Bands have no OSS reference.** Harambe models a force curve (height + bar geometry, min-force sort,
-   `doubled` flag, volume as an integral over ROM); Hevy/wger/openGym model equipment as a label.
-   Largest unclaimed feature, largest cost.
+5. **Band logging and calibration are separate.** Current Harambe marketing mentions geometry
+   inputs and integrated volume, while older developer notes confirm approximate selected-stack
+   force and recording doubled selection. Neither supplies a verified curve for the original Plate.
+   The [Harambe setup evidence matrix](harambe-setup-evidence.md) separates historical features,
+   current claims, owner-reported equipment and the P18 baseline.
 6. **Plan richness = structure + a review loop**, not prose: named meal slots with targets, items with
    portions, per-day shape, rationale, accept/decline, calorie floor. Carbon proves the lean version
    works; RP proves the rich version is brittle.
