@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>HealthForge · Product walkthrough</title>
+  <link rel="stylesheet" href="prototype.css">
+  <script defer src="prototype.js"></script>
+</head>
+<body>
+  <header class="workbench">
+    <div class="workbench-title"><span class="eyebrow">Design lab / 02</span><strong>Workflow walkthrough</strong></div>
+    <div class="workbench-controls">
+      <fieldset class="surfaces"><legend>Surface</legend><div class="segmented">
+        <button type="button" data-surface="desktop" aria-pressed="true">Desktop</button>
+        <button type="button" data-surface="narrow" aria-pressed="false">Narrow</button>
+        <button type="button" data-surface="lp3" aria-pressed="false">LP3</button>
+      </div></fieldset>
+      <label for="demo-path">Walkthrough<select id="demo-path">
+        <option value="coach">Coach loop</option>
+        <option value="offline">Offline &amp; recovery</option>
+        <option value="errors">Save error</option>
+        <option value="approval-error">Approval error &amp; retry</option>
+        <option value="rest">Rest day</option>
+        <option value="skipped">Skipped session</option>
+        <option value="no-plan">No active plan</option>
+        <option value="daily">Daily essentials</option>
+        <option value="units">Units &amp; food grams</option>
+      </select></label>
+      <button type="button" id="reset-demo" class="reset">Restart path</button>
+    </div>
+  </header>
+  <p id="announcement" class="sr-only" role="status"></p>
+  <div class="stage" id="stage" data-surface="desktop">
+    <div id="app" class="app"></div>
+  </div>
+  <footer class="workbench-foot"><span>Synthetic data · No account, server, or live health records.</span><span id="surface-caption">Desktop web · Responsive preview</span></footer>
+</body>
+</html>
