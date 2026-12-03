@@ -38,6 +38,18 @@ Evidence capture for a screen (PNG **and** `uiautomator` XML, into the git-ignor
 `build/emulator/evidence/`): `scripts/emulator-capture.sh <label> [serial]`.
 Design-language guard: `scripts/design-guard.sh`.
 
+## Alpha.4 upgrade handoff
+
+The next candidate keeps `com.loosewire.healthforge` and uses version code 5
+(shipped alpha.4 used 4). Build verification uses the pinned SDK and an unsigned
+release APK: `./gradlew -DlightSdk.unsigned=true -DlightSdk.abiFilters=arm64-v8a :app:assembleRelease`.
+This is not an installable upgrade until signed. The owner must use the same
+signing certificate as the distributed alpha.4 APK; compare both APKs with
+`apksigner verify --print-certs`. The alpha.4 certificate SHA-256 is
+`d05a3f73357cb9a4ad45d3c08ae68fa7839758f616d38771fa4691482262df51`.
+Do not substitute a new debug keystore or uninstall the existing app to work around
+a signature mismatch.
+
 ## What it talks to
 
 The phone consumes the **tRPC** surface, never MCP:
@@ -49,6 +61,7 @@ The phone consumes the **tRPC** surface, never MCP:
 | Log food         | `foods.recents`, `foods.searchLocal`, `foods.searchLive`, `foods.select`, `diary.logFood`   |
 | Scan             | `foods.lookupBarcode`, `foods.createCustom` (a miss offers the label), then `diary.logFood` |
 | Body             | `trackers.waterDay`, `trackers.waterLog`, `weight.series`, `weight.log`, `workouts.active`  |
+| Body units       | `settings.getUnitsDisplay`, `settings.setUnitsDisplay`                                      |
 | Recipes (in Log) | `recipes.list`, `foods.searchLocal`, `diary.logFood`                                        |
 | Plan             | `plans.active`, `workouts.active`                                                           |
 
@@ -67,6 +80,10 @@ ordinary `diary.logFood` path, resolving the food id by its stable `mealforge:<i
   before any network is consulted. The day and its micronutrient coverage are saved together;
   if the diary read fails, the saved label stays readable with a one-line offline notice.
   Nothing polls: reads happen on show, on section switch and after logging.
+- **Body weight** — choose Imperial (lb) or Metric (kg) at the top of Body. Web
+  Progress uses the same server preference. Offline, the phone uses the last
+  confirmed setting and saved weight history for that server; an unconfirmed
+  switch is not saved. An open weigh-in retains the unit shown when it opened.
 - **Grams first** — pick a food (or a mapped recipe), type the weight, choose the meal; the
   snapshot rule is the server's, so the numbers stored at log time never change later.
 

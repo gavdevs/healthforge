@@ -1,13 +1,19 @@
 package com.loosewire.healthforge
 
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * The client's wire behaviour against a loopback stub: the path tRPC expects,
@@ -87,6 +93,39 @@ class ClientWireTest {
             assertEquals(7, food.id)
             assertEquals("GREEK YOGURT", food.name)
             assertEquals("{\"source\":\"usda\",\"sourceRef\":\"373595\"}", server.received.single().third)
+        }
+    }
+
+    @Test
+    fun poundsBecomeCanonicalKgAndFoodStillSendsGrams() = runBlocking {
+        val weight = assertNotNull(WeightDraft(UnitsDisplay.Imperial, null).parse("180"))
+        val weightBody = AtomicReference("")
+        val foodBody = AtomicReference("")
+        StubServer { _, path, body ->
+            when (path) {
+                "/trpc/weight.log" -> {
+                    weightBody.set(body)
+                    200 to """{"result":{"data":{"id":12,"kg":81.6466266}}}"""
+                }
+                "/trpc/diary.logFood" -> {
+                    foodBody.set(body)
+                    200 to """{"result":{"data":{}}}"""
+                }
+                else -> 404 to """{"error":{"message":"Unexpected procedure"}}"""
+            }
+        }.use { fixture ->
+            HealthForgeClient(fixture.baseUrl).use { client ->
+                val store = HealthForgeStore(client, this, today = { "2026-11-30" })
+                store.logWeight(weight, UnitsDisplay.Imperial).join()
+                assertEquals("Logged 180.0 lb", store.state.value.notice)
+                store.logFood(7, 125.0, "lunch").join()
+                assertEquals("Logged 125 g to Lunch", store.state.value.notice)
+                store.stop()
+                val kg = Json.parseToJsonElement(weightBody.get()).jsonObject.getValue("kg").jsonPrimitive.double
+                assertEquals(81.6466266, kg, 0.000000001)
+                val quantity = Json.parseToJsonElement(foodBody.get()).jsonObject.getValue("quantity")
+                assertEquals(Json.parseToJsonElement("""{"kind":"grams","grams":125.0}"""), quantity)
+            }
         }
     }
 
