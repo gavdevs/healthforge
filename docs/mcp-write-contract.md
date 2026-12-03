@@ -1,0 +1,70 @@
+# MCP write contract
+
+HealthForge exposes 19 Coach tools, plus two when `MEALFORGE_URL` is set.
+The tables below match the shared contract rows that supply the tool guidance in
+`initialize`. Tests check both the registered surface and the table's contents.
+
+- **read**: does not write. **write**: may change stored state, including the food cache.
+  **destructive**: archives the active plan, preserving its history and leaving no active plan.
+- **none**: no tool-level confirmation parameter. Ordinary logging is unchanged.
+  **dry_run**: optional preview; only a real push changes state.
+  **confirm**: completion requires `confirm: true` after the owner agrees.
+  Omission or `false` returns `isError` naming the effect and writes nothing.
+  `confirm` is declared in the tool schema; the handler checks it so that
+  omission produces the effect-specific error rather than a generic validation error.
+- Never invent kcal, macros, or amounts; search or ask. Never log a date the
+  owner did not mention (omission uses the app's local today). Never edit history
+  without explicit confirmation. No medical advice. Progress photos are not
+  accessible over MCP.
+
+## Base tools
+
+| Tool                      | Class       | Confirmation | Retry behavior                                                                                               | Never does                                       |
+| ------------------------- | ----------- | ------------ | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| get_app_info              | read        | none         | safe to repeat                                                                                               | serves progress photos                           |
+| push_nutrition_plan       | write       | dry_run      | preview without writing; propose, then push on an explicit yes. NOT retry-safe: real pushes insert a new row | invents targets                                  |
+| get_active_nutrition_plan | read        | none         | safe to repeat                                                                                               | substitutes a completed plan when none is active |
+| get_nutrition_plans       | read        | none         | safe to repeat                                                                                               | edits plan history                               |
+| complete_nutrition_plan   | destructive | confirm      | archives the active plan, preserving history; a repeat for the same plan refuses                             | deletes plan history                             |
+| push_workout_plan         | write       | dry_run      | preview without writing; propose, then push on an explicit yes. NOT retry-safe: real pushes insert a new row | accepts an unknown exercise ID                   |
+| get_active_workout_plan   | read        | none         | safe to repeat                                                                                               | logs actual sets                                 |
+| complete_workout_plan     | destructive | confirm      | archives the active plan, preserving history; a repeat for the same plan refuses                             | deletes block history                            |
+| get_weekly_summary        | read        | none         | safe to repeat                                                                                               | suggests new targets on insufficient data        |
+| get_day_status            | read        | none         | safe to repeat                                                                                               | invents totals                                   |
+| get_next_best_action      | read        | none         | safe to repeat                                                                                               | advances onboarding state                        |
+| get_weight_trend          | read        | none         | safe to repeat                                                                                               | fabricates a weigh-in                            |
+| log_weight                | write       | none         | retry-safe; same-day entry replaces                                                                          | converts lb to kg or guesses a date              |
+| search_foods              | read        | none         | safe to repeat                                                                                               | logs a search result                             |
+| get_food                  | read        | none         | safe to repeat                                                                                               | invents per-100g values                          |
+| lookup_barcode            | write       | none         | retry-safe; live hits cache, repeats reuse the cache                                                         | guesses a label on a miss or logs a meal         |
+| log_food                  | write       | none         | NOT retry-safe; repeat double-logs, confirm amount first                                                     | guesses kcal or quantity                         |
+| log_water                 | write       | none         | NOT retry-safe; repeat adds a glass, confirm amount first                                                    | guesses an amount or date                        |
+| log_fast                  | write       | none         | start is idempotent; end errors with none open                                                               | invents a fast to end                            |
+
+## Mealforge bridge
+
+| Tool                    | Class | Confirmation | Retry behavior                     | Never does                                   |
+| ----------------------- | ----- | ------------ | ---------------------------------- | -------------------------------------------- |
+| import_mealforge_recipe | write | none         | retry-safe; re-syncs in place      | guesses a mapping or rewrites logged history |
+| log_mealforge_recipe    | write | none         | NOT retry-safe; repeat double-logs | logs an unmapped recipe                      |
+
+## Plan previews
+
+`push_nutrition_plan` and `push_workout_plan` with `dry_run: true` use the same
+payload validation as a real push, including nutrition override dates and
+workout exercise IDs. They return `dryRun: true`, plus:
+
+- `wouldArchive`: the active plan's `planId`, `name`, and `weekStart` or
+  `startDate`; `null` when none is active.
+- `incomingSummary`: name and rationale, plus the seven nutrition dates and
+  their resolved targets, protein floor and rate goal; or workout week start
+  dates and the dated session grid with exercise prescriptions.
+- `nextSequence`: the expected new plan ID. The preview neither advances the
+  sequence nor changes any rows.
+
+Preview → propose in chat → explicit yes → push the same payload with
+`dry_run` omitted or `false`. A preview does not reserve an ID or lock the
+active plan; a real push archives whatever is active at the time. If state
+has changed, preview again before proposing the replacement. If the outcome of
+an ID-less completion is uncertain, check the active plan rather than retrying
+blindly: omitting `id` always selects the plan active at call time.

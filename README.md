@@ -127,10 +127,10 @@ bash scripts/verify-mcp.sh http://<host>:8091
 This smoke-tests the MCP endpoint end to end: `initialize` (including the coach instructions
 block), `tools/list` (the full v1 surface), and `tools/call` round trips through the coach loop —
 log a weigh-in, read the trend, day status, log a glass of water and run a fast (the P6
-trackers, with water's honest double-log and the fast's idempotent start), push a nutrition plan
-and a workout block (verifying the one-active rule + history on both), read the weekly summary,
-complete the plans. **It writes** — point it at a fresh/cold-boot instance (or a scratch
-`DATABASE_URL`), not at a database you care about.
+trackers, with water's honest double-log and the fast's idempotent start), preview and push both
+plan types (one active at a time), read the weekly summary, and verify unconfirmed completions
+refuse before confirming them. **It writes** — point it at a cold-boot instance with a scratch
+`DATABASE_URL`, not at a database you care about.
 
 ## Connect your agent
 
@@ -149,10 +149,10 @@ Pair it with the repo-shipped coach skill — copy
 [`skills/health-coaching/SKILL.md`](skills/health-coaching/SKILL.md) into the coach profile's
 skills directory. The skill teaches the loop the tools are shaped around: intake → mid-week
 nudges → the Sunday `get_weekly_summary` review (nutrition adherence + workout completion) →
-the two-step pushes (propose in chat, push only on confirmation — weekly nutrition plan and
-structured workout block alike) → adjust, with the refusal boundaries (never invent kcal, never
-edit history without confirmation, no medical advice). Wiring the coach profile itself is an
-owner step — the repo ships the skill and the snippet above, nothing touches your profile.
+preview nutrition and workout plans with `dry_run: true`, propose them in chat, then push on an
+explicit yes. Completions require `confirm: true`; ordinary logging stays ungated. See the
+[MCP write contract](docs/mcp-write-contract.md) for effects, retry behavior, and refusal
+boundaries. Wiring the coach profile itself is an owner step.
 
 ## Development
 

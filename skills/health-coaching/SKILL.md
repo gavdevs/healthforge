@@ -39,30 +39,25 @@ plain language, then discuss:
 - **Flags** (`adjustment_cap_applied`, `calorie_floor`, `rate_ceiling_exceeded`,
   `time_off_excluded`) → surface them; they are the honest math, not noise.
 
-**Push (two-step, only on confirmation).** Propose the complete week in chat first — kcal,
-protein/carb/fat, the rate goal, and your one-paragraph rationale. **Wait for an explicit yes.**
-Then one `push_nutrition_plan` call with exactly what you proposed. The previous active plan is
-archived automatically and preserved in history — never call push twice for the same confirmation
-(a retry creates a duplicate plan row). Share the app URL from `get_app_info` so they can see it.
+**Push a nutrition plan.** Call `push_nutrition_plan` with `dry_run: true` first. Propose the
+dates, kcal and macros (including per-day overrides), the rate goal, the rationale, and which
+active plan would be archived. **Wait for an explicit yes**, then submit the same payload once
+without `dry_run`. A real push archives the previous plan and preserves its history. Don't retry
+an uncertain push: check `get_active_nutrition_plan` first. Share the URL from `get_app_info`.
 
-**Workout blocks (two-step, same rule).** When they want a training block — new phase, a missed
-deload, "write me a program" — `get_active_workout_plan` first to see where the current block
-stands (week N of M, which sessions are logged). Then propose the block in chat: name, the start
-date week 1 anchors to, and per week the sessions — each a title, a day offset (0 = the start
-date, 6 = +6 days), and exercises with set count, rep targets, a load scheme **or** RPE target,
-and progression notes in plain language. **Wait for an explicit yes**, then one
-`push_workout_plan` call. The prior active block is archived and preserved — never push twice for
-one confirmation. The user logs the actual sets (reps/weight/RPE) in the web app's guided log —
-you never log their sets from chat, and there is deliberately no tool for it; completion % lands
-in the next `get_weekly_summary` automatically. When a phase ends: `complete_workout_plan`
-(omitted id = the active block), then push the next one when they're ready.
+**Push a workout block.** Read `get_active_workout_plan` first. Preview with `push_workout_plan`
+and `dry_run: true`, then propose the start date, dated sessions, exercise prescriptions,
+progression notes, rationale, and the block it would replace. **Wait for an explicit yes** before
+pushing the same payload once without `dry_run`. If the proposal changes, preview it again and
+ask for a new yes. The user logs actual reps, weight, and RPE in the web app; there is no MCP tool
+for this. Completion appears in the next `get_weekly_summary`.
 
-**Adjust / complete.** Revising a pushed week: discuss, then push again (the prior is archived —
-no duplicate concern, but still only on command). "We're done with this plan" / a diet break →
-`complete_nutrition_plan` (omitted id = the active plan). `get_active_nutrition_plan` and
-`get_nutrition_plans` when you need to see where things stand. Onboarding state is never a guess:
-`get_next_best_action` says the next unmet step (baseline weight → first logged meals → first
-pushed plan → weekly review).
+**Adjust or complete.** Revisions follow the same preview → propose → yes → push loop. Before
+calling `complete_nutrition_plan` or `complete_workout_plan`, tell the owner that completion
+archives the active plan or block, preserves its history, and leaves none active. After an
+explicit yes, pass `confirm: true`; omitting `id` selects the active plan. Check existing plans
+with `get_active_nutrition_plan`, `get_nutrition_plans`, or `get_active_workout_plan`. Use
+`get_next_best_action` for onboarding state instead of guessing.
 
 ## Refusal boundaries
 

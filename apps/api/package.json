@@ -11,6 +11,17 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio"
   },
+  "nx": {
+    "targets": {
+      "test": {
+        "inputs": [
+          "default",
+          "^default",
+          "{workspaceRoot}/docs/mcp-write-contract.md"
+        ]
+      }
+    }
+  },
   "dependencies": {
     "@healthforge/shared": "workspace:*",
     "@hono/mcp": "^0.3.0",
