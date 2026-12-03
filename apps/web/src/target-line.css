@@ -309,6 +309,15 @@
   font-size: 13px;
   color: var(--tl-faint);
 }
+.target-line-shell .target-amount-note {
+  display: block;
+  color: var(--tl-faint);
+  font-size: 0.85em;
+  font-weight: 400;
+}
+.target-line-shell .target-fiber-trace {
+  color: var(--ember);
+}
 
 .target-line-shell .target-carbs {
   margin-top: 12px;
@@ -316,13 +325,26 @@
   color: var(--tl-faint);
 }
 .target-line-shell .target-carbs dl {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 18px;
-  margin-bottom: 5px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-block: 4px 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+}
+.target-line-shell .target-carbs dl > div {
+  overflow-wrap: anywhere;
 }
 .target-line-shell .target-carbs dd {
   font-weight: 600;
+}
+.target-line-shell .target-carbs .target-carb-net {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: 8px;
+  color: var(--tl-white);
+}
+.target-line-shell .target-carb-net strong {
+  font-size: 1.25em;
 }
 .target-line-shell :is(.target-carbs, .target-micro-detail) summary {
   width: fit-content;
@@ -615,6 +637,9 @@
   }
   .target-line-shell .target-axis span:nth-child(2) {
     display: none;
+  }
+  .target-line-shell .target-carbs dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .target-line-shell :is(.target-plot, .target-meals) {
     padding: 14px 10px;

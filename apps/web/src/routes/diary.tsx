@@ -12,6 +12,7 @@ import {
   CarbBreakdown,
   formatAmount,
   type NutritionRead,
+  partialCoverage,
   reportedAmount,
   TargetLine,
 } from '../components/TargetLine';
@@ -50,7 +51,18 @@ export const Route = createFileRoute('/diary')({
 });
 
 function macroSummary(read: NutritionRead | undefined): string {
-  return `${formatAmount(reportedAmount(read, 'proteinG'), 'g')} protein · ${formatAmount(reportedAmount(read, 'carbsG'), 'g')} carbs · ${formatAmount(reportedAmount(read, 'fatG'), 'g')} fat`;
+  const fields = [
+    ['proteinG', 'protein'],
+    ['carbsG', 'carbs'],
+    ['fiberG', 'fiber'],
+    ['fatG', 'fat'],
+  ] as const;
+  return fields
+    .map(([key, label]) => {
+      const coverage = partialCoverage(read, key);
+      return `${formatAmount(reportedAmount(read, key), 'g')} ${label}${coverage ? ` (${coverage})` : ''}`;
+    })
+    .join(' · ');
 }
 
 function quantityText(
@@ -101,6 +113,7 @@ function DiaryDay({ date }: { date: string }): React.ReactElement {
       entryCount: day.data.meals[meal].length,
       reportedTotals: day.data.mealReportedTotals?.[meal],
       carbDetails: day.data.mealCarbDetails?.[meal],
+      knownNutrition: day.data.mealKnownNutrition?.[meal],
     };
   const activeMeal = selected === null ? undefined : mealRead(selected);
   const activeLabel = selected === null ? undefined : MEAL_LABEL[selected];
@@ -303,7 +316,7 @@ function DiaryDay({ date }: { date: string }): React.ReactElement {
                     })}
                   </ul>
                 )}
-                <CarbBreakdown read={activeMeal} label={`${activeLabel} carbs`} />
+                <CarbBreakdown key={selected} read={activeMeal} label={`${activeLabel} carbs`} />
                 {activeEntries.length > 0 && selected !== null && (
                   <button
                     type="button"

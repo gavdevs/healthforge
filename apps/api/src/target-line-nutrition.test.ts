@@ -27,6 +27,105 @@ const lunch = {
 } as const;
 
 describe('Target Line diary nutrition', () => {
+  it('retains reported amounts and supported net contributions from each of four meals', async () => {
+    const food = await upsertFood(db, {
+      source: 'usda',
+      sourceRef: 'mixed-day-fixture',
+      barcode: null,
+      name: 'Synthetic food',
+      brand: null,
+      provenance: 'label',
+      portions: [],
+      searchText: '',
+      ...foldNutrients([
+        { id: 1008, name: 'Energy', unit: 'kcal', value: 100 },
+        { id: 1003, name: 'Protein', unit: 'g', value: 5 },
+        { id: 1004, name: 'Fat', unit: 'g', value: 2 },
+        { id: 1005, name: 'Carbohydrate, by difference', unit: 'g', value: 14 },
+        { id: 1079, name: 'Fiber, total dietary', unit: 'g', value: 3 },
+        { id: 1086, name: 'Total sugar alcohols', unit: 'g', value: 2 },
+        { id: 1087, name: 'Calcium, Ca', unit: 'mg', value: 15 },
+      ]),
+    });
+    for (const mealType of ['breakfast', 'lunch'] as const) {
+      await logFood(db, {
+        date,
+        foodId: food.id,
+        mealType,
+        quantity: { kind: 'grams', grams: 100 },
+      });
+    }
+    await logQuickAdd(db, { ...lunch, carbsG: 6 });
+    await logQuickAdd(db, {
+      ...lunch,
+      mealType: 'dinner',
+      includesFiber: false,
+      carbsG: 8,
+      fiberG: 2,
+      sugarAlcoholG: 0,
+    });
+    await logQuickAdd(db, {
+      ...lunch,
+      ...included,
+      mealType: 'snack',
+      proteinG: 0,
+      carbsG: 4,
+      fiberG: 0,
+    });
+    await logQuickAdd(db, { ...lunch, mealType: 'snack' });
+
+    const day = await getDay(db, date);
+    expect(day.meals.lunch.map((entry) => entry.carbDetails.netCarbsG)).toEqual([9, null]);
+    expect(day.reportedTotals).toMatchObject({ proteinG: null, carbsG: null, fatG: null });
+    expect(day.microTotals.calcium).toMatchObject({ value: 30, unit: 'mg' });
+    expect(day.carbDetails).toMatchObject({ fiberG: null, netCarbsG: null });
+    expect(day).toMatchObject({
+      knownNutrition: {
+        proteinG: { amount: 10, count: 3 },
+        fatG: { amount: 4, count: 2 },
+        carbsG: { amount: 46, count: 5 },
+        fiberG: { amount: 8, count: 4 },
+        netCarbs: { amount: 30, count: 4, beforeSugarAlcoholsCount: 1 },
+      },
+      mealKnownNutrition: {
+        breakfast: {
+          carbsG: { amount: 14, count: 1 },
+          fiberG: { amount: 3, count: 1 },
+          netCarbs: { amount: 9, count: 1, beforeSugarAlcoholsCount: 0 },
+        },
+        lunch: {
+          carbsG: { amount: 20, count: 2 },
+          fiberG: { amount: 3, count: 1 },
+          netCarbs: { amount: 9, count: 1, beforeSugarAlcoholsCount: 0 },
+        },
+        dinner: {
+          carbsG: { amount: 8, count: 1 },
+          fiberG: { amount: 2, count: 1 },
+          netCarbs: { amount: 8, count: 1, beforeSugarAlcoholsCount: 0 },
+        },
+        snack: {
+          carbsG: { amount: 4, count: 1 },
+          fiberG: { amount: 0, count: 1 },
+          proteinG: { amount: 0, count: 1 },
+          fatG: { amount: null, count: 0 },
+          netCarbs: { amount: 4, count: 1, beforeSugarAlcoholsCount: 1 },
+        },
+      },
+    });
+  });
+
+  it('does not produce a supported net amount from contradictory or unresolved source data', async () => {
+    await logQuickAdd(db, { ...lunch, ...included, carbsG: 4, fiberG: 2, sugarAlcoholG: 3 });
+    await logQuickAdd(db, { ...lunch, carbsG: 7, fiberG: 2, sugarAlcoholG: 0 });
+    await logQuickAdd(db, { ...lunch, ...included, carbsG: 5, sugarAlcoholG: 0 });
+    const day = await getDay(db, date);
+    expect(day.knownNutrition).toMatchObject({
+      carbsG: { amount: 16, count: 3 },
+      fiberG: { amount: 4, count: 2 },
+      netCarbs: { amount: null, count: 0, beforeSugarAlcoholsCount: 0 },
+    });
+  });
+
   it('calculates each source before summing a meal or day; excluded amounts are not deducted', async () => {
     await logQuickAdd(db, { ...lunch, ...included, carbsG: 26, fiberG: 11, sugarAlcoholG: 4 });
     await logQuickAdd(db, {
