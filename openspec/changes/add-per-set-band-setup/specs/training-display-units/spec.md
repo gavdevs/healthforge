@@ -32,6 +32,7 @@ Conversions SHALL run at entry and presentation only, with canonical validation 
 
 - **WHEN** a phone is offline with a previously confirmed preference or changes server
 - **THEN** it does not claim an unconfirmed switch, use another server’s preference, or treat a saved draft as entered in a different unit
+- **AND** when no confirmed preference is available for that server, editable body and training quantities remain unavailable until the setting is loaded rather than defaulting to a unit
 
 ### Requirement: P18 web band units can ship independently
 

@@ -21,6 +21,11 @@ Coach SHALL cite comparable dated actuals using recorded gear, modes, routing, r
 - **WHEN** comparable sets on a verified unchanged setup were performed on two dates and reps increased
 - **THEN** Coach can propose a rep-target change citing both sets without claiming an increase in resistance; draft and preview leave the plan unchanged until explicit owner approval
 
+#### Scenario: comparable geometry without a force curve
+
+- **WHEN** the owner has confirmed the same setup and range across two dated actuals but neither has an eligible force curve
+- **THEN** Coach can cite the reps as comparable while reporting resistance and work as unavailable; no amount of rep improvement is evidence of increased resistance
+
 #### Scenario: changed setup or unknown basis
 
 - **WHEN** the prior setup had a different mode/routing or lacks enough evidence to establish comparability

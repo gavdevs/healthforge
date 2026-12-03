@@ -13,6 +13,8 @@ P18 records band stacks and estimated work, but its web editor applies one stack
 
 Discovery only: no implementation, owner data writes, force-curve claims about the original app, hardware calibration, automatic progression or release.
 
+The discovery is reviewable with dated sources and synthetic baseline evidence. Unavailable historical footage is not a gate. The reviewed guided logger and owner review of the setup/evidence contract gate the broader implementation, not the standalone web conversion.
+
 ## Capabilities
 
 ### New Capabilities

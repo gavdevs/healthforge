@@ -12,6 +12,12 @@ The LP3 guided workout SHALL keep actual reps directly editable and show a compa
 - **THEN** each set shows its own compact summary, the third blank set remains unrecorded, and Back returns to the originating set or screen without discarding draft values
 - **AND** after save, the web shows both actuals in their original slots with their respective equipment and basis
 
+#### Scenario: setup-only logging with optional geometry
+
+- **WHEN** the owner selects catalog gear and enters actual reps but has no verified range or force curve
+- **THEN** the primary row shows the recorded setup and unavailable estimate, and saves without opening a calibration editor or requiring any force number
+- **AND** the detail sheet distinguishes reported range or setup notes from verified inputs and shows any supported estimate in the confirmed shared units
+
 ### Requirement: Setup drafts share guided recovery and conflict handling
 
 The existing guided draft, indexed session identity and save reconciliation SHALL cover setup as well as reps. An interrupted save SHALL retain both; a concurrent edit to setup on the same set SHALL NOT be overwritten by stale input. Reopening history SHALL show the recorded setup before any explicit edit, not prefill current gear.

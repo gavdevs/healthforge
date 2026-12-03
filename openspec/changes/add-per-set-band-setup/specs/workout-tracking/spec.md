@@ -62,6 +62,12 @@ New setup estimates SHALL use evidence that covers the exact setup and rep inter
 - **WHEN** an owner records one measured force observation at a known position without a curve spanning the set interval
 - **THEN** the observation is labeled measured with its position and source; start/end/mean estimates and work remain unavailable
 
+#### Scenario: recorded range is not sufficient evidence
+
+- **WHEN** two recorded setups have the same numeric travel but one uses an unverified origin or a different attachment site from the only verified curve
+- **THEN** the matching setup can use the curve only over the covered interval, and the other preserves its notes, range and reps but shows unavailable with the mismatched or missing basis
+- **AND** editing only a free-text setup note has no effect on the matching estimate
+
 ## ADDED Requirements
 
 ### Requirement: Repeatable per-set setup is independent of force evidence
@@ -87,6 +93,12 @@ Logged setup labels, IDs, selections, actuals and estimate basis SHALL be retain
 
 - **WHEN** the owner renames gear, records a newer curve and edits only a historical set’s free-text note
 - **THEN** its original gear snapshot, curve version and N/mm/J numbers remain unchanged on both clients and Coach sees the recorded values
+
+#### Scenario: an older editor cannot flatten enhanced history
+
+- **WHEN** a legacy session-wide save lacks the extended setup fields for a session that already has them
+- **THEN** the server preserves the extended sets or refuses the unsafe write; it does not overwrite one set's setup with another's or drop its recorded measurements
+- **AND** a supported reps-only correction retains the saved force basis and uses the pinned per-rep work rather than today's catalog
 
 #### Scenario: an old set has no calibration record
 
