@@ -20,20 +20,24 @@ The desktop dashboard SHALL compare logged calories and macros with their daily 
 - **THEN** the web dashboard shows the reported amount and count for that nutrient, including fiber in the meal trace, without presenting an incomplete total or delta as complete
 - **AND** the existing strict diary totals and micronutrient coverage remain unchanged
 
-### Requirement: Shared net carbohydrate semantics
+### Requirement: Web summary net carbohydrate semantics
 
-Both clients SHALL agree on net carbs: subtract fiber and reported sugar alcohols only to the extent included in the source total carbohydrate. Unknown values SHALL NOT be treated as zero.
+The web Daily Nutrition/Target Line day and selected meal summaries SHALL show net carbs as the displayed Total carbs minus the displayed Fiber for the same day or meal. This replaces the previous web summary's per-entry net-carb subtotal. The rule is limited to these web summaries; Light Phone, shared per-food calculations, API read models, and stored food and diary data are unchanged.
 
-#### Scenario: Exact and incomplete inputs
+#### Scenario: Reconcile the daily net-carb row with displayed operands
 
-- **WHEN** total carbs, fiber, and included sugar alcohols are known, or known not to be included
-- **THEN** the displayed result deducts only the applicable amounts and distinguishes reported zero from unreported
-- **AND** when sugar alcohol inclusion or amount is unresolved, a before-sugar-alcohols subtotal is labeled as such, not exact net carbs
-- **AND** when carbs or fiber is unavailable, exact net carbs is unavailable
+- **WHEN** Total carbs and Fiber are both reported for the day
+- **THEN** the Target Line and expanded day breakdown subtract the operands after each is rounded to the displayed one-decimal precision
+- **AND** the calculation does not use a per-entry eligibility check, an independent subtotal, or a sugar-alcohol deduction or estimate
 
-#### Scenario: Read net carbs alongside its components
+#### Scenario: Expand the selected meal's carbohydrate detail
 
-- **WHEN** the user expands day or meal carbohydrate details
-- **THEN** Net carbs follows Total carbs, Fiber, and Reported sugar alcohols on the same row on desktop and stays grouped with them on narrow screens
-- **AND** the result uses each entry's source convention before summing, identifies any subtotal and its coverage, and labels any contribution that is still before sugar alcohols
-- **AND** if no entry supports a result, the dashboard shows no number and names the unresolved inputs
+- **WHEN** the user selects a meal and expands its carbohydrate detail
+- **THEN** the meal summary and breakdown use the same rule with the meal's own displayed amounts
+- **AND** Net carbs stays grouped with Total carbs, Fiber, and informational Reported sugar alcohols at desktop and narrow widths
+
+#### Scenario: Read partial or missing inputs
+
+- **WHEN** both operands are available but report coverage is partial
+- **THEN** the summary shows net carbs with a partial-input indication and preserves each operand's own coverage rather than suppressing the result or claiming complete reporting
+- **AND** if either operand is unavailable, no net-carb amount is shown; a reported zero is an available operand

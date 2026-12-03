@@ -11,7 +11,9 @@ export interface NutritionRead {
   knownNutrition?: Readonly<Partial<KnownNutrition>> | undefined;
 }
 
-const amountFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+const amountPrecision = { maximumFractionDigits: 1 } as const;
+const amountFormat = new Intl.NumberFormat(undefined, amountPrecision);
+const decimalFormat = new Intl.NumberFormat('en-US', { ...amountPrecision, useGrouping: false });
 const signedFormat = new Intl.NumberFormat(undefined, {
   maximumFractionDigits: 1,
   signDisplay: 'exceptZero',
@@ -38,49 +40,34 @@ export function reportedAmount(read: NutritionRead | undefined, key: ReportedKey
   }
 }
 
-export function partialCoverage(read: NutritionRead | undefined, key: ReportedKey): string | null {
-  const count = read?.knownNutrition?.[key]?.count;
-  return read && count && count < read.entryCount ? `${count} of ${read.entryCount} entries` : null;
+function partialEntryCount(read: NutritionRead, key: ReportedKey): number {
+  const count = read.knownNutrition?.[key]?.count ?? 0;
+  return count < read.entryCount ? count : 0;
 }
 
-function netRead(read: NutritionRead | undefined): {
-  amount: number | null;
-  qualifier: string;
-  chartNote?: string;
-} {
-  const known = read?.knownNutrition?.netCarbs;
-  if (known?.amount != null && read) {
-    const qualifiers = [];
-    const partial = known.count < read.entryCount;
-    const estimated = known.beforeSugarAlcoholsCount > 0;
-    if (partial) qualifiers.push(`Subtotal · ${known.count} of ${read.entryCount} entries`);
-    if (estimated) {
-      qualifiers.push(
-        known.beforeSugarAlcoholsCount === known.count
-          ? 'Before sugar alcohols'
-          : 'Before sugar alcohols where unresolved',
-      );
-    }
-    return {
-      amount: known.amount,
-      qualifier: qualifiers.join(' · ') || 'Exact',
-      chartNote: estimated ? (partial ? 'Est. subtotal' : 'Estimated') : partial ? 'Subtotal' : '',
-    };
-  }
-  if (!known && read?.carbDetails) {
-    const { netCarbsG, beforeSugarAlcoholsG } = read.carbDetails;
-    if (netCarbsG !== null) return { amount: netCarbsG, qualifier: 'Exact' };
-    if (beforeSugarAlcoholsG !== null)
-      return {
-        amount: beforeSugarAlcoholsG,
-        qualifier: 'Before sugar alcohols',
-        chartNote: 'Estimated',
-      };
-  }
-  return {
-    amount: null,
-    qualifier: 'Missing or unresolved carbs, fiber, sugar alcohols, or source basis',
-  };
+export function partialCoverage(read: NutritionRead | undefined, key: ReportedKey): string | null {
+  if (!read) return null;
+  const count = partialEntryCount(read, key);
+  return count ? `${count} of ${read.entryCount} entries` : null;
+}
+
+function displayedTenths(value: number): number {
+  // Match display rounding, including decimal ties, then subtract in integer tenths.
+  return Math.round(Number(decimalFormat.format(value)) * 10);
+}
+
+function netCarbs(read: NutritionRead | undefined): number | null {
+  const carbs = reportedAmount(read, 'carbsG');
+  const fiber = reportedAmount(read, 'fiberG');
+  if (carbs === null || fiber === null) return null;
+  return (displayedTenths(carbs) - displayedTenths(fiber)) / 10;
+}
+
+function netCoverage(read: NutritionRead | undefined, net: number | null): string | null {
+  if (!read || net === null) return null;
+  return partialEntryCount(read, 'carbsG') || partialEntryCount(read, 'fiberG')
+    ? 'Partial inputs'
+    : null;
 }
 
 function trackPosition(value: number, target: number): string {
@@ -133,12 +120,11 @@ export function TargetLine({
       <tbody>
         {metrics.map(({ key, name }) => {
           const unit = key === 'kcal' ? 'kcal' : 'g';
-          const net = key === 'netCarbs' ? netRead(day) : undefined;
           const inset = key === 'netCarbs' || key === 'fiberG';
           const target = key === 'fiberG' || key === 'netCarbs' ? undefined : goals?.[key];
-          const value = key === 'netCarbs' ? (net?.amount ?? null) : reportedAmount(day, key);
+          const value = key === 'netCarbs' ? netCarbs(day) : reportedAmount(day, key);
           const trace = key === 'netCarbs' ? null : reportedAmount(meal, key);
-          const coverage = key === 'netCarbs' ? null : partialCoverage(day, key);
+          const coverage = key === 'netCarbs' ? netCoverage(day, value) : partialCoverage(day, key);
           const traceCoverage = key === 'netCarbs' ? null : partialCoverage(meal, key);
           const positiveTarget = target != null && target > 0 ? target : null;
           const pct =
@@ -182,11 +168,6 @@ export function TargetLine({
               <td aria-label={value == null ? 'Not reported' : undefined}>
                 {formatAmount(value, unit)}
                 {coverage && <small className="target-amount-note">{coverage}</small>}
-                {net?.chartNote && (
-                  <small className="target-amount-note" title={net.qualifier}>
-                    {net.chartNote}
-                  </small>
-                )}
                 {key === 'fiberG' && trace != null && (
                   <small className="target-amount-note target-fiber-trace">
                     Meal: {formatAmount(trace, unit)}
@@ -215,7 +196,8 @@ export function CarbBreakdown({
   read: NutritionRead | undefined;
   label: string;
 }): React.ReactElement {
-  const net = netRead(read);
+  const net = netCarbs(read);
+  const coverage = netCoverage(read, net);
   const fields = [
     ['carbsG', 'Total carbs'],
     ['fiberG', 'Fiber'],
@@ -225,9 +207,8 @@ export function CarbBreakdown({
     <div className="target-carbs">
       <p>
         <strong>{label}:</strong>{' '}
-        {net.amount == null
-          ? 'Exact net carbs unavailable'
-          : `${formatAmount(net.amount, 'g')} net carbs${net.qualifier === 'Exact' ? '' : ` · ${net.qualifier}`}`}
+        {net === null ? 'Net carbs unavailable' : `${formatAmount(net, 'g')} net carbs`}
+        {coverage && ` · ${coverage}`}
       </p>
       <details>
         <summary>
@@ -250,18 +231,15 @@ export function CarbBreakdown({
           <div className="target-carb-net">
             <dt>Net carbs</dt>
             <dd>
-              <strong>
-                {net.amount == null ? 'Not available' : formatAmount(net.amount, 'g')}
-              </strong>
-              <small className="target-amount-note">{net.qualifier}</small>
+              <strong>{net === null ? 'Not available' : formatAmount(net, 'g')}</strong>
+              {coverage && <small className="target-amount-note">{coverage}</small>}
             </dd>
           </div>
         </dl>
         <p>
-          Net carbs deduct fiber and reported sugar alcohols only to the extent included in total
-          carbs. Missing amounts are not treated as zero. Subtotals omit entries without a supported
-          calculation. Before sugar alcohols means the amount or whether it is included is
-          unresolved.
+          Net carbs are the displayed total carbs minus the displayed fiber. Sugar alcohols are
+          shown for information only. If either amount is missing, net carbs are unavailable. When
+          reporting is partial, total carbs and fiber may come from different entries.
         </p>
       </details>
     </div>
