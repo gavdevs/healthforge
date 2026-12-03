@@ -174,13 +174,14 @@ it('reserves indexed slots before matching legacy exercise duplicates in order',
   expect(setInputs('reps').map((input) => input.value)).toEqual(['', '8', '', '6', '5', '9']);
 });
 
-it.each([
-  [undefined, '8×55.1 lb', 'mean 22 lbf'],
-  ['metric', '8×25 kg', 'mean 10 kgf'],
-] as const)('shows saved loads and estimates in %s display units', (display, load, force) => {
+it.each(['us', 'metric'] as const)('renders and saves set loads in %s', (display) => {
+  const imperial = display === 'us';
+  const unit = imperial ? 'lb' : 'kg';
+  const load = imperial ? '8×55.1 lb' : '8×25 kg';
+  const force = imperial ? 'mean 22 lbf' : 'mean 10 kgf';
   h.display.mockReturnValue(display);
   renderWorkout(
-    [{ name: 'Row', sets: 3, repTarget: '12' }],
+    [{ name: 'Row', sets: 4, repTarget: '12' }],
     [
       {
         name: 'Row',
@@ -194,12 +195,32 @@ it.each([
             volumeJ: 81,
             meanForceN: 98.0665,
           },
+          { setIndex: 3, reps: 19, kg: 0 },
         ],
       },
     ],
   );
 
-  const summary = `Row set 1: ${load} / set 3: 16 reps (81 J, ${force} — estimate, from band specs)`;
+  const summary = `Row set 1: ${load} / set 3: 16 reps (81 J, ${force} — estimate, from band specs) / set 4: 19 reps`;
   expect(screen.getByText(summary)).toBeTruthy(); // Recent sessions
   expect(screen.getByText(`${summary} · 42 min`)).toBeTruthy(); // Completed session
+
+  fireEvent.click(screen.getByRole('button', { name: /pull day/i }));
+  expect(screen.queryByRole('spinbutton', { name: imperial ? 'kg' : 'lb' })).toBeNull();
+  const [savedLoad, phoneLoad] = setInputs(unit);
+  expect(savedLoad?.value).toBe(imperial ? '55.12' : '25');
+  expect(phoneLoad?.value).toBe('0');
+  if (phoneLoad === undefined) throw new Error('Missing load input for phone-logged set');
+  fireEvent.change(phoneLoad, { target: { value: imperial ? '45' : '20.5' } });
+  fireEvent.click(screen.getByRole('button', { name: 'replace this log' }));
+
+  const sets = h.save.mock.calls[0]?.[0].exercises[0].sets as LoggedExercise['sets'];
+  expect(sets.map((set) => [set.setIndex, set.reps])).toEqual([
+    [0, 8],
+    [2, 16],
+    [3, 19],
+  ]);
+  expect(sets[0]?.kg).toBe(25);
+  expect(sets[1]?.equipment).toEqual({ romMm: 250, stack: [{ equipmentId: 1, doubled: false }] });
+  expect(sets[2]?.kg).toBeCloseTo(imperial ? 20.41165665 : 20.5, 8);
 });

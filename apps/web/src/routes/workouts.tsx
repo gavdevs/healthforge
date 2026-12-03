@@ -12,6 +12,7 @@ import {
   forceRangeKgLabel,
   formatNumber,
   kgToLb,
+  lbToKg,
   NEWTONS_PER_KG,
 } from '@healthforge/shared/utils';
 import { createFileRoute } from '@tanstack/react-router';
@@ -44,7 +45,7 @@ interface BandPick {
 
 interface SetDraft {
   reps: string;
-  kg: string;
+  loadEdit?: { value: string; display: UnitsDisplay };
   rpe: string;
   actual: LoggedSet | undefined;
 }
@@ -147,7 +148,6 @@ function draftsFor(session: WorkoutSessionView): ExerciseDraft[] {
         : session.log === null
           ? firstNumber(target.repTarget)
           : '',
-      kg: actual ? String(actual.kg) : '',
       rpe: String(actual?.rpe ?? (session.log === null ? (target.rpeTarget ?? '') : '')),
     }));
     const savedEquipment = actuals.find((set) => set?.equipment != null)?.equipment;
@@ -171,6 +171,19 @@ function parseNum(v: string): number | null {
   if (v.trim() === '') return null;
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+function setLoadKg(set: SetDraft): number | null {
+  if (set.loadEdit === undefined) return set.actual?.kg ?? null;
+  const value = parseNum(set.loadEdit.value);
+  return value !== null && set.loadEdit.display === 'us' ? lbToKg(value) : value;
+}
+
+function setLoadValue(set: SetDraft, display: UnitsDisplay): string {
+  if (set.loadEdit?.display === display) return set.loadEdit.value;
+  const kg = setLoadKg(set);
+  if (kg === null) return '';
+  return String(display === 'us' ? Math.round(kgToLb(kg) * 100) / 100 : kg);
 }
 
 function draftEquipment(d: ExerciseDraft): BandStack | null {
@@ -246,10 +259,12 @@ function previewLabel(d: ExerciseDraft, s: SetDraft, equipmentList: EquipmentIte
 function SessionForm({
   session,
   planId,
+  display,
   onSaved,
 }: {
   session: WorkoutSessionView;
   planId: number;
+  display: UnitsDisplay;
   onSaved: () => void;
 }): React.ReactElement {
   const utils = trpc.useUtils();
@@ -292,7 +307,7 @@ function SessionForm({
           {
             setIndex,
             reps: Math.round(reps),
-            kg: setEquipment != null ? 0 : (parseNum(s.kg) ?? 0),
+            kg: setEquipment != null ? 0 : (setLoadKg(s) ?? 0),
             rpe: parseNum(s.rpe),
             ...(setEquipment != null ? { equipment: setEquipment } : {}),
           },
@@ -322,12 +337,10 @@ function SessionForm({
     });
   };
 
-  const updateSet = (ei: number, si: number, field: 'reps' | 'kg' | 'rpe', value: string): void => {
+  const updateSet = (ei: number, si: number, patch: Partial<SetDraft>): void => {
     setDrafts((prev) =>
       prev.map((d, i) =>
-        i === ei
-          ? { ...d, sets: d.sets.map((s, j) => (j === si ? { ...s, [field]: value } : s)) }
-          : d,
+        i === ei ? { ...d, sets: d.sets.map((s, j) => (j === si ? { ...s, ...patch } : s)) } : d,
       ),
     );
   };
@@ -465,23 +478,26 @@ function SessionForm({
                     min={0}
                     max={500}
                     value={s.reps}
-                    onChange={(e) => updateSet(ei, si, 'reps', e.target.value)}
+                    onChange={(e) => updateSet(ei, si, { reps: e.target.value })}
                     className="w-full rounded-lg border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
                   />
                 </label>
-                {/* band mode has no weight — a typed kg would be silently
-                    discarded, so the field simply is not there (review F10) */}
+                {/* Band rows don't take a free-weight load. */}
                 {!setUsesBands(d, s) ? (
                   <label className="flex flex-1 items-center gap-1">
-                    <span className="text-[0.6rem] text-ink-soft">kg</span>
+                    <span className="text-[0.6rem] text-ink-soft">
+                      {display === 'us' ? 'lb' : 'kg'}
+                    </span>
                     <input
                       type="number"
                       inputMode="decimal"
                       min={0}
-                      max={600}
+                      max={display === 'us' ? kgToLb(600) : 600}
                       step="any"
-                      value={s.kg}
-                      onChange={(e) => updateSet(ei, si, 'kg', e.target.value)}
+                      value={setLoadValue(s, display)}
+                      onChange={(e) =>
+                        updateSet(ei, si, { loadEdit: { value: e.target.value, display } })
+                      }
                       className="w-full rounded-lg border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
                     />
                   </label>
@@ -499,7 +515,7 @@ function SessionForm({
                     max={10}
                     step="any"
                     value={s.rpe}
-                    onChange={(e) => updateSet(ei, si, 'rpe', e.target.value)}
+                    onChange={(e) => updateSet(ei, si, { rpe: e.target.value })}
                     className="w-full rounded-lg border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
                   />
                 </label>
@@ -628,7 +644,9 @@ function SessionCard({
         </p>
       )}
 
-      {open && <SessionForm session={session} planId={planId} onSaved={onToggle} />}
+      {open && (
+        <SessionForm session={session} planId={planId} display={display} onSaved={onToggle} />
+      )}
     </div>
   );
 }
