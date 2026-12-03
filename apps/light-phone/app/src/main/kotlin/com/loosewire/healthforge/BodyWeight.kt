@@ -3,7 +3,7 @@ package com.loosewire.healthforge
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-private const val KG_PER_LB = 0.45359237
+internal const val KG_PER_LB = 0.45359237
 private const val MIN_KG = 20.0
 private const val MAX_KG = 400.0
 

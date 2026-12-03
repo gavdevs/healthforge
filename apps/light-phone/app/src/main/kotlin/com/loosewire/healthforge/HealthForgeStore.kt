@@ -38,7 +38,6 @@ data class TodayState(
     val savedAt: Long? = null,
     val stale: Boolean = false,
     val coverage: CoverageDay? = null,
-    val unitsDisplay: DisplayUnits = DisplayUnits.IMPERIAL,
 ) {
     val hasContent: Boolean
         get() = day != null || plan != null || workouts != null || water != null || weight != null ||
@@ -101,8 +100,9 @@ class HealthForgeStore(
 
     private suspend fun renderCache(date: String, token: Long) {
         val reads = cache ?: return
-        reads.read(ReadCache.UNITS_ROUTE, DisplayUnits.serializer())?.let { cached ->
-            publish(token) { it.copy(unitsDisplay = cached.value) }
+        if (state.value.unitsDisplay == null) {
+            val units = reads.read(ReadCache.UNITS_ROUTE, UnitsDisplay.serializer())
+            if (units != null) publish(token) { it.copy(unitsDisplay = it.unitsDisplay ?: units.value) }
         }
         if (state.value.workouts == null) {
             val workout = reads.read(ReadCache.WORKOUT_ROUTE, ReadCache.workoutSerializer)
@@ -112,7 +112,6 @@ class HealthForgeStore(
         val cached = reads.read(ReadCache.todayRoute(date), ReadCache.todaySerializer)
         val recipes = reads.read(ReadCache.RECIPES_ROUTE, ReadCache.recipeListSerializer)
         val recents = reads.read(ReadCache.RECENTS_ROUTE, ReadCache.foodListSerializer)
-        val units = reads.read(ReadCache.UNITS_ROUTE, UnitsDisplay.serializer())
         val weight = reads.read(ReadCache.WEIGHT_ROUTE, ReadCache.weightSerializer)
         publish(token) {
             it.copy(
@@ -123,7 +122,6 @@ class HealthForgeStore(
                 workoutCached = it.workouts != null || cached?.value?.workouts != null,
                 water = cached?.value?.water ?: it.water,
                 weight = weight?.value ?: cached?.value?.weight ?: it.weight,
-                unitsDisplay = it.unitsDisplay ?: units?.value,
                 recipes = recipes?.value ?: it.recipes,
                 recents = recents?.value ?: it.recents,
                 savedAt = cached?.savedAt,
@@ -134,18 +132,13 @@ class HealthForgeStore(
 
     private suspend fun fetch(date: String, token: Long) = coroutineScope {
         launch {
-            unitsLock.withLock {
-                val display = attempt { client.unitsDisplay() } ?: return@withLock
-                cache?.save(ReadCache.UNITS_ROUTE, UnitsDisplay.serializer(), display)
-                publish(token) { it.copy(unitsDisplay = display) }
-            }
+            refreshUnits { display -> publish(token) { it.copy(unitsDisplay = display) } }
         }
         val dayRead = async { attempt { client.day(date) } }
         // Older servers may not have coverage.day. Its failure isn't a failed diary read.
         val coverageRead = async { attempt { client.coverage(date) } }
         val planRead = async { attempt { client.activePlan().let(::PlansActive) } }
         val workoutsRead = async { attempt { client.workouts() } }
-        val unitsRead = async { attempt { client.unitsDisplay() } }
         val waterRead = async { attempt { client.water(date) } }
         val weightRead = async { attempt { client.weightSeries(7) } }
         val recipesRead = async { attempt { client.recipes() } }
@@ -155,7 +148,6 @@ class HealthForgeStore(
         val coverage = coverageRead.await()
         val plan = planRead.await()
         val workouts = workoutsRead.await()
-        val units = unitsRead.await()
         val water = waterRead.await()
         val weight = weightRead.await()
         val recipes = recipesRead.await()
@@ -172,13 +164,12 @@ class HealthForgeStore(
         val savedAt = if (day != null) now() else null
         val snapshot = day?.let {
             TodaySnapshot(
-                day = it, plan = plan?.plan, workouts = workouts, water = water,
+                day = it, plan = plan?.plan, water = water,
                 missing = missing, coverage = coverage,
             )
         }
         if (snapshot != null) cache?.save(ReadCache.todayRoute(date), ReadCache.todaySerializer, snapshot)
         if (workouts != null) cache?.save(ReadCache.WORKOUT_ROUTE, ReadCache.workoutSerializer, workouts)
-        if (units != null) cache?.save(ReadCache.UNITS_ROUTE, DisplayUnits.serializer(), units)
         if (recipes != null) cache?.save(ReadCache.RECIPES_ROUTE, ReadCache.recipeListSerializer, recipes)
         if (recents != null) cache?.save(ReadCache.RECENTS_ROUTE, ReadCache.foodListSerializer, recents)
         if (weight != null) cache?.save(ReadCache.WEIGHT_ROUTE, ReadCache.weightSerializer, weight)
@@ -193,7 +184,6 @@ class HealthForgeStore(
                 plan = if (plan != null) plan.plan else it.plan,
                 workouts = workouts ?: it.workouts,
                 workoutCached = workouts == null && it.workouts != null,
-                unitsDisplay = units ?: it.unitsDisplay,
                 water = water ?: it.water,
                 weight = weight ?: it.weight,
                 recipes = recipes ?: it.recipes,
@@ -209,6 +199,12 @@ class HealthForgeStore(
                 error = if (offline && !it.hasContent) "No data — check the server and network" else null,
             )
         }
+    }
+
+    internal suspend fun refreshUnits(onRead: (UnitsDisplay) -> Unit) = unitsLock.withLock {
+        val display = attempt { client.unitsDisplay() } ?: return@withLock
+        cache?.save(ReadCache.UNITS_ROUTE, UnitsDisplay.serializer(), display)
+        onRead(display)
     }
 
     private suspend fun <T : Any> attempt(block: suspend () -> T): T? =

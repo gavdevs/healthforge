@@ -42,11 +42,12 @@ internal fun TodayWorkout(state: TodayState, openWorkout: OpenWorkout) {
 internal class WorkoutScreen(
     activity: SealedLightActivity,
     private val client: HealthForgeClient,
+    private val store: HealthForgeStore,
     origin: String,
     private val key: WorkoutKey,
     initial: WorkoutSession,
     cached: Boolean,
-    initialDisplay: DisplayUnits,
+    initialDisplay: UnitsDisplay?,
 ) : NativeScreen<Unit>(activity) {
     private val drafts = WorkoutDrafts(lightContext.dataStore, origin, key)
     private var session by mutableStateOf(initial)
@@ -60,7 +61,10 @@ internal class WorkoutScreen(
     private var confirmed by mutableStateOf(false)
 
     override fun willShow() {
-        if (draft == null && !busy) runOperation("Could not read workout draft") { loadDraft() }
+        if (draft == null && !busy) runOperation("Could not read workout draft") {
+            loadDraft()
+            if (display == null) refreshUnits()
+        }
     }
 
     private suspend fun loadDraft() {
@@ -107,14 +111,10 @@ internal class WorkoutScreen(
         } ?: error("This session is no longer in the active plan.")
         show(latest)
         reconcile()
-        try {
-            display = client.unitsDisplay()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            // An unavailable preference does not invalidate a fresh workout or its draft.
-        }
+        refreshUnits()
     }
+
+    private suspend fun refreshUnits() = store.refreshUnits { display = it }
 
     private fun show(latest: WorkoutSession) {
         session = latest

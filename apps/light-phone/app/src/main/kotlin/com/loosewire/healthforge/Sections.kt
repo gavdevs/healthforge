@@ -132,7 +132,7 @@ internal fun BodySection(ws: Workspace, state: TodayState) {
     }
 
     Rule()
-    WorkoutBlock(state.workouts, detailed = false)
+    WorkoutBlock(state)
 }
 
 @Composable

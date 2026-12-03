@@ -144,6 +144,7 @@ class ReadCache(
         const val RECENTS_ROUTE = "recents"
         const val UNITS_ROUTE = "settings.getUnitsDisplay"
         const val WEIGHT_ROUTE = "weight.series"
+        const val WORKOUT_ROUTE = "workout"
 
         fun localSearchRoute(query: String): String = "local:${query.trim().lowercase()}"
 
