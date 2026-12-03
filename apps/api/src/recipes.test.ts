@@ -12,7 +12,12 @@
 //   AC6  fences: 21 tools with the bridge, 19 without (+P9 lookup_barcode), never photos
 //        (P6 widened the base surface by log_water + log_fast)
 
-import type { MealforgeRecipeDetail, MealforgeRecipeSummary } from '@healthforge/shared/schemas';
+import {
+  BRIDGE_TOOL_CONTRACTS,
+  type MealforgeRecipeDetail,
+  type MealforgeRecipeSummary,
+  TOOL_CONTRACTS,
+} from '@healthforge/shared/schemas';
 import type { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -608,10 +613,8 @@ describe('mealforge bridge — import, mapping, logging (the P5 acceptance)', ()
 
     // the instructions teach the retry semantics honestly
     const instructions = coachInstructions({ mealforge: true });
-    expect(instructions).toContain('import_mealforge_recipe');
-    expect(instructions).toContain('retry-safe');
-    expect(instructions).toContain('log_mealforge_recipe');
-    expect(instructions).toContain('NOT retry-safe');
+    expect(instructions).toContain('import_mealforge_recipe: retry-safe; re-syncs in place');
+    expect(instructions).toContain('log_mealforge_recipe: NOT retry-safe; repeat double-logs');
     expect(instructions.length).toBeLessThan(2_000);
   });
 
@@ -715,6 +718,9 @@ describe('mealforge bridge — import, mapping, logging (the P5 acceptance)', ()
     };
     const names = tools.tools.map((t) => t.name).sort();
     expect(tools.tools).toHaveLength(21);
+    expect(names).toEqual(
+      [...TOOL_CONTRACTS, ...BRIDGE_TOOL_CONTRACTS].map((row) => row.tool).sort(),
+    );
     expect(names).toContain('lookup_barcode');
     expect(names).toContain('import_mealforge_recipe');
     expect(names).toContain('log_mealforge_recipe');

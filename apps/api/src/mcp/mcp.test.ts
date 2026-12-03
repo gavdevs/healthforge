@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+
+import { BRIDGE_TOOL_CONTRACTS, TOOL_CONTRACTS } from '@healthforge/shared/schemas';
 import { addDays, todayKey } from '@healthforge/shared/utils';
 import type { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -140,23 +143,67 @@ describe('MCP v1 surface', () => {
     expect(COACH_INSTRUCTIONS.length).toBeLessThan(2_000);
     expect(COACH_INSTRUCTIONS).toContain('YYYY-MM-DD'); // date convention
     expect(COACH_INSTRUCTIONS).toContain('today/nowLocal'); // trust the server clock
-    expect(COACH_INSTRUCTIONS).toContain('log_weight retries are safe'); // idempotency list
-    expect(COACH_INSTRUCTIONS).toContain('NOT retry-safe'); // log_food/water double-log warning
+    expect(COACH_INSTRUCTIONS).toContain('log_weight: retry-safe; same-day entry replaces');
     expect(COACH_INSTRUCTIONS).toContain('never invent kcal'); // refusal boundary
-    expect(COACH_INSTRUCTIONS).toContain("hasn't confirmed"); // two-step push
+    expect(COACH_INSTRUCTIONS).toContain(
+      'complete_nutrition_plan, complete_workout_plan: destructive; require confirm: true',
+    );
     expect(COACH_INSTRUCTIONS).toContain('No medical advice'); // refusal boundary
     // P3: the workout push rides the same idempotency + review rails
-    expect(COACH_INSTRUCTIONS).toContain('push_workout_plan');
+    expect(COACH_INSTRUCTIONS).toContain(
+      'push_nutrition_plan, push_workout_plan: accept dry_run: true; preview without writing',
+    );
+    expect(COACH_INSTRUCTIONS).toContain('push on an explicit yes. NOT retry-safe');
     expect(COACH_INSTRUCTIONS).toContain('workout completion');
     // P6: the small trackers' honest retry semantics + the summary roll-ups
-    expect(COACH_INSTRUCTIONS).toContain('log_food and log_water are NOT retry-safe');
-    expect(COACH_INSTRUCTIONS).toContain('log_fast start is idempotent');
+    expect(COACH_INSTRUCTIONS).toContain('log_food: NOT retry-safe; repeat double-logs');
+    expect(COACH_INSTRUCTIONS).toContain('log_water: NOT retry-safe; repeat adds a glass');
+    expect(COACH_INSTRUCTIONS).toContain(
+      'log_fast: start is idempotent; end errors with none open',
+    );
     expect(COACH_INSTRUCTIONS).toContain('water + fasting roll-ups');
   });
 
-  it('lists the v1 tool surface exactly', async () => {
-    const result = (await rpc(app, 'tools/list')) as { tools: Array<{ name: string }> };
-    expect(result.tools.map((t) => t.name).sort()).toEqual(V1_TOOLS);
+  it('lists the existing surface and classifies every registered tool once', async () => {
+    const result = (await rpc(app, 'tools/list')) as {
+      tools: Array<{ name: string; inputSchema: { properties: Record<string, unknown> } }>;
+    };
+    const names = result.tools.map((t) => t.name).sort();
+    expect(names).toEqual(V1_TOOLS);
+    expect(names).toEqual(TOOL_CONTRACTS.map((row) => row.tool).sort());
+    for (const tool of result.tools) {
+      const { confirm, dry_run } = tool.inputSchema.properties;
+      const approval = tool.name.startsWith('complete_');
+      expect(confirm !== undefined).toBe(approval);
+      expect(dry_run !== undefined).toBe(tool.name.startsWith('push_'));
+    }
+  });
+
+  it('documents every base and bridge tool effect, approval, retry, and boundary', () => {
+    const doc = readFileSync(
+      new URL('../../../../docs/mcp-write-contract.md', import.meta.url),
+      'utf8',
+    );
+    const rows = doc
+      .split('\n')
+      .filter((line) => /^\|\s+[a-z][a-z_]+\s+\|/.test(line))
+      .map((line) =>
+        line
+          .split('|')
+          .slice(1, -1)
+          .map((cell) => cell.trim()),
+      );
+    expect(rows).toEqual(
+      [...TOOL_CONTRACTS, ...BRIDGE_TOOL_CONTRACTS].map(
+        ({ tool, effectClass, confirmation, retry, neverDoes }) => [
+          tool,
+          effectClass,
+          confirmation,
+          retry,
+          neverDoes,
+        ],
+      ),
+    );
   });
 
   it('the P4 fence: the surface stays photo-free', async () => {
@@ -516,19 +563,16 @@ describe('MCP v1 surface', () => {
     });
     expect(badPerDay).toContain('outside the plan week');
 
-    // --- complete: the active plan closes out; a repeat is an error ---
-    const completed = await callOk<{ id: number; status: string }>(
-      app,
-      'complete_nutrition_plan',
-      {},
-    );
+    const completed = await callOk<{ id: number; status: string }>(app, 'complete_nutrition_plan', {
+      confirm: true,
+    });
     expect(completed.status).toBe('completed');
     expect(completed.id).toBe(second.plan.id);
 
     const afterComplete = await callOk<{ plan: unknown }>(app, 'get_active_nutrition_plan', {});
     expect(afterComplete.plan).toBeNull();
 
-    const repeat = await callErr(app, 'complete_nutrition_plan', {});
+    const repeat = await callErr(app, 'complete_nutrition_plan', { confirm: true });
     expect(repeat).toContain('no active plan');
   });
 
@@ -670,17 +714,14 @@ describe('MCP v1 surface', () => {
     });
     expect(badOffset).toContain('dayOffset');
 
-    // complete: leaves no active block; a repeat is an explicit error
-    const completed = await callOk<{ id: number; status: string }>(
-      app,
-      'complete_workout_plan',
-      {},
-    );
+    const completed = await callOk<{ id: number; status: string }>(app, 'complete_workout_plan', {
+      confirm: true,
+    });
     expect(completed.status).toBe('completed');
     expect(completed.id).toBe(pushB.plan.id);
     const after = await callOk<{ plan: unknown }>(app, 'get_active_workout_plan', {});
     expect(after.plan).toBeNull();
-    const repeat = await callErr(app, 'complete_workout_plan', {});
+    const repeat = await callErr(app, 'complete_workout_plan', { confirm: true });
     expect(repeat).toContain('no active workout plan');
   });
 
@@ -762,6 +803,210 @@ describe('MCP v1 surface', () => {
     expect(summary.workouts.completionPct).toBe(50);
     expect(summary.workouts.note).toContain('2 of 4');
   });
+});
+
+describe('MCP plan approval', () => {
+  let db: Db;
+  let app: Hono;
+  const nutrition = {
+    weekStart: '2026-12-29',
+    targets: { kcal: 2400, proteinG: 150, carbsG: 200, fatG: 70 },
+    perDay: { '2027-01-01': { kcal: 2100, carbsG: 170 } },
+    rationale: 'Synthetic nutrition plan',
+  };
+  const exercise = { name: 'Bench press', exerciseId: 1, sets: 4, repTarget: '8-10' };
+  const workout = {
+    startDate: '2026-12-29',
+    weeks: [
+      { sessions: [{ title: 'Push', dayOffset: 1, exercises: [exercise] }] },
+      { sessions: [{ title: 'Repeat', dayOffset: 2, exercises: [exercise] }] },
+    ],
+    rationale: 'Synthetic workout block',
+  };
+
+  beforeEach(() => {
+    db = createDb(':memory:');
+    migrateDb(db, MIGRATIONS);
+    app = buildApp(db, { mealforge: null });
+  });
+
+  function planState() {
+    const sqlite = db.$client;
+    return JSON.stringify([
+      sqlite.prepare('SELECT * FROM nutrition_plans ORDER BY id').all(),
+      sqlite.prepare('SELECT * FROM workout_plans ORDER BY id').all(),
+      sqlite.prepare('SELECT * FROM sqlite_sequence ORDER BY name').all(),
+      sqlite.prepare('SELECT total_changes()').pluck().get(),
+    ]);
+  }
+
+  const plans = [
+    { kind: 'nutrition', input: nutrition, dateKey: 'weekStart', date: nutrition.weekStart },
+    { kind: 'workout', input: workout, dateKey: 'startDate', date: workout.startDate },
+  ] as const;
+
+  it.each(plans)(
+    'refuses omitted and false confirmation for $kind without a write',
+    async ({ kind, input }) => {
+      const { plan } = await callOk<{ plan: { id: number } }>(app, `push_${kind}_plan`, input);
+      const tool = `complete_${kind}_plan`;
+      const before = planState();
+      for (const args of [{}, { confirm: false, id: plan.id }]) {
+        const error = await callErr(app, tool, args);
+        expect(error).toContain(`${tool} requires confirm: true`);
+        expect(error).toContain('archives the active plan (history preserved)');
+        expect(planState()).toBe(before);
+      }
+      expect(await callOk(app, tool, { confirm: true, id: plan.id })).toMatchObject({
+        id: plan.id,
+        status: 'completed',
+      });
+      await expect(callErr(app, tool, { confirm: true, id: plan.id })).resolves.toContain(
+        'already completed',
+      );
+    },
+  );
+
+  it.each(plans)(
+    'previews $kind without writes, then predicts the real push',
+    async ({ kind, input, dateKey, date }) => {
+      const tool = `push_${kind}_plan`;
+      const table = `${kind}_plans`;
+      const cold = planState();
+      const preview = () =>
+        callOk<{
+          dryRun: true;
+          wouldArchive: { planId: number } | null;
+          incomingSummary: unknown;
+          nextSequence: number;
+        }>(app, tool, { ...input, dry_run: true });
+      const firstPreview = await preview();
+      expect(firstPreview).toMatchObject({ dryRun: true, wouldArchive: null, nextSequence: 1 });
+      expect(planState()).toBe(cold);
+
+      type PushResult = { plan: { id: number; status: string }; archivedPlanId: number | null };
+      const first = await callOk<PushResult>(app, tool, { ...input, name: 'Existing' });
+      expect(first).toMatchObject({
+        plan: { id: firstPreview.nextSequence, status: 'active' },
+        archivedPlanId: null,
+      });
+      // Simulate a removed highest id: MAX(id)+1 would predict the wrong row.
+      const discarded = await callOk<PushResult>(app, tool, input);
+      db.$client.prepare(`DELETE FROM ${table} WHERE id = ?`).run(discarded.plan.id);
+      db.$client
+        .prepare(`UPDATE ${table} SET status = 'active', completed_at = NULL WHERE id = ?`)
+        .run(first.plan.id);
+
+      const before = planState();
+      const dry = await preview();
+      expect(planState()).toBe(before);
+      expect(dry.wouldArchive).toEqual({
+        planId: first.plan.id,
+        name: 'Existing',
+        [dateKey]: date,
+      });
+      expect(dry.nextSequence).toBe(discarded.plan.id + 1);
+      if (kind === 'nutrition') {
+        expect(dry.incomingSummary).toMatchObject({
+          rationale: nutrition.rationale,
+          weekDates: [
+            '2026-12-29',
+            '2026-12-30',
+            '2026-12-31',
+            '2027-01-01',
+            '2027-01-02',
+            '2027-01-03',
+            '2027-01-04',
+          ],
+          days: [
+            { date: '2026-12-29', targets: nutrition.targets },
+            { date: '2026-12-30', targets: nutrition.targets },
+            { date: '2026-12-31', targets: nutrition.targets },
+            { date: '2027-01-01', targets: { ...nutrition.targets, kcal: 2100, carbsG: 170 } },
+            { date: '2027-01-02', targets: nutrition.targets },
+            { date: '2027-01-03', targets: nutrition.targets },
+            { date: '2027-01-04', targets: nutrition.targets },
+          ],
+        });
+      } else {
+        expect(dry.incomingSummary).toMatchObject({
+          rationale: workout.rationale,
+          weekDates: ['2026-12-29', '2027-01-05'],
+          sessions: [
+            {
+              weekIndex: 0,
+              sessionIndex: 0,
+              title: 'Push',
+              date: '2026-12-30',
+              exercises: [exercise],
+            },
+            {
+              weekIndex: 1,
+              sessionIndex: 0,
+              title: 'Repeat',
+              date: '2027-01-07',
+              exercises: [exercise],
+            },
+          ],
+        });
+      }
+
+      const real = await callOk<PushResult>(app, tool, { ...input, dry_run: false });
+      expect(real).toMatchObject({
+        plan: { id: dry.nextSequence, status: 'active', rationale: input.rationale },
+        archivedPlanId: first.plan.id,
+      });
+      expect(db.$client.prepare(`SELECT status FROM ${table} ORDER BY id`).pluck().all()).toEqual([
+        'completed',
+        'active',
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      'push_nutrition_plan',
+      { ...nutrition, targets: { ...nutrition.targets, kcal: undefined } },
+      'kcal',
+    ],
+    [
+      'push_nutrition_plan',
+      { ...nutrition, perDay: { '2027-01-05': { kcal: 2400 } } },
+      'outside the plan week',
+    ],
+    [
+      'push_workout_plan',
+      {
+        ...workout,
+        weeks: [{ sessions: [{ title: 'Bad offset', dayOffset: 7, exercises: [exercise] }] }],
+      },
+      'dayOffset',
+    ],
+    [
+      'push_workout_plan',
+      {
+        ...workout,
+        weeks: [
+          {
+            sessions: [
+              { title: 'Bad id', dayOffset: 0, exercises: [{ ...exercise, exerciseId: 99999 }] },
+            ],
+          },
+        ],
+      },
+      'unknown exerciseId',
+    ],
+  ] as const)(
+    '%s rejects invalid preview and real payloads identically (%s, %s)',
+    async (tool, input, error) => {
+      const before = planState();
+      const dry = await callErr(app, tool, { ...input, dry_run: true });
+      expect(dry).toContain(error);
+      expect(planState()).toBe(before);
+      expect(await callErr(app, tool, input)).toBe(dry);
+      expect(planState()).toBe(before);
+    },
+  );
 });
 
 // ---- P9: lookup_barcode over MCP ----

@@ -1,0 +1,166 @@
+export interface ToolContractRow {
+  tool: string;
+  effectClass: 'read' | 'write' | 'destructive';
+  confirmation: 'none' | 'dry_run' | 'confirm';
+  retry: string;
+  neverDoes: string;
+}
+
+const READ = 'safe to repeat';
+const PUSH =
+  'preview without writing; propose, then push on an explicit yes. NOT retry-safe: real pushes insert a new row';
+const COMPLETE = 'archives the active plan, preserving history; a repeat for the same plan refuses';
+
+/** The Coach surface, in registration order. See docs/mcp-write-contract.md. */
+export const TOOL_CONTRACTS: readonly ToolContractRow[] = [
+  {
+    tool: 'get_app_info',
+    effectClass: 'read',
+    confirmation: 'none',
+    retry: READ,
+    neverDoes: 'serves progress photos',
+  },
+  {
+    tool: 'push_nutrition_plan',
+    effectClass: 'write',
+    confirmation: 'dry_run',
+    retry: PUSH,
+    neverDoes: 'invents targets',
+  },
+  {
+    tool: 'get_active_nutrition_plan',
+    effectClass: 'read',
+    confirmation: 'none',
+    retry: READ,
+    neverDoes: 'substitutes a completed plan when none is active',
+  },
+  {
+    tool: 'get_nutrition_plans',
+    effectClass: 'read',
+    confirmation: 'none',
+    retry: READ,
+    neverDoes: 'edits plan history',
+  },
+  {
+    tool: 'complete_nutrition_plan',
+    effectClass: 'destructive',
+    confirmation: 'confirm',
+    retry: COMPLETE,
+    neverDoes: 'deletes plan history',
+  },
+  {
+    tool: 'push_workout_plan',
+    effectClass: 'write',
+    confirmation: 'dry_run',
+    retry: PUSH,
+    neverDoes: 'accepts an unknown exercise ID',
+  },
+  {
+    tool: 'get_active_workout_plan',
+    effectClass: 'read',
+    confirmation: 'none',
+    retry: READ,
+    neverDoes: 'logs actual sets',
+  },
+  {
+    tool: 'complete_workout_plan',
+    effectClass: 'destructive',
+    confirmation: 'confirm',
+    retry: COMPLETE,
+    neverDoes: 'deletes block history',
+  },
+  {
+    tool: 'get_weekly_summary',
+    effectClass: 'read',
+    confirmation: 'none',
+    retry: READ,
+    neverDoes: 'suggests new targets on insufficient data',
+  },
+  {
+    tool: 'get_day_status',
+    effectClass: 'read',
+    confirmation: 'none',
+    retry: READ,
+    neverDoes: 'invents totals',
+  },
+  {
+    tool: 'get_next_best_action',
+    effectClass: 'read',
+    confirmation: 'none',
+    retry: READ,
+    neverDoes: 'advances onboarding state',
+  },
+  {
+    tool: 'get_weight_trend',
+    effectClass: 'read',
+    confirmation: 'none',
+    retry: READ,
+    neverDoes: 'fabricates a weigh-in',
+  },
+  {
+    tool: 'log_weight',
+    effectClass: 'write',
+    confirmation: 'none',
+    retry: 'retry-safe; same-day entry replaces',
+    neverDoes: 'converts lb to kg or guesses a date',
+  },
+  {
+    tool: 'search_foods',
+    effectClass: 'read',
+    confirmation: 'none',
+    retry: READ,
+    neverDoes: 'logs a search result',
+  },
+  {
+    tool: 'get_food',
+    effectClass: 'read',
+    confirmation: 'none',
+    retry: READ,
+    neverDoes: 'invents per-100g values',
+  },
+  {
+    tool: 'lookup_barcode',
+    effectClass: 'write',
+    confirmation: 'none',
+    retry: 'retry-safe; live hits cache, repeats reuse the cache',
+    neverDoes: 'guesses a label on a miss or logs a meal',
+  },
+  {
+    tool: 'log_food',
+    effectClass: 'write',
+    confirmation: 'none',
+    retry: 'NOT retry-safe; repeat double-logs, confirm amount first',
+    neverDoes: 'guesses kcal or quantity',
+  },
+  {
+    tool: 'log_water',
+    effectClass: 'write',
+    confirmation: 'none',
+    retry: 'NOT retry-safe; repeat adds a glass, confirm amount first',
+    neverDoes: 'guesses an amount or date',
+  },
+  {
+    tool: 'log_fast',
+    effectClass: 'write',
+    confirmation: 'none',
+    retry: 'start is idempotent; end errors with none open',
+    neverDoes: 'invents a fast to end',
+  },
+];
+
+export const BRIDGE_TOOL_CONTRACTS: readonly ToolContractRow[] = [
+  {
+    tool: 'import_mealforge_recipe',
+    effectClass: 'write',
+    confirmation: 'none',
+    retry: 'retry-safe; re-syncs in place',
+    neverDoes: 'guesses a mapping or rewrites logged history',
+  },
+  {
+    tool: 'log_mealforge_recipe',
+    effectClass: 'write',
+    confirmation: 'none',
+    retry: 'NOT retry-safe; repeat double-logs',
+    neverDoes: 'logs an unmapped recipe',
+  },
+];

@@ -36,6 +36,16 @@
       "semicolons": "always"
     }
   },
+  "overrides": [
+    {
+      "includes": ["openspec/changes/add-p15-mcp-approval-contract/proposal.md"],
+      "markdown": {
+        "formatter": {
+          "enabled": false
+        }
+      }
+    }
+  ],
   "linter": {
     "enabled": true,
     "rules": {

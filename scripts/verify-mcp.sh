@@ -8,15 +8,17 @@
 # active enforced → history), get_weekly_summary (with the completeness
 # gate refusing an under-logged week), complete.
 #
-# P5: the tool surface is config-gated. MEALFORGE_URL unset → exactly the
-# 18 base tools; set → exactly 20 with both bridge tools (never 19, never
-# photos). When the bridge tools are present, both are exercised live:
+# P5/P9: MEALFORGE_URL unset → 19 base tools; set → 21 with both bridge tools
+# (never 20, never photos). When the bridge tools are present both are exercised:
 # import (recipe id 1 — success or an honest no-such-recipe), and the
 # logging refusal for an unmapped recipe.
 #
 # P6: the base surface gains log_water + log_fast, and both are exercised
 # live — water's honest double-log, the fast's idempotent start, the open
 # fast in get_day_status, and the honest double-end error.
+#
+# P15: preview both kinds of replacement and check the predicted archive and
+# next id; refuse an unconfirmed completion before completing each active plan.
 #
 # NOTE: this script WRITES (log_weight, log_food, log_water, log_fast,
 # push_nutrition_plan, complete_nutrition_plan). Point it at a cold-boot or
@@ -225,8 +227,15 @@ ACTIVE=$(calltool get_active_nutrition_plan '{}')
 assert_json "$ACTIVE" "d['plan']['targets']['kcal'] == 2400 and len(d['adherence']) == 7" \
   "active plan + plan-week adherence"
 
-PUSH_B=$(calltool push_nutrition_plan "{\"name\":\"verify maintain\",\"weekStart\":\"$TODAY\",\"targets\":{\"kcal\":2500,\"proteinG\":160,\"carbsG\":210,\"fatG\":75},\"rationale\":\"verify-mcp second push\"}")
-assert_json "$PUSH_B" "d['archivedPlanId'] == $ID_A" "second push archived the first (one active)"
+NUTRITION_ARGS="{\"name\":\"verify maintain\",\"weekStart\":\"$TODAY\",\"targets\":{\"kcal\":2500,\"proteinG\":160,\"carbsG\":210,\"fatG\":75},\"rationale\":\"verify-mcp second push\"}"
+NUTRITION_DRY=$(calltool push_nutrition_plan "${NUTRITION_ARGS%\}},\"dry_run\":true}")
+assert_json "$NUTRITION_DRY" "d['wouldArchive']['planId'] == $ID_A and d['nextSequence'] == $ID_A + 1 and len(d['incomingSummary']['days']) == 7" \
+  "nutrition preview names the archived plan, next id, and seven days"
+assert_json "$(calltool get_active_nutrition_plan '{}')" "d['plan']['id'] == $ID_A" \
+  "nutrition preview leaves the original plan active"
+PUSH_B=$(calltool push_nutrition_plan "$NUTRITION_ARGS")
+assert_json "$PUSH_B" "d['archivedPlanId'] == $ID_A and d['plan']['id'] == $ID_A + 1" \
+  "second push matches the preview (one active)"
 
 HISTORY=$(calltool get_nutrition_plans '{}')
 assert_json "$HISTORY" "len(d['plans']) == 2 and sum(1 for p in d['plans'] if p['status'] == 'active') == 1" \
@@ -246,10 +255,22 @@ WORKOUT_ACTIVE=$(calltool get_active_workout_plan '{}')
 assert_json "$WORKOUT_ACTIVE" "d['plan']['name'] == 'verify block A' and len(d['sessions']) == 2 and d['sessions'][0]['date'] == '$TODAY'" \
   "active block answers with this week's dated sessions (today included)"
 
-WORKOUT_B=$(calltool push_workout_plan "{\"name\":\"verify block B\",\"startDate\":\"$TODAY\",\"weeks\":[{\"sessions\":[{\"title\":\"Full body\",\"dayOffset\":0,\"exercises\":[{\"name\":\"Barbell Back Squat\",\"exerciseId\":2,\"sets\":5,\"repTarget\":\"5\",\"rpeTarget\":8}]}]}],\"rationale\":\"verify-mcp second block\"}")
-assert_json "$WORKOUT_B" "d['archivedPlanId'] == $WID_A" "second workout push archived the first (one active)"
+WORKOUT_ARGS="{\"name\":\"verify block B\",\"startDate\":\"$TODAY\",\"weeks\":[{\"sessions\":[{\"title\":\"Full body\",\"dayOffset\":0,\"exercises\":[{\"name\":\"Barbell Back Squat\",\"exerciseId\":2,\"sets\":5,\"repTarget\":\"5\",\"rpeTarget\":8}]}]}],\"rationale\":\"verify-mcp second block\"}"
+WORKOUT_DRY=$(calltool push_workout_plan "${WORKOUT_ARGS%\}},\"dry_run\":true}")
+assert_json "$WORKOUT_DRY" "d['wouldArchive']['planId'] == $WID_A and d['nextSequence'] == $WID_A + 1 and d['incomingSummary']['sessions'][0]['date'] == '$TODAY'" \
+  "workout preview names the archived block, next id, and session date"
+assert_json "$(calltool get_active_workout_plan '{}')" "d['plan']['id'] == $WID_A" \
+  "workout preview leaves the original block active"
+WORKOUT_B=$(calltool push_workout_plan "$WORKOUT_ARGS")
+assert_json "$WORKOUT_B" "d['archivedPlanId'] == $WID_A and d['plan']['id'] == $WID_A + 1" \
+  "second workout push matches the preview (one active)"
 
-WORKOUT_DONE=$(calltool complete_workout_plan '{}')
+WORKOUT_REFUSAL=$(rpc tools/call '{"name":"complete_workout_plan","arguments":{"confirm":false}}')
+assert_json "$WORKOUT_REFUSAL" "d['isError'] is True and 'archives the active plan (history preserved)' in d['content'][0]['text']" \
+  "unconfirmed workout completion refused with the effect"
+assert_json "$(calltool get_active_workout_plan '{}')" "d['plan']['id'] == $WID_A + 1" \
+  "refusal leaves the workout block active"
+WORKOUT_DONE=$(calltool complete_workout_plan '{"confirm":true}')
 assert_json "$WORKOUT_DONE" "d['status'] == 'completed'" "workout block completed"
 WORKOUT_AFTER=$(calltool get_active_workout_plan '{}')
 assert_json "$WORKOUT_AFTER" "d['plan'] is None" "no active workout plan remains"
@@ -265,7 +286,12 @@ assert_json "$SUMMARY" "'water' in d and len(d['water']['days']) == 7 and 'fasti
   "the P6 roll-ups ride the summary (water days + fasting block)"
 
 echo "==> complete_nutrition_plan"
-COMPLETED=$(calltool complete_nutrition_plan '{}')
+NUTRITION_REFUSAL=$(rpc tools/call '{"name":"complete_nutrition_plan","arguments":{}}')
+assert_json "$NUTRITION_REFUSAL" "d['isError'] is True and 'archives the active plan (history preserved)' in d['content'][0]['text']" \
+  "unconfirmed nutrition completion refused with the effect"
+assert_json "$(calltool get_active_nutrition_plan '{}')" "d['plan']['id'] == $ID_A + 1" \
+  "refusal leaves the nutrition plan active"
+COMPLETED=$(calltool complete_nutrition_plan '{"confirm":true}')
 assert_json "$COMPLETED" "d['status'] == 'completed'" "active plan completed"
 AFTER=$(calltool get_active_nutrition_plan '{}')
 assert_json "$AFTER" "d['plan'] is None" "no active plan remains"
