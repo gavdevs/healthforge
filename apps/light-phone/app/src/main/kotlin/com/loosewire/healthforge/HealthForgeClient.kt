@@ -90,6 +90,13 @@ class HealthForgeClient(baseUrl: String) : AutoCloseable {
     suspend fun weightSeries(days: Int = 30): WeightSeries =
         decode(query("weight.series", buildJsonObject { put("days", days) }))
 
+    suspend fun unitsDisplay(): UnitsDisplay = decode(query("settings.getUnitsDisplay"))
+
+    suspend fun setUnitsDisplay(display: UnitsDisplay): UnitsDisplay =
+        decode(mutate("settings.setUnitsDisplay", buildJsonObject {
+            put("display", json.encodeToJsonElement(UnitsDisplay.serializer(), display))
+        }))
+
     suspend fun searchLocal(query: String): List<FoodCard> {
         if (query.isBlank()) return emptyList()
         return decode<LocalSearch>(query("foods.searchLocal", buildJsonObject {

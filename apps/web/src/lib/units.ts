@@ -1,9 +1,9 @@
 import type { UnitsDisplay } from '@healthforge/shared/schemas';
 
-// The one way a screen asks "what units do I render in?". The value is a
-// settings row (survives restarts) and defaults to `us` — the owner's default
-// — so a fresh install reads in pounds and ounces. Inputs never consult this:
-// grams, ml, cm and kg stay the stored and typed truth.
+// Readouts that can render before settings load use the server's default.
+// The value is a settings row (survives restarts) and defaults to `us`
+// — so a fresh install reads in pounds and ounces. Only body-weight entry
+// takes the selected display unit; the other measurement inputs stay canonical.
 import { trpc } from './trpc';
 
 export function useUnitsDisplay(): UnitsDisplay {

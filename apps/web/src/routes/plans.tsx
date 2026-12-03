@@ -1,8 +1,9 @@
-import type { NutritionPlanView } from '@healthforge/shared/schemas';
-import type { AdherenceRow } from '@healthforge/shared/utils';
+import type { NutritionPlanView, UnitsDisplay } from '@healthforge/shared/schemas';
+import { type AdherenceRow, formatRateKgPerWeek } from '@healthforge/shared/utils';
 import { createFileRoute } from '@tanstack/react-router';
 
 import { trpc } from '../lib/trpc';
+import { useUnitsDisplay } from '../lib/units';
 
 // Nutrition plan lifecycle (FR-8): the active plan Coach pushed, its week's
 // planned-vs-actual overlay, and browsable history. Pushes arrive over MCP
@@ -10,12 +11,6 @@ import { trpc } from '../lib/trpc';
 
 function fmtDate(key: string): string {
   return key.slice(5).replace('-', '/');
-}
-
-function fmtRate(rate: number | null): string {
-  if (rate === null) return '—';
-  const r = Math.round(rate * 100) / 100;
-  return `${r > 0 ? '+' : ''}${r} kg/wk`;
 }
 
 function AdherenceTable({ rows }: { rows: AdherenceRow[] }): React.ReactElement {
@@ -62,9 +57,11 @@ function AdherenceTable({ rows }: { rows: AdherenceRow[] }): React.ReactElement 
 function PlanCard({
   plan,
   adherence,
+  display,
 }: {
   plan: NutritionPlanView;
   adherence: AdherenceRow[];
+  display: UnitsDisplay;
 }): React.ReactElement {
   const t = plan.targets;
   return (
@@ -82,7 +79,10 @@ function PlanCard({
         </span>
       </div>
       <p className="mt-1 text-xs text-ink-soft">
-        from {plan.weekStart} · pushed by {plan.pushedBy} · goal {fmtRate(plan.rateGoalKgPerWeek)}
+        from {plan.weekStart} · pushed by {plan.pushedBy} · goal{' '}
+        {plan.rateGoalKgPerWeek === null
+          ? '—'
+          : formatRateKgPerWeek(plan.rateGoalKgPerWeek, display)}
         {plan.proteinFloorG !== null && ` · protein floor ${Math.round(plan.proteinFloorG)} g`}
       </p>
 
@@ -125,6 +125,7 @@ export const Route = createFileRoute('/plans')({
 
 function PlansPage(): React.ReactElement {
   const utils = trpc.useUtils();
+  const display = useUnitsDisplay();
   const active = trpc.plans.active.useQuery();
   const history = trpc.plans.list.useQuery({ limit: 20 });
   const complete = trpc.plans.complete.useMutation({
@@ -159,7 +160,7 @@ function PlansPage(): React.ReactElement {
 
       {plan !== null && (
         <div className="mt-4 space-y-4">
-          <PlanCard plan={plan} adherence={active.data?.adherence ?? []} />
+          <PlanCard plan={plan} adherence={active.data?.adherence ?? []} display={display} />
           <button
             type="button"
             onClick={() => complete.mutate({})}
@@ -178,7 +179,9 @@ function PlansPage(): React.ReactElement {
       <div className="mt-3 space-y-3">
         {history.data?.plans.map(
           (p) =>
-            p.status === 'completed' && <PlanCard key={p.id} plan={p} adherence={p.adherence} />,
+            p.status === 'completed' && (
+              <PlanCard key={p.id} plan={p} adherence={p.adherence} display={display} />
+            ),
         )}
       </div>
     </div>
