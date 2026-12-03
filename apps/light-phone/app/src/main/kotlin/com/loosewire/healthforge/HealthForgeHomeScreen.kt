@@ -176,9 +176,9 @@ class HealthForgeHomeScreen(activity: SealedLightActivity) : NativeScreen<Unit>(
     }
 
     private fun openWorkout(current: Workspace, key: WorkoutKey, session: WorkoutSession) {
-        val cached = current.store.state.value.workoutCached
+        val state = current.store.state.value
         navigateTo({
-            WorkoutScreen(it, current.client, current.url, key, session, cached)
+            WorkoutScreen(it, current.client, current.url, key, session, state.workoutCached, state.unitsDisplay)
         })
     }
 

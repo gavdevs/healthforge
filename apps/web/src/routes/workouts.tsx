@@ -81,10 +81,48 @@ function fmtDate(key: string): string {
   return key.slice(5).replace('-', '/');
 }
 
-function targetLine(e: PlannedExercise): string {
-  const load =
-    e.rpeTarget !== null && e.rpeTarget !== undefined ? `RPE ${e.rpeTarget}` : e.loadScheme;
-  return [`${e.sets} × ${e.repTarget}`, load].filter(Boolean).join(' · ');
+const prescriptionLoad =
+  /(?<![\d.,])(\d+(?:\.\d+)?|\.\d+)(?:(\s*[-–—/]\s*|\s+to\s+)(\d+(?:\.\d+)?|\.\d+))?\s*(kgf?|lbf|lbs?)\b/gi;
+
+function prescriptionText(text: string, display: UnitsDisplay): string {
+  return text.replace(
+    prescriptionLoad,
+    (
+      original: string,
+      first: string,
+      separator: string | undefined,
+      last: string | undefined,
+      token: string,
+    ) => {
+      const unit = token.toLowerCase().replace(/s$/, '');
+      const metric = unit.startsWith('kg');
+      if (metric === (display === 'metric')) return original;
+      const convert = (value: string) => formatNumber((metric ? kgToLb : lbToKg)(Number(value)), 2);
+      const range = last === undefined ? '' : `${separator}${convert(last)}`;
+      const target = (metric ? 'lb' : 'kg') + (unit.endsWith('f') ? 'f' : '');
+      return `${convert(first)}${range} ${target}`;
+    },
+  );
+}
+
+function targetLine(e: PlannedExercise, display: UnitsDisplay): string {
+  return [
+    `${e.sets} × ${e.repTarget}`,
+    e.loadScheme && prescriptionText(e.loadScheme, display),
+    e.rpeTarget != null && `RPE ${e.rpeTarget}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function displayKg(kg: number, display: UnitsDisplay): number {
+  return display === 'us' ? kgToLb(kg) : kg;
+}
+
+function bandRange(spec: BandSpec, display: UnitsDisplay): string {
+  const min = formatNumber(displayKg(spec.minForceN / NEWTONS_PER_KG, display));
+  const max = formatNumber(displayKg(spec.maxForceN / NEWTONS_PER_KG, display));
+  return `${min}–${max} ${display === 'us' ? 'lbf' : 'kgf'} · estimate`;
 }
 
 function matchExercises(session: WorkoutSessionView): (LoggedExercise | undefined)[] {
@@ -389,10 +427,12 @@ function SessionForm({
         <div key={ei} className="rounded-xl bg-paper p-3">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-sm font-medium">{d.name}</span>
-            <span className="text-[0.65rem] text-ink-soft">{targetLine(d.target)}</span>
+            <span className="text-[0.65rem] text-ink-soft">{targetLine(d.target, display)}</span>
           </div>
           {d.target.notes != null && (
-            <p className="mt-0.5 text-[0.65rem] text-ink-soft">{d.target.notes}</p>
+            <p className="mt-0.5 text-[0.65rem] text-ink-soft">
+              {prescriptionText(d.target.notes, display)}
+            </p>
           )}
           <label className="mt-1.5 flex items-center gap-1.5 text-[0.65rem] text-ink-soft">
             <input
@@ -426,7 +466,7 @@ function SessionForm({
                         <span>
                           {b.label}{' '}
                           <span className="text-[0.6rem] text-ink-soft">
-                            ({forceRangeKgLabel(spec)})
+                            ({bandRange(spec, display)})
                           </span>
                         </span>
                       </label>
@@ -657,6 +697,7 @@ export const Route = createFileRoute('/workouts')({
 
 function WorkoutsPage(): React.ReactElement {
   const display = useUnitsDisplay();
+  const massUnit = display === 'us' ? 'lb' : 'kg';
   const active = trpc.workouts.active.useQuery(undefined);
   const stats = trpc.workouts.stats.useQuery({ days: 90 });
   const logs = trpc.workouts.logs.useQuery({ limit: 20 });
@@ -678,7 +719,7 @@ function WorkoutsPage(): React.ReactElement {
   const chartPoints =
     series?.points.map((p) => ({
       date: fmtDate(p.date),
-      e1rm: p.e1rm !== null ? Math.round(p.e1rm * 10) / 10 : null,
+      e1rm: p.e1rm !== null ? Math.round(displayKg(p.e1rm, display) * 10) / 10 : null,
       reps: p.reps,
     })) ?? [];
   const hasE1rm = chartPoints.some((p) => p.e1rm !== null);
@@ -703,7 +744,7 @@ function WorkoutsPage(): React.ReactElement {
 
       {view?.plan != null && (
         <p className="mt-2 rounded-xl bg-ink-soft/10 p-2 text-xs leading-relaxed text-ink-soft">
-          {view.plan.rationale}
+          {prescriptionText(view.plan.rationale, display)}
         </p>
       )}
 
@@ -742,8 +783,8 @@ function WorkoutsPage(): React.ReactElement {
       {/* history: volume per muscle group */}
       <h2 className="mt-6 font-display text-base font-semibold">Volume by muscle group</h2>
       <p className="mt-0.5 text-[0.65rem] text-ink-soft">
-        tonnage (reps × kg) over the trailing {stats.data?.window.days ?? 90} days — a set counts
-        for every group its exercise lists · {stats.data?.logCount ?? 0} sessions logged
+        tonnage (reps × {massUnit}) over the trailing {stats.data?.window.days ?? 90} days — a set
+        counts for every group its exercise lists · {stats.data?.logCount ?? 0} sessions logged
       </p>
       <div className="mt-2 rounded-2xl border border-line bg-card p-2 pt-4">
         {volume.length === 0 || volume.every((v) => v.volumeKg === 0) ? (
@@ -777,13 +818,13 @@ function WorkoutsPage(): React.ReactElement {
                   }}
                   labelStyle={{ color: 'var(--ink-soft)' }}
                   formatter={(value) => [
-                    `${Math.round(Number(value)).toLocaleString()} kg`,
+                    `${Math.round(Number(value)).toLocaleString()} ${massUnit}`,
                     'volume',
                   ]}
                 />
                 <Bar
-                  dataKey="volumeKg"
-                  name="volume (kg)"
+                  dataKey={(point: (typeof volume)[number]) => displayKg(point.volumeKg, display)}
+                  name={`volume (${massUnit})`}
                   fill="var(--pulse)"
                   radius={[4, 4, 0, 0]}
                   isAnimationActive={false}
@@ -797,8 +838,8 @@ function WorkoutsPage(): React.ReactElement {
       {/* history: rep-max per exercise */}
       <h2 className="mt-6 font-display text-base font-semibold">Rep-max history</h2>
       <p className="mt-0.5 text-[0.65rem] text-ink-soft">
-        best set per session, Epley e1RM = kg × (1 + reps/30) — bodyweight-only work shows reps, not
-        an estimate
+        best set per session, Epley e1RM = load × (1 + reps/30) — bodyweight-only work shows reps,
+        not an estimate
       </p>
       {exerciseNames.length > 0 && (
         <>
@@ -815,7 +856,7 @@ function WorkoutsPage(): React.ReactElement {
                   {name}
                   {weight != null
                     ? weight.bestE1rm !== null
-                      ? ` — best e1RM ${Math.round(weight.bestE1rm * 10) / 10} kg`
+                      ? ` — best e1RM ${formatNumber(displayKg(weight.bestE1rm, display))} ${massUnit}`
                       : ' — bodyweight'
                     : ' — bands'}
                 </option>
@@ -827,14 +868,20 @@ function WorkoutsPage(): React.ReactElement {
               <div className="flex gap-6 px-3">
                 <div>
                   <div className="text-xl font-semibold tabular-nums">
-                    {series.bestE1rm !== null ? Math.round(series.bestE1rm * 10) / 10 : '—'}
-                    <span className="ml-1 text-xs font-normal text-ink-soft">kg best e1RM</span>
+                    {series.bestE1rm !== null
+                      ? formatNumber(displayKg(series.bestE1rm, display))
+                      : '—'}
+                    <span className="ml-1 text-xs font-normal text-ink-soft">
+                      {massUnit} best e1RM
+                    </span>
                   </div>
                 </div>
                 <div>
                   <div className="text-xl font-semibold tabular-nums">
-                    {series.bestKg !== null ? Math.round(series.bestKg * 10) / 10 : '—'}
-                    <span className="ml-1 text-xs font-normal text-ink-soft">kg heaviest set</span>
+                    {series.bestKg !== null ? formatNumber(displayKg(series.bestKg, display)) : '—'}
+                    <span className="ml-1 text-xs font-normal text-ink-soft">
+                      {massUnit} heaviest set
+                    </span>
                   </div>
                 </div>
               </div>
@@ -862,7 +909,7 @@ function WorkoutsPage(): React.ReactElement {
                         labelStyle={{ color: 'var(--ink-soft)' }}
                       />
                       <Line
-                        name="e1RM (kg)"
+                        name={`e1RM (${massUnit})`}
                         dataKey="e1rm"
                         stroke="var(--pulse)"
                         strokeWidth={2.5}

@@ -11,6 +11,26 @@ import kotlinx.serialization.json.jsonObject
 
 class WorkoutTest {
     @Test
+    fun workoutTargetsFollowTheServerPreferenceWithoutChangingOtherInstructions() = runBlocking {
+        var units = "us"
+        StubServer { _, _, _ -> 200 to """{"result":{"data":"$units"}}""" }.use { server ->
+            HealthForgeClient(server.baseUrl).use { client ->
+                val note = "3 × 8 at 20–25 kg; band 5 kgf (estimate); then 45 lb at RPE 7, rest 60 s."
+                assertEquals(
+                    "3 × 8 at 44.09–55.12 lb; band 11.02 lbf (estimate); then 45 lb at RPE 7, rest 60 s.",
+                    client.unitsDisplay().workoutText(note),
+                )
+                units = "metric"
+                assertEquals(
+                    "3 × 8 at 20–25 kg; band 5 kgf (estimate); then 20.41 kg at RPE 7, rest 60 s.",
+                    client.unitsDisplay().workoutText(note),
+                )
+                assertTrue(server.received.all { it.second == "/trpc/settings.getUnitsDisplay" })
+            }
+        }
+    }
+
+    @Test
     fun skippedSlotsStayBlankWhenReopeningSparseActuals() {
         val session = WorkoutSession(
             exercises = listOf(PlannedExercise("Press", 3, "20"), PlannedExercise("Row", 1, "12")),

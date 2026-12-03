@@ -87,6 +87,8 @@ class HealthForgeClient(baseUrl: String) : AutoCloseable {
         put("allSessions", true)
     }))
 
+    internal suspend fun unitsDisplay(): DisplayUnits = decode(query("settings.getUnitsDisplay"))
+
     suspend fun water(date: String): DayWater = decode(query("trackers.waterDay", buildJsonObject {
         put("date", date)
     }))

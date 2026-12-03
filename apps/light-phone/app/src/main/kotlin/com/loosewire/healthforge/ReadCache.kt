@@ -143,6 +143,7 @@ class ReadCache(
         const val RECIPES_ROUTE = "recipes"
         const val RECENTS_ROUTE = "recents"
         const val WORKOUT_ROUTE = "workout"
+        internal const val UNITS_ROUTE = "units-display"
 
         fun localSearchRoute(query: String): String = "local:${query.trim().lowercase()}"
 

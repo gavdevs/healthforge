@@ -46,12 +46,14 @@ internal class WorkoutScreen(
     private val key: WorkoutKey,
     initial: WorkoutSession,
     cached: Boolean,
+    initialDisplay: DisplayUnits,
 ) : NativeScreen<Unit>(activity) {
     private val drafts = WorkoutDrafts(lightContext.dataStore, origin, key)
     private var session by mutableStateOf(initial)
     private var saved by mutableStateOf(initial.savedReps())
     private var draft by mutableStateOf<WorkoutDraft?>(null)
     private var stale by mutableStateOf(cached)
+    private var display by mutableStateOf(initialDisplay)
     private var busy by mutableStateOf(false)
     private var saving by mutableStateOf(false)
     private var error by mutableStateOf<String?>(null)
@@ -105,6 +107,13 @@ internal class WorkoutScreen(
         } ?: error("This session is no longer in the active plan.")
         show(latest)
         reconcile()
+        try {
+            display = client.unitsDisplay()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // An unavailable preference does not invalidate a fresh workout or its draft.
+        }
     }
 
     private fun show(latest: WorkoutSession) {
@@ -184,9 +193,10 @@ internal class WorkoutScreen(
                 Rule()
                 BodyText(exercise.name)
                 BodyText("Target: ${exercise.sets} × ${exercise.repTarget}", secondary = true)
-                exercise.loadScheme?.let { BodyText(it, secondary = true) }
+                exercise.loadScheme?.let { BodyText(display.workoutText(it), secondary = true) }
                 exercise.rpeTarget?.let { BodyText("Target RPE: ${it.toString().removeSuffix(".0")}", secondary = true) }
-                exercise.notes?.takeIf { it.isNotBlank() }?.let { BodyText(it, secondary = true) }
+                exercise.notes?.takeIf { it.isNotBlank() }
+                    ?.let { BodyText(display.workoutText(it), secondary = true) }
                 repeat(exercise.sets) { si ->
                     val set = SetKey(ei, si)
                     val actual = saved[set]

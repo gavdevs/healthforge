@@ -173,7 +173,8 @@ internal fun PlanSection(state: TodayState, openWorkout: OpenWorkout) {
         )
         plan.proteinFloorG?.let { KeyValueRow("Protein floor", TrpcProtocol.number(it) + " g") }
         plan.rateGoalKgPerWeek?.let {
-            KeyValueRow("Rate goal", TrpcProtocol.number(it, 2) + " kg/week")
+            val display = state.unitsDisplay
+            KeyValueRow("Rate goal", "${TrpcProtocol.number(display.fromKg(it), 2)} ${display.mass}/week")
         }
         BodyText(plan.rationale, secondary = true)
     }
@@ -207,7 +208,7 @@ private fun WorkoutBlock(state: TodayState, openWorkout: OpenWorkout? = null) {
                     openWorkout(WorkoutKey(plan.id, session.weekIndex, session.sessionIndex), session)
                 }
             }
-            if (plan.rationale.isNotBlank()) BodyText(plan.rationale, secondary = true)
+            if (plan.rationale.isNotBlank()) BodyText(state.unitsDisplay.workoutText(plan.rationale), secondary = true)
         } else {
             sessions.asReversed().asSequence().filter {
                 it.weekIndex == completion.weekIndex && (it.date == state.date || (!it.done && it.date < state.date))

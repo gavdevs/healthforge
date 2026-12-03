@@ -181,7 +181,16 @@ it.each(['us', 'metric'] as const)('renders and saves set loads in %s', (display
   const force = imperial ? 'mean 22 lbf' : 'mean 10 kgf';
   h.display.mockReturnValue(display);
   renderWorkout(
-    [{ name: 'Row', sets: 4, repTarget: '12' }],
+    [
+      {
+        name: 'Row',
+        sets: 4,
+        repTarget: '12',
+        rpeTarget: 7,
+        loadScheme: '20–25 kg per hand',
+        notes: 'Band 5 kgf (estimate); warm up with 45 lb for 12 reps.',
+      },
+    ],
     [
       {
         name: 'Row',
@@ -206,6 +215,16 @@ it.each(['us', 'metric'] as const)('renders and saves set loads in %s', (display
   expect(screen.getByText(`${summary} · 42 min`)).toBeTruthy(); // Completed session
 
   fireEvent.click(screen.getByRole('button', { name: /pull day/i }));
+  const target = imperial ? '44.09–55.12 lb' : '20–25 kg';
+  expect(screen.getByText(`4 × 12 · ${target} per hand · RPE 7`)).toBeTruthy();
+  expect(
+    screen.getByText(
+      imperial
+        ? 'Band 11.02 lbf (estimate); warm up with 45 lb for 12 reps.'
+        : 'Band 5 kgf (estimate); warm up with 20.41 kg for 12 reps.',
+    ),
+  ).toBeTruthy();
+  expect(screen.getByText(`tonnage (reps × ${unit})`, { exact: false })).toBeTruthy();
   expect(screen.queryByRole('spinbutton', { name: imperial ? 'kg' : 'lb' })).toBeNull();
   const [savedLoad, phoneLoad] = setInputs(unit);
   expect(savedLoad?.value).toBe(imperial ? '55.12' : '25');

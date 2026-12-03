@@ -50,7 +50,7 @@ The phone consumes the **tRPC** surface, never MCP:
 | Scan             | `foods.lookupBarcode`, `foods.createCustom` (a miss offers the label), then `diary.logFood` |
 | Body             | `trackers.waterDay`, `trackers.waterLog`, `weight.series`, `weight.log`, `workouts.active`  |
 | Recipes (in Log) | `recipes.list`, `foods.searchLocal`, `diary.logFood`                                        |
-| Plan / workout   | `plans.active`, `workouts.active`, `workouts.log`                                           |
+| Plan / workout   | `plans.active`, `workouts.active`, `workouts.log`, `settings.getUnitsDisplay`               |
 
 Reads are `GET /trpc/<procedure>?input=<url-encoded json>`; every write is a `POST`.
 A mapped recipe is a `recipe`-provenance food, so the phone logs it through the
@@ -74,6 +74,8 @@ ordinary `diary.logFood` path, resolving the food id by its stable `mealforge:<i
   changed before the first save. Blank rows leave saved values alone. Reps drafts stay on this phone
   across Back and restarts. If a save is not confirmed, retry it; if a set changed on the server,
   refresh and review that set before re-entering your edit.
+  Explicit loads in workout targets and notes follow the same Imperial or Metric display preference
+  as the web. Saving actual reps does not change those targets.
 
 The phone requests `workouts.active` with `allSessions: true` and sends indexed reps edits through
 `workouts.log`. The server checks the previous reps for each edited set and merges the edits into
