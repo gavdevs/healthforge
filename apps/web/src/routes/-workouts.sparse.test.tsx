@@ -3,6 +3,7 @@
 import type {
   ActiveWorkoutView,
   LoggedExercise,
+  UnitsDisplay,
   WorkoutSessionView,
 } from '@healthforge/shared/schemas';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -11,12 +12,14 @@ import { Route } from './workouts';
 
 const h = vi.hoisted(() => ({
   active: vi.fn<() => ActiveWorkoutView>(),
+  display: vi.fn<() => UnitsDisplay | undefined>(),
   save: vi.fn(),
 }));
 
 vi.mock('../lib/trpc', () => ({
   trpc: {
     useUtils: () => ({}),
+    settings: { getUnitsDisplay: { useQuery: () => ({ data: h.display() }) } },
     workouts: {
       active: { useQuery: () => ({ data: h.active() }) },
       stats: { useQuery: () => ({}) },
@@ -77,7 +80,6 @@ function renderWorkout(
     },
   });
   render(<WorkoutsPage />);
-  fireEvent.click(screen.getByRole('button', { name: /pull day/i }));
 }
 
 function setInputs(name: string): HTMLInputElement[] {
@@ -109,6 +111,7 @@ it('keeps indexed holes, mixed loads, and saved zero reps when replacing a log',
       },
     ],
   );
+  fireEvent.click(screen.getByRole('button', { name: /pull day/i }));
 
   const reps = setInputs('reps');
   expect(reps.map((input) => input.value)).toEqual(['', '', '19', '16', '0']);
@@ -166,6 +169,37 @@ it('reserves indexed slots before matching legacy exercise duplicates in order',
       { name: 'Row', exerciseIndex: 2, sets: [{ setIndex: 0, reps: 5, kg: 35 }] },
     ],
   );
+  fireEvent.click(screen.getByRole('button', { name: /pull day/i }));
 
   expect(setInputs('reps').map((input) => input.value)).toEqual(['', '8', '', '6', '5', '9']);
+});
+
+it.each([
+  [undefined, '8×55.1 lb', 'mean 22 lbf'],
+  ['metric', '8×25 kg', 'mean 10 kgf'],
+] as const)('shows saved loads and estimates in %s display units', (display, load, force) => {
+  h.display.mockReturnValue(display);
+  renderWorkout(
+    [{ name: 'Row', sets: 3, repTarget: '12' }],
+    [
+      {
+        name: 'Row',
+        sets: [
+          { setIndex: 0, reps: 8, kg: 25 },
+          {
+            setIndex: 2,
+            reps: 16,
+            kg: 0,
+            equipment: { romMm: 250, stack: [{ equipmentId: 1, doubled: false }] },
+            volumeJ: 81,
+            meanForceN: 98.0665,
+          },
+        ],
+      },
+    ],
+  );
+
+  const summary = `Row set 1: ${load} / set 3: 16 reps (81 J, ${force} — estimate, from band specs)`;
+  expect(screen.getByText(summary)).toBeTruthy(); // Recent sessions
+  expect(screen.getByText(`${summary} · 42 min`)).toBeTruthy(); // Completed session
 });

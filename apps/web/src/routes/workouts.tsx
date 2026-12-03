@@ -4,9 +4,16 @@ import type {
   LoggedExercise,
   LoggedSet,
   PlannedExercise,
+  UnitsDisplay,
   WorkoutSessionView,
 } from '@healthforge/shared/schemas';
-import { bandSetVolume, forceRangeKgLabel, NEWTONS_PER_KG } from '@healthforge/shared/utils';
+import {
+  bandSetVolume,
+  forceRangeKgLabel,
+  formatNumber,
+  kgToLb,
+  NEWTONS_PER_KG,
+} from '@healthforge/shared/utils';
 import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import {
@@ -22,6 +29,7 @@ import {
 } from 'recharts';
 
 import { trpc } from '../lib/trpc';
+import { useUnitsDisplay } from '../lib/units';
 
 // The workout half (FR-10): the active plan's current week as a guided log —
 // set-groups with planned targets and actual reps/weight/RPE inputs, done
@@ -542,19 +550,25 @@ function SessionForm({
   );
 }
 
-function actualsSummary(exercises: LoggedExercise[]): string {
+function actualsSummary(exercises: LoggedExercise[], display: UnitsDisplay): string {
+  const imperial = display === 'us';
   return exercises
     .map((e) => {
       const showPositions = e.sets.some((s, i) => s.setIndex != null && s.setIndex !== i);
       const sets = e.sets.map((s) => {
         const position = showPositions && s.setIndex != null ? `set ${s.setIndex + 1}: ` : '';
         if (s.equipment == null) {
-          return `${position}${s.kg === 0 ? `${s.reps} reps` : `${s.reps}×${s.kg}`}`;
+          if (s.kg === 0) return `${position}${s.reps} reps`;
+          const load = formatNumber(imperial ? kgToLb(s.kg) : s.kg);
+          return `${position}${s.reps}×${load} ${imperial ? 'lb' : 'kg'}`;
         }
         if (s.volumeJ == null) return `${position}${s.reps} reps`;
-        const meanKg =
-          s.meanForceN != null ? Math.round((s.meanForceN / NEWTONS_PER_KG) * 10) / 10 : null;
-        return `${position}${s.reps} reps (${Math.round(s.volumeJ)} J${meanKg != null ? `, mean ${meanKg} kgf` : ''} — estimate, from band specs)`;
+        const forceKgf = s.meanForceN == null ? null : s.meanForceN / NEWTONS_PER_KG;
+        const mean =
+          forceKgf === null
+            ? ''
+            : `, mean ${formatNumber(imperial ? kgToLb(forceKgf) : forceKgf)} ${imperial ? 'lbf' : 'kgf'}`;
+        return `${position}${s.reps} reps (${Math.round(s.volumeJ)} J${mean} — estimate, from band specs)`;
       });
       return `${e.name} ${sets.join(' / ')}`;
     })
@@ -566,11 +580,13 @@ function SessionCard({
   planId,
   open,
   onToggle,
+  display,
 }: {
   session: WorkoutSessionView;
   planId: number;
   open: boolean;
   onToggle: () => void;
+  display: UnitsDisplay;
 }): React.ReactElement {
   return (
     <div
@@ -607,7 +623,7 @@ function SessionCard({
 
       {session.done && session.log !== null && !open && (
         <p className="mt-1.5 text-xs text-ink-soft">
-          {actualsSummary(session.log.exercises)}
+          {actualsSummary(session.log.exercises, display)}
           {session.log.durationMin != null ? ` · ${Math.round(session.log.durationMin)} min` : ''}
         </p>
       )}
@@ -622,6 +638,7 @@ export const Route = createFileRoute('/workouts')({
 });
 
 function WorkoutsPage(): React.ReactElement {
+  const display = useUnitsDisplay();
   const active = trpc.workouts.active.useQuery(undefined);
   const stats = trpc.workouts.stats.useQuery({ days: 90 });
   const logs = trpc.workouts.logs.useQuery({ limit: 20 });
@@ -698,6 +715,7 @@ function WorkoutsPage(): React.ReactElement {
                 planId={view.plan?.id ?? 0}
                 open={openKey === key}
                 onToggle={() => setOpenKey(openKey === key ? null : key)}
+                display={display}
               />
             );
           })}
@@ -916,7 +934,7 @@ function WorkoutsPage(): React.ReactElement {
                 {log.durationMin != null ? ` · ${Math.round(log.durationMin)} min` : ''}
               </span>
             </div>
-            <p className="mt-1 text-ink-soft">{actualsSummary(log.exercises)}</p>
+            <p className="mt-1 text-ink-soft">{actualsSummary(log.exercises, display)}</p>
           </li>
         ))}
         {(logs.data ?? []).length === 0 && (
