@@ -1,16 +1,18 @@
 // Workout plan lifecycle + guided session logging + history stats (FR-10).
 // Same shape as the plans service: exactly one active plan (partial unique
 // index), a push archives the prior active block in one transaction, and the
-// log upserts per planned session (plan + week + session indices) so a
-// re-log replaces instead of duplicating. The weekly summary reads
-// weekCompletion — summary surface only; the engine's intake/weight math is
-// untouched by anything here (P3 non-goal).
+// log upserts per planned session (plan + week + session indices). The
+// weekly summary reads weekCompletion; it does not change the engine's
+// intake/weight math (P3 non-goal).
 
 import type {
   ActiveWorkoutView,
   LoggedExercise,
   LoggedSet,
+  LogWorkoutRepsInput,
   LogWorkoutSessionInput,
+  PlannedExercise,
+  PlannedSession,
   PushWorkoutPlanInput,
   WorkoutCompletionView,
   WorkoutLogView,
@@ -284,20 +286,15 @@ function logsBySessionKey(db: Db, planId: number): Map<string, WorkoutLogView> {
   return map;
 }
 
-/** The current week's dated, done-flagged sessions + completion (the web view). */
-export function activeWorkoutView(db: Db, today: string = todayKey()): ActiveWorkoutView {
+/** Dated sessions and current-week completion, even when returning the whole plan. */
+export function activeWorkoutView(
+  db: Db,
+  today: string = todayKey(),
+  allSessions = false,
+): ActiveWorkoutView {
   const plan = getActiveWorkoutPlan(db);
-  if (plan === null) {
-    return {
-      plan: null,
-      today,
-      completion: { weekIndex: null, planned: 0, done: 0, pct: null },
-      sessions: [],
-    };
-  }
-  const weekIndex = planWeekIndex(plan.startDate, plan.weeks.length, today);
-  if (weekIndex === null) {
-    // before the first week or after the last — nothing is "current"
+  const weekIndex = plan === null ? null : planWeekIndex(plan.startDate, plan.weeks.length, today);
+  if (plan === null || (weekIndex === null && !allSessions)) {
     return {
       plan,
       today,
@@ -307,9 +304,14 @@ export function activeWorkoutView(db: Db, today: string = todayKey()): ActiveWor
   }
   const logByKey = logsBySessionKey(db, plan.id);
   const doneKeys = new Set(logByKey.keys());
-  const sessions = flattenWeek(plan, weekIndex, today, doneKeys, logByKey);
-  const { planned, done, pct } = weekCompletion(sessions);
-  const completion: WorkoutCompletionView = { weekIndex, planned, done, pct };
+  const currentWeek =
+    weekIndex === null ? [] : flattenWeek(plan, weekIndex, today, doneKeys, logByKey);
+  const completion: WorkoutCompletionView = { weekIndex, ...weekCompletion(currentWeek) };
+  const sessions = allSessions
+    ? plan.weeks.flatMap((_, index) =>
+        index === weekIndex ? currentWeek : flattenWeek(plan, index, today, doneKeys, logByKey),
+      )
+    : currentWeek;
   return { plan, today, completion, sessions };
 }
 
@@ -322,30 +324,22 @@ export function activeWorkoutView(db: Db, today: string = todayKey()): ActiveWor
  * no volume at all — null, not zero — with the basis-gap recorded on the
  * set so the UI can say what is missing.
  */
-function snapshotBandSets(db: Db, exercises: LoggedExercise[]): LoggedExercise[] {
-  return exercises.map((exercise) => ({
-    ...exercise,
-    sets: exercise.sets.map((set) => {
-      // weight sets never carry snapshot fields — the server owns them,
-      // so a client-sent value is dead data and is stripped (review F7)
-      if (set.equipment == null) {
-        const stripped = { ...set };
-        delete (stripped as Partial<LoggedSet>).meanForceN;
-        delete (stripped as Partial<LoggedSet>).volumeJ;
-        return stripped;
-      }
-      const { bands, missingIds, unknownIds } = resolveStack(db, set.equipment.stack);
-      const romMm = set.equipment.romMm;
-      if (missingIds.length > 0 || unknownIds.length > 0 || bands.length === 0) {
-        return { ...set, meanForceN: null, volumeJ: null };
-      }
-      return {
-        ...set,
-        meanForceN: bandMeanForce(bands, romMm),
-        volumeJ: bandSetVolume(bands, romMm, set.reps),
-      };
-    }),
-  }));
+function snapshotSet(db: Db, set: LoggedSet): LoggedSet {
+  // Snapshot fields are server-owned; weight sets never carry them.
+  if (set.equipment == null) {
+    const { meanForceN: _meanForceN, volumeJ: _volumeJ, ...stripped } = set;
+    return stripped;
+  }
+  const { bands, missingIds, unknownIds } = resolveStack(db, set.equipment.stack);
+  const { romMm } = set.equipment;
+  if (missingIds.length > 0 || unknownIds.length > 0 || bands.length === 0) {
+    return { ...set, meanForceN: null, volumeJ: null };
+  }
+  return {
+    ...set,
+    meanForceN: bandMeanForce(bands, romMm),
+    volumeJ: bandSetVolume(bands, romMm, set.reps),
+  };
 }
 
 /** The part of a set the snapshot is a function of: the stack (which bands,
@@ -371,72 +365,296 @@ function sameSnapshotBasis(
   );
 }
 
-/**
- * The replace path's half of the snapshot rule (review F2): a re-save of an
- * already-logged session — a note fix, a one-rep correction, the web happily
- * re-posting the whole session — must not re-derive band volumes against the
- * band's *current* spec. Sets whose stack/ROM/reps are unchanged keep their
- * stored meanForceN/volumeJ; only new or changed band sets re-snapshot.
- */
-function preserveSnapshots(
-  computed: LoggedExercise[],
+/** Assign explicit identities before filling remaining slots with compact legacy rows. */
+function locateRows<Row>(
+  rows: readonly Row[],
+  length: number,
+  slotOf: (row: Row) => number | undefined,
+  legacyChoices: (row: Row) => Iterable<number>,
+) {
+  const slots = new Map<number, Row>();
+  const claimed = new Set<number>();
+  for (const [position, row] of rows.entries()) {
+    const index = slotOf(row);
+    if (
+      index !== undefined &&
+      Number.isInteger(index) &&
+      index >= 0 &&
+      index < length &&
+      !slots.has(index)
+    ) {
+      slots.set(index, row);
+      claimed.add(position);
+    }
+  }
+  const unmatched: Row[] = [];
+  for (const [position, row] of rows.entries()) {
+    if (claimed.has(position)) continue;
+    if (slotOf(row) === undefined) {
+      for (const index of legacyChoices(row)) {
+        if (slots.has(index)) continue;
+        slots.set(index, row);
+        claimed.add(position);
+        break;
+      }
+    }
+    if (!claimed.has(position)) unmatched.push(row);
+  }
+  return { slots, unmatched };
+}
+
+function exerciseSlots(rows: readonly LoggedExercise[], targets: readonly PlannedExercise[]) {
+  return locateRows(
+    rows,
+    targets.length,
+    (row) => row.exerciseIndex,
+    function* (row) {
+      if (row.exerciseId != null) {
+        for (const [index, target] of targets.entries()) {
+          if (target.exerciseId === row.exerciseId) yield index;
+        }
+      }
+      const name = row.name.trim().toLowerCase();
+      for (const [index, target] of targets.entries()) {
+        if (
+          (row.exerciseId == null || target.exerciseId == null) &&
+          target.name.trim().toLowerCase() === name
+        ) {
+          yield index;
+        }
+      }
+    },
+  );
+}
+
+function setSlots(rows: readonly LoggedSet[], count: number) {
+  let nextIndex = 0;
+  return locateRows(
+    rows,
+    count,
+    (row) => row.setIndex,
+    function* () {
+      while (nextIndex < count) yield nextIndex++;
+    },
+  );
+}
+
+function orderedRows<Row>(slots: Map<number, Row>, unmatched: Row[]): Row[] {
+  return [...slots.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([, row]) => row)
+    .concat(unmatched);
+}
+
+/** Full replacements keep prior snapshots only for unchanged band measurements. */
+function snapshotReplacement(
+  db: Db,
+  incoming: LoggedExercise[],
   existing: LoggedExercise[],
+  session: PlannedSession | null,
 ): LoggedExercise[] {
-  return computed.map((exercise, ei) => {
-    // positions align only while the exercise list itself is unchanged —
-    // a renamed/reordered exercise re-snapshots rather than borrowing
-    const prior = existing[ei];
-    if (prior?.name !== exercise.name) return exercise;
+  const hasIndices = (rows: LoggedExercise[]) =>
+    rows.some(
+      (row) =>
+        row.exerciseIndex !== undefined || row.sets.some((set) => set.setIndex !== undefined),
+    );
+  const targets =
+    session !== null && existing.length > 0 && (hasIndices(incoming) || hasIndices(existing))
+      ? session.exercises
+      : null;
+  const priorSlots = targets === null ? null : exerciseSlots(existing, targets).slots;
+  const incomingIndices =
+    targets === null
+      ? null
+      : new Map(Array.from(exerciseSlots(incoming, targets).slots, ([index, row]) => [row, index]));
+  return incoming.map((exercise, ei) => {
+    const slot = incomingIndices?.get(exercise);
+    const prior =
+      priorSlots === null
+        ? existing[ei]?.name === exercise.name
+          ? existing[ei]
+          : undefined
+        : slot === undefined
+          ? undefined
+          : priorSlots.get(slot);
+    const target = slot === undefined ? undefined : targets?.[slot];
+    const priorSets = target && prior ? setSlots(prior.sets, target.sets).slots : null;
+    const newSetIndices =
+      target && priorSets
+        ? new Map(
+            Array.from(setSlots(exercise.sets, target.sets).slots, ([index, row]) => [row, index]),
+          )
+        : null;
     return {
       ...exercise,
       sets: exercise.sets.map((set, si) => {
-        const stored = prior.sets[si];
-        if (sameSnapshotBasis(stored, set)) {
-          return { ...set, meanForceN: stored.meanForceN, volumeJ: stored.volumeJ };
-        }
-        return set;
+        const setIndex = newSetIndices?.get(set);
+        const stored =
+          priorSets === null
+            ? prior?.sets[si]
+            : setIndex === undefined
+              ? undefined
+              : priorSets.get(setIndex);
+        return sameSnapshotBasis(stored, set)
+          ? { ...set, meanForceN: stored.meanForceN, volumeJ: stored.volumeJ }
+          : snapshotSet(db, set);
       }),
     };
   });
 }
+
+function requirePlannedSession(
+  db: Db,
+  planId: number,
+  weekIndex: number,
+  sessionIndex: number,
+): PlannedSession {
+  const plan = getWorkoutPlanById(db, planId);
+  if (plan === null) {
+    throw new TRPCError({ code: 'NOT_FOUND', message: `workout plan ${planId} not found` });
+  }
+  const session = plan.weeks[weekIndex]?.sessions[sessionIndex];
+  if (session === undefined) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: `plan ${plan.id} has no session at week ${weekIndex} index ${sessionIndex} — the guided log only logs real planned sessions`,
+    });
+  }
+  return session;
+}
+
+function findSessionLog(db: Db, planId: number, weekIndex: number, sessionIndex: number) {
+  return logRows(
+    db,
+    'plan_id = ? AND week_index = ? AND session_index = ?',
+    [planId, weekIndex, sessionIndex],
+    'created_at DESC',
+    1,
+  )[0];
+}
+
+/** Compare and merge against the latest row while holding SQLite's write lock. */
+export function logWorkoutReps(db: Db, input: LogWorkoutRepsInput): WorkoutLogView {
+  const { planId, weekIndex, sessionIndex, date } = input;
+  return db.transaction(
+    (tx) => {
+      const session = requirePlannedSession(db, planId, weekIndex, sessionIndex);
+      const existingRow = findSessionLog(db, planId, weekIndex, sessionIndex);
+      const existing = existingRow === undefined ? null : rowToLog(existingRow);
+      const { slots: exercises, unmatched } = exerciseSlots(
+        existing?.exercises ?? [],
+        session.exercises,
+      );
+      const editsByExercise = new Map<
+        number,
+        Map<number, LogWorkoutRepsInput['repsEdits'][number]>
+      >();
+      for (const edit of input.repsEdits) {
+        const target = session.exercises[edit.exerciseIndex];
+        if (target === undefined || edit.setIndex >= target.sets) {
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message: 'reps edit is outside the prescription',
+          });
+        }
+        let edits = editsByExercise.get(edit.exerciseIndex);
+        if (edits === undefined) {
+          edits = new Map();
+          editsByExercise.set(edit.exerciseIndex, edits);
+        }
+        if (edits.has(edit.setIndex)) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: 'duplicate reps edit for one set' });
+        }
+        edits.set(edit.setIndex, edit);
+      }
+
+      let changed = false;
+      for (const [exerciseIndex, target] of session.exercises.entries()) {
+        const edits = editsByExercise.get(exerciseIndex);
+        if (edits === undefined) continue;
+        const prior = exercises.get(exerciseIndex);
+        const { slots: sets, unmatched: extraSets } = setSlots(prior?.sets ?? [], target.sets);
+        let exerciseChanged = false;
+        for (const [setIndex, { reps, expectedReps }] of edits) {
+          const stored = sets.get(setIndex);
+          const currentReps = stored?.reps ?? null;
+          if (currentReps === reps) continue;
+          if (currentReps !== expectedReps) {
+            throw new TRPCError({
+              code: 'CONFLICT',
+              message: `reps changed for exercise ${exerciseIndex + 1}, set ${setIndex + 1}; reload before saving`,
+            });
+          }
+          const updated: LoggedSet =
+            stored === undefined ? { kg: 0, reps, setIndex } : { ...stored, reps, setIndex };
+          // Mean force is the stored work-per-distance basis for this set.
+          // A reps correction changes total work, not the historical band spec.
+          if (updated.equipment != null && updated.meanForceN != null) {
+            updated.volumeJ = updated.meanForceN * (updated.equipment.romMm / 1000) * reps;
+          }
+          sets.set(setIndex, updated);
+          exerciseChanged = true;
+        }
+        if (exerciseChanged) {
+          exercises.set(exerciseIndex, {
+            ...(prior ?? { name: target.name, exerciseId: target.exerciseId }),
+            exerciseIndex,
+            sets: orderedRows(sets, extraSets),
+          });
+          changed = true;
+        }
+      }
+
+      if (existing !== null) {
+        if (!changed) return existing;
+        const merged = orderedRows(exercises, unmatched);
+        tx.update(workoutLogs)
+          .set({ exercises: merged, updatedAt: new Date() })
+          .where(eq(workoutLogs.id, existing.id))
+          .run();
+        return { ...existing, exercises: merged };
+      }
+      const inserted = tx
+        .insert(workoutLogs)
+        .values({
+          planId,
+          weekIndex,
+          sessionIndex,
+          date,
+          sessionTitle: session.title,
+          exercises: orderedRows(exercises, unmatched),
+        })
+        .returning({ id: workoutLogs.id })
+        .get();
+      return requireWorkoutLog(db, inserted.id);
+    },
+    { behavior: 'immediate' },
+  );
+}
+
+function requireWorkoutLog(db: Db, id: number): WorkoutLogView {
+  const row = logRows(db, 'id = ?', [id], 'created_at DESC', 1)[0];
+  if (row === undefined) {
+    throw new TRPCError({
+      code: 'INTERNAL_SERVER_ERROR',
+      message: 'workout log vanished after write',
+    });
+  }
+  return rowToLog(row);
+}
+
 /**
  * Log a session (the guided log's write path). Rows against a planned session
  * upsert on (planId, weekIndex, sessionIndex) — a re-log replaces, so the
  * flow is retry-safe; free rows (no plan ref) always append.
  */
 export function logWorkoutSession(db: Db, input: LogWorkoutSessionInput): WorkoutLogView {
-  // band sets get their volume snapshots computed here, once — later
-  // equipment edits never rewrite them (P18 snapshot rule)
-  const exercises = snapshotBandSets(db, input.exercises);
-  const hasPlanRef =
-    input.planId !== null &&
-    input.planId !== undefined &&
-    input.weekIndex !== null &&
-    input.sessionIndex !== null;
+  const { planId, weekIndex, sessionIndex } = input;
+  const hasPlanRef = planId != null && weekIndex != null && sessionIndex != null;
+  const session = hasPlanRef ? requirePlannedSession(db, planId, weekIndex, sessionIndex) : null;
 
   if (hasPlanRef) {
-    const plan = getWorkoutPlanById(db, input.planId as number);
-    if (plan === null) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: `workout plan ${input.planId} not found` });
-    }
-    const session = plan.weeks[input.weekIndex as number]?.sessions[input.sessionIndex as number];
-    if (session === undefined) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: `plan ${plan.id} has no session at week ${input.weekIndex} index ${input.sessionIndex} — the guided log only logs real planned sessions`,
-      });
-    }
-  }
-
-  const now = new Date();
-  if (hasPlanRef) {
-    const existing = logRows(
-      db,
-      'plan_id = ? AND week_index = ? AND session_index = ?',
-      [input.planId, input.weekIndex, input.sessionIndex],
-      'created_at DESC',
-      1,
-    )[0];
+    const existing = findSessionLog(db, planId, weekIndex, sessionIndex);
     if (existing !== undefined) {
       // retry-safe replace — the upsert key keeps one row per planned
       // session. Unchanged band sets keep their stored snapshots: the
@@ -450,21 +668,14 @@ export function logWorkoutSession(db: Db, input: LogWorkoutSessionInput): Workou
         .set({
           date: input.date,
           sessionTitle: input.sessionTitle,
-          exercises: preserveSnapshots(exercises, existingSets),
+          exercises: snapshotReplacement(db, input.exercises, existingSets, session),
           durationMin: input.durationMin ?? null,
           notes: input.notes ?? null,
-          updatedAt: now,
+          updatedAt: new Date(),
         })
         .where(eq(workoutLogs.id, existing.id))
         .run();
-      const replaced = logRows(db, 'id = ?', [existing.id], 'created_at DESC', 1)[0];
-      if (replaced === undefined) {
-        throw new TRPCError({
-          code: 'INTERNAL_SERVER_ERROR',
-          message: 'workout log vanished after update',
-        });
-      }
-      return rowToLog(replaced);
+      return requireWorkoutLog(db, existing.id);
     }
   }
 
@@ -472,31 +683,17 @@ export function logWorkoutSession(db: Db, input: LogWorkoutSessionInput): Workou
     .insert(workoutLogs)
     .values({
       date: input.date,
-      planId: hasPlanRef ? (input.planId as number) : null,
-      weekIndex: hasPlanRef ? (input.weekIndex as number) : null,
-      sessionIndex: hasPlanRef ? (input.sessionIndex as number) : null,
+      planId: hasPlanRef ? planId : null,
+      weekIndex: hasPlanRef ? weekIndex : null,
+      sessionIndex: hasPlanRef ? sessionIndex : null,
       sessionTitle: input.sessionTitle,
-      exercises,
+      exercises: snapshotReplacement(db, input.exercises, [], session),
       durationMin: input.durationMin ?? null,
       notes: input.notes ?? null,
     })
     .returning({ id: workoutLogs.id })
-    .all();
-  const newId = inserted[0]?.id;
-  if (newId === undefined) {
-    throw new TRPCError({
-      code: 'INTERNAL_SERVER_ERROR',
-      message: 'workout log insert returned no row',
-    });
-  }
-  const created = logRows(db, 'id = ?', [newId], 'created_at DESC', 1)[0];
-  if (created === undefined) {
-    throw new TRPCError({
-      code: 'INTERNAL_SERVER_ERROR',
-      message: 'workout log vanished after insert',
-    });
-  }
-  return rowToLog(created);
+    .get();
+  return requireWorkoutLog(db, inserted.id);
 }
 
 /** Recent logs, newest first — the history list under the charts. */

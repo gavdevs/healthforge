@@ -57,13 +57,13 @@ The phone consumes the **tRPC** surface, never MCP:
 | Screen           | Procedures                                                                                  |
 | ---------------- | ------------------------------------------------------------------------------------------- |
 | Setup            | Validates and stores the server origin                                                      |
-| Today            | `diary.getDay`, `coverage.day` (optional on older servers)                                  |
+| Today            | `diary.getDay`, `coverage.day` (optional on older servers), `workouts.active`               |
 | Log food         | `foods.recents`, `foods.searchLocal`, `foods.searchLive`, `foods.select`, `diary.logFood`   |
 | Scan             | `foods.lookupBarcode`, `foods.createCustom` (a miss offers the label), then `diary.logFood` |
 | Body             | `trackers.waterDay`, `trackers.waterLog`, `weight.series`, `weight.log`, `workouts.active`  |
 | Body units       | `settings.getUnitsDisplay`, `settings.setUnitsDisplay`                                      |
 | Recipes (in Log) | `recipes.list`, `foods.searchLocal`, `diary.logFood`                                        |
-| Plan             | `plans.active`, `workouts.active`                                                           |
+| Plan / workout   | `plans.active`, `workouts.active`, `workouts.log`, `settings.getUnitsDisplay`               |
 
 Reads are `GET /trpc/<procedure>?input=<url-encoded json>`; every write is a `POST`.
 A mapped recipe is a `recipe`-provenance food, so the phone logs it through the
@@ -86,6 +86,17 @@ ordinary `diary.logFood` path, resolving the food id by its stable `mealforge:<i
   switch is not saved. An open weigh-in retains the unit shown when it opened.
 - **Grams first** — pick a food (or a mapped recipe), type the weight, choose the meal; the
   snapshot rule is the server's, so the numbers stored at log time never change later.
+- **Guided workouts** — open a scheduled session from Today or Plan, then tap its individual actual
+  reps rows. Targets never fill them in. The workout date defaults to the day you log and can be
+  changed before the first save. Blank rows leave saved values alone. Reps drafts stay on this phone
+  across Back and restarts. If a save is not confirmed, retry it; if a set changed on the server,
+  refresh and review that set before re-entering your edit.
+  Explicit loads in workout targets and notes follow the same Imperial or Metric display preference
+  as the web. Saving actual reps does not change those targets.
+
+The phone requests `workouts.active` with `allSessions: true` and sends indexed reps edits through
+`workouts.log`. The server checks the previous reps for each edited set and merges the edits into
+one planned-session log without replacing unrelated actuals or metadata.
 
 ## The wheel
 
@@ -140,5 +151,4 @@ instead of turning a wheel through a search box.
 
 No BLE/WHOOP pump, no label-photo OCR (barcode scanning is in — see "Scanning a pack"), no photo
 capture (photos stay web-only), no offline food-subset APK (Chompass's ~20 MiB slice — the natural
-v2), no charts library, no auto-pilot, no multi-profile UI. Coach chat stays in BrightHermes; this
-pane is read-only and shows what Coach pushed.
+v2), no charts library, no auto-pilot, no multi-profile UI. Coach chat stays in BrightHermes.

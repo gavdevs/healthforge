@@ -132,7 +132,7 @@ internal fun BodySection(ws: Workspace, state: TodayState) {
     }
 
     Rule()
-    WorkoutBlock(state.workouts, detailed = false)
+    WorkoutBlock(state)
 }
 
 @Composable
@@ -172,7 +172,7 @@ internal fun RecipesSection(ws: Workspace, state: TodayState) {
 }
 
 @Composable
-internal fun PlanSection(state: TodayState) {
+internal fun PlanSection(state: TodayState, openWorkout: OpenWorkout) {
     val plan = state.plan
     Heading("Nutrition plan")
     if (plan == null) {
@@ -195,45 +195,42 @@ internal fun PlanSection(state: TodayState) {
     }
 
     Rule()
-    WorkoutBlock(state.workouts, detailed = true)
+    WorkoutBlock(state, openWorkout)
 
     Rule()
-    BodyText("Coach's chat stays in BrightHermes. This pane reads what he pushed.", secondary = true)
+    BodyText("Coach's chat stays in BrightHermes.", secondary = true)
 }
 
 @Composable
-private fun WorkoutBlock(workouts: WorkoutView?, detailed: Boolean) {
-    Heading(if (detailed) "Workout block" else "Workout")
-    if (workouts?.plan == null) {
-        BodyText("No workout plan pushed.", secondary = true)
+private fun WorkoutBlock(state: TodayState, openWorkout: OpenWorkout? = null) {
+    val workouts = state.workouts
+    val plan = workouts?.plan
+    Heading(if (openWorkout != null) "Workout block" else "Workout")
+    if (state.workoutCached) BodyText("Cached workout plan · may be out of date", secondary = true)
+    if (workouts == null) {
+        BodyText(workoutUnavailable(state.loading), secondary = true)
+    } else if (plan == null) {
+        BodyText("No active workout plan.", secondary = true)
     } else {
-        val workout = workouts.plan
-        KeyValueRow(workout.name ?: "Coach's block", workout.status)
+        KeyValueRow(plan.name ?: "Coach's block", plan.status)
         val completion = workouts.completion
-        KeyValueRow(
-            "Week",
-            (completion.weekIndex?.plus(1)?.toString() ?: "—") + " · " +
-                completion.done + " of " + completion.planned + " done",
-        )
-        val sessions = if (detailed) workouts.sessions else workouts.sessions.asSequence()
-            .filter { it.isToday || (!it.done && it.due) }.take(2).asIterable()
-        sessions.forEach { session ->
-            val whenLabel = if (session.isToday) "Today" else prettyDate(session.date)
-            LightText(
-                (if (session.done) "✓ " else "· ") + whenLabel + "  " + session.title,
-                LightTextVariant.ParagraphWide,
-                lighten = session.done,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (detailed && session.exercises.isNotEmpty()) {
-                BodyText(
-                    session.exercises.joinToString(", ") { it.name + " " + it.sets + "×" + it.repTarget },
-                    secondary = true,
-                )
+        completion.weekIndex?.let { KeyValueRow("Week ${it + 1}", "${completion.done} of ${completion.planned} logged") }
+        val sessions = workouts.sessions.sortedBy { it.date }
+        if (openWorkout != null) {
+            sessions.forEach { session ->
+                BodyText(workoutDateLabel(session, state.date), secondary = true)
+                TapRow(session.title, workoutProgress(session)) {
+                    openWorkout(WorkoutKey(plan.id, session.weekIndex, session.sessionIndex), session)
+                }
+            }
+            if (plan.rationale.isNotBlank()) BodyText(state.unitsDisplay.workoutText(plan.rationale), secondary = true)
+        } else {
+            sessions.asReversed().asSequence().filter {
+                it.weekIndex == completion.weekIndex && (it.date == state.date || (!it.done && it.date < state.date))
+            }.take(2).forEach { session ->
+                KeyValueRow(session.title, workoutDateLabel(session, state.date))
             }
         }
-        if (detailed && workout.rationale.isNotBlank()) BodyText(workout.rationale, secondary = true)
     }
 }
 

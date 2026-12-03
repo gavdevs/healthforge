@@ -6,6 +6,7 @@
 
 import {
   CompleteWorkoutPlanSchema,
+  LogWorkoutRepsSchema,
   LogWorkoutSessionSchema,
   PushWorkoutPlanSchema,
 } from '@healthforge/shared/schemas';
@@ -16,15 +17,22 @@ import * as workouts from './service';
 
 const StatsInput = z.object({ days: z.number().int().positive().max(365).optional() });
 const LogsInput = z.object({ limit: z.number().int().positive().max(100).optional() });
+const ActiveInput = z.object({ allSessions: z.boolean().optional() });
 
 export const workoutsRouter = router({
-  /** the active plan + the current week's dated, done-flagged sessions */
-  active: publicProcedure.query(({ ctx }) => workouts.activeWorkoutView(ctx.db)),
+  /** the active plan + dated, done-flagged sessions (current week by default) */
+  active: publicProcedure
+    .input(ActiveInput.optional())
+    .query(({ ctx, input }) => workouts.activeWorkoutView(ctx.db, undefined, input?.allSessions)),
 
-  /** the guided log's write path — re-logging a session replaces its log */
+  /** replace the session log, or conditionally patch selected reps */
   log: publicProcedure
-    .input(LogWorkoutSessionSchema)
-    .mutation(({ ctx, input }) => workouts.logWorkoutSession(ctx.db, input)),
+    .input(z.union([LogWorkoutRepsSchema, LogWorkoutSessionSchema]))
+    .mutation(({ ctx, input }) =>
+      input.repsEdits === undefined
+        ? workouts.logWorkoutSession(ctx.db, input)
+        : workouts.logWorkoutReps(ctx.db, input),
+    ),
 
   /** history: volume per muscle group + per-exercise rep-max series */
   stats: publicProcedure

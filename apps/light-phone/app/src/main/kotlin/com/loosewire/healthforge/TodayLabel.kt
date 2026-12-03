@@ -23,8 +23,15 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 
 @Composable
-internal fun TodaySection(state: TodayState, openCarbohydrate: () -> Unit, openMicronutrients: () -> Unit) {
+internal fun TodaySection(
+    state: TodayState,
+    openCarbohydrate: () -> Unit,
+    openMicronutrients: () -> Unit,
+    openWorkout: OpenWorkout,
+) {
     Heading(prettyDate(state.date), Modifier.padding(bottom = 8.dp))
+    TodayWorkout(state, openWorkout)
+    Rule(Modifier.padding(vertical = 4.dp))
     val day = state.day
     if (day == null) {
         BodyText(if (state.loading) "Reading the day…" else "No day loaded yet.", secondary = true)

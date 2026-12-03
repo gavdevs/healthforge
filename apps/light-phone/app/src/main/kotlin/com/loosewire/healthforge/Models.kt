@@ -146,6 +146,8 @@ data class PlannedExercise(
     val repTarget: String = "",
     val loadScheme: String? = null,
     val rpeTarget: Double? = null,
+    val exerciseId: Int? = null,
+    val notes: String? = null,
 )
 
 @Serializable
@@ -170,6 +172,7 @@ data class WorkoutSession(
     val done: Boolean = false,
     val isToday: Boolean = false,
     val due: Boolean = false,
+    val log: WorkoutLog? = null,
 )
 
 @Serializable

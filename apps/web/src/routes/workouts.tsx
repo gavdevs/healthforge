@@ -1,5 +1,20 @@
-import type { BandSpec, PlannedExercise, WorkoutSessionView } from '@healthforge/shared/schemas';
-import { bandSetVolume, forceRangeKgLabel, NEWTONS_PER_KG } from '@healthforge/shared/utils';
+import type {
+  BandSpec,
+  BandStack,
+  LoggedExercise,
+  LoggedSet,
+  PlannedExercise,
+  UnitsDisplay,
+  WorkoutSessionView,
+} from '@healthforge/shared/schemas';
+import {
+  bandSetVolume,
+  forceRangeKgLabel,
+  formatNumber,
+  kgToLb,
+  lbToKg,
+  NEWTONS_PER_KG,
+} from '@healthforge/shared/utils';
 import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import {
@@ -15,6 +30,7 @@ import {
 } from 'recharts';
 
 import { trpc } from '../lib/trpc';
+import { useUnitsDisplay } from '../lib/units';
 
 // The workout half (FR-10): the active plan's current week as a guided log —
 // set-groups with planned targets and actual reps/weight/RPE inputs, done
@@ -29,15 +45,17 @@ interface BandPick {
 
 interface SetDraft {
   reps: string;
-  kg: string;
+  loadEdit?: { value: string; display: UnitsDisplay };
   rpe: string;
+  actual: LoggedSet | undefined;
 }
 
 interface ExerciseDraft {
   name: string;
-  exerciseId: number | null;
   target: PlannedExercise;
   sets: SetDraft[];
+  logged: LoggedExercise | undefined;
+  savedEquipment: BandStack | null | undefined;
   /** P18 band mode: the exercise logs band sets instead of weights */
   bands: boolean;
   stack: BandPick[];
@@ -63,43 +81,126 @@ function fmtDate(key: string): string {
   return key.slice(5).replace('-', '/');
 }
 
-function targetLine(e: PlannedExercise): string {
-  const load =
-    e.rpeTarget !== null && e.rpeTarget !== undefined ? `RPE ${e.rpeTarget}` : e.loadScheme;
-  return [`${e.sets} × ${e.repTarget}`, load].filter(Boolean).join(' · ');
+const prescriptionLoad =
+  /(?<![\d.,])(\d+(?:\.\d+)?|\.\d+)(?:(\s*[-–—/]\s*|\s+to\s+)(\d+(?:\.\d+)?|\.\d+))?\s*(kgf?|lbf|lbs?)\b/gi;
+
+function prescriptionText(text: string, display: UnitsDisplay): string {
+  return text.replace(
+    prescriptionLoad,
+    (
+      original: string,
+      first: string,
+      separator: string | undefined,
+      last: string | undefined,
+      token: string,
+    ) => {
+      const unit = token.toLowerCase().replace(/s$/, '');
+      const metric = unit.startsWith('kg');
+      if (metric === (display === 'metric')) return original;
+      const convert = (value: string) => formatNumber((metric ? kgToLb : lbToKg)(Number(value)), 2);
+      const range = last === undefined ? '' : `${separator}${convert(last)}`;
+      const target = (metric ? 'lb' : 'kg') + (unit.endsWith('f') ? 'f' : '');
+      return `${convert(first)}${range} ${target}`;
+    },
+  );
+}
+
+function targetLine(e: PlannedExercise, display: UnitsDisplay): string {
+  return [
+    `${e.sets} × ${e.repTarget}`,
+    e.loadScheme && prescriptionText(e.loadScheme, display),
+    e.rpeTarget != null && `RPE ${e.rpeTarget}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function displayKg(kg: number, display: UnitsDisplay): number {
+  return display === 'us' ? kgToLb(kg) : kg;
+}
+
+function bandRange(spec: BandSpec, display: UnitsDisplay): string {
+  const min = formatNumber(displayKg(spec.minForceN / NEWTONS_PER_KG, display));
+  const max = formatNumber(displayKg(spec.maxForceN / NEWTONS_PER_KG, display));
+  return `${min}–${max} ${display === 'us' ? 'lbf' : 'kgf'} · estimate`;
+}
+
+function matchExercises(session: WorkoutSessionView): (LoggedExercise | undefined)[] {
+  const planned = session.exercises;
+  const matched: (LoggedExercise | undefined)[] = Array.from({ length: planned.length });
+  const logged = session.log?.exercises ?? [];
+  // Reserve explicit slots first; a legacy row must never steal one.
+  for (const exercise of logged) {
+    const index = exercise.exerciseIndex;
+    if (index != null && planned[index] !== undefined) matched[index] = exercise;
+  }
+  for (const exercise of logged) {
+    if (exercise.exerciseIndex != null) continue;
+    const id = exercise.exerciseId;
+    const byId =
+      id == null
+        ? -1
+        : planned.findIndex((target, i) => matched[i] === undefined && target.exerciseId === id);
+    if (byId >= 0) {
+      matched[byId] = exercise;
+      continue;
+    }
+    const name = exercise.name.trim().toLowerCase();
+    const byName = planned.findIndex(
+      (target, i) =>
+        matched[i] === undefined &&
+        (id == null || target.exerciseId == null) &&
+        target.name.trim().toLowerCase() === name,
+    );
+    if (byName >= 0) matched[byName] = exercise;
+  }
+  return matched;
+}
+
+function matchSets(count: number, logged: LoggedSet[]): (LoggedSet | undefined)[] {
+  const matched: (LoggedSet | undefined)[] = Array.from({ length: count });
+  for (const set of logged) {
+    const index = set.setIndex;
+    if (index != null && index < count) matched[index] = set;
+  }
+  // Missing positions in legacy rows can't be recovered: use compact order.
+  let next = 0;
+  for (const set of logged) {
+    if (set.setIndex != null) continue;
+    while (matched[next] !== undefined) next += 1;
+    if (next === count) break;
+    matched[next] = set;
+  }
+  return matched;
 }
 
 function draftsFor(session: WorkoutSessionView): ExerciseDraft[] {
+  const matched = matchExercises(session);
   return session.exercises.map((target, i) => {
-    const logged = session.log?.exercises[i];
-    const sets: SetDraft[] = Array.from({ length: target.sets }, (_, s) => {
-      const actual = logged?.sets[s];
-      return {
-        reps: actual ? String(actual.reps) : firstNumber(target.repTarget),
-        kg: actual ? String(actual.kg) : '',
-        rpe:
-          actual && actual.rpe !== null && actual.rpe !== undefined
-            ? String(actual.rpe)
-            : target.rpeTarget !== null && target.rpeTarget !== undefined
-              ? String(target.rpeTarget)
-              : '',
-      };
-    });
-    const loggedSets = logged?.sets ?? [];
-    const stackOf = loggedSets.find((s) => s.equipment != null)?.equipment?.stack ?? [];
-    const romDefault = loggedSets.find((s) => s.equipment != null)?.equipment?.romMm ?? undefined;
-    const storedRom =
-      romDefault !== undefined
-        ? String(romDefault)
-        : (localStorage.getItem(romKey(target.name)) ?? String(DEFAULT_ROM_MM));
+    const logged = matched[i];
+    const actuals = matchSets(target.sets, logged?.sets ?? []);
+    const sets = actuals.map((actual) => ({
+      actual,
+      reps: actual
+        ? String(actual.reps)
+        : session.log === null
+          ? firstNumber(target.repTarget)
+          : '',
+      rpe: String(actual?.rpe ?? (session.log === null ? (target.rpeTarget ?? '') : '')),
+    }));
+    const savedEquipment = actuals.find((set) => set?.equipment != null)?.equipment;
     return {
       name: target.name,
-      exerciseId: target.exerciseId ?? null,
       target,
       sets,
-      bands: loggedSets.some((s) => s.equipment != null),
-      stack: stackOf.map((item) => ({ equipmentId: item.equipmentId, doubled: item.doubled })),
-      rom: storedRom,
+      logged,
+      savedEquipment,
+      bands: savedEquipment != null,
+      stack: savedEquipment?.stack ?? [],
+      rom:
+        savedEquipment != null
+          ? String(savedEquipment.romMm)
+          : (localStorage.getItem(romKey(target.name)) ?? String(DEFAULT_ROM_MM)),
     };
   });
 }
@@ -108,6 +209,48 @@ function parseNum(v: string): number | null {
   if (v.trim() === '') return null;
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+function setLoadKg(set: SetDraft): number | null {
+  if (set.loadEdit === undefined) return set.actual?.kg ?? null;
+  const value = parseNum(set.loadEdit.value);
+  return value !== null && set.loadEdit.display === 'us' ? lbToKg(value) : value;
+}
+
+function setLoadValue(set: SetDraft, display: UnitsDisplay): string {
+  if (set.loadEdit?.display === display) return set.loadEdit.value;
+  const kg = setLoadKg(set);
+  if (kg === null) return '';
+  return String(display === 'us' ? Math.round(kgToLb(kg) * 100) / 100 : kg);
+}
+
+function draftEquipment(d: ExerciseDraft): BandStack | null {
+  if (!d.bands || d.stack.length === 0) return null;
+  const romMm = parseNum(d.rom);
+  return romMm !== null && romMm > 0 ? { romMm, stack: d.stack } : null;
+}
+
+function keepsSetEquipment(d: ExerciseDraft): boolean {
+  const saved = d.savedEquipment;
+  return saved == null
+    ? !d.bands
+    : d.bands &&
+        saved.romMm === parseNum(d.rom) &&
+        saved.stack.length === d.stack.length &&
+        saved.stack.every(
+          (item, i) =>
+            d.stack[i]?.equipmentId === item.equipmentId && d.stack[i]?.doubled === item.doubled,
+        );
+}
+
+function setUsesBands(d: ExerciseDraft, s: SetDraft): boolean {
+  return d.bands && (!s.actual || s.actual.equipment != null || !keepsSetEquipment(d));
+}
+
+function enteredReps(s: SetDraft, bands: boolean): number | null {
+  const reps = parseNum(s.reps);
+  // Keep the web's weight-mode rule for a new zero, but never erase a saved miss.
+  return reps === 0 && !bands && s.actual?.reps !== 0 ? null : reps;
 }
 
 type EquipmentItem = {
@@ -123,34 +266,43 @@ type EquipmentItem = {
  * the number shown is that row's, not the session's largest (review F8).
  */
 function setPreviewJ(
-  d: ExerciseDraft,
+  equipment: BandStack | null | undefined,
   equipmentList: EquipmentItem[],
   reps: number,
 ): number | null {
-  const rom = parseNum(d.rom);
-  if (d.stack.length === 0 || rom === null || rom <= 0 || reps <= 0) return null;
+  if (equipment == null || reps <= 0) return null;
   const byId = new Map(
     equipmentList
       .filter((b) => b.kind === 'band')
       .map((b) => [b.id, b.bandSpec as BandSpec | null] as const),
   );
-  const stack = d.stack
+  const stack = equipment.stack
     .map((pick) => {
       const spec = byId.get(pick.equipmentId);
       return spec == null ? null : { band: spec, doubled: pick.doubled };
     })
     .filter((s): s is { band: BandSpec; doubled: boolean } => s !== null);
   if (stack.length === 0) return null;
-  return bandSetVolume(stack, rom, reps);
+  return bandSetVolume(stack, equipment.romMm, reps);
+}
+
+function previewLabel(d: ExerciseDraft, s: SetDraft, equipmentList: EquipmentItem[]): string {
+  const equipment = s.actual && keepsSetEquipment(d) ? s.actual.equipment : draftEquipment(d);
+  const preview = setPreviewJ(equipment, equipmentList, parseNum(s.reps) ?? 0);
+  return preview == null
+    ? '—'
+    : `≈${Math.round(preview * 100) / 100} J — estimate, from band specs`;
 }
 
 function SessionForm({
   session,
   planId,
+  display,
   onSaved,
 }: {
   session: WorkoutSessionView;
   planId: number;
+  display: UnitsDisplay;
   onSaved: () => void;
 }): React.ReactElement {
   const utils = trpc.useUtils();
@@ -171,84 +323,62 @@ function SessionForm({
   const equipmentQuery = trpc.equipment.list.useQuery();
   const equipmentList = equipmentQuery.data ?? [];
 
-  const filled = drafts.some((d) =>
-    // band mode needs a real basis (stack + ROM) plus any explicit reps
-    // value (0 = an honest miss worth logging, F4) — matching save()'s
-    // skip rule, so the button never enables for an exercise save would
-    // silently drop; weight mode: a real attempt needs reps > 0
-    d.bands
-      ? d.stack.length > 0 &&
-        (parseNum(d.rom) ?? 0) > 0 &&
-        d.sets.some((s) => parseNum(s.reps) !== null)
-      : d.sets.some((s) => parseNum(s.reps) !== null && Number(s.reps) > 0),
+  const filled = drafts.some(
+    (d) =>
+      (!d.bands || draftEquipment(d) !== null) &&
+      d.sets.some((s) => enteredReps(s, setUsesBands(d, s)) !== null),
   );
 
   const save = (): void => {
-    const exercises = drafts
-      .map((d) => {
-        const rom = parseNum(d.rom);
-        // band mode: every filled set carries the stack; no weight is
-        // sent. A basis-less band draft (empty stack or bad ROM) is
-        // skipped whole — its sets would otherwise be stored as
-        // weight-shaped rows in the wrong leaderboard (round-2 F5)
-        const bandBasis = d.bands && d.stack.length > 0 && rom !== null && rom > 0;
-        if (d.bands && !bandBasis) return null;
-        const equipment = bandBasis && rom !== null ? { romMm: rom, stack: d.stack } : null;
-        return {
-          name: d.name,
-          exerciseId: d.exerciseId,
-          // remember the corrected ROM per exercise (settings-free, local)
-          remember: d.bands && rom !== null && rom > 0 ? rom : null,
-          sets: d.sets
-            // a typed 0-rep band set is an honest miss — logged as zero
-            // work (F4). Blank rows (the set was skipped) drop either
-            // way; weight mode additionally drops explicit zeros, the
-            // same gate `filled` uses
-            .filter((s) => (d.bands ? parseNum(s.reps) !== null : (parseNum(s.reps) ?? 0) > 0))
-            .map((s) => ({
-              reps: parseNum(s.reps) ?? 0,
-              kg: d.bands ? 0 : (parseNum(s.kg) ?? 0),
-              rpe: parseNum(s.rpe),
-            }))
-            .map((s) => ({ ...s, equipment })),
-        };
-      })
-      .filter((d): d is NonNullable<typeof d> => d !== null)
-      .filter((d) => d.sets.length > 0);
-    if (exercises.length === 0) return;
-    // remember this exercise's ROM once — the next session prefills it
-    exercises.forEach((e) => {
-      if (e.remember !== null) localStorage.setItem(romKey(e.name), String(e.remember));
+    const exercises = drafts.flatMap((d, exerciseIndex) => {
+      const equipment = draftEquipment(d);
+      // A band draft without a stack and ROM must not become a weight log.
+      if (d.bands && equipment === null) return [];
+      const keepEquipment = keepsSetEquipment(d);
+      const sets = d.sets.flatMap((s, setIndex) => {
+        // A phone reps-only edit can add an unloaded set to a band exercise.
+        // Preserve each row's own load unless the exercise band controls changed.
+        const setEquipment = keepEquipment && s.actual ? s.actual.equipment : equipment;
+        const reps = enteredReps(s, setEquipment != null);
+        if (reps === null) return [];
+        return [
+          {
+            setIndex,
+            reps: Math.round(reps),
+            kg: setEquipment != null ? 0 : (setLoadKg(s) ?? 0),
+            rpe: parseNum(s.rpe),
+            ...(setEquipment != null ? { equipment: setEquipment } : {}),
+          },
+        ];
+      });
+      if (sets.length === 0) return [];
+      if (equipment !== null) localStorage.setItem(romKey(d.name), String(equipment.romMm));
+      return [
+        {
+          exerciseIndex,
+          name: d.logged?.name ?? d.name,
+          exerciseId: (d.logged !== undefined ? d.logged.exerciseId : d.target.exerciseId) ?? null,
+          sets,
+        },
+      ];
     });
+    if (exercises.length === 0) return;
     log.mutate({
-      date: session.date,
+      date: session.log?.date ?? session.date,
       planId,
       weekIndex: session.weekIndex,
       sessionIndex: session.sessionIndex,
-      sessionTitle: session.title,
-      exercises: exercises.map((e) => ({
-        name: e.name,
-        exerciseId: e.exerciseId,
-        sets: e.sets.map((s) => ({
-          reps: Math.round(s.reps),
-          kg: s.kg,
-          rpe: s.rpe,
-          ...(s.equipment !== null
-            ? { equipment: { romMm: s.equipment.romMm, stack: s.equipment.stack } }
-            : {}),
-        })),
-      })),
+      sessionTitle: session.log?.sessionTitle ?? session.title,
+      exercises,
       durationMin: parseNum(duration),
       notes: notes.trim() === '' ? null : notes,
     });
   };
 
-  const updateSet = (ei: number, si: number, field: keyof SetDraft, value: string): void => {
+  const updateSet = (ei: number, si: number, patch: Partial<SetDraft>): void => {
     setDrafts((prev) =>
       prev.map((d, i) =>
-        i === ei
-          ? { ...d, sets: d.sets.map((s, j) => (j === si ? { ...s, [field]: value } : s)) }
-          : d,
+        i === ei ? { ...d, sets: d.sets.map((s, j) => (j === si ? { ...s, ...patch } : s)) } : d,
       ),
     );
   };
@@ -293,13 +423,16 @@ function SessionForm({
   return (
     <div className="mt-2 space-y-3 border-t border-line/60 pt-3">
       {drafts.map((d, ei) => (
-        <div key={d.name} className="rounded-xl bg-paper p-3">
+        // biome-ignore lint/suspicious/noArrayIndexKey: the planned position is the stable exercise identity
+        <div key={ei} className="rounded-xl bg-paper p-3">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-sm font-medium">{d.name}</span>
-            <span className="text-[0.65rem] text-ink-soft">{targetLine(d.target)}</span>
+            <span className="text-[0.65rem] text-ink-soft">{targetLine(d.target, display)}</span>
           </div>
           {d.target.notes != null && (
-            <p className="mt-0.5 text-[0.65rem] text-ink-soft">{d.target.notes}</p>
+            <p className="mt-0.5 text-[0.65rem] text-ink-soft">
+              {prescriptionText(d.target.notes, display)}
+            </p>
           )}
           <label className="mt-1.5 flex items-center gap-1.5 text-[0.65rem] text-ink-soft">
             <input
@@ -333,7 +466,7 @@ function SessionForm({
                         <span>
                           {b.label}{' '}
                           <span className="text-[0.6rem] text-ink-soft">
-                            ({forceRangeKgLabel(spec)})
+                            ({bandRange(spec, display)})
                           </span>
                         </span>
                       </label>
@@ -385,40 +518,32 @@ function SessionForm({
                     min={0}
                     max={500}
                     value={s.reps}
-                    onChange={(e) => updateSet(ei, si, 'reps', e.target.value)}
+                    onChange={(e) => updateSet(ei, si, { reps: e.target.value })}
                     className="w-full rounded-lg border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
                   />
                 </label>
-                {/* band mode has no weight — a typed kg would be silently
-                    discarded, so the field simply is not there (review F10) */}
-                {!d.bands && (
+                {/* Band rows don't take a free-weight load. */}
+                {!setUsesBands(d, s) ? (
                   <label className="flex flex-1 items-center gap-1">
-                    <span className="text-[0.6rem] text-ink-soft">kg</span>
+                    <span className="text-[0.6rem] text-ink-soft">
+                      {display === 'us' ? 'lb' : 'kg'}
+                    </span>
                     <input
                       type="number"
                       inputMode="decimal"
                       min={0}
-                      max={600}
+                      max={display === 'us' ? kgToLb(600) : 600}
                       step="any"
-                      value={s.kg}
-                      onChange={(e) => updateSet(ei, si, 'kg', e.target.value)}
+                      value={setLoadValue(s, display)}
+                      onChange={(e) =>
+                        updateSet(ei, si, { loadEdit: { value: e.target.value, display } })
+                      }
                       className="w-full rounded-lg border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
                     />
                   </label>
-                )}
-                {d.bands && (
+                ) : (
                   <span className="flex flex-1 items-center gap-1 text-[0.6rem] text-ink-soft">
-                    {setPreviewJ(d, equipmentList, parseNum(s.reps) ?? 0) != null ? (
-                      <>
-                        ≈
-                        {Math.round(
-                          (setPreviewJ(d, equipmentList, parseNum(s.reps) ?? 0) as number) * 100,
-                        ) / 100}{' '}
-                        J — estimate, from band specs
-                      </>
-                    ) : (
-                      '—'
-                    )}
+                    {previewLabel(d, s, equipmentList)}
                   </span>
                 )}
                 <label className="flex w-20 shrink-0 items-center gap-1">
@@ -430,7 +555,7 @@ function SessionForm({
                     max={10}
                     step="any"
                     value={s.rpe}
-                    onChange={(e) => updateSet(ei, si, 'rpe', e.target.value)}
+                    onChange={(e) => updateSet(ei, si, { rpe: e.target.value })}
                     className="w-full rounded-lg border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
                   />
                 </label>
@@ -481,16 +606,43 @@ function SessionForm({
   );
 }
 
+function actualsSummary(exercises: LoggedExercise[], display: UnitsDisplay): string {
+  const imperial = display === 'us';
+  return exercises
+    .map((e) => {
+      const showPositions = e.sets.some((s, i) => s.setIndex != null && s.setIndex !== i);
+      const sets = e.sets.map((s) => {
+        const position = showPositions && s.setIndex != null ? `set ${s.setIndex + 1}: ` : '';
+        if (s.equipment == null) {
+          if (s.kg === 0) return `${position}${s.reps} reps`;
+          const load = formatNumber(imperial ? kgToLb(s.kg) : s.kg);
+          return `${position}${s.reps}×${load} ${imperial ? 'lb' : 'kg'}`;
+        }
+        if (s.volumeJ == null) return `${position}${s.reps} reps`;
+        const forceKgf = s.meanForceN == null ? null : s.meanForceN / NEWTONS_PER_KG;
+        const mean =
+          forceKgf === null
+            ? ''
+            : `, mean ${formatNumber(imperial ? kgToLb(forceKgf) : forceKgf)} ${imperial ? 'lbf' : 'kgf'}`;
+        return `${position}${s.reps} reps (${Math.round(s.volumeJ)} J${mean} — estimate, from band specs)`;
+      });
+      return `${e.name} ${sets.join(' / ')}`;
+    })
+    .join(' · ');
+}
+
 function SessionCard({
   session,
   planId,
   open,
   onToggle,
+  display,
 }: {
   session: WorkoutSessionView;
   planId: number;
   open: boolean;
   onToggle: () => void;
+  display: UnitsDisplay;
 }): React.ReactElement {
   return (
     <div
@@ -527,28 +679,14 @@ function SessionCard({
 
       {session.done && session.log !== null && !open && (
         <p className="mt-1.5 text-xs text-ink-soft">
-          {session.log.exercises
-            .map(
-              (e) =>
-                `${e.name} ${e.sets
-                  .map((s) => {
-                    if (s.equipment == null) return `${s.reps}×${s.kg}`;
-                    // band sets report honest estimates, never measurements
-                    const est = Math.round(s.volumeJ ?? 0);
-                    const meanKg =
-                      s.meanForceN != null
-                        ? Math.round((s.meanForceN / NEWTONS_PER_KG) * 10) / 10
-                        : null;
-                    return `${s.reps} reps${s.volumeJ != null ? ` (${est} J${meanKg != null ? `, mean ${meanKg} kgf` : ''} — estimate, from band specs)` : ''}`;
-                  })
-                  .join(' / ')}`,
-            )
-            .join(' · ')}
+          {actualsSummary(session.log.exercises, display)}
           {session.log.durationMin != null ? ` · ${Math.round(session.log.durationMin)} min` : ''}
         </p>
       )}
 
-      {open && <SessionForm session={session} planId={planId} onSaved={onToggle} />}
+      {open && (
+        <SessionForm session={session} planId={planId} display={display} onSaved={onToggle} />
+      )}
     </div>
   );
 }
@@ -558,7 +696,9 @@ export const Route = createFileRoute('/workouts')({
 });
 
 function WorkoutsPage(): React.ReactElement {
-  const active = trpc.workouts.active.useQuery();
+  const display = useUnitsDisplay();
+  const massUnit = display === 'us' ? 'lb' : 'kg';
+  const active = trpc.workouts.active.useQuery(undefined);
   const stats = trpc.workouts.stats.useQuery({ days: 90 });
   const logs = trpc.workouts.logs.useQuery({ limit: 20 });
 
@@ -579,7 +719,7 @@ function WorkoutsPage(): React.ReactElement {
   const chartPoints =
     series?.points.map((p) => ({
       date: fmtDate(p.date),
-      e1rm: p.e1rm !== null ? Math.round(p.e1rm * 10) / 10 : null,
+      e1rm: p.e1rm !== null ? Math.round(displayKg(p.e1rm, display) * 10) / 10 : null,
       reps: p.reps,
     })) ?? [];
   const hasE1rm = chartPoints.some((p) => p.e1rm !== null);
@@ -604,7 +744,7 @@ function WorkoutsPage(): React.ReactElement {
 
       {view?.plan != null && (
         <p className="mt-2 rounded-xl bg-ink-soft/10 p-2 text-xs leading-relaxed text-ink-soft">
-          {view.plan.rationale}
+          {prescriptionText(view.plan.rationale, display)}
         </p>
       )}
 
@@ -634,6 +774,7 @@ function WorkoutsPage(): React.ReactElement {
                 planId={view.plan?.id ?? 0}
                 open={openKey === key}
                 onToggle={() => setOpenKey(openKey === key ? null : key)}
+                display={display}
               />
             );
           })}
@@ -642,8 +783,8 @@ function WorkoutsPage(): React.ReactElement {
       {/* history: volume per muscle group */}
       <h2 className="mt-6 font-display text-base font-semibold">Volume by muscle group</h2>
       <p className="mt-0.5 text-[0.65rem] text-ink-soft">
-        tonnage (reps × kg) over the trailing {stats.data?.window.days ?? 90} days — a set counts
-        for every group its exercise lists · {stats.data?.logCount ?? 0} sessions logged
+        tonnage (reps × {massUnit}) over the trailing {stats.data?.window.days ?? 90} days — a set
+        counts for every group its exercise lists · {stats.data?.logCount ?? 0} sessions logged
       </p>
       <div className="mt-2 rounded-2xl border border-line bg-card p-2 pt-4">
         {volume.length === 0 || volume.every((v) => v.volumeKg === 0) ? (
@@ -677,13 +818,13 @@ function WorkoutsPage(): React.ReactElement {
                   }}
                   labelStyle={{ color: 'var(--ink-soft)' }}
                   formatter={(value) => [
-                    `${Math.round(Number(value)).toLocaleString()} kg`,
+                    `${Math.round(Number(value)).toLocaleString()} ${massUnit}`,
                     'volume',
                   ]}
                 />
                 <Bar
-                  dataKey="volumeKg"
-                  name="volume (kg)"
+                  dataKey={(point: (typeof volume)[number]) => displayKg(point.volumeKg, display)}
+                  name={`volume (${massUnit})`}
                   fill="var(--pulse)"
                   radius={[4, 4, 0, 0]}
                   isAnimationActive={false}
@@ -697,8 +838,8 @@ function WorkoutsPage(): React.ReactElement {
       {/* history: rep-max per exercise */}
       <h2 className="mt-6 font-display text-base font-semibold">Rep-max history</h2>
       <p className="mt-0.5 text-[0.65rem] text-ink-soft">
-        best set per session, Epley e1RM = kg × (1 + reps/30) — bodyweight-only work shows reps, not
-        an estimate
+        best set per session, Epley e1RM = load × (1 + reps/30) — bodyweight-only work shows reps,
+        not an estimate
       </p>
       {exerciseNames.length > 0 && (
         <>
@@ -715,7 +856,7 @@ function WorkoutsPage(): React.ReactElement {
                   {name}
                   {weight != null
                     ? weight.bestE1rm !== null
-                      ? ` — best e1RM ${Math.round(weight.bestE1rm * 10) / 10} kg`
+                      ? ` — best e1RM ${formatNumber(displayKg(weight.bestE1rm, display))} ${massUnit}`
                       : ' — bodyweight'
                     : ' — bands'}
                 </option>
@@ -727,14 +868,20 @@ function WorkoutsPage(): React.ReactElement {
               <div className="flex gap-6 px-3">
                 <div>
                   <div className="text-xl font-semibold tabular-nums">
-                    {series.bestE1rm !== null ? Math.round(series.bestE1rm * 10) / 10 : '—'}
-                    <span className="ml-1 text-xs font-normal text-ink-soft">kg best e1RM</span>
+                    {series.bestE1rm !== null
+                      ? formatNumber(displayKg(series.bestE1rm, display))
+                      : '—'}
+                    <span className="ml-1 text-xs font-normal text-ink-soft">
+                      {massUnit} best e1RM
+                    </span>
                   </div>
                 </div>
                 <div>
                   <div className="text-xl font-semibold tabular-nums">
-                    {series.bestKg !== null ? Math.round(series.bestKg * 10) / 10 : '—'}
-                    <span className="ml-1 text-xs font-normal text-ink-soft">kg heaviest set</span>
+                    {series.bestKg !== null ? formatNumber(displayKg(series.bestKg, display)) : '—'}
+                    <span className="ml-1 text-xs font-normal text-ink-soft">
+                      {massUnit} heaviest set
+                    </span>
                   </div>
                 </div>
               </div>
@@ -762,7 +909,7 @@ function WorkoutsPage(): React.ReactElement {
                         labelStyle={{ color: 'var(--ink-soft)' }}
                       />
                       <Line
-                        name="e1RM (kg)"
+                        name={`e1RM (${massUnit})`}
                         dataKey="e1rm"
                         stroke="var(--pulse)"
                         strokeWidth={2.5}
@@ -841,18 +988,18 @@ function WorkoutsPage(): React.ReactElement {
       <h2 className="mt-6 font-display text-base font-semibold">Recent sessions</h2>
       <ul className="mt-2 space-y-1.5">
         {(logs.data ?? []).map((log) => (
-          <li
-            key={log.id}
-            className="flex items-baseline justify-between gap-2 rounded-xl bg-ink-soft/10 p-2 text-xs"
-          >
-            <span>
-              <span className="font-medium">{log.sessionTitle}</span>
-              <span className="text-ink-soft"> · {fmtDate(log.date)}</span>
-            </span>
-            <span className="shrink-0 text-ink-soft">
-              {log.exercises.length} exercises
-              {log.durationMin != null ? ` · ${Math.round(log.durationMin)} min` : ''}
-            </span>
+          <li key={log.id} className="rounded-xl bg-ink-soft/10 p-2 text-xs">
+            <div className="flex items-baseline justify-between gap-2">
+              <span>
+                <span className="font-medium">{log.sessionTitle}</span>
+                <span className="text-ink-soft"> · {fmtDate(log.date)}</span>
+              </span>
+              <span className="shrink-0 text-ink-soft">
+                {log.exercises.length} exercises
+                {log.durationMin != null ? ` · ${Math.round(log.durationMin)} min` : ''}
+              </span>
+            </div>
+            <p className="mt-1 text-ink-soft">{actualsSummary(log.exercises, display)}</p>
           </li>
         ))}
         {(logs.data ?? []).length === 0 && (
