@@ -9,6 +9,7 @@
 
 import type {
   FastProtocol,
+  FoodSource,
   LoggedExercise,
   MacroTargets,
   PerDayTargets,
@@ -28,6 +29,9 @@ export interface EntrySnapshot {
   per100g: Per100gValues | null;
   micros: MicroVector;
   carbohydrateBasis?: CarbohydrateBasis | undefined;
+  /** Optional for snapshots saved before the entry label. Kept when copied. */
+  foodSource?: { provider: FoodSource; reference: string | null };
+  capturedAt?: string;
   /** Reported amounts for quick entries. Old quick snapshots lacked presence information. */
   quickNutrition?: {
     proteinG?: number | undefined;
