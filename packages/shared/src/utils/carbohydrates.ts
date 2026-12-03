@@ -35,10 +35,12 @@ export function carbDetails(
   sugarAlcoholG: number | null,
   basis?: CarbohydrateBasis,
 ): CarbDetails {
-  const beforeSugarAlcoholsG =
-    fiberG === null
-      ? null
-      : subtractIncluded(totalCarbsG, fiberG, basis?.includesFiber, totalCarbsG);
+  const beforeSugarAlcoholsG = subtractIncluded(
+    totalCarbsG,
+    fiberG,
+    basis?.includesFiber,
+    totalCarbsG,
+  );
   return {
     totalCarbsG,
     fiberG,

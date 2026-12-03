@@ -1,11 +1,11 @@
 import { MEAL_TYPES, type MealType, type UnitsDisplay } from '@healthforge/shared/schemas';
 import { formatWeightGrams } from '@healthforge/shared/utils';
-import { createFileRoute, Link } from '@tanstack/react-router';
-import { useState } from 'react';
+import { createFileRoute, Link, useRouter } from '@tanstack/react-router';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { CoveragePanel } from '../components/CoveragePanel';
-import { EntryEditSheet } from '../components/EntryEditSheet';
 import { FoodSearchSheet, SheetFrame } from '../components/FoodSearchSheet';
 import { GoalsEditor } from '../components/GoalsEditor';
+import { LoggedFoodDialog } from '../components/LoggedFoodDialog';
 import { MicroPanel } from '../components/MicroPanel';
 import { ProvenanceBadge } from '../components/ProvenanceBadge';
 import {
@@ -37,14 +37,22 @@ const MEAL_LABEL: Record<MealType, string> = {
 
 interface DiarySearch {
   date?: string;
+  entry?: number;
+  edit?: true;
 }
 
 export const Route = createFileRoute('/diary')({
   validateSearch: (search: Record<string, unknown>): DiarySearch => {
     const date =
       typeof search.date === 'string' && isValidDateKey(search.date) ? search.date : undefined;
-    if (date !== undefined) return { date };
-    return {};
+    const entry =
+      typeof search.entry === 'number' && Number.isSafeInteger(search.entry) && search.entry > 0
+        ? search.entry
+        : undefined;
+    return {
+      ...(date === undefined ? {} : { date }),
+      ...(entry === undefined ? {} : { entry, ...(search.edit === true ? { edit: true } : {}) }),
+    };
   },
   component: DiaryPage,
 });
@@ -69,19 +77,58 @@ function quantityText(
 }
 
 function DiaryPage(): React.ReactElement {
-  const date = Route.useSearch().date ?? localToday();
-  return <DiaryDay key={date} date={date} />;
+  const { date = localToday(), entry, edit = false } = Route.useSearch();
+  return <DiaryDay key={date} date={date} entryId={entry} editing={edit} />;
 }
 
-function DiaryDay({ date }: { date: string }): React.ReactElement {
+function DiaryDay({
+  date,
+  entryId,
+  editing,
+}: {
+  date: string;
+  entryId: number | undefined;
+  editing: boolean;
+}): React.ReactElement {
+  const router = useRouter();
+  const navigate = Route.useNavigate();
   const utils = trpc.useUtils();
   const display = useUnitsDisplay();
   const tomorrow = addDaysKey(date, 1);
   const day = trpc.diary.getDay.useQuery({ date });
   const [addSheet, setAddSheet] = useState<MealType | null>(null);
-  const [editEntry, setEditEntry] = useState<number | null>(null);
+  const openedFromRow = useRef<number | null>(null);
+  const editedFromLabel = useRef<number | null>(null);
+  const previousEntry = useRef<number | undefined>(undefined);
   const [goalsOpen, setGoalsOpen] = useState(false);
   const [selected, setSelected] = useState<MealType | null>(null);
+
+  useLayoutEffect(() => {
+    const previous = previousEntry.current;
+    previousEntry.current = entryId;
+    if (entryId !== undefined || previous === undefined) return;
+    const target =
+      document.getElementById(`diary-food-${previous}`) ??
+      (selected && document.getElementById(`trace-${selected}`)) ??
+      document.getElementById('target-meals-title');
+    if (target) target.focus({ preventScroll: true });
+  }, [entryId, selected]);
+
+  const closeEntry = (): void => {
+    if (openedFromRow.current === entryId) {
+      router.history.go(editing && editedFromLabel.current === entryId ? -2 : -1);
+    } else void navigate({ search: { date }, replace: true, resetScroll: false });
+  };
+
+  const openEditor = (entry: number): void => {
+    editedFromLabel.current = entry;
+    void navigate({ search: { date, entry, edit: true }, resetScroll: false });
+  };
+
+  const closeEditor = (entry: number): void => {
+    if (editedFromLabel.current === entry) router.history.back();
+    else void navigate({ search: { date, entry }, replace: true, resetScroll: false });
+  };
 
   const usingPlan = day.data?.goalSource === 'plan';
   const settings = trpc.settings.getGoals.useQuery(undefined, { enabled: goalsOpen && usingPlan });
@@ -107,12 +154,6 @@ function DiaryDay({ date }: { date: string }): React.ReactElement {
   const activeEntries = selected === null ? undefined : day.data?.meals[selected];
   const mealCalories = reportedAmount(activeMeal, 'kcal');
   const dayCalories = reportedAmount(day.data, 'kcal');
-  const entryToEdit =
-    editEntry === null
-      ? undefined
-      : MEAL_TYPES.flatMap((meal) => day.data?.meals[meal] ?? []).find(
-          (entry) => entry.id === editEntry,
-        );
 
   return (
     <div className="target-dashboard">
@@ -211,7 +252,9 @@ function DiaryDay({ date }: { date: string }): React.ReactElement {
         </section>
 
         <section className="target-meals" aria-labelledby="target-meals-title">
-          <h2 id="target-meals-title">Meal log</h2>
+          <h2 id="target-meals-title" tabIndex={-1}>
+            Meal log
+          </h2>
           <p>Select a meal to trace it against the day.</p>
           <div>
             {MEAL_TYPES.map((meal) => {
@@ -283,7 +326,16 @@ function DiaryDay({ date }: { date: string }): React.ReactElement {
                         <li key={entry.id}>
                           <button
                             type="button"
-                            onClick={() => setEditEntry(entry.id)}
+                            id={`diary-food-${entry.id}`}
+                            aria-haspopup="dialog"
+                            onClick={() => {
+                              openedFromRow.current = entry.id;
+                              editedFromLabel.current = null;
+                              void navigate({
+                                search: { date, entry: entry.id },
+                                resetScroll: false,
+                              });
+                            }}
                             className="target-food"
                           >
                             <strong>{entry.name}</strong>
@@ -292,7 +344,7 @@ function DiaryDay({ date }: { date: string }): React.ReactElement {
                               {quantityText(entry, display)}
                               {entry.brand && ` · ${entry.brand}`}
                             </small>
-                            <small>{macroSummary(nutrition)}</small>
+                            <small>{macroSummary(nutrition)} · View nutrition</small>
                             <ProvenanceBadge
                               provenance={entry.provenance}
                               nutrientCount={entry.nutrientCount}
@@ -352,8 +404,17 @@ function DiaryDay({ date }: { date: string }): React.ReactElement {
         />
       )}
 
-      {entryToEdit && (
-        <EntryEditSheet entry={entryToEdit} date={date} onClose={() => setEditEntry(null)} />
+      {entryId !== undefined && (
+        <LoggedFoodDialog
+          key={entryId}
+          id={entryId}
+          date={date}
+          mealLabels={MEAL_LABEL}
+          editing={editing}
+          onEdit={() => openEditor(entryId)}
+          onCloseEditor={() => closeEditor(entryId)}
+          onClose={closeEntry}
+        />
       )}
 
       {goalsOpen && (

@@ -22,6 +22,10 @@ export const diaryRouter = router({
     .input(DateInput)
     .query(({ ctx, input }) => svc.getDay(ctx.db, input.date)),
 
+  getEntry: publicProcedure
+    .input(DateInput.extend(DeleteEntrySchema.shape))
+    .query(({ ctx, input }) => svc.getEntryDetail(ctx.db, input)),
+
   logFood: publicProcedure
     .input(LogFoodSchema)
     .mutation(({ ctx, input }) => svc.logFood(ctx.db, input)),

@@ -184,6 +184,32 @@ function toView(row: EntryRow): DiaryEntryView {
   };
 }
 
+export function getEntryDetail(db: Db, { id, date }: { id: number; date: string }) {
+  const row = entryRows(db, 'date = ? AND id = ?', [date, id])[0];
+  if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Logged food not found.' });
+  const { per100g, quickNutrition, carbohydrateBasis, foodSource, capturedAt, micros } =
+    row.snapshot;
+  const quick = row.quantity_kind === 'quick';
+  return {
+    ...toView(row),
+    ...nutritionOf(row),
+    carbohydrateBasis: carbohydrateBasis ?? null,
+    source: foodSource ?? null,
+    capturedAt: capturedAt ?? null,
+    // Quick-add sugar defaults to zero even when omitted; only positive values
+    // can be recovered. Sodium is presence-aware in newer snapshots.
+    sugarsG: (quick ? row.sugar_g > 0 : per100g?.sugarG != null) ? row.sugar_g : null,
+    sodiumReportedMg: (
+      quick
+        ? quickNutrition?.sodiumMg != null || row.sodium_mg > 0
+        : per100g?.sodiumMg != null
+    )
+      ? row.sodium_mg
+      : null,
+    micros: row.grams !== null && per100g !== null ? scaleMicros(micros, row.grams) : {},
+  };
+}
+
 function macroOf(row: EntryRow): MacroTotals {
   return {
     kcal: row.kcal,
@@ -289,6 +315,8 @@ function snapshotOfFood(food: FoodRow): EntrySnapshot {
     brand: food.brand,
     provenance: food.provenance,
     nutrientCount: food.nutrient_count,
+    foodSource: { provider: food.source, reference: food.source_ref },
+    capturedAt: new Date().toISOString(),
     per100g: {
       kcal: food.kcal,
       proteinG: food.protein_g,
@@ -374,6 +402,7 @@ export async function logQuickAdd(db: Db, input: QuickAddInput): Promise<DiaryEn
     provenance: 'user',
     nutrientCount: 0,
     per100g: null,
+    capturedAt: new Date().toISOString(),
     micros: {},
     carbohydrateBasis: {
       includesFiber: input.includesFiber,
