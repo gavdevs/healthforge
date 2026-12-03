@@ -51,46 +51,59 @@ it('distinguishes zero, legacy unknown amounts, and unavailable targets', () => 
   expect(protein.getByRole('cell', { name: '0 g' })).toBeTruthy();
 });
 
+const mixedDay: NutritionRead = {
+  entryCount: 3,
+  knownNutrition: {
+    carbsG: { amount: 17.15, count: 2 },
+    fiberG: { amount: 3.24, count: 1 },
+    sugarAlcoholG: { amount: 2, count: 1 },
+    netCarbs: { amount: 6, count: 1, beforeSugarAlcoholsCount: 1 },
+  },
+};
+
+it('subtracts the displayed day operands in the chart and expanded breakdown', () => {
+  render(
+    <>
+      <TargetLine day={mixedDay} goals={undefined} meal={undefined} />
+      <CarbBreakdown read={mixedDay} label="Day carbs" />
+    </>,
+  );
+  const chart = within(screen.getByRole('table'));
+  expect(chart.getByRole('row', { name: /Total carbs.*17\.2 g.*2 of 3 entries/ })).toBeTruthy();
+  expect(chart.getByRole('row', { name: /Fiber.*3\.2 g.*1 of 3 entries/ })).toBeTruthy();
+  expect(chart.getByRole('row', { name: /Net carbs.*14 g.*Partial inputs/ })).toBeTruthy();
+
+  screen.getByText('Carbohydrate detail', { exact: false }).click();
+  const [carbs, fiber, alcohol, net] = screen.getAllByRole('definition');
+  expect(carbs?.textContent).toMatch(/17\.2 g.*2 of 3 entries/);
+  expect(fiber?.textContent).toMatch(/3\.2 g.*1 of 3 entries/);
+  expect(alcohol?.textContent).toMatch(/2 g.*1 of 3 entries/);
+  expect(net?.textContent).toMatch(/14 g.*Partial inputs/);
+  expect(screen.queryByText(/estimated|before sugar alcohols/i)).toBeNull();
+});
+
 it.each([
-  ['Breakfast carbs', 1, 14, 1, 3, 1, 2, 1, 9, 1, 0, '9 g', 'Exact'],
-  ['Lunch carbs', 2, 20, 2, 3, 1, 2, 1, 9, 1, 0, '9 g', 'Subtotal · 1 of 2 entries'],
-  ['Dinner carbs', 1, 8, 1, 2, 1, 0, 1, 8, 1, 0, '8 g', 'Exact'],
-  ['Snacks carbs', 2, 4, 1, 0, 1, null, 0, 4, 1, 1, '4 g', /Subtotal.*Before sugar alcohols/i],
-  ['Day carbs', 6, 46, 5, 8, 4, 4, 3, 30, 4, 1, '30 g', /Subtotal.*Before sugar alcohols/i],
-  ['Day carbs', 1, 4, 1, 1, 1, null, 0, 3, 1, 1, '3 g', 'Before sugar alcohols'],
-  ['Day carbs', 1, 4, 1, null, 0, null, 0, null, 0, 0, 'Not available', /Missing or unresolved/i],
+  [7, null, 'Not available', 'Net carbs unavailable'],
+  [null, 2, 'Not available', 'Net carbs unavailable'],
+  [7.05, 0, '7.1 g', '7.1 g net carbs'],
+  [0, 2, '-2 g', '-2 g net carbs'],
+  [0, 0, '0 g', '0 g net carbs'],
 ] as const)(
-  'renders the fourth carb detail on its supported basis: %s (%i entries)',
-  (label, entryCount, carbs, carbCount, fiber, fiberCount, alcohol, alcoholCount, net, netCount, beforeCount, value, qualifier) => {
-    const read = {
-      entryCount,
+  'uses the meal’s own carbs (%s) and fiber (%s), distinguishing missing from zero',
+  (carbs, fiber, expanded, collapsed) => {
+    const meal: NutritionRead = {
+      entryCount: 1,
       knownNutrition: {
-        carbsG: { amount: carbs, count: carbCount },
-        fiberG: { amount: fiber, count: fiberCount },
-        sugarAlcoholG: { amount: alcohol, count: alcoholCount },
-        netCarbs: { amount: net, count: netCount, beforeSugarAlcoholsCount: beforeCount },
+        carbsG: { amount: carbs, count: carbs === null ? 0 : 1 },
+        fiberG: { amount: fiber, count: fiber === null ? 0 : 1 },
+        netCarbs: { amount: 1, count: 1, beforeSugarAlcoholsCount: 0 },
       },
     };
-    render(<CarbBreakdown read={read} label={label} />);
+    render(<CarbBreakdown read={meal} label="Breakfast carbs" />);
+    expect(screen.getByText(collapsed)).toBeTruthy();
     screen.getByText('Carbohydrate detail', { exact: false }).click();
-    const terms = screen.getAllByRole('term');
-    expect(terms.map((term) => term.textContent)).toEqual([
-      'Total carbs',
-      'Fiber',
-      'Reported sugar alcohols',
-      'Net carbs',
-    ]);
-    const [carbCell, fiberCell, alcoholCell, netCell] = screen.getAllByRole('definition');
-    expect(carbCell?.textContent).toContain(`${carbs} g`);
-    if (carbCount < entryCount)
-      expect(carbCell?.textContent).toContain(`${carbCount} of ${entryCount}`);
-    expect(fiberCell?.textContent).toContain(fiber === null ? 'Not reported' : `${fiber} g`);
-    if (fiberCount && fiberCount < entryCount)
-      expect(fiberCell?.textContent).toContain(`${fiberCount} of ${entryCount}`);
-    expect(alcoholCell?.textContent).toContain(alcohol === null ? 'Not reported' : `${alcohol} g`);
-    if (!netCell) throw new Error('Missing fourth carb detail');
-    expect(within(netCell).getByText(value)).toBeTruthy();
-    expect(within(netCell).getByText(qualifier)).toBeTruthy();
+    const net = screen.getAllByRole('definition')[3];
+    expect(net?.textContent).toBe(expanded);
   },
 );
 

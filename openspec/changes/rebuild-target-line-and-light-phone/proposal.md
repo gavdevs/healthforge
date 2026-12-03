@@ -10,7 +10,9 @@ nutrition-label Light Phone III design as the implementation references.
 - Replace the web dashboard presentation, keeping existing routes and actions.
 - Rebuild LP3 Today and section navigation around existing logging, body and
   plan functions; preserve existing server settings and barcode scan workflows.
-- Share carbohydrate rules and extend nutrition data additively if needed.
+- Extend carbohydrate read data additively. Web day and selected meal summary
+  net carbs use displayed Total carbs minus displayed Fiber, with no deduction
+  for sugar alcohols. Light Phone and per-food calculations are unchanged.
 - Reference snapshots are in `docs/design/target-line-rebuild/`.
 - The web dashboard uses additive reported subtotals and per-field counts.
   LP3 Today reads the same diary endpoint but continues to use the strict
