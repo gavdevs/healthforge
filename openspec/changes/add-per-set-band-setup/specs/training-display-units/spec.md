@@ -24,7 +24,7 @@ Conversions SHALL run at entry and presentation only, with canonical validation 
 #### Scenario: both directions and a pending edit
 
 - **WHEN** a draft started in Imperial remains open while Metric is confirmed, then the reverse is tested
-- **THEN** the draft retains its explicit entry unit or converts its value without rounding/reinterpreting; an unchanged field does not write back a rounded value
+- **THEN** valid pending numbers convert from their unrounded canonical value, incomplete or invalid input remains recoverable with its source unit and cannot silently save in the new unit, and an unchanged field does not write back a rounded value
 - **AND** 220.462262 lb ↔ 100 kg, 25 lb ↔ 11.33980925 kg, 10 lbf ↔ 44.482216152605 N, and 38 in ↔ 965.2 mm at input precision
 - **AND** switching back changes only the settings record, not old estimates, logs, calculations, or a 150 g diary / 180 g recipe fixture; display labels and numbers change together
 
