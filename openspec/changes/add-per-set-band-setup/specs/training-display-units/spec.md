@@ -40,5 +40,5 @@ The existing P18 web equipment add/edit, list, picker, ROM entry, available prev
 #### Scenario: same band entered and reopened in opposite modes
 
 - **WHEN** the owner enters 5–10 lbf, 38 in rest and 12 in of legacy ROM in Imperial, then reopens the gear and session in Metric
-- **THEN** the corresponding displays are approximately 22.2411–44.4822 N, 965.2 mm and 304.8 mm; canonical values, computed J and existing snapshots are identical for equivalent Metric input
-- **AND** editing another field or toggling back is not a force-spec correction; no rounding of an unchanged input is stored
+- **THEN** the corresponding displays are approximately 22.2411–44.4822 N, 965.2 mm and 304.8 mm; equivalent inputs in both modes produce the same canonical values and computed J within floating-point tolerance
+- **AND** editing another field or toggling back preserves the existing canonical values and saved snapshots exactly; a display toggle is not a force-spec correction

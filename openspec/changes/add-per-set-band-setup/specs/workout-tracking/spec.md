@@ -48,14 +48,19 @@ New setup estimates SHALL use evidence that covers the exact setup and rep inter
 
 #### Scenario: an underspecified stack refuses honestly
 
-- **WHEN** an owner saves a stack with unverified routing/effective pull evidence, an unsupported position or a missing band curve in a composed basis
-- **THEN** actual setup and reps save, estimated fields without support are null, and the preview and saved view explain the missing basis rather than showing the calculable subset
+- **WHEN** an owner saves a set without evidence matching the recorded setup, with only nominal band ratings or provisional dimensions, or with a set interval outside the supported force curve
+- **THEN** actual setup and reps save, estimated fields without support are null, and the preview and saved view explain the missing basis rather than showing a subset, a generic doubling correction, or a fallback P18 estimate
 
 #### Scenario: supported complete setup and true zero
 
 - **WHEN** verified effective pull goes from 40 to 80 N over 100 mm of implement travel and the owner records 10 reps
 - **THEN** the snapshot labels 40/80/60 N as start/end/mean estimates and 60 J as estimated work using linear interpolation
 - **AND** an explicit zero-rep attempt with that same supported interval shows 0 J, whereas a blank slot has no actual and a zero-rep attempt with no basis has unavailable work
+
+#### Scenario: a single direct measurement is not a set estimate
+
+- **WHEN** an owner records one measured force observation at a known position without a curve spanning the set interval
+- **THEN** the observation is labeled measured with its position and source; start/end/mean estimates and work remain unavailable
 
 ## ADDED Requirements
 

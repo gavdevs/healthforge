@@ -27,4 +27,4 @@ Discovery only: no implementation, owner data writes, force-curve claims about t
 
 ## Impact
 
-Workouts web and LP3, equipment and workout log schemas/backup, and the future Coach workout evidence packet. The existing kg/N/mm/J machine units and grams-first diary contract remain unchanged. Apply only after the guided candidate and setup/calibration contract are verified; see the [design](design.md) and [evidence matrix](../../../docs/research/harambe-setup-evidence.md).
+Workouts web and LP3, equipment and workout log schemas/backup, and the future Coach workout evidence packet. The existing kg/N/mm/J machine units and grams-first diary contract remain unchanged. The standalone P18 units correction does not depend on the redesign or the LP3 candidate; the broader setup work waits for guided-logger and calibration-contract verification. See the [design](design.md) and [evidence matrix](../../../docs/research/harambe-setup-evidence.md).
