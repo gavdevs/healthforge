@@ -34,6 +34,7 @@ export interface EntrySnapshot {
     carbsG?: number | undefined;
     fatG?: number | undefined;
     fiberG?: number | undefined;
+    sodiumMg?: number | undefined;
     sugarAlcoholG?: number | undefined;
   };
 }

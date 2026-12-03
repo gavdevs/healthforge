@@ -4,12 +4,13 @@
 // FDA Daily Values table, and the nutrient-count honesty pinned (uncarried
 // nutrients report "not tracked", never a fake 0%).
 
+import { QuickAddSchema } from '@healthforge/shared/schemas';
 import { addDays, todayKey } from '@healthforge/shared/utils';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createDb, type Db, migrateDb } from './db/client';
 import { dayCoverage, weekCoverage } from './features/coverage/service';
-import { logFood } from './features/diary/service';
+import { logFood, logQuickAdd } from './features/diary/service';
 import { upsertFood } from './features/foods/service';
 
 const MIGRATIONS = new URL('./db/migrations', import.meta.url).pathname;
@@ -121,6 +122,51 @@ describe('micronutrient coverage (P6, §2.6)', () => {
     // selenium — exactly what the seeded foods actually carried
     expect(day.carriedCount).toBe(6);
     expect(day.honestyNote).toContain('not tracked');
+  });
+
+  it('counts quick-add amounts and explicit zero in day and week coverage, but not omissions', async () => {
+    const quick = { date: TODAY, mealType: 'snack', kcal: 150 };
+    await logQuickAdd(db, QuickAddSchema.parse({ ...quick, proteinG: 0, fiberG: 2, sodiumMg: 0 }));
+    await logQuickAdd(db, QuickAddSchema.parse(quick));
+    await logQuickAdd(
+      db,
+      QuickAddSchema.parse({ ...quick, proteinG: 12, fiberG: 0, sodiumMg: 75 }),
+    );
+
+    const day = dayCoverage(db, TODAY);
+    const row = (key: string) => day.rows.find((r) => r.key === key);
+    expect(day.entryCount).toBe(5);
+    expect(row('protein')).toMatchObject({ amount: 62, reportCount: 4, carried: true });
+    expect(row('fiber')).toMatchObject({ amount: 8, reportCount: 3, carried: true });
+    expect(row('sodium')).toMatchObject({ amount: 275, reportCount: 3, carried: true });
+    expect(row('calcium')).toMatchObject({ amount: 310, reportCount: 2 });
+
+    const week = weekCoverage(db, TODAY);
+    const weekProtein = week.rows.find((r) => r.key === 'protein');
+    expect(week.entryCount).toBe(5);
+    expect(weekProtein).toMatchObject({ reportCount: 4, carried: true });
+    expect(weekProtein?.amount).toBeCloseTo(62 / 7);
+    expect(weekProtein?.pct).toBeCloseTo((62 / 50) * (100 / 7));
+  });
+
+  it('uses unambiguous legacy quick-add amounts without promoting default zeroes', async () => {
+    const date = addDays(TODAY, -1);
+    const quick = { date, mealType: 'snack', kcal: 150 };
+    await logQuickAdd(db, QuickAddSchema.parse({ ...quick, proteinG: 12, fiberG: 0, sodiumMg: 0 }));
+    await logQuickAdd(db, QuickAddSchema.parse({ ...quick, fiberG: 3, sodiumMg: 75 }));
+    db.$client
+      .prepare(
+        "UPDATE diary_entries SET snapshot = json_remove(snapshot, '$.quickNutrition') WHERE date = ?",
+      )
+      .run(date);
+
+    const day = dayCoverage(db, date);
+    const row = (key: string) => day.rows.find((r) => r.key === key);
+    expect(day.entryCount).toBe(2);
+    expect(row('protein')).toMatchObject({ amount: 12, reportCount: 1, carried: true });
+    expect(row('fiber')).toMatchObject({ amount: 3, reportCount: 1, carried: true });
+    expect(row('sodium')).toMatchObject({ amount: 75, reportCount: 1, carried: true });
+    expect(row('calcium')).toMatchObject({ reportCount: 0, carried: false });
   });
 
   it('the week view averages per day — the same percentages, over the window', () => {

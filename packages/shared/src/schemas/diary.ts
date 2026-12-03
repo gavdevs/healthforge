@@ -35,7 +35,7 @@ export const QuickAddSchema = z.object({
   fatG: z.number().finite().nonnegative().optional(),
   fiberG: z.number().finite().nonnegative().optional(),
   sugarG: z.number().finite().nonnegative().default(0),
-  sodiumMg: z.number().finite().nonnegative().default(0),
+  sodiumMg: z.number().finite().nonnegative().optional(),
   sugarAlcoholG: z.number().finite().nonnegative().optional(),
   includesFiber: z.boolean().optional(),
   includesSugarAlcohols: z.boolean().optional(),

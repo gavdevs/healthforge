@@ -36,6 +36,14 @@ interface RawEntry {
   quantity_kind: 'grams' | 'portion' | 'quick';
   grams: number | null;
   snapshot: unknown;
+  protein_g: number;
+  fiber_g: number;
+  sodium_mg: number;
+}
+
+function legacyQuickAmount(value: number): number | undefined {
+  // A stored zero may have been the default, not a reported measurement.
+  return value > 0 ? value : undefined;
 }
 
 function parseSnapshot(value: unknown): EntrySnapshot {
@@ -54,29 +62,44 @@ function parseSnapshot(value: unknown): EntrySnapshot {
   }
 }
 
-/**
- * Assemble a window's coverage from diary snapshots. Quick entries carry no
- * per-100g vector and are skipped — they never fake coverage.
- */
+/** Assemble coverage from log-time amounts and nutrient presence. */
 function assemble(db: Db, from: string, to: string, basis: 'day' | 'week'): CoveragePayload {
   const raw = db.$client
     .prepare(
-      'SELECT quantity_kind, grams, snapshot FROM diary_entries WHERE date >= ? AND date <= ?',
+      'SELECT quantity_kind, grams, snapshot, protein_g, fiber_g, sodium_mg FROM diary_entries WHERE date >= ? AND date <= ?',
     )
     .all(from, to) as RawEntry[];
 
   let totals = sumTotals([]);
   let micros = sumMicroVectors([]);
   const carriedMicroKeys = new Set<string>();
-  const carriedCore = { protein: false, fiber: false, sodium: false };
   const reports = new Map<string, number>();
   const countReport = (key: string) => reports.set(key, (reports.get(key) ?? 0) + 1);
 
   for (const row of raw) {
     const snapshot = parseSnapshot(row.snapshot);
-    if (row.quantity_kind === 'quick' || row.grams === null || snapshot.per100g === null) {
+    if (row.quantity_kind === 'quick') {
+      const quick = snapshot.quickNutrition;
+      const protein = quick ? quick.proteinG : legacyQuickAmount(row.protein_g);
+      const fiber = quick ? quick.fiberG : legacyQuickAmount(row.fiber_g);
+      // Sodium presence was added after quickNutrition; older snapshots may
+      // have a reported nonzero amount only in the totals column.
+      const sodium = quick?.sodiumMg ?? legacyQuickAmount(row.sodium_mg);
+      if (protein != null) {
+        totals.proteinG += protein;
+        countReport('protein');
+      }
+      if (fiber != null) {
+        totals.fiberG += fiber;
+        countReport('fiber');
+      }
+      if (sodium != null) {
+        totals.sodiumMg += sodium;
+        countReport('sodium');
+      }
       continue;
     }
+    if (row.grams === null || snapshot.per100g === null) continue;
     totals = sumTotals([totals, scalePer100g(snapshot.per100g, row.grams)]);
     micros = sumMicroVectors([micros, scaleMicros(snapshot.micros, row.grams)]);
     for (const key of Object.keys(snapshot.micros)) {
@@ -84,19 +107,16 @@ function assemble(db: Db, from: string, to: string, basis: 'day' | 'week'): Cove
       const reference = DAILY_VALUES_BY_KEY.get(key);
       if (reference && !reference.core) countReport(key);
     }
-    if (snapshot.per100g.proteinG != null) {
-      carriedCore.protein = true;
-      countReport('protein');
-    }
-    if (snapshot.per100g.fiberG != null) {
-      carriedCore.fiber = true;
-      countReport('fiber');
-    }
-    if (snapshot.per100g.sodiumMg != null) {
-      carriedCore.sodium = true;
-      countReport('sodium');
-    }
+    if (snapshot.per100g.proteinG != null) countReport('protein');
+    if (snapshot.per100g.fiberG != null) countReport('fiber');
+    if (snapshot.per100g.sodiumMg != null) countReport('sodium');
   }
+
+  const carriedCore = {
+    protein: reports.has('protein'),
+    fiber: reports.has('fiber'),
+    sodium: reports.has('sodium'),
+  };
 
   let rows = computeCoverage({ totals, micros, carriedMicroKeys, carriedCore }).map((row) => ({
     ...row,

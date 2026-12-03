@@ -611,7 +611,7 @@ export function createMcpServer(
             fatG: args.fatG,
             fiberG: args.fiberG,
             sugarG: args.sugarG ?? 0,
-            sodiumMg: args.sodiumMg ?? 0,
+            sodiumMg: args.sodiumMg,
           });
         }
 

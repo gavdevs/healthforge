@@ -384,6 +384,7 @@ export async function logQuickAdd(db: Db, input: QuickAddInput): Promise<DiaryEn
       carbsG: input.carbsG,
       fatG: input.fatG,
       fiberG: input.fiberG,
+      sodiumMg: input.sodiumMg,
       sugarAlcoholG: input.sugarAlcoholG,
     },
   };
@@ -403,7 +404,7 @@ export async function logQuickAdd(db: Db, input: QuickAddInput): Promise<DiaryEn
       fatG: input.fatG ?? 0,
       fiberG: input.fiberG ?? 0,
       sugarG: input.sugarG,
-      sodiumMg: input.sodiumMg,
+      sodiumMg: input.sodiumMg ?? 0,
     })
     .returning({ id: diaryEntries.id });
   const inserted = result[0];

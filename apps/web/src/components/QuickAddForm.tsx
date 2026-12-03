@@ -53,6 +53,7 @@ export function QuickAddForm({
   const logQuickAdd = trpc.diary.logQuickAdd.useMutation({
     onSuccess: () => {
       void utils.diary.getDay.invalidate({ date });
+      void utils.coverage.invalidate();
       onLogged();
     },
   });
