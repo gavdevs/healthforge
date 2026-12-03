@@ -1,0 +1,171 @@
+// @vitest-environment jsdom
+
+import type {
+  ActiveWorkoutView,
+  LoggedExercise,
+  WorkoutSessionView,
+} from '@healthforge/shared/schemas';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { Route } from './workouts';
+
+const h = vi.hoisted(() => ({
+  active: vi.fn<() => ActiveWorkoutView>(),
+  save: vi.fn(),
+}));
+
+vi.mock('../lib/trpc', () => ({
+  trpc: {
+    useUtils: () => ({}),
+    workouts: {
+      active: { useQuery: () => ({ data: h.active() }) },
+      stats: { useQuery: () => ({}) },
+      logs: { useQuery: () => ({ data: h.active().sessions.map((session) => session.log) }) },
+      log: { useMutation: () => ({ mutate: h.save }) },
+    },
+    equipment: {
+      list: { useQuery: () => ({ data: [] }) },
+      create: { useMutation: () => ({}) },
+      update: { useMutation: () => ({}) },
+      delete: { useMutation: () => ({}) },
+    },
+  },
+}));
+
+const WorkoutsPage = Route.options.component as () => React.ReactElement;
+
+function renderWorkout(
+  exercises: WorkoutSessionView['exercises'],
+  actuals: LoggedExercise[],
+): void {
+  const session: WorkoutSessionView = {
+    title: 'Pull day',
+    date: '2026-08-11',
+    weekIndex: 0,
+    sessionIndex: 0,
+    due: true,
+    isToday: false,
+    done: true,
+    exercises,
+    log: {
+      id: 6,
+      date: '2026-08-12',
+      planId: 1,
+      weekIndex: 0,
+      sessionIndex: 0,
+      sessionTitle: 'Actual pull day',
+      exercises: actuals,
+      durationMin: 42,
+      notes: 'Afternoon',
+      createdAt: 0,
+    },
+  };
+  h.active.mockReturnValue({
+    today: '2026-08-13',
+    completion: { weekIndex: 0, planned: 1, done: 1, pct: 100 },
+    sessions: [session],
+    plan: {
+      id: 1,
+      name: 'Strength',
+      status: 'active',
+      startDate: '2026-08-11',
+      weeks: [{ sessions: [{ title: session.title, dayOffset: 0, exercises }] }],
+      rationale: 'Build strength',
+      pushedBy: 'manual',
+      createdAt: 0,
+      completedAt: null,
+    },
+  });
+  render(<WorkoutsPage />);
+  fireEvent.click(screen.getByRole('button', { name: /pull day/i }));
+}
+
+function setInputs(name: string): HTMLInputElement[] {
+  return screen.getAllByRole('spinbutton', { name }) as HTMLInputElement[];
+}
+
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+  localStorage.removeItem('healthforge:rom:row');
+});
+
+it('keeps indexed holes, mixed loads, and saved zero reps when replacing a log', () => {
+  const equipment = { romMm: 250, stack: [{ equipmentId: 1, doubled: false }] };
+  renderWorkout(
+    [
+      { name: 'Pulldown', sets: 1, repTarget: '12', rpeTarget: 8 },
+      { name: 'Row', sets: 4, repTarget: '12', rpeTarget: 8 },
+    ],
+    [
+      {
+        name: 'Row',
+        exerciseIndex: 1,
+        sets: [
+          { setIndex: 1, reps: 19, kg: 0, rpe: 7, equipment, volumeJ: 81 },
+          { setIndex: 2, reps: 16, kg: 0 },
+          { setIndex: 3, reps: 0, kg: 0 },
+        ],
+      },
+    ],
+  );
+
+  const reps = setInputs('reps');
+  expect(reps.map((input) => input.value)).toEqual(['', '', '19', '16', '0']);
+  expect(setInputs('rpe').map((input) => input.value)).toEqual(['', '', '7', '', '']);
+  const history = screen.getByText('Actual pull day').closest('li');
+  expect(history?.textContent).toContain('set 3: 16 reps');
+  expect(history?.textContent).toContain('set 2: 19 reps (81 J');
+
+  const corrected = reps[3];
+  if (corrected === undefined) throw new Error('Missing set 3 reps input');
+  fireEvent.change(corrected, { target: { value: '17' } });
+  fireEvent.click(screen.getByRole('button', { name: 'replace this log' }));
+
+  expect(h.save).toHaveBeenCalledExactlyOnceWith({
+    date: '2026-08-12',
+    planId: 1,
+    weekIndex: 0,
+    sessionIndex: 0,
+    sessionTitle: 'Actual pull day',
+    durationMin: 42,
+    notes: 'Afternoon',
+    exercises: [
+      {
+        exerciseIndex: 1,
+        exerciseId: null,
+        name: 'Row',
+        sets: [
+          { setIndex: 1, reps: 19, kg: 0, rpe: 7, equipment },
+          { setIndex: 2, reps: 17, kg: 0, rpe: null },
+          { setIndex: 3, reps: 0, kg: 0, rpe: null },
+        ],
+      },
+    ],
+  });
+});
+
+it('reserves indexed slots before matching legacy exercise duplicates in order', () => {
+  renderWorkout(
+    [
+      { name: 'Pulldown', sets: 1, repTarget: '12' },
+      { name: 'Row', exerciseId: 4, sets: 3, repTarget: '12' },
+      { name: 'Row', exerciseId: 4, sets: 1, repTarget: '12' },
+      { name: 'Row', sets: 1, repTarget: '12' },
+    ],
+    [
+      {
+        name: 'rows',
+        exerciseId: 4,
+        sets: [
+          { reps: 8, kg: 25 },
+          { setIndex: 2, reps: 6, kg: 25 },
+        ],
+      },
+      { name: 'row', sets: [{ reps: 9, kg: 30 }] },
+      { name: 'Row', exerciseIndex: 2, sets: [{ setIndex: 0, reps: 5, kg: 35 }] },
+    ],
+  );
+
+  expect(setInputs('reps').map((input) => input.value)).toEqual(['', '8', '', '6', '5', '9']);
+});

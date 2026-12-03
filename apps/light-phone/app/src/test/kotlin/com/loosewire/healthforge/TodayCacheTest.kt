@@ -173,6 +173,50 @@ class TodayCacheTest {
         assertEquals(0, home[MainSection.Body].value)
     }
 
+    @Test
+    fun workoutDraftSurvivesReopeningAndIsScopedToServerAndSession() = runBlocking {
+        val preferences = MemoryPreferences()
+        val session = WorkoutKey(7, 1, 0)
+        val origin = "http://local.invalid:8091"
+        val draft = WorkoutDraft(DATE).withReps(SetKey(0, 2), 16, null).copy(attempted = true)
+        WorkoutDrafts(preferences, origin, session).write(draft)
+        val reopened = WorkoutDrafts(preferences, origin, session)
+        assertEquals(draft, reopened.read())
+        assertNull(WorkoutDrafts(preferences, origin, session.copy(sessionIndex = 1)).read())
+        assertNull(WorkoutDrafts(preferences, "http://other.invalid", session).read())
+        reopened.write(draft.copy(edits = emptyList()))
+        assertNull(reopened.read())
+    }
+
+    @Test
+    fun workoutCacheIsIndependentOfTheDiaryAndReplacedByAFreshMissingPlan() = runBlocking {
+        val missingPlan = AtomicBoolean(false)
+        StubServer { _, path, _ ->
+            when (path.substringBefore('?')) {
+                "/trpc/workouts.active" -> if (missingPlan.get()) ok("""{"plan":null,"today":"$DATE"}""")
+                    else missingRoute()
+                "/trpc/diary.getDay" -> ok("""{"date":"$DATE"}""")
+                else -> optionalReads(path)
+            }
+        }.use { server ->
+            HealthForgeClient(server.baseUrl).use { client ->
+                val cache = ReadCache(MemoryPreferences(), server.baseUrl)
+                val cached = WorkoutView(plan = WorkoutPlan(id = 7), sessions = listOf(WorkoutSession(date = DATE)))
+                cache.save(ReadCache.WORKOUT_ROUTE, ReadCache.workoutSerializer, cached)
+                val store = HealthForgeStore(client, this, cache, today = { DATE })
+                withTimeout(5_000) { assertNotNull(store.refresh()).join() }
+                assertEquals(cached.sessions, store.state.value.todaysWorkouts())
+                assertTrue(store.state.value.workoutCached)
+                assertFalse(store.state.value.stale)
+                missingPlan.set(true)
+                withTimeout(5_000) { assertNotNull(store.refresh()).join() }
+                assertNull(assertNotNull(store.state.value.workouts).plan)
+                assertTrue(store.state.value.todaysWorkouts().isEmpty())
+                assertFalse(store.state.value.workoutCached)
+            }
+        }
+    }
+
     private fun cachedLabel() = TodaySnapshot(
         day = DiaryDay(DATE, reportedTotals = ReportedTotals(kcal = 1760.0)),
         coverage = CoverageDay(

@@ -20,6 +20,7 @@ data class TodayState(
     val day: DiaryDay? = null,
     val plan: NutritionPlan? = null,
     val workouts: WorkoutView? = null,
+    val workoutCached: Boolean = false,
     val water: DayWater? = null,
     val weight: WeightSeries? = null,
     val recipes: List<RecipeCard> = emptyList(),
@@ -69,7 +70,12 @@ class HealthForgeStore(
         val current = if (previous.date == date) previous else previous.copy(
             date = date, day = null, coverage = null, water = null, savedAt = null, stale = false,
         )
-        mutable.value = current.copy(loading = true, error = null, notice = if (clearNotice) null else current.notice)
+        mutable.value = current.copy(
+            loading = true,
+            workoutCached = current.workouts != null,
+            error = null,
+            notice = if (clearNotice) null else current.notice,
+        )
         scope.launch {
             renderCache(date, token)
             fetch(date, token)
@@ -88,6 +94,10 @@ class HealthForgeStore(
 
     private suspend fun renderCache(date: String, token: Long) {
         val reads = cache ?: return
+        if (state.value.workouts == null) {
+            val workout = reads.read(ReadCache.WORKOUT_ROUTE, ReadCache.workoutSerializer)
+            if (workout != null) publish(token) { it.copy(workouts = workout.value, workoutCached = true) }
+        }
         if (state.value.day != null) return
         val cached = reads.read(ReadCache.todayRoute(date), ReadCache.todaySerializer)
         val recipes = reads.read(ReadCache.RECIPES_ROUTE, ReadCache.recipeListSerializer)
@@ -97,7 +107,8 @@ class HealthForgeStore(
                 day = cached?.value?.day,
                 coverage = cached?.value?.coverage,
                 plan = cached?.value?.plan ?: it.plan,
-                workouts = cached?.value?.workouts ?: it.workouts,
+                workouts = it.workouts ?: cached?.value?.workouts,
+                workoutCached = it.workouts != null || cached?.value?.workouts != null,
                 water = cached?.value?.water ?: it.water,
                 weight = cached?.value?.weight ?: it.weight,
                 recipes = recipes?.value ?: it.recipes,
@@ -139,11 +150,12 @@ class HealthForgeStore(
         val savedAt = if (day != null) now() else null
         val snapshot = day?.let {
             TodaySnapshot(
-                day = it, plan = plan?.plan, workouts = workouts, water = water,
+                day = it, plan = plan?.plan, water = water,
                 weight = weight, missing = missing, coverage = coverage,
             )
         }
         if (snapshot != null) cache?.save(ReadCache.todayRoute(date), ReadCache.todaySerializer, snapshot)
+        if (workouts != null) cache?.save(ReadCache.WORKOUT_ROUTE, ReadCache.workoutSerializer, workouts)
         if (recipes != null) cache?.save(ReadCache.RECIPES_ROUTE, ReadCache.recipeListSerializer, recipes)
         if (recents != null) cache?.save(ReadCache.RECENTS_ROUTE, ReadCache.foodListSerializer, recents)
 
@@ -156,6 +168,7 @@ class HealthForgeStore(
                 coverage = if (day != null) coverage else it.coverage,
                 plan = if (plan != null) plan.plan else it.plan,
                 workouts = workouts ?: it.workouts,
+                workoutCached = workouts == null && it.workouts != null,
                 water = water ?: it.water,
                 weight = weight ?: it.weight,
                 recipes = recipes ?: it.recipes,

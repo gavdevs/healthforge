@@ -178,9 +178,14 @@ export type BandStack = z.infer<typeof BandStackSchema>;
 
 // ---- session logging (the guided log's write path) ----
 
+const ActualRepsSchema = z.number().int().min(0).max(500);
+const SlotIndexSchema = z.number().int().nonnegative();
+
 export const LoggedSetSchema = z.object({
+  /** Zero-based position in the prescription; omitted on legacy/free logs. */
+  setIndex: SlotIndexSchema.optional(),
   /** actual reps completed — 0 legal for a missed loaded set */
-  reps: z.number().int().min(0).max(500),
+  reps: ActualRepsSchema,
   /** actual weight, kg everywhere (bodyweight-only exercises log 0) */
   kg: z.number().finite().min(0).max(600),
   rpe: z.number().finite().min(1).max(10).nullish(),
@@ -197,6 +202,8 @@ export const LoggedSetSchema = z.object({
 export type LoggedSet = z.infer<typeof LoggedSetSchema>;
 
 export const LoggedExerciseSchema = z.object({
+  /** Zero-based position in the prescription, even when skipped rows are omitted. */
+  exerciseIndex: SlotIndexSchema.optional(),
   name: z.string().trim().min(1).max(120),
   exerciseId: z.number().int().positive().nullish(),
   /** one actual per planned set-group; empty rows are dropped client-side */
@@ -215,6 +222,7 @@ export const LogWorkoutSessionSchema = z
     exercises: z.array(LoggedExerciseSchema).min(1).max(20),
     durationMin: z.number().finite().positive().max(600).nullish(),
     notes: z.string().max(2_000).nullish(),
+    repsEdits: z.never().optional(),
   })
   .superRefine((log, ctx) => {
     const hasPlan = log.planId !== null && log.planId !== undefined;
@@ -242,6 +250,27 @@ export const LogWorkoutSessionSchema = z
     }
   });
 export type LogWorkoutSessionInput = z.infer<typeof LogWorkoutSessionSchema>;
+
+/** A conditional patch of actual reps, not a replacement session log. */
+export const LogWorkoutRepsSchema = z.strictObject({
+  date: DateKeySchema,
+  planId: z.number().int().positive(),
+  weekIndex: z.number().int().min(0).max(11),
+  sessionIndex: z.number().int().min(0).max(9),
+  repsEdits: z
+    .array(
+      z.object({
+        exerciseIndex: SlotIndexSchema,
+        setIndex: SlotIndexSchema,
+        reps: ActualRepsSchema,
+        /** Last confirmed actual; null means there was no saved set. */
+        expectedReps: ActualRepsSchema.nullable(),
+      }),
+    )
+    .min(1)
+    .max(240),
+});
+export type LogWorkoutRepsInput = z.infer<typeof LogWorkoutRepsSchema>;
 
 /** A stored session log (workout_logs row). */
 export interface WorkoutLogView {
@@ -292,7 +321,7 @@ export interface ActiveWorkoutView {
   /** server-local today, the anchor for weekIndex/isToday/due */
   today: string;
   completion: WorkoutCompletionView;
-  /** the current plan week's sessions (empty before start / after expiry) */
+  /** The current week's sessions by default, or all plan weeks if requested. */
   sessions: WorkoutSessionView[];
 }
 

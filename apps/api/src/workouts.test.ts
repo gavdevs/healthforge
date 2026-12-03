@@ -2,6 +2,7 @@
 // guided log's upsert, the stats hand-check (volume + Epley), and the weekly
 // summary's workouts block — the same service functions the MCP tools call.
 
+import type { ActiveWorkoutView, WorkoutLogView } from '@healthforge/shared/schemas';
 import { addDays, todayKey } from '@healthforge/shared/utils';
 import type { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -38,13 +39,19 @@ async function trpcMutate<T>(app: Hono, path: string, input: unknown): Promise<T
   return body.result.data;
 }
 
-async function expectTrpcError(app: Hono, path: string, input: unknown): Promise<string> {
+async function expectTrpcError(
+  app: Hono,
+  path: string,
+  input: unknown,
+  status?: number,
+): Promise<string> {
   const res = await app.request(`/trpc/${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(input),
   });
   expect(res.ok).toBe(false);
+  if (status !== undefined) expect(res.status).toBe(status);
   const errBody = (await res.json()) as { error?: { message?: string } };
   return errBody.error?.message ?? '';
 }
@@ -218,6 +225,289 @@ describe('P3 workout surface (tRPC)', () => {
     // the fulfilling log is attached — every captured set round-trips
     expect(after.sessions[0]?.log?.exercises[0]?.sets).toHaveLength(4);
     expect(after.sessions[0]?.log?.exercises[0]?.sets[2]).toEqual({ reps: 10, kg: 60, rpe: 8.5 });
+  });
+
+  it('returns other plan weeks on request without changing current-week completion', async () => {
+    const push = BLOCK.weeks[0]!.sessions[0]!;
+    const { plan } = await trpcMutate<{ plan: { id: number } }>(app, 'workouts.push', {
+      ...BLOCK,
+      startDate: addDays(TODAY, -7),
+      weeks: [
+        { sessions: [{ ...push, dayOffset: 2 }] },
+        { sessions: [push, { ...push, dayOffset: 4 }] },
+        { sessions: [{ ...push, dayOffset: 3 }] },
+      ],
+    });
+    const oldLog = await trpcMutate<WorkoutLogView>(app, 'workouts.log', fullPushLog(plan.id));
+    const current = await trpcQuery<ActiveWorkoutView>(app, 'workouts.active');
+    const all = await trpcQuery<ActiveWorkoutView>(app, 'workouts.active', { allSessions: true });
+
+    expect(current.completion).toEqual({ weekIndex: 1, planned: 1, done: 0, pct: 0 });
+    expect(all.completion).toEqual(current.completion);
+    expect(all.sessions.filter((session) => session.weekIndex === 1)).toEqual(current.sessions);
+    expect(
+      all.sessions.map(({ weekIndex, sessionIndex, date, due, isToday, done, log }) => [
+        weekIndex,
+        sessionIndex,
+        date,
+        due,
+        isToday,
+        done,
+        log?.id ?? null,
+      ]),
+    ).toEqual([
+      [0, 0, addDays(TODAY, -5), true, false, true, oldLog.id],
+      [1, 0, TODAY, true, true, false, null],
+      [1, 1, addDays(TODAY, 4), false, false, false, null],
+      [2, 0, addDays(TODAY, 10), false, false, false, null],
+    ]);
+  });
+
+  it.each([-8, 2])('can return all sessions when there is no current week (%i)', async (offset) => {
+    const startDate = addDays(TODAY, offset);
+    await trpcMutate(app, 'workouts.push', { ...BLOCK, startDate });
+
+    const current = await trpcQuery<ActiveWorkoutView>(app, 'workouts.active');
+    const all = await trpcQuery<ActiveWorkoutView>(app, 'workouts.active', { allSessions: true });
+    expect(current.sessions).toEqual([]);
+    expect(all.completion).toEqual({ weekIndex: null, planned: 0, done: 0, pct: null });
+    expect(all.sessions.map((session) => [session.date, session.due, session.isToday])).toEqual([
+      [startDate, offset < 0, false],
+      [addDays(startDate, 4), offset < 0, false],
+    ]);
+  });
+
+  it('round-trips 19 and 16 in sparse slots and retains the one-set exercise position', async () => {
+    const push = BLOCK.weeks[0]!.sessions[0]!;
+    const { plan } = await trpcMutate<{ plan: { id: number } }>(app, 'workouts.push', {
+      ...BLOCK,
+      weeks: [
+        {
+          sessions: [
+            {
+              ...push,
+              exercises: push.exercises.map((exercise, index) => ({
+                ...exercise,
+                sets: index === 2 ? 1 : 4,
+              })),
+            },
+          ],
+        },
+      ],
+    });
+    const patch = {
+      planId: plan.id,
+      weekIndex: 0,
+      sessionIndex: 0,
+      date: TODAY,
+      repsEdits: [
+        { exerciseIndex: 2, setIndex: 0, reps: 7, expectedReps: null },
+        { exerciseIndex: 1, setIndex: 2, reps: 16, expectedReps: null },
+        { exerciseIndex: 1, setIndex: 0, reps: 19, expectedReps: null },
+      ],
+    };
+    const saved = await trpcMutate<WorkoutLogView>(app, 'workouts.log', patch);
+    expect(saved).toMatchObject({ date: TODAY, sessionTitle: push.title });
+    expect(saved.exercises).toEqual([
+      {
+        exerciseIndex: 1,
+        name: 'Overhead Press',
+        exerciseId: 4,
+        sets: [
+          { setIndex: 0, reps: 19, kg: 0 },
+          { setIndex: 2, reps: 16, kg: 0 },
+        ],
+      },
+      {
+        exerciseIndex: 2,
+        name: 'Dumbbell Lateral Raise',
+        exerciseId: 11,
+        sets: [{ setIndex: 0, reps: 7, kg: 0 }],
+      },
+    ]);
+
+    await expectTrpcError(
+      app,
+      'workouts.log',
+      { ...patch, repsEdits: [{ exerciseIndex: 2, setIndex: 1, reps: 8, expectedReps: null }] },
+      400,
+    );
+    const web = await trpcQuery<ActiveWorkoutView>(app, 'workouts.active');
+    expect(web.sessions[0]).toMatchObject({ date: MONDAY, done: true, log: saved });
+  });
+
+  it('replays an ambiguous save without overwriting foreign edits and rejects stale patches atomically', async () => {
+    const { plan } = await trpcMutate<{ plan: { id: number } }>(app, 'workouts.push', BLOCK);
+    const key = { planId: plan.id, weekIndex: 0, sessionIndex: 0, date: MONDAY };
+    const patch = {
+      ...key,
+      repsEdits: [{ exerciseIndex: 0, setIndex: 0, reps: 19, expectedReps: null }],
+    };
+    const first = await trpcMutate<WorkoutLogView>(app, 'workouts.log', patch);
+    const foreign = await trpcMutate<WorkoutLogView>(app, 'workouts.log', {
+      ...key,
+      repsEdits: [{ exerciseIndex: 0, setIndex: 2, reps: 16, expectedReps: null }],
+    });
+    const retry = await trpcMutate<WorkoutLogView>(app, 'workouts.log', { ...patch, date: TODAY });
+    expect(retry).toEqual(foreign);
+    expect(retry).toMatchObject({ id: first.id, date: MONDAY, createdAt: first.createdAt });
+    expect(retry.exercises[0]?.sets).toEqual([
+      { setIndex: 0, reps: 19, kg: 0 },
+      { setIndex: 2, reps: 16, kg: 0 },
+    ]);
+
+    await expectTrpcError(
+      app,
+      'workouts.log',
+      {
+        ...key,
+        repsEdits: [
+          { exerciseIndex: 0, setIndex: 1, reps: 14, expectedReps: null },
+          { exerciseIndex: 0, setIndex: 2, reps: 15, expectedReps: null },
+        ],
+      },
+      409,
+    );
+    expect(await trpcQuery<WorkoutLogView[]>(app, 'workouts.logs')).toEqual([foreign]);
+  });
+
+  it('reserves explicit slots before legacy fallback and preserves unrelated actuals and metadata', async () => {
+    const bench = BLOCK.weeks[0]!.sessions[0]!.exercises[0]!;
+    const { plan } = await trpcMutate<{ plan: { id: number } }>(app, 'workouts.push', {
+      ...BLOCK,
+      weeks: [
+        {
+          sessions: [
+            {
+              title: 'Bench variations',
+              dayOffset: 0,
+              exercises: [{ ...bench, sets: 3 }, { ...bench, sets: 1 }, bench],
+            },
+          ],
+        },
+      ],
+    });
+    const key = { planId: plan.id, weekIndex: 0, sessionIndex: 0 };
+    const saved = await trpcMutate<WorkoutLogView>(app, 'workouts.log', {
+      ...key,
+      date: addDays(MONDAY, 1),
+      sessionTitle: 'Lifter’s title',
+      durationMin: 34,
+      notes: 'Session took place a day late',
+      exercises: [
+        { name: bench.name, exerciseId: bench.exerciseId, sets: [{ reps: 6, kg: 40, rpe: 6 }] },
+        {
+          exerciseIndex: 0,
+          name: bench.name,
+          exerciseId: bench.exerciseId,
+          sets: [
+            { reps: 8, kg: 62, rpe: 8 },
+            { setIndex: 0, reps: 7, kg: 60, rpe: 7 },
+            { setIndex: 2, reps: 9, kg: 64 },
+            { reps: 5, kg: 50 },
+          ],
+        },
+        { name: bench.name, exerciseId: 4, sets: [{ reps: 3, kg: 30 }] },
+        { exerciseIndex: 5, name: bench.name, sets: [{ setIndex: 0, reps: 4, kg: 20 }] },
+      ],
+    });
+    const patched = await trpcMutate<WorkoutLogView>(app, 'workouts.log', {
+      ...key,
+      date: TODAY,
+      repsEdits: [
+        { exerciseIndex: 0, setIndex: 1, reps: 19, expectedReps: 8 },
+        { exerciseIndex: 1, setIndex: 0, reps: 16, expectedReps: 6 },
+        { exerciseIndex: 2, setIndex: 3, reps: 11, expectedReps: null },
+      ],
+    });
+    expect(patched).toEqual({
+      ...saved,
+      exercises: [
+        {
+          ...saved.exercises[1],
+          sets: [
+            { setIndex: 0, reps: 7, kg: 60, rpe: 7 },
+            { setIndex: 1, reps: 19, kg: 62, rpe: 8 },
+            { setIndex: 2, reps: 9, kg: 64 },
+            { reps: 5, kg: 50 },
+          ],
+        },
+        {
+          ...saved.exercises[0],
+          exerciseIndex: 1,
+          sets: [{ setIndex: 0, reps: 16, kg: 40, rpe: 6 }],
+        },
+        {
+          exerciseIndex: 2,
+          name: bench.name,
+          exerciseId: bench.exerciseId,
+          sets: [{ setIndex: 3, reps: 11, kg: 0 }],
+        },
+        saved.exercises[2],
+        saved.exercises[3],
+      ],
+    });
+  });
+
+  it('updates band work on its historical basis and keeps sparse snapshots when an earlier gap is filled', async () => {
+    const bandSpec = { minForceN: 100, maxForceN: 300, restLengthMm: 800, maxElongationMm: 1800 };
+    const { id: equipmentId } = await trpcMutate<{ id: number }>(app, 'equipment.create', {
+      kind: 'band',
+      label: 'Training band',
+      bandSpec,
+    });
+    const { plan } = await trpcMutate<{ plan: { id: number } }>(app, 'workouts.push', BLOCK);
+    const key = { planId: plan.id, weekIndex: 0, sessionIndex: 0, date: MONDAY };
+    const exercise = { exerciseIndex: 0, name: 'Barbell Bench Press', exerciseId: 1 };
+    const bandSet = {
+      reps: 10,
+      kg: 0,
+      rpe: 7,
+      equipment: { romMm: 300, stack: [{ equipmentId, doubled: false }] },
+    };
+    const saved = await trpcMutate<WorkoutLogView>(app, 'workouts.log', {
+      ...key,
+      sessionTitle: 'Push day',
+      exercises: [
+        {
+          ...exercise,
+          sets: [
+            { ...bandSet, setIndex: 1 },
+            { ...bandSet, setIndex: 3 },
+          ],
+        },
+      ],
+    });
+    await trpcMutate(app, 'equipment.update', {
+      id: equipmentId,
+      bandSpec: { ...bandSpec, maxForceN: 500 },
+    });
+    const patched = await trpcMutate<WorkoutLogView>(app, 'workouts.log', {
+      ...key,
+      repsEdits: [{ exerciseIndex: 0, setIndex: 1, reps: 12, expectedReps: 10 }],
+    });
+    const [corrected, untouched] = patched.exercises[0]!.sets;
+    expect(corrected).toMatchObject({ ...bandSet, setIndex: 1, reps: 12 });
+    expect(corrected?.meanForceN).toBeCloseTo(130);
+    expect(corrected?.volumeJ).toBeCloseTo(468);
+    expect(untouched).toEqual(saved.exercises[0]?.sets[1]);
+
+    const resaved = await trpcMutate<WorkoutLogView>(app, 'workouts.log', {
+      ...key,
+      sessionTitle: 'Push day',
+      exercises: [
+        {
+          ...exercise,
+          sets: [
+            { ...bandSet, setIndex: 0 },
+            { ...bandSet, setIndex: 1, reps: 12 },
+            { ...bandSet, setIndex: 3 },
+          ],
+        },
+      ],
+    });
+    expect(resaved.exercises[0]?.sets[0]?.meanForceN).toBeCloseTo(160);
+    expect(resaved.exercises[0]?.sets.slice(1)).toEqual([corrected, untouched]);
   });
 
   it('re-logging a planned session replaces its row — retry-safe, never a duplicate', async () => {
