@@ -12,6 +12,10 @@ nutrition-label Light Phone III design as the implementation references.
   plan functions; preserve existing server settings and barcode scan workflows.
 - Share carbohydrate rules and extend nutrition data additively if needed.
 - Reference snapshots are in `docs/design/target-line-rebuild/`.
+- The web dashboard uses additive reported subtotals and per-field counts.
+  LP3 Today reads the same diary endpoint but continues to use the strict
+  `reportedTotals` and `carbDetails`, so mixed days may still show blanks on
+  the phone. It ignores the additive fields; no LP3 code or cache changes.
 
 ## Out of scope
 

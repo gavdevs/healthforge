@@ -38,6 +38,18 @@ type MealTotalsMap = Record<MealType, MacroTotals>;
 
 type ReportedTotals = Record<'kcal' | 'proteinG' | 'carbsG' | 'fatG', number | null>;
 
+interface KnownAmount {
+  amount: number | null;
+  count: number;
+}
+
+export type KnownNutrition = Record<
+  keyof ReportedTotals | 'fiberG' | 'sugarAlcoholG',
+  KnownAmount
+> & {
+  netCarbs: KnownAmount & { beforeSugarAlcoholsCount: number };
+};
+
 export interface DiaryEntryView {
   id: number;
   date: string;
@@ -79,6 +91,9 @@ export interface DayView {
   mealReportedTotals: Record<MealType, ReportedTotals>;
   carbDetails: CarbDetails;
   mealCarbDetails: Record<MealType, CarbDetails>;
+  /** Reported subtotals; compare each count with the day or meal entry count. */
+  knownNutrition: KnownNutrition;
+  mealKnownNutrition: Record<MealType, KnownNutrition>;
 }
 
 interface EntryRow {
@@ -220,6 +235,48 @@ function sumReportedTotals(items: Iterable<ReportedTotals>): ReportedTotals {
   return totals;
 }
 
+function emptyKnownNutrition(): KnownNutrition {
+  return {
+    kcal: { amount: null, count: 0 },
+    proteinG: { amount: null, count: 0 },
+    carbsG: { amount: null, count: 0 },
+    fatG: { amount: null, count: 0 },
+    fiberG: { amount: null, count: 0 },
+    sugarAlcoholG: { amount: null, count: 0 },
+    netCarbs: { amount: null, count: 0, beforeSugarAlcoholsCount: 0 },
+  };
+}
+
+function addKnown(total: KnownAmount, amount: number | null, count = 1): void {
+  if (amount === null) return;
+  total.amount = (total.amount ?? 0) + amount;
+  total.count += count;
+}
+
+function addEntryNutrition(
+  known: KnownNutrition,
+  { reportedTotals, carbDetails: carbs }: DiaryNutritionEntryView,
+  basis: EntrySnapshot['carbohydrateBasis'],
+): void {
+  addKnown(known.kcal, reportedTotals.kcal);
+  addKnown(known.proteinG, reportedTotals.proteinG);
+  addKnown(known.carbsG, reportedTotals.carbsG);
+  addKnown(known.fatG, reportedTotals.fatG);
+  addKnown(known.fiberG, carbs.fiberG);
+  addKnown(known.sugarAlcoholG, carbs.sugarAlcoholG);
+  if (carbs.netCarbsG !== null) {
+    addKnown(known.netCarbs, carbs.netCarbsG);
+  } else if (
+    carbs.beforeSugarAlcoholsG !== null &&
+    (carbs.sugarAlcoholG === null || basis?.includesSugarAlcohols === undefined)
+  ) {
+    // Use the fiber-adjusted value only when the sugar alcohol adjustment is
+    // unresolved, not when known inputs contradict the source carbohydrate total.
+    addKnown(known.netCarbs, carbs.beforeSugarAlcoholsG);
+    known.netCarbs.beforeSugarAlcoholsCount++;
+  }
+}
+
 export async function getDay(db: Db, date: string): Promise<DayView> {
   const rows = entryRows(db, 'date = ?', [date]);
   const meals = emptyMeals();
@@ -229,10 +286,18 @@ export async function getDay(db: Db, date: string): Promise<DayView> {
     dinner: emptyTotals(),
     snack: emptyTotals(),
   };
+  const mealKnownNutrition = {
+    breakfast: emptyKnownNutrition(),
+    lunch: emptyKnownNutrition(),
+    dinner: emptyKnownNutrition(),
+    snack: emptyKnownNutrition(),
+  };
   const micros: MicroVector[] = [];
 
   for (const row of rows) {
-    meals[row.meal_type].push({ ...toView(row), ...nutritionOf(row) });
+    const entry = { ...toView(row), ...nutritionOf(row) };
+    meals[row.meal_type].push(entry);
+    addEntryNutrition(mealKnownNutrition[row.meal_type], entry, row.snapshot.carbohydrateBasis);
     mealTotals[row.meal_type] = sumTotals([mealTotals[row.meal_type]!, macroOf(row)]);
     // micros scale by grams from the log-time snapshot; quick entries have none
     if (row.quantity_kind !== 'quick' && row.grams !== null && row.snapshot.per100g !== null) {
@@ -243,12 +308,18 @@ export async function getDay(db: Db, date: string): Promise<DayView> {
   const mealReportedTotals = {} as Record<MealType, ReportedTotals>;
   const mealCarbDetails = {} as Record<MealType, CarbDetails>;
   const loggedMealCarbs: CarbDetails[] = [];
+  const knownNutrition = emptyKnownNutrition();
   for (const meal of MEAL_TYPES) {
     const entries = meals[meal];
     mealReportedTotals[meal] = sumReportedTotals(entries.map((entry) => entry.reportedTotals));
     const details = sumCarbDetails(entries.map((entry) => entry.carbDetails));
     mealCarbDetails[meal] = details;
     if (entries.length > 0) loggedMealCarbs.push(details);
+    const known = mealKnownNutrition[meal];
+    for (const key of Object.keys(known) as (keyof KnownNutrition)[]) {
+      addKnown(knownNutrition[key], known[key].amount, known[key].count);
+    }
+    knownNutrition.netCarbs.beforeSugarAlcoholsCount += known.netCarbs.beforeSugarAlcoholsCount;
   }
 
   // the day's bar: the active plan's targets when it covers the date (FR-8),
@@ -280,6 +351,8 @@ export async function getDay(db: Db, date: string): Promise<DayView> {
     mealReportedTotals,
     carbDetails: sumCarbDetails(loggedMealCarbs),
     mealCarbDetails,
+    knownNutrition,
+    mealKnownNutrition,
   };
 }
 
