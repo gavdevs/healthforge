@@ -2,6 +2,7 @@ package com.loosewire.healthforge
 
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -17,10 +18,17 @@ class StubServer(private val handler: (method: String, path: String, body: Strin
     val received = mutableListOf<Triple<String, String, String>>()
     private val thread = Thread {
         while (!socket.isClosed) {
-            try {
-                socket.accept().use { connection -> serve(connection) }
-            } catch (_: Exception) {
+            val connection = try {
+                socket.accept()
+            } catch (_: IOException) {
                 return@Thread
+            }
+            connection.use {
+                try {
+                    serve(it)
+                } catch (_: IOException) {
+                    // A cancelled request can close its connection mid-response.
+                }
             }
         }
     }.apply { isDaemon = true; start() }
@@ -45,7 +53,7 @@ class StubServer(private val handler: (method: String, path: String, body: Strin
         val bytes = payload.toByteArray()
         val response = "HTTP/1.1 $status OK\r\n" +
             "Content-Type: application/json\r\n" +
-            "Content-Length: ${'$'}{bytes.size}\r\n" +
+            "Content-Length: ${bytes.size}\r\n" +
             "Connection: close\r\n\r\n"
         connection.getOutputStream().apply {
             write(response.toByteArray())

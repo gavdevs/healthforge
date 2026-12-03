@@ -42,38 +42,39 @@ Design-language guard: `scripts/design-guard.sh`.
 
 The phone consumes the **tRPC** surface, never MCP:
 
-| Screen   | Procedures                                                                                              |
-| -------- | ------------------------------------------------------------------------------------------------------- |
-| setup    | `plans.active`-free: it only validates the origin and stores it                                         |
-| Today    | `diary.getDay`, `plans.active`, `workouts.active`, `trackers.waterDay`, `weight.series`, `recipes.list` |
-| Log food | `foods.recents`, `foods.searchLocal`, `foods.searchLive`, `foods.select`, `diary.logFood`               |
-| Scan     | `foods.lookupBarcode`, `foods.createCustom` (a miss offers the label), then `diary.logFood`             |
-| Quick    | `trackers.waterLog`, `weight.log`                                                                       |
-| Recipes  | `recipes.list`, `foods.searchLocal`, `diary.logFood`                                                    |
-| Coach    | `plans.active`, `workouts.active`                                                                       |
+| Screen           | Procedures                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------- |
+| Setup            | Validates and stores the server origin                                                      |
+| Today            | `diary.getDay`, `coverage.day` (optional on older servers)                                  |
+| Log food         | `foods.recents`, `foods.searchLocal`, `foods.searchLive`, `foods.select`, `diary.logFood`   |
+| Scan             | `foods.lookupBarcode`, `foods.createCustom` (a miss offers the label), then `diary.logFood` |
+| Body             | `trackers.waterDay`, `trackers.waterLog`, `weight.series`, `weight.log`, `workouts.active`  |
+| Recipes (in Log) | `recipes.list`, `foods.searchLocal`, `diary.logFood`                                        |
+| Plan             | `plans.active`, `workouts.active`                                                           |
 
-Reads are `GET /trpc/<procedure>?input=<url-encoded json>`; every write is a `POST`. No server
-change was needed: a mapped recipe is a `recipe`-provenance food, so the phone logs it through the
+Reads are `GET /trpc/<procedure>?input=<url-encoded json>`; every write is a `POST`.
+A mapped recipe is a `recipe`-provenance food, so the phone logs it through the
 ordinary `diary.logFood` path, resolving the food id by its stable `mealforge:<id>` source ref.
 
 ## Behaviour that matches the design language
 
 - **#FFF / #BBB on #000, 15 dp grid, no fills or boxes** — one 1dp rule separates; counters are
   1dp meters, square everywhere, no rounded corners (`scripts/design-guard.sh` keeps it that way).
-- **One frame per screen, wheel-scrolled** — five sections behind the SDK bottom bar, no tabs, no
-  drawer, no cards. No spinner anywhere: a one-line status says what is happening.
+- **One wheel-scrolled pane per screen** — Today, Log, Body and Plan use the SDK bottom bar.
+  Tap Carbohydrate or Micronutrients in Today to open its detail screen. Back returns to the
+  same scroll position, as does switching sections. The Server setting stays in the top bar.
 - **Cache-first** — the last known day is rendered from a bounded, server-scoped DataStore cache
-  before any network is consulted. A failed fetch with a payload on screen becomes one secondary
-  line ("Offline — showing the day saved …"), never an error surface. Nothing polls: reads happen
-  on show and on section switch.
+  before any network is consulted. The day and its micronutrient coverage are saved together;
+  if the diary read fails, the saved label stays readable with a one-line offline notice.
+  Nothing polls: reads happen on show, on section switch and after logging.
 - **Grams first** — pick a food (or a mapped recipe), type the weight, choose the meal; the
   snapshot rule is the server's, so the numbers stored at log time never change later.
 
 ## The wheel
 
 `Wheel.PREVIOUS`/`NEXT` (key codes 317/318) are claimed in `onKeyDown`/`onKeyUp` and drive the
-screen's scroll state, so an unclaimed notch never becomes a brightness step and an unclaimed press
-never becomes the torch. Those codes exist only on LightOS's input stack: a **stock Android AVD
+screen's scroll state, so an unclaimed notch never becomes a brightness step.
+Those codes exist only on LightOS's input stack: a **stock Android AVD
 reports them as `KEYCODE_UNKNOWN`**, so notch injection cannot be exercised there — the mapping is
 covered by `WheelTest` and the claim is pending a real device.
 

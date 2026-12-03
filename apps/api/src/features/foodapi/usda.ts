@@ -11,7 +11,11 @@
 // energy resolves by preference [1008, 2047, 2048].
 
 import type { Portion } from '@healthforge/shared/schemas';
-import type { MicroVector, Per100gValues } from '@healthforge/shared/utils';
+import {
+  type MicroVector,
+  type Per100gValues,
+  SUGAR_ALCOHOLS_KEY,
+} from '@healthforge/shared/utils';
 import { z } from 'zod';
 
 import type { DoHResolver } from './doh';
@@ -155,6 +159,14 @@ export function foldNutrients(nutrients: readonly FlatNutrient[]): {
     if (CORE_ID_SET.has(n.id)) continue;
     if (!Number.isFinite(n.value)) continue;
     const unit = n.unit ?? '';
+    if (
+      n.value >= 0 &&
+      normalizeUnit(unit) === 'g' &&
+      /^(?:total sugar alcohols?|sugar alcohols?(?:, total)?)$/i.test(n.name.trim())
+    ) {
+      micros[SUGAR_ALCOHOLS_KEY] = { name: 'Sugar alcohols', unit: 'g', value: n.value };
+      continue;
+    }
     const canonical = USDA_MICRO_BY_ID.get(n.id);
     if (canonical && normalizeUnit(unit) === normalizeUnit(canonical.unit)) {
       micros[canonical.key] = { name: canonical.usdaName, unit: canonical.unit, value: n.value };

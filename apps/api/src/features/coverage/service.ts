@@ -10,6 +10,7 @@ import {
   COVERAGE_HONESTY_NOTE,
   carriedCount,
   computeCoverage,
+  DAILY_VALUES_BY_KEY,
   diffDays,
   scaleMicros,
   scalePer100g,
@@ -24,8 +25,9 @@ import type { EntrySnapshot } from '../../db/schema';
 export interface CoveragePayload {
   basis: 'day' | 'week';
   window: { start: string; end: string; days: number };
-  rows: CoverageRow[];
+  rows: Array<CoverageRow & { reportCount: number }>;
   referenceCount: number;
+  entryCount: number;
   carriedCount: number;
   honestyNote: string;
 }
@@ -67,6 +69,8 @@ function assemble(db: Db, from: string, to: string, basis: 'day' | 'week'): Cove
   let micros = sumMicroVectors([]);
   const carriedMicroKeys = new Set<string>();
   const carriedCore = { protein: false, fiber: false, sodium: false };
+  const reports = new Map<string, number>();
+  const countReport = (key: string) => reports.set(key, (reports.get(key) ?? 0) + 1);
 
   for (const row of raw) {
     const snapshot = parseSnapshot(row.snapshot);
@@ -75,13 +79,29 @@ function assemble(db: Db, from: string, to: string, basis: 'day' | 'week'): Cove
     }
     totals = sumTotals([totals, scalePer100g(snapshot.per100g, row.grams)]);
     micros = sumMicroVectors([micros, scaleMicros(snapshot.micros, row.grams)]);
-    for (const key of Object.keys(snapshot.micros)) carriedMicroKeys.add(key);
-    if (snapshot.per100g.proteinG != null) carriedCore.protein = true;
-    if (snapshot.per100g.fiberG != null) carriedCore.fiber = true;
-    if (snapshot.per100g.sodiumMg != null) carriedCore.sodium = true;
+    for (const key of Object.keys(snapshot.micros)) {
+      carriedMicroKeys.add(key);
+      const reference = DAILY_VALUES_BY_KEY.get(key);
+      if (reference && !reference.core) countReport(key);
+    }
+    if (snapshot.per100g.proteinG != null) {
+      carriedCore.protein = true;
+      countReport('protein');
+    }
+    if (snapshot.per100g.fiberG != null) {
+      carriedCore.fiber = true;
+      countReport('fiber');
+    }
+    if (snapshot.per100g.sodiumMg != null) {
+      carriedCore.sodium = true;
+      countReport('sodium');
+    }
   }
 
-  let rows = computeCoverage({ totals, micros, carriedMicroKeys, carriedCore });
+  let rows = computeCoverage({ totals, micros, carriedMicroKeys, carriedCore }).map((row) => ({
+    ...row,
+    reportCount: reports.get(row.key) ?? 0,
+  }));
   const days = diffDays(to, from) + 1;
   if (basis === 'week' && days > 1) {
     // the week reports an average day — total ÷ window days, identical pct
@@ -93,6 +113,7 @@ function assemble(db: Db, from: string, to: string, basis: 'day' | 'week'): Cove
     window: { start: from, end: to, days },
     rows,
     referenceCount: rows.length,
+    entryCount: raw.length,
     carriedCount: carriedCount(rows),
     honestyNote: COVERAGE_HONESTY_NOTE,
   };

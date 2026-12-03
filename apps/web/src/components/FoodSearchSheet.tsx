@@ -44,7 +44,7 @@ export function FoodSearchSheet({
 }: {
   date: string;
   mealType: MealType;
-  onDone: () => void;
+  onDone: (logged: boolean) => void;
 }): React.ReactElement {
   const utils = trpc.useUtils();
   const [query, setQuery] = useState('');
@@ -148,10 +148,7 @@ export function FoodSearchSheet({
     setQuery(code);
   }, []);
 
-  const close = (): void => {
-    // callers invalidate the day query on mutation success; this just closes
-    onDone();
-  };
+  const close = (): void => onDone(false);
 
   if (view.kind === 'quantity') {
     return (
@@ -161,7 +158,7 @@ export function FoodSearchSheet({
           mealType={mealType}
           date={date}
           {...(view.portionName !== undefined ? { initialPortionName: view.portionName } : {})}
-          onLogged={() => onDone()}
+          onLogged={() => onDone(true)}
           onBack={() => setView({ kind: 'search' })}
         />
       </SheetFrame>
@@ -177,7 +174,7 @@ export function FoodSearchSheet({
           {...(view.prefill !== undefined
             ? { initialName: view.prefill.name, initialKcal: view.prefill.kcal }
             : {})}
-          onLogged={() => onDone()}
+          onLogged={() => onDone(true)}
           onBack={() => setView({ kind: 'search' })}
         />
       </SheetFrame>

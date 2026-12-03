@@ -1,6 +1,7 @@
-import { createRootRoute, Link, Outlet } from '@tanstack/react-router';
+import { createRootRoute, Link, Outlet, useRouterState } from '@tanstack/react-router';
 
 import { NAV_PAGES, type NavPath } from '../lib/nav';
+import '../target-line.css';
 
 export const Route = createRootRoute({
   component: RootLayout,
@@ -101,29 +102,62 @@ const ICONS: Record<NavPath, React.ReactNode> = {
 };
 
 function RootLayout(): React.ReactElement {
+  const dashboard = useRouterState({
+    select: ({ matches }) => matches.some((match) => match.routeId === '/diary'),
+  });
+  const navigation = (
+    <nav
+      aria-label="Main"
+      className={
+        dashboard
+          ? 'target-nav'
+          : 'fixed inset-x-0 bottom-0 border-t border-line bg-card pb-[env(safe-area-inset-bottom)]'
+      }
+    >
+      <div className={dashboard ? 'target-nav-links' : 'mx-auto flex max-w-2xl'}>
+        {NAV_PAGES.map((page) => (
+          <Link
+            key={page.to}
+            to={page.to}
+            className={
+              dashboard
+                ? 'target-nav-link'
+                : 'flex flex-1 flex-col items-center gap-0.5 py-2.5 text-[0.7rem] font-medium text-ink-soft'
+            }
+            activeProps={{ className: dashboard ? 'target-nav-active' : 'text-pulse-deep' }}
+          >
+            {!dashboard && ICONS[page.to]}
+            {page.label}
+          </Link>
+        ))}
+      </div>
+    </nav>
+  );
+
   return (
-    <div className="mx-auto flex min-h-dvh max-w-2xl flex-col">
-      <main className="flex-1 pb-24">
+    <div className={dashboard ? 'target-line-shell' : 'mx-auto flex min-h-dvh max-w-2xl flex-col'}>
+      {dashboard && (
+        <header className="target-mast">
+          <div className="target-mast-inner">
+            <Link to="/diary" className="target-brand">
+              <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+                <rect width="24" height="24" fill="var(--tl-field)" />
+                <path
+                  d="M5 7h14M5 12h10M5 17h7M15 5v14"
+                  stroke="var(--tl-logged)"
+                  strokeWidth="1.5"
+                />
+              </svg>
+              HealthForge
+            </Link>
+            {navigation}
+          </div>
+        </header>
+      )}
+      <main className={dashboard ? undefined : 'flex-1 pb-24'}>
         <Outlet />
       </main>
-      <nav
-        aria-label="Main"
-        className="fixed inset-x-0 bottom-0 border-t border-line bg-card pb-[env(safe-area-inset-bottom)]"
-      >
-        <div className="mx-auto flex max-w-2xl">
-          {NAV_PAGES.map((page) => (
-            <Link
-              key={page.to}
-              to={page.to}
-              className="flex flex-1 flex-col items-center gap-0.5 py-2.5 text-[0.7rem] font-medium text-ink-soft"
-              activeProps={{ className: 'text-pulse-deep' }}
-            >
-              {ICONS[page.to]}
-              {page.label}
-            </Link>
-          ))}
-        </div>
-      </nav>
+      {!dashboard && navigation}
     </div>
   );
 }

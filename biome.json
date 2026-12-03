@@ -10,7 +10,10 @@
       "**",
       "!**/routeTree.gen.ts",
       "!apps/web/src/index.css",
-      "!docs/healthforge-spec-2026-11-29.md"
+      "!docs/healthforge-spec-2026-11-29.md",
+      "!docs/design/target-line-rebuild/dashboard-dark.html",
+      "!docs/design/target-line-rebuild/lp3-redesign-proposal.md",
+      "!docs/design/target-line-rebuild/lp3-today-net-carbs.html"
     ]
   },
   "assist": {

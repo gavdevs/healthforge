@@ -27,16 +27,16 @@ export function GoalsEditor({
   const [carbs, setCarbs] = useState(goals.carbsG != null ? String(goals.carbsG) : '');
   const [fat, setFat] = useState(goals.fatG != null ? String(goals.fatG) : '');
 
-  const num = (v: string): number | undefined => {
+  const num = (v: string, minimum: number): number | undefined => {
     const n = Number(v);
-    return v.trim() !== '' && Number.isFinite(n) && n > 0 ? n : undefined;
+    return v.trim() !== '' && Number.isFinite(n) && n >= minimum ? n : undefined;
   };
 
   return (
     <div className="flex flex-col gap-3">
       <h2 className="font-display text-lg font-semibold">Daily goals</h2>
       <p className="-mt-2 text-xs text-ink-soft">
-        A simple settings-level target — Coach's weekly plan lifecycle arrives in P2.
+        These targets apply when no nutrition plan covers the date.
       </p>
       {[
         { label: 'kcal', value: kcal, set: setKcal, unit: 'kcal' },
@@ -67,10 +67,10 @@ export function GoalsEditor({
         disabled={setGoals.isPending}
         onClick={() =>
           setGoals.mutate({
-            kcal: num(kcal),
-            proteinG: num(protein),
-            carbsG: num(carbs),
-            fatG: num(fat),
+            kcal: num(kcal, Number.MIN_VALUE),
+            proteinG: num(protein, 0),
+            carbsG: num(carbs, 0),
+            fatG: num(fat, 0),
           })
         }
         className="rounded-xl bg-pulse px-4 py-3 font-medium text-white disabled:opacity-40"

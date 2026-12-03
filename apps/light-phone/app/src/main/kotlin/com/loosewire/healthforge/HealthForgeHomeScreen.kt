@@ -6,13 +6,16 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.thelightphone.sdk.InitialScreen
 import com.thelightphone.sdk.SealedLightActivity
-import com.thelightphone.sdk.SimpleLightScreen
 import com.thelightphone.sdk.rememberKeyboardOptions
 import com.thelightphone.sdk.ui.LightBarButton
 import com.thelightphone.sdk.ui.LightTextField
@@ -40,25 +43,20 @@ private data class ServerSetup(
 )
 
 /**
- * The app's one entry point: server setup first, then the five wheel-scrolled
- * sections. Every section reads the same store, so a log anywhere updates the
- * Today numbers when we come back.
+ * The app's one entry point: server setup first, then four wheel-scrolled
+ * sections sharing the same diary and logging state.
  */
 @InitialScreen
 class HealthForgeHomeScreen(activity: SealedLightActivity) : NativeScreen<Unit>(activity) {
     private val setup = MutableStateFlow(ServerSetup())
-    private val settings = MutableStateFlow(false)
-    private var workspace: Workspace? = null
+    private var workspace by mutableStateOf<Workspace?>(null)
 
     override fun willShow() {
         // The shutter opens the scanner from here (and only from here): the key
         // is claimed on every screen, so it can never reach LightOS's camera.
         cameraKeyAction = { openScanner() }
         if (setup.value.loaded) {
-            if (!settings.value) {
-                workspace?.show()
-                workspace?.refresh()
-            }
+            workspace?.show()
             return
         }
         scope.launch {
@@ -69,7 +67,7 @@ class HealthForgeHomeScreen(activity: SealedLightActivity) : NativeScreen<Unit>(
                     accepted = preferences[SERVER_ACCEPTED] ?: false,
                     loaded = true,
                 )
-                if (setup.value.accepted) openWorkspace()
+                if (setup.value.accepted) openWorkspace(setup.value.url)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -95,26 +93,21 @@ class HealthForgeHomeScreen(activity: SealedLightActivity) : NativeScreen<Unit>(
         navigateTo({ TextEditorScreen(it, title, initial) }, onSubmit)
     }
 
-    private fun openWorkspace() {
-        val url = setup.value.url
+    private fun openWorkspace(url: String) {
         val current = workspace
-        if (current?.url != url) {
-            current?.close()
-            workspace = Workspace(
-                url = url,
-                client = HealthForgeClient(url),
-                cache = ReadCache(lightContext.dataStore, url),
-                scope = scope,
-                editText = editText,
-                openFoodAction = { hit -> openAmountFor(hit) },
-                openRecipeAction = { recipe -> openAmountForRecipe(recipe) },
-                scanAction = { openScanner() },
-                typeBarcodeAction = { typeBarcode() },
-            )
-        }
-        settings.value = false
-        workspace?.show()
-        workspace?.refresh()
+        if (current?.url == url) return
+        current?.close()
+        workspace = Workspace(
+            url = url,
+            client = HealthForgeClient(url),
+            cache = ReadCache(lightContext.dataStore, url),
+            scope = scope,
+            editText = editText,
+            openFoodAction = { hit -> openAmountFor(hit) },
+            openRecipeAction = { recipe -> openAmountForRecipe(recipe) },
+            scanAction = { openScanner() },
+            typeBarcodeAction = { typeBarcode() },
+        ).also { it.show() }
     }
 
     private fun openAmountFor(hit: FoodHit, status: String? = null) {
@@ -166,126 +159,167 @@ class HealthForgeHomeScreen(activity: SealedLightActivity) : NativeScreen<Unit>(
         } }, null)
     }
 
-    private fun selectSection(section: MainSection) {
-        val current = workspace ?: return
-        if (current.section.value == section) {
-            current.refresh()
-            return
-        }
-        current.hide()
-        current.section.value = section
-        current.show()
-        // A section switch is a user action, not a poll: read the day again so
-        // the pane never shows a snapshot from before the last write.
-        current.refresh()
+    private fun openServerSettings(current: Workspace) {
+        navigateTo({ ServerSettingsScreen(it, current.url) }, ::openWorkspace)
+    }
+
+    private fun openCarbohydrate(current: Workspace) {
+        navigateTo({ WorkspaceScreen(it, current, "Carbohydrate detail", labelLayout = true) { day ->
+            CarbohydrateSection(day)
+        } })
+    }
+
+    private fun openMicronutrients(current: Workspace) {
+        navigateTo({ WorkspaceScreen(it, current, "Micronutrients", labelLayout = true) { day ->
+            MicronutrientsSection(day)
+        } })
+    }
+
+    private fun openRecipes(current: Workspace) {
+        navigateTo({ WorkspaceScreen(it, current, "Recipes") { day -> RecipesSection(current, day) } })
     }
 
     @Composable
     override fun Content() {
         val state by setup.collectAsState()
-        val editing by settings.collectAsState()
         val current = workspace
         if (!state.loaded) {
             Frame("HealthForge", backLabel = "") { BodyText("Opening…", secondary = true) }
-        } else if (current != null && state.accepted && !editing) {
+        } else if (current != null && state.accepted) {
             val section by current.section.collectAsState()
+            val day by current.store.state.collectAsState()
             Frame(
                 section.label,
                 backLabel = "",
                 main = section,
-                onMain = ::selectSection,
-                scrollKey = section,
-                right = LightBarButton.Text("Server", onClick = {
-                    current.hide()
-                    settings.value = true
-                }),
+                onMain = {
+                    current.section.value = it
+                    current.refresh(clearNotice = true)
+                },
+                scrollKey = current.url to section,
+                right = LightBarButton.Text("Server", onClick = { openServerSettings(current) }),
+                labelLayout = section == MainSection.Today,
+                footer = { FooterNotice(day) },
             ) {
                 when (section) {
-                    MainSection.Today -> TodaySection(current)
-                    MainSection.Log -> LogSection(current)
-                    MainSection.Quick -> QuickSection(current)
-                    MainSection.Recipes -> RecipesSection(current)
-                    MainSection.Coach -> CoachSection(current)
+                    MainSection.Today -> TodaySection(
+                        day, { openCarbohydrate(current) }, { openMicronutrients(current) },
+                    )
+                    MainSection.Log -> LogSection(current, day) { openRecipes(current) }
+                    MainSection.Body -> BodySection(current, day)
+                    MainSection.Plan -> PlanSection(day)
                 }
             }
         } else {
-            Frame(
-                "Server",
-                backLabel = if (current == null) "Close" else "Back",
-                backAction = {
-                    if (current == null) {
-                        goBack(null)
-                    } else {
-                        setup.value = ServerSetup(current.url, accepted = true, loaded = true)
-                        settings.value = false
-                        current.show()
-                    }
-                },
-            ) {
-                BodyText("Choose a HealthForge server you trust.")
-                LightTextField(
-                    "Server origin",
-                    state.url,
-                    "http://your-server:8091",
-                    onClick = {
+            Frame("Server", backLabel = "Close") {
+                ServerForm(
+                    state,
+                    onEdit = {
                         editText("Server origin", state.url) { url ->
-                            setup.value = setup.value.copy(url = url, accepted = false, error = null)
+                            setup.value = setup.value.copy(url = url, error = null)
                         }
                     },
-                )
-                ActionButton("Edit server URL", !state.saving) {
-                    editText("Server origin", state.url) { url ->
-                        setup.value = setup.value.copy(url = url, accepted = false, error = null)
-                    }
-                }
-                BodyText(
-                    if (state.url.startsWith("https://")) "HTTPS checks the server certificate."
-                    else "HTTP is unencrypted. Only use a trusted server and network.",
-                    secondary = true,
-                )
-                BodyText(
-                    "Uses this server's existing public API. No additional login.",
-                    secondary = true,
-                )
-                state.error?.let { BodyText(it) }
-                ActionButton(
-                    if (state.saving) "Saving…" else "Trust this server and save",
-                    !state.saving,
-                ) { saveServer() }
-            }
-        }
-    }
-
-    private fun saveServer() {
-        if (setup.value.saving) return
-        setup.value = setup.value.copy(saving = true, error = null)
-        scope.launch {
-            try {
-                val url = normalizeServerUrl(setup.value.url)
-                lightContext.dataStore.edit { preferences ->
-                    preferences[SERVER_URL] = url
-                    preferences[SERVER_ACCEPTED] = true
-                }
-                setup.value = ServerSetup(url, accepted = true, loaded = true)
-                openWorkspace()
-            } catch (cancelled: CancellationException) {
-                setup.value = setup.value.copy(saving = false)
-                throw cancelled
-            } catch (error: Exception) {
-                setup.value = setup.value.copy(
-                    saving = false,
-                    error = error.message ?: "Could not save setup.",
+                    onSave = {
+                        scope.launch {
+                            saveServer(setup, lightContext.dataStore)?.let(::openWorkspace)
+                        }
+                    },
                 )
             }
         }
     }
 }
 
+private class ServerSettingsScreen(
+    activity: SealedLightActivity,
+    url: String,
+) : NativeScreen<String>(activity) {
+    private val setup = MutableStateFlow(ServerSetup(url = url, loaded = true))
+
+    @Composable
+    override fun Content() {
+        val state by setup.collectAsState()
+        Frame("Server") {
+            ServerForm(
+                state,
+                onEdit = {
+                    navigateTo({ TextEditorScreen(it, "Server origin", state.url) }, { url ->
+                        setup.value = setup.value.copy(url = url, error = null)
+                    })
+                },
+                onSave = { scope.launch { saveServer(setup, lightContext.dataStore)?.let { goBack(it) } } },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ServerForm(state: ServerSetup, onEdit: () -> Unit, onSave: () -> Unit) {
+    BodyText("Choose a HealthForge server you trust.")
+    LightTextField("Server origin", state.url, "http://your-server:8091", onClick = {
+        if (!state.saving) onEdit()
+    })
+    ActionButton("Edit server URL", !state.saving, action = onEdit)
+    BodyText(
+        if (state.url.startsWith("https://")) "HTTPS checks the server certificate."
+        else "HTTP is unencrypted. Only use a trusted server and network.",
+        secondary = true,
+    )
+    BodyText("Uses this server's existing public API. No additional login.", secondary = true)
+    state.error?.let { BodyText(it) }
+    ActionButton(
+        if (state.saving) "Saving…" else "Trust this server and save",
+        !state.saving,
+        action = onSave,
+    )
+}
+
+private suspend fun saveServer(setup: MutableStateFlow<ServerSetup>, dataStore: DataStore<Preferences>): String? {
+    if (setup.value.saving) return null
+    setup.value = setup.value.copy(saving = true, error = null)
+    return try {
+        val url = normalizeServerUrl(setup.value.url)
+        dataStore.edit { preferences ->
+            preferences[SERVER_URL] = url
+            preferences[SERVER_ACCEPTED] = true
+        }
+        setup.value = ServerSetup(url, accepted = true, loaded = true)
+        url
+    } catch (cancelled: CancellationException) {
+        setup.value = setup.value.copy(saving = false)
+        throw cancelled
+    } catch (error: Exception) {
+        setup.value = setup.value.copy(saving = false, error = error.message ?: "Could not save setup.")
+        null
+    }
+}
+
+private class WorkspaceScreen(
+    activity: SealedLightActivity,
+    private val workspace: Workspace,
+    private val title: String,
+    private val labelLayout: Boolean = false,
+    private val body: @Composable (TodayState) -> Unit,
+) : NativeScreen<Unit>(activity) {
+    override fun willShow() = workspace.show()
+
+    override fun willHide() {
+        workspace.hide()
+        super.willHide()
+    }
+
+    @Composable
+    override fun Content() {
+        val day by workspace.store.state.collectAsState()
+        Frame(title, labelLayout = labelLayout, footer = { FooterNotice(day) }) { body(day) }
+    }
+}
+
 internal class Workspace(
     val url: String,
     internal val client: HealthForgeClient,
-    private val cache: ReadCache,
-    private val scope: kotlinx.coroutines.CoroutineScope,
+    cache: ReadCache,
+    scope: kotlinx.coroutines.CoroutineScope,
     val editText: EditNativeText,
     private val openFoodAction: (FoodHit) -> Unit,
     private val openRecipeAction: (RecipeCard) -> Unit,
@@ -297,16 +331,19 @@ internal class Workspace(
     val section = MutableStateFlow(MainSection.Today)
     val query = MutableStateFlow("")
 
-    fun show() = store.resume()
+    fun show() {
+        store.resume()
+        refresh()
+    }
     fun hide() = store.stop()
-    fun refresh() = store.refresh()
+    fun refresh(clearNotice: Boolean = false) = store.refresh(clearNotice)
 
     fun logHit(hit: FoodHit, grams: Double, mealType: String) {
-        scope.launch { store.logHit(hit, grams, mealType) }
+        store.logHit(hit, grams, mealType)
     }
 
     fun logRecipe(recipe: RecipeCard, grams: Double, mealType: String) {
-        scope.launch { store.logRecipe(recipe, grams, mealType) }
+        store.logRecipe(recipe, grams, mealType)
     }
 
     fun startSearch(text: String) {
@@ -331,7 +368,7 @@ internal class TextEditorScreen(
     activity: SealedLightActivity,
     private val title: String,
     private val initial: String,
-) : SimpleLightScreen<String>(activity) {
+) : NativeScreen<String>(activity) {
     @Composable
     override fun Content() {
         val text = rememberTextFieldState(initial)

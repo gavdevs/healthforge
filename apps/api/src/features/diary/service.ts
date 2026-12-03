@@ -12,8 +12,19 @@ import type {
   UpdateEntryInput,
 } from '@healthforge/shared/schemas';
 import { MEAL_TYPES } from '@healthforge/shared/schemas';
-import type { MacroTotals, MicroVector } from '@healthforge/shared/utils';
-import { scaleMicros, scalePer100g, sumMicroVectors, sumTotals } from '@healthforge/shared/utils';
+import {
+  addReported,
+  type CarbDetails,
+  carbDetails,
+  type MacroTotals,
+  type MicroVector,
+  SUGAR_ALCOHOLS_KEY,
+  scaleMicros,
+  scalePer100g,
+  sumCarbDetails,
+  sumMicroVectors,
+  sumTotals,
+} from '@healthforge/shared/utils';
 import { TRPCError } from '@trpc/server';
 import { eq } from 'drizzle-orm';
 import type { Db } from '../../db/client';
@@ -24,6 +35,8 @@ import { getActiveNutritionPlan, planTargetsForDate } from '../plans/service';
 import { getGoals } from '../settings/service';
 
 type MealTotalsMap = Record<MealType, MacroTotals>;
+
+type ReportedTotals = Record<'kcal' | 'proteinG' | 'carbsG' | 'fatG', number | null>;
 
 export interface DiaryEntryView {
   id: number;
@@ -46,17 +59,26 @@ export interface DiaryEntryView {
   sodiumMg: number;
 }
 
+interface DiaryNutritionEntryView extends DiaryEntryView {
+  reportedTotals: ReportedTotals;
+  carbDetails: CarbDetails;
+}
+
 export interface DayView {
   date: string;
   goals: Goals;
   /** where the day's goals came from — the active plan wins (FR-8) */
   goalSource: 'plan' | 'settings';
   planName: string | null;
-  meals: Record<MealType, DiaryEntryView[]>;
+  meals: Record<MealType, DiaryNutritionEntryView[]>;
   totals: MacroTotals;
   mealTotals: MealTotalsMap;
   microTotals: MicroVector;
   entryCount: number;
+  reportedTotals: ReportedTotals;
+  mealReportedTotals: Record<MealType, ReportedTotals>;
+  carbDetails: CarbDetails;
+  mealCarbDetails: Record<MealType, CarbDetails>;
 }
 
 interface EntryRow {
@@ -106,6 +128,39 @@ function parseSnapshot(value: unknown): EntrySnapshot {
   }
 }
 
+function nutritionOf(
+  row: EntryRow,
+): Pick<DiaryNutritionEntryView, 'reportedTotals' | 'carbDetails'> {
+  const snapshot = row.snapshot;
+  const quick = row.quantity_kind === 'quick';
+  const presence = quick ? snapshot.quickNutrition : snapshot.per100g;
+  // An old quick add's zero may be the old form's default. A positive value
+  // could only have been supplied; a new quick snapshot knows either way.
+  const reported = (key: 'proteinG' | 'carbsG' | 'fatG' | 'fiberG', value: number) =>
+    quick && !presence ? (value > 0 ? value : null) : presence?.[key] != null ? value : null;
+  const reportedTotals = {
+    kcal: quick || snapshot.per100g?.kcal != null ? row.kcal : null,
+    proteinG: reported('proteinG', row.protein_g),
+    carbsG: reported('carbsG', row.carbs_g),
+    fatG: reported('fatG', row.fat_g),
+  };
+  const polyols = snapshot.micros[SUGAR_ALCOHOLS_KEY];
+  const sugarAlcoholG = quick
+    ? (snapshot.quickNutrition?.sugarAlcoholG ?? null)
+    : polyols?.unit === 'g' && row.grams !== null
+      ? (polyols.value * row.grams) / 100
+      : null;
+  return {
+    reportedTotals,
+    carbDetails: carbDetails(
+      reportedTotals.carbsG,
+      reported('fiberG', row.fiber_g),
+      sugarAlcoholG,
+      snapshot.carbohydrateBasis,
+    ),
+  };
+}
+
 function toView(row: EntryRow): DiaryEntryView {
   return {
     id: row.id,
@@ -141,7 +196,7 @@ function macroOf(row: EntryRow): MacroTotals {
   };
 }
 
-function emptyMeals(): Record<MealType, DiaryEntryView[]> {
+function emptyMeals(): Record<MealType, DiaryNutritionEntryView[]> {
   return {
     breakfast: [],
     lunch: [],
@@ -152,6 +207,17 @@ function emptyMeals(): Record<MealType, DiaryEntryView[]> {
 
 function emptyTotals(): MacroTotals {
   return { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fiberG: 0, sugarG: 0, sodiumMg: 0 };
+}
+
+function sumReportedTotals(items: Iterable<ReportedTotals>): ReportedTotals {
+  const totals: ReportedTotals = { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 };
+  for (const item of items) {
+    totals.kcal = addReported(totals.kcal, item.kcal);
+    totals.proteinG = addReported(totals.proteinG, item.proteinG);
+    totals.carbsG = addReported(totals.carbsG, item.carbsG);
+    totals.fatG = addReported(totals.fatG, item.fatG);
+  }
+  return totals;
 }
 
 export async function getDay(db: Db, date: string): Promise<DayView> {
@@ -166,12 +232,23 @@ export async function getDay(db: Db, date: string): Promise<DayView> {
   const micros: MicroVector[] = [];
 
   for (const row of rows) {
-    meals[row.meal_type].push(toView(row));
+    meals[row.meal_type].push({ ...toView(row), ...nutritionOf(row) });
     mealTotals[row.meal_type] = sumTotals([mealTotals[row.meal_type]!, macroOf(row)]);
     // micros scale by grams from the log-time snapshot; quick entries have none
     if (row.quantity_kind !== 'quick' && row.grams !== null && row.snapshot.per100g !== null) {
       micros.push(scaleMicros(row.snapshot.micros, row.grams));
     }
+  }
+
+  const mealReportedTotals = {} as Record<MealType, ReportedTotals>;
+  const mealCarbDetails = {} as Record<MealType, CarbDetails>;
+  const loggedMealCarbs: CarbDetails[] = [];
+  for (const meal of MEAL_TYPES) {
+    const entries = meals[meal];
+    mealReportedTotals[meal] = sumReportedTotals(entries.map((entry) => entry.reportedTotals));
+    const details = sumCarbDetails(entries.map((entry) => entry.carbDetails));
+    mealCarbDetails[meal] = details;
+    if (entries.length > 0) loggedMealCarbs.push(details);
   }
 
   // the day's bar: the active plan's targets when it covers the date (FR-8),
@@ -199,6 +276,10 @@ export async function getDay(db: Db, date: string): Promise<DayView> {
     mealTotals,
     microTotals: sumMicroVectors(micros),
     entryCount: rows.length,
+    reportedTotals: sumReportedTotals(Object.values(mealReportedTotals)),
+    mealReportedTotals,
+    carbDetails: sumCarbDetails(loggedMealCarbs),
+    mealCarbDetails,
   };
 }
 
@@ -218,6 +299,11 @@ function snapshotOfFood(food: FoodRow): EntrySnapshot {
       sodiumMg: food.sodium_mg,
     },
     micros: food.micros,
+    // USDA's mapped core carbs are explicitly carbohydrate by difference
+    // (1005), which includes fiber and sugar alcohols. Other stored sources
+    // don't establish the label convention; never assume from a value alone.
+    carbohydrateBasis:
+      food.source === 'usda' ? { includesFiber: true, includesSugarAlcohols: true } : undefined,
   };
 }
 
@@ -289,6 +375,17 @@ export async function logQuickAdd(db: Db, input: QuickAddInput): Promise<DiaryEn
     nutrientCount: 0,
     per100g: null,
     micros: {},
+    carbohydrateBasis: {
+      includesFiber: input.includesFiber,
+      includesSugarAlcohols: input.includesSugarAlcohols,
+    },
+    quickNutrition: {
+      proteinG: input.proteinG,
+      carbsG: input.carbsG,
+      fatG: input.fatG,
+      fiberG: input.fiberG,
+      sugarAlcoholG: input.sugarAlcoholG,
+    },
   };
   const result = await db
     .insert(diaryEntries)
@@ -301,10 +398,10 @@ export async function logQuickAdd(db: Db, input: QuickAddInput): Promise<DiaryEn
       portionName: null,
       snapshot,
       kcal: input.kcal,
-      proteinG: input.proteinG,
-      carbsG: input.carbsG,
-      fatG: input.fatG,
-      fiberG: input.fiberG,
+      proteinG: input.proteinG ?? 0,
+      carbsG: input.carbsG ?? 0,
+      fatG: input.fatG ?? 0,
+      fiberG: input.fiberG ?? 0,
       sugarG: input.sugarG,
       sodiumMg: input.sodiumMg,
     })

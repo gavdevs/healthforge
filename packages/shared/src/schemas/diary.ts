@@ -30,12 +30,15 @@ export const QuickAddSchema = z.object({
   mealType: MealTypeSchema,
   name: z.string().min(1).max(120).default('Quick add'),
   kcal: z.number().finite().nonnegative(),
-  proteinG: z.number().finite().nonnegative().default(0),
-  carbsG: z.number().finite().nonnegative().default(0),
-  fatG: z.number().finite().nonnegative().default(0),
-  fiberG: z.number().finite().nonnegative().default(0),
+  proteinG: z.number().finite().nonnegative().optional(),
+  carbsG: z.number().finite().nonnegative().optional(),
+  fatG: z.number().finite().nonnegative().optional(),
+  fiberG: z.number().finite().nonnegative().optional(),
   sugarG: z.number().finite().nonnegative().default(0),
   sodiumMg: z.number().finite().nonnegative().default(0),
+  sugarAlcoholG: z.number().finite().nonnegative().optional(),
+  includesFiber: z.boolean().optional(),
+  includesSugarAlcohols: z.boolean().optional(),
 });
 export type QuickAddInput = z.infer<typeof QuickAddSchema>;
 

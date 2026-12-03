@@ -175,4 +175,5 @@ data class TodaySnapshot(
     val weight: WeightSeries? = null,
     /** which parts failed on the fetch that produced this snapshot */
     val missing: List<String> = emptyList(),
+    val coverage: CoverageDay? = null,
 )

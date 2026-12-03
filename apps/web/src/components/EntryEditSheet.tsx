@@ -27,6 +27,8 @@ export function EntryEditSheet({
   const utils = trpc.useUtils();
   const invalidate = (): void => {
     void utils.diary.getDay.invalidate({ date });
+    void utils.coverage.day.invalidate({ date });
+    void utils.coverage.week.invalidate();
   };
 
   const update = trpc.diary.updateEntry.useMutation({ onSuccess: invalidate });

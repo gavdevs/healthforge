@@ -75,6 +75,7 @@ describe('micronutrient coverage (P6, §2.6)', () => {
 
   it("the day's tracked percentages match a hand-check of the reference table", () => {
     const day = dayCoverage(db, TODAY);
+    expect(day.entryCount).toBe(2);
     const row = (key: string) => day.rows.find((r) => r.key === key);
 
     // protein: 20×2 + 10×1 = 50 g → exactly 100% of the 50 g DV
@@ -83,6 +84,7 @@ describe('micronutrient coverage (P6, §2.6)', () => {
       dv: 50,
       pct: 100,
       carried: true,
+      reportCount: 2,
       kind: 'goal',
     });
     // fiber: 3×2 = 6 g → 6/28 = 21.43%
@@ -92,7 +94,7 @@ describe('micronutrient coverage (P6, §2.6)', () => {
     expect(row('sodium')).toMatchObject({ amount: 200, kind: 'limit' });
     expect(row('sodium')?.pct).toBeCloseTo((200 / 2300) * 100, 6);
     // calcium: 130×2 + 50×1 = 310 mg → 310/1300 = 23.85%
-    expect(row('calcium')?.amount).toBe(310);
+    expect(row('calcium')).toMatchObject({ amount: 310, reportCount: 2 });
     expect(row('calcium')?.pct).toBeCloseTo((310 / 1300) * 100, 6);
     // iron: 1.8×2 = 3.6 mg → exactly 20% of the 18 mg DV
     expect(row('iron')).toMatchObject({ amount: 3.6, pct: 20, carried: true });
@@ -110,10 +112,10 @@ describe('micronutrient coverage (P6, §2.6)', () => {
     const row = (key: string) => day.rows.find((r) => r.key === key);
 
     // nothing the foods carried had potassium — not tracked, not 0%
-    expect(row('potassium')).toMatchObject({ amount: 0, pct: 0, carried: false });
+    expect(row('potassium')).toMatchObject({ amount: 0, pct: 0, carried: false, reportCount: 0 });
     // the label bar never carried fiber or sodium — but the lab grain did,
     // so the core trio stays carried
-    expect(row('fiber')?.carried).toBe(true);
+    expect(row('fiber')).toMatchObject({ carried: true, reportCount: 1 });
 
     // carried count: protein + fiber + sodium (core) + calcium + iron +
     // selenium — exactly what the seeded foods actually carried
@@ -133,6 +135,8 @@ describe('micronutrient coverage (P6, §2.6)', () => {
     expect(weekCalcium?.amount).toBeCloseTo(310 / 7, 6);
     // pct is linear: the week's percentage is the day's ÷ 7
     expect(weekCalcium?.pct).toBeCloseTo((dayCalcium?.pct ?? 0) / 7, 6);
+    expect(week.entryCount).toBe(2);
+    expect(weekCalcium?.reportCount).toBe(2);
     // carried flags survive the averaging
     expect(weekCalcium?.carried).toBe(true);
     expect(week.rows.find((r) => r.key === 'potassium')?.carried).toBe(false);

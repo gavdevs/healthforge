@@ -103,9 +103,9 @@ export function QuickAddForm({
             mealType: mealType as 'breakfast',
             name: name.trim() || 'Quick add',
             kcal: kcalNum,
-            proteinG: Number(protein) || 0,
-            carbsG: Number(carbs) || 0,
-            fatG: Number(fat) || 0,
+            proteinG: protein.trim() === '' ? undefined : Number(protein),
+            carbsG: carbs.trim() === '' ? undefined : Number(carbs),
+            fatG: fat.trim() === '' ? undefined : Number(fat),
           })
         }
         className="rounded-xl bg-pulse px-4 py-3 font-medium text-white disabled:opacity-40"

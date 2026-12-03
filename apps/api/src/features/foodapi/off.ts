@@ -13,7 +13,11 @@
 // totals never lie about units.
 
 import type { Portion } from '@healthforge/shared/schemas';
-import type { MicroVector, Per100gValues } from '@healthforge/shared/utils';
+import {
+  type MicroVector,
+  type Per100gValues,
+  SUGAR_ALCOHOLS_KEY,
+} from '@healthforge/shared/utils';
 import { z } from 'zod';
 
 import { fetchJson } from './http';
@@ -106,6 +110,11 @@ export function mapNutriments(nutriments: Record<string, unknown>): {
   if (sodiumG !== null) {
     per100g.sodiumMg = sodiumG * 1000;
     coreCount += 1;
+  }
+
+  const polyols = num(nutriments.polyols_100g);
+  if (polyols !== null && nutriments.polyols_unit === 'g') {
+    micros[SUGAR_ALCOHOLS_KEY] = { name: 'Sugar alcohols', unit: 'g', value: polyols };
   }
 
   // micros: canonical keys (unit-checked) + the curated extras, units from

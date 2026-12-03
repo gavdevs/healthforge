@@ -50,10 +50,13 @@ day/week panel against a shipped FDA Daily Values table — label-tier foods con
 their label carried, an untracked nutrient says so), the weekly summary's **water + fasting
 roll-ups** on both surfaces, the chat tools `log_water` / `log_fast` with honest retry semantics
 taught in the instructions block, and the **Data** page — full JSON export/import where photos
-ship metadata only, never bytes. Every FR in the v1 spec is delivered; the post-v1 roadmap
-(barcode camera scanning, the LP3 app, auto-pilot mode) lives in the
-[master spec](docs/healthforge-spec-2026-11-29.md) §9, the source of truth for every decision;
-[`openspec/`](openspec/) holds the repo-native distillation.
+ship metadata only, never bytes. The [master spec](docs/healthforge-spec-2026-11-29.md) §9
+records the post-v1 roadmap; [`openspec/`](openspec/) holds the repo-native requirements and changes.
+
+The **Target Line** dashboard compares the day with its nutrition targets, traces individual meals,
+and separates micronutrient reporting coverage from Daily Value progress. The
+[Light Phone III client](apps/light-phone/README.md) uses the same diary data, with a nutrition label
+for Today and separate Log, Body, and Plan sections.
 
 ## How it works
 
@@ -67,7 +70,7 @@ ship metadata only, never bytes. Every FR in the v1 spec is delivered; the post-
 │  push    │                          │  • workouts (P3)             │
 │          │                          │  • fasting / water (P6)      │
 └──────────┘                          └──────────────────────────────┘
-    ▲                        web UI (PWA)            LP3 app (later)
+    │                        web UI (PWA)            LP3 app
     │ mealforge = the recipe base, unchanged: import chef recipes, map
     │ ingredients to real foods + grams once, log weighed portions.
 ```

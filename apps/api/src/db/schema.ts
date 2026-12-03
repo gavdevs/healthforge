@@ -14,7 +14,7 @@ import type {
   PerDayTargets,
   WorkoutPlanWeek,
 } from '@healthforge/shared/schemas';
-import type { MicroVector, Per100gValues } from '@healthforge/shared/utils';
+import type { CarbohydrateBasis, MicroVector, Per100gValues } from '@healthforge/shared/utils';
 import { sql } from 'drizzle-orm';
 import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
@@ -27,6 +27,15 @@ export interface EntrySnapshot {
   /** per-100g values the entry was computed from; null for quick entries */
   per100g: Per100gValues | null;
   micros: MicroVector;
+  carbohydrateBasis?: CarbohydrateBasis | undefined;
+  /** Reported amounts for quick entries. Old quick snapshots lacked presence information. */
+  quickNutrition?: {
+    proteinG?: number | undefined;
+    carbsG?: number | undefined;
+    fatG?: number | undefined;
+    fiberG?: number | undefined;
+    sugarAlcoholG?: number | undefined;
+  };
 }
 
 export const foods = sqliteTable(

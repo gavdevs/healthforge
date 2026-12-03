@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,9 +19,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -88,25 +93,29 @@ internal object CameraKey {
     fun isClaimed(keyCode: Int): Boolean = keyCode in CLAIMED
 }
 
-/** The five wheel-scrolled sections this app has. No tabs, no drawer, no cards. */
 enum class MainSection(val label: String) {
     Today("Today"),
     Log("Log"),
-    Quick("Quick"),
-    Recipes("Recipes"),
-    Coach("Coach"),
+    Body("Body"),
+    Plan("Plan"),
+}
+
+/** The SDK discards a screen's composition when another screen covers it. */
+internal class PaneScrolls {
+    private val states = mutableMapOf<Any, ScrollState>()
+
+    operator fun get(key: Any): ScrollState = states.getOrPut(key) { ScrollState(0) }
 }
 
 internal typealias EditNativeText = (String, String, (String) -> Unit) -> Unit
 
 /**
- * Every screen here shares: one frame, one scroll pane, and the wheel bound to
- * that pane. Nothing else may claim the wheel — an unclaimed notch is a
- * brightness step and an unclaimed press is the torch.
+ * Every framed screen has one scroll pane, with physical wheel notches routed
+ * to that pane rather than forwarded to LightOS.
  */
 abstract class NativeScreen<R>(activity: SealedLightActivity) : SimpleLightScreen<R>(activity) {
     protected val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val scrolls = mutableMapOf<Any, ScrollState>()
+    private val scrolls = PaneScrolls()
     private var wheelScroll: ScrollState? = null
 
     /**
@@ -116,7 +125,6 @@ abstract class NativeScreen<R>(activity: SealedLightActivity) : SimpleLightScree
     protected var cameraKeyAction: (() -> Unit)? = null
 
     override fun willHide() {
-        wheelScroll = null
         scope.coroutineContext.cancelChildren()
     }
 
@@ -146,13 +154,12 @@ abstract class NativeScreen<R>(activity: SealedLightActivity) : SimpleLightScree
             return true
         }
         val delta = Wheel.delta(keyCode) ?: return false
-        val scroll = wheelScroll ?: return false
-        scroll.dispatchRawDelta(delta)
+        wheelScroll?.dispatchRawDelta(delta)
         return true
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
-        CameraKey.isClaimed(keyCode) || (wheelScroll != null && Wheel.delta(keyCode) != null)
+        CameraKey.isClaimed(keyCode) || Wheel.delta(keyCode) != null
 
     @Composable
     protected fun Frame(
@@ -162,39 +169,39 @@ abstract class NativeScreen<R>(activity: SealedLightActivity) : SimpleLightScree
         main: MainSection? = null,
         onMain: ((MainSection) -> Unit)? = null,
         right: LightBarButton? = null,
-        backAction: (() -> Unit)? = null,
         scrollKey: Any = main ?: title,
+        labelLayout: Boolean = false,
+        footer: (@Composable () -> Unit)? = null,
         content: @Composable ColumnScope.() -> Unit,
     ) {
-        val scroll = scrolls.getOrPut(scrollKey) { ScrollState(0) }
+        val scroll = scrolls[scrollKey]
         SideEffect { wheelScroll = scroll }
         LightTheme(colors = LightThemeColors.Dark) {
             Column(modifier.fillMaxSize().background(LightThemeTokens.colors.background)) {
                 LightTopBar(
                     leftButton = if (backLabel.isEmpty()) null else LightBarButton.Text(
                         backLabel,
-                        onClick = backAction ?: { goBack(null) },
+                        onClick = { goBack(null) },
                     ),
                     center = LightTopBarCenter.Text(title),
                     rightButton = right,
                 )
-                Column(
-                    Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
-                ) {
+                key(scrollKey) {
                     Column(
-                        // Symmetric insets: the main sections sit 0.25 units from
-                        // each edge; a detail screen keeps the one-unit leading
-                        // inset. A left-only inset reads as a broken gutter.
-                        Modifier.fillMaxWidth().then(
-                            if (main != null) {
-                                Modifier.padding(horizontal = 0.25f.gridUnitsAsDp())
-                            } else {
-                                Modifier.padding(start = 1f.gridUnitsAsDp(), end = 1f.gridUnitsAsDp())
-                            },
-                        ).padding(bottom = 1f.gridUnitsAsDp()),
-                        verticalArrangement = Arrangement.spacedBy(0.5f.gridUnitsAsDp()),
+                        Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
+                            .padding(horizontal = 1f.gridUnitsAsDp())
+                            .padding(bottom = 1f.gridUnitsAsDp()),
+                        verticalArrangement = Arrangement.spacedBy(
+                            if (labelLayout) 0.dp else 0.5f.gridUnitsAsDp(),
+                        ),
                         content = content,
                     )
+                }
+                if (footer != null) {
+                    Box(
+                        Modifier.fillMaxWidth().padding(horizontal = 1f.gridUnitsAsDp()),
+                        contentAlignment = Alignment.CenterStart,
+                    ) { footer() }
                 }
                 if (main != null && onMain != null) MainNavigation(main, onMain)
             }
@@ -205,15 +212,26 @@ abstract class NativeScreen<R>(activity: SealedLightActivity) : SimpleLightScree
 @Composable
 private fun MainNavigation(current: MainSection, onSelect: (MainSection) -> Unit) {
     LightBottomBar(items = MainSection.entries.map { section ->
-        LightBarButton.LightIcon(
-            icon = when (section) {
-                MainSection.Today -> LightIcons.HOME
-                MainSection.Log -> LightIcons.SEARCH
-                MainSection.Quick -> LightIcons.ADD
-                MainSection.Recipes -> LightIcons.LARGE_LIST
-                MainSection.Coach -> LightIcons.COMPOSE_MESSAGE
+        val icon = when (section) {
+            MainSection.Today -> LightIcons.HOME
+            MainSection.Log -> LightIcons.SEARCH
+            MainSection.Body -> LightIcons.LIST
+            MainSection.Plan -> LightIcons.COMPOSE_MESSAGE
+        }
+        val source = painterResource(icon.drawableResource)
+        val active = section == current
+        val colors = LightThemeTokens.colors
+        val tint = if (active) colors.content else colors.contentSecondary
+        LightBarButton.Icon(
+            painter = remember(source, tint) {
+                object : Painter() {
+                    override val intrinsicSize = source.intrinsicSize
+                    override fun DrawScope.onDraw() {
+                        with(source) { draw(size, colorFilter = ColorFilter.tint(tint)) }
+                    }
+                }
             },
-            onClick = { if (section != current) onSelect(section) },
+            onClick = if (active) null else { { onSelect(section) } },
             contentDescription = section.label,
             sizeUnits = 1.5f,
         )

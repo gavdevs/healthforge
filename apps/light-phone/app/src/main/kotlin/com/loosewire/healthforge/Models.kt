@@ -43,6 +43,42 @@ data class DiaryEntry(
 )
 
 @Serializable
+data class ReportedTotals(
+    val kcal: Double? = null,
+    val proteinG: Double? = null,
+    val carbsG: Double? = null,
+    val fatG: Double? = null,
+)
+
+@Serializable
+data class CarbDetails(
+    val totalCarbsG: Double? = null,
+    val fiberG: Double? = null,
+    val sugarAlcoholG: Double? = null,
+    val beforeSugarAlcoholsG: Double? = null,
+    val netCarbsG: Double? = null,
+)
+
+@Serializable
+data class CoverageDay(
+    val rows: List<CoverageRow> = emptyList(),
+    val referenceCount: Int = 0,
+    val carriedCount: Int = 0,
+    val honestyNote: String = "",
+)
+
+@Serializable
+data class CoverageRow(
+    val key: String = "",
+    val name: String = "",
+    val unit: String = "",
+    val kind: String = "",
+    val amount: Double = 0.0,
+    val pct: Double = 0.0,
+    val carried: Boolean = false,
+)
+
+@Serializable
 data class DiaryDay(
     val date: String,
     val goals: DayGoals = DayGoals(),
@@ -51,11 +87,29 @@ data class DiaryDay(
     val meals: Map<String, List<DiaryEntry>> = emptyMap(),
     val totals: MacroTotals = MacroTotals(),
     val entryCount: Int = 0,
+    val carbDetails: CarbDetails? = null,
+    val mealCarbDetails: Map<String, CarbDetails> = emptyMap(),
+    val reportedTotals: ReportedTotals? = null,
+    val mealReportedTotals: Map<String, ReportedTotals> = emptyMap(),
 ) {
     /** Where the day's goal numbers came from, in the app's words. */
     val goalLabel: String
         get() = if (goalSource == "plan" && planName != null) planName else "settings"
+
+    val empty: Boolean
+        get() = entryCount == 0 && meals.values.none { it.isNotEmpty() }
+
+    // Older snapshots don't say which nutrients a logged food reported.
+    // Their legacy sums aren't proof of a complete total, even if nonzero.
+    val loggedTotals: ReportedTotals
+        get() = reportedTotals ?: if (empty) EMPTY_LOGGED_TOTALS else UNAVAILABLE_TOTALS
+
+    val loggedCarbs: Double?
+        get() = if (carbDetails != null) carbDetails.totalCarbsG else loggedTotals.carbsG
 }
+
+private val EMPTY_LOGGED_TOTALS = ReportedTotals(kcal = 0.0, proteinG = 0.0, carbsG = 0.0, fatG = 0.0)
+private val UNAVAILABLE_TOTALS = ReportedTotals()
 
 @Serializable
 data class MacroTargets(

@@ -71,6 +71,10 @@ class HealthForgeClient(baseUrl: String) : AutoCloseable {
         put("date", date)
     }))
 
+    suspend fun coverage(date: String): CoverageDay = decode(query("coverage.day", buildJsonObject {
+        put("date", date)
+    }))
+
     suspend fun activePlan(): NutritionPlan? {
         val data = query("plans.active")
         val plans = decode<PlansActive>(data)

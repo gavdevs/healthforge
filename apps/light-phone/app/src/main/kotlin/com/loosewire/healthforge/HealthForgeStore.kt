@@ -32,15 +32,11 @@ data class TodayState(
     val error: String? = null,
     val savedAt: Long? = null,
     val stale: Boolean = false,
+    val coverage: CoverageDay? = null,
 ) {
     val hasContent: Boolean
-        get() = day != null || plan != null || workouts != null || water != null || weight != null
-
-    /** Macros against the day's goals; the goals come from the server, plan-first. */
-    fun goalKcal(): Double? = day?.goals?.kcal
-    fun goalProtein(): Double? = day?.goals?.proteinG
-    fun goalCarbs(): Double? = day?.goals?.carbsG
-    fun goalFat(): Double? = day?.goals?.fatG
+        get() = day != null || plan != null || workouts != null || water != null || weight != null ||
+            recipes.isNotEmpty() || recents.isNotEmpty()
 }
 
 /**
@@ -64,16 +60,20 @@ class HealthForgeStore(
     private var stopped = false
     private var generation = 0L
 
-    fun refresh(): Job? = synchronized(lock) {
+    fun refresh(clearNotice: Boolean = false): Job? = synchronized(lock) {
         if (stopped) return null
         request?.cancel()
         val token = ++generation
         val date = today()
-        mutable.value = state.value.copy(date = date, loading = true, status = null, error = null, notice = null)
+        val previous = state.value
+        val current = if (previous.date == date) previous else previous.copy(
+            date = date, day = null, coverage = null, water = null, savedAt = null, stale = false,
+        )
+        mutable.value = current.copy(loading = true, error = null, notice = if (clearNotice) null else current.notice)
         scope.launch {
             renderCache(date, token)
             fetch(date, token)
-        }
+        }.also { request = it }
     }
 
     fun stop() = synchronized(lock) {
@@ -81,92 +81,99 @@ class HealthForgeStore(
         generation++
         request?.cancel()
         request = null
-        mutable.value = state.value.copy(loading = false, status = null)
+        mutable.value = state.value.copy(loading = false)
     }
 
     fun resume() = synchronized(lock) { stopped = false }
 
     private suspend fun renderCache(date: String, token: Long) {
-        val cached = cache?.read(ReadCache.todayRoute(date), ReadCache.todaySerializer) ?: return
-        val recipes = cache.read(ReadCache.RECIPES_ROUTE, ReadCache.recipeListSerializer)
-        val recents = cache.read(ReadCache.RECENTS_ROUTE, ReadCache.foodListSerializer)
+        val reads = cache ?: return
+        if (state.value.day != null) return
+        val cached = reads.read(ReadCache.todayRoute(date), ReadCache.todaySerializer)
+        val recipes = reads.read(ReadCache.RECIPES_ROUTE, ReadCache.recipeListSerializer)
+        val recents = reads.read(ReadCache.RECENTS_ROUTE, ReadCache.foodListSerializer)
         publish(token) {
             it.copy(
-                day = cached.value.day,
-                plan = cached.value.plan,
-                workouts = cached.value.workouts,
-                water = cached.value.water,
-                weight = cached.value.weight,
+                day = cached?.value?.day,
+                coverage = cached?.value?.coverage,
+                plan = cached?.value?.plan ?: it.plan,
+                workouts = cached?.value?.workouts ?: it.workouts,
+                water = cached?.value?.water ?: it.water,
+                weight = cached?.value?.weight ?: it.weight,
                 recipes = recipes?.value ?: it.recipes,
                 recents = recents?.value ?: it.recents,
-                savedAt = cached.savedAt,
-                stale = true,
+                savedAt = cached?.savedAt,
+                stale = cached != null,
             )
         }
     }
 
-    private suspend fun fetch(date: String, token: Long) {
-        val missing = mutableListOf<String>()
-        val day = attempt("the day") { client.day(date) }.also { if (it == null) missing += "day" }
-        val plan = attemptPlan(missing)
-        val workouts = attempt("the workout plan") { client.workouts() }
-            .also { if (it == null) missing += "workout" }
-        val water = attempt("water") { client.water(date) }.also { if (it == null) missing += "water" }
-        val weight = attempt("weight") { client.weightSeries(7) }
-            .also { if (it == null) missing += "weight" }
-        val recipes = attempt("recipes") { client.recipes() }
-            .also { if (it == null) missing += "recipes" }
-        val recents = attempt("recent foods") { client.recents(12) }
+    private suspend fun fetch(date: String, token: Long) = coroutineScope {
+        val dayRead = async { attempt { client.day(date) } }
+        // Older servers may not have coverage.day. Its failure isn't a failed diary read.
+        val coverageRead = async { attempt { client.coverage(date) } }
+        val planRead = async { attempt { client.activePlan().let(::PlansActive) } }
+        val workoutsRead = async { attempt { client.workouts() } }
+        val waterRead = async { attempt { client.water(date) } }
+        val weightRead = async { attempt { client.weightSeries(7) } }
+        val recipesRead = async { attempt { client.recipes() } }
+        val recentsRead = async { attempt { client.recents(12) } }
 
-        val anyData = day != null || workouts != null || water != null || weight != null
-        if (!anyData) {
-            publish(token) {
-                it.copy(
-                    loading = false,
-                    stale = it.hasContent,
-                    status = if (it.hasContent) staleness(it.savedAt) else null,
-                    error = if (it.hasContent) null else "No data — check the server and network",
-                )
-            }
-            return
+        val day = dayRead.await()
+        val coverage = coverageRead.await()
+        val plan = planRead.await()
+        val workouts = workoutsRead.await()
+        val water = waterRead.await()
+        val weight = weightRead.await()
+        val recipes = recipesRead.await()
+        val recents = recentsRead.await()
+        val missing = buildList {
+            if (day == null) add("day")
+            if (plan == null) add("plan")
+            if (workouts == null) add("workout")
+            if (water == null) add("water")
+            if (weight == null) add("weight")
+            if (recipes == null) add("recipes")
+            if (recents == null) add("recent foods")
         }
-
+        val savedAt = if (day != null) now() else null
         val snapshot = day?.let {
-            TodaySnapshot(day = it, plan = plan, workouts = workouts, water = water, weight = weight, missing = missing)
+            TodaySnapshot(
+                day = it, plan = plan?.plan, workouts = workouts, water = water,
+                weight = weight, missing = missing, coverage = coverage,
+            )
         }
         if (snapshot != null) cache?.save(ReadCache.todayRoute(date), ReadCache.todaySerializer, snapshot)
         if (recipes != null) cache?.save(ReadCache.RECIPES_ROUTE, ReadCache.recipeListSerializer, recipes)
         if (recents != null) cache?.save(ReadCache.RECENTS_ROUTE, ReadCache.foodListSerializer, recents)
 
         publish(token) {
+            val offline = missing.size == 7
+            val staleDay = day == null && it.day != null
             it.copy(
                 day = day ?: it.day,
-                plan = if (plan == null && it.plan != null && "plan" in missing) it.plan else plan,
+                // Publish and persist coverage only alongside the same diary refresh.
+                coverage = if (day != null) coverage else it.coverage,
+                plan = if (plan != null) plan.plan else it.plan,
                 workouts = workouts ?: it.workouts,
                 water = water ?: it.water,
                 weight = weight ?: it.weight,
                 recipes = recipes ?: it.recipes,
                 recents = recents ?: it.recents,
                 loading = false,
-                stale = false,
-                savedAt = now(),
-                status = if (missing.isEmpty()) null else "Partly offline: " + missing.joinToString(", "),
-                error = null,
+                stale = staleDay || (offline && it.hasContent),
+                savedAt = savedAt ?: it.savedAt,
+                status = when {
+                    staleDay || (offline && it.hasContent) -> staleness(it.savedAt)
+                    !offline && missing.isNotEmpty() -> "Partly offline: " + missing.joinToString(", ")
+                    else -> null
+                },
+                error = if (offline && !it.hasContent) "No data — check the server and network" else null,
             )
         }
     }
 
-    private suspend fun attemptPlan(missing: MutableList<String>): NutritionPlan? =
-        try {
-            client.activePlan()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            missing += "plan"
-            null
-        }
-
-    private suspend fun <T : Any> attempt(label: String, block: suspend () -> T): T? =
+    private suspend fun <T : Any> attempt(block: suspend () -> T): T? =
         try {
             block()
         } catch (cancelled: CancellationException) {
@@ -229,12 +236,12 @@ class HealthForgeStore(
             publishCurrent { it.copy(notice = "Saving", error = null) }
             try {
                 val notice = block(date)
-                publishCurrent { it.copy(loading = false, notice = notice) }
+                publishCurrent { it.copy(notice = notice) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 publishCurrent {
-                    it.copy(loading = false, notice = null, error = error.message ?: failure)
+                    it.copy(notice = null, error = error.message ?: failure)
                 }
             }
         }

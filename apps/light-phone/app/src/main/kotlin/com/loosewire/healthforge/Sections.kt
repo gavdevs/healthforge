@@ -9,103 +9,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.lightClickable
 
-// The five sections. Each is a wheel-scrolled list inside one frame: no cards,
-// no boxes, no chrome of its own — a 1dp rule separates, nothing fills.
-
 @Composable
-internal fun TodaySection(ws: Workspace) {
-    val state by ws.store.state.collectAsState()
-    Heading(prettyDate(state.date))
-    val day = state.day
-    if (day == null) {
-        BodyText(
-            if (state.loading) "Reading the day…" else "No day loaded yet.",
-            secondary = true,
-        )
-        FooterNotice(state)
-        return
-    }
-
-    val totals = day.totals
-    MetricLine("Calories", totals.kcal, state.goalKcal(), "kcal", kcal = true, emphasise = true)
-    MetricLine("Protein", totals.proteinG, state.goalProtein(), "g")
-    MetricLine("Carbs", totals.carbsG, state.goalCarbs(), "g")
-    MetricLine("Fat", totals.fatG, state.goalFat(), "g")
-    BodyText(
-        if (day.goalSource == "plan") "Goals from " + (day.planName ?: "the active plan")
-        else "Goals from settings",
-        secondary = true,
-    )
-
-    Rule()
-    val water = state.water
-    if (water == null) {
-        KeyValueRow("Water", "—")
-    } else {
-        KeyValueRow("Water", volumeText(water.ml) + " / " + volumeText(water.goalMl))
-        Meter(if (water.goalMl > 0) (water.ml / water.goalMl).toFloat() else 0f)
-        BodyText(water.entries.size.toString() + " glasses today", secondary = true)
-    }
-
-    val weight = state.weight
-    val latest = weight?.latest
-    if (latest != null && latest.date == state.date) {
-        KeyValueRow("Weight", TrpcProtocol.number(latest.kg, 1) + " kg today")
-    } else if (latest != null) {
-        KeyValueRow("Weight", TrpcProtocol.number(latest.kg, 1) + " kg on " + prettyDate(latest.date))
-    } else {
-        KeyValueRow("Weight", "No weigh-in yet")
-    }
-    weight?.trend?.rateKgPerWeek?.let { rate ->
-        BodyText(
-            (if (rate <= 0) "-" else "+") + TrpcProtocol.number(Math.abs(rate), 2) + " kg/week trend",
-            secondary = true,
-        )
-    }
-
-    Rule()
-    Heading("Workout")
-    val workouts = state.workouts
-    val plan = workouts?.plan
-    if (plan == null) {
-        BodyText("No workout plan pushed.", secondary = true)
-    } else {
-        KeyValueRow(plan.name ?: "Coach's block", plan.status)
-        val completion = workouts.completion
-        if (completion.weekIndex != null) {
-            KeyValueRow(
-                "This week",
-                completion.done.toString() + " of " + completion.planned + " done",
-            )
-        }
-        workouts.sessions.take(4).forEach { session ->
-            LightText(
-                (if (session.done) "✓ " else "· ") + session.title +
-                    (if (session.isToday) " — today" else ""),
-                if (session.done) LightTextVariant.Detail else LightTextVariant.ParagraphWide,
-                lighten = session.done,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-    FooterNotice(state)
-}
-
-@Composable
-internal fun LogSection(ws: Workspace) {
-    val state by ws.store.state.collectAsState()
+internal fun LogSection(ws: Workspace, state: TodayState, openRecipes: () -> Unit) {
     val search by ws.search.state.collectAsState()
     val query by ws.query.collectAsState()
 
@@ -116,6 +30,7 @@ internal fun LogSection(ws: Workspace) {
     TapRow("Scan a barcode", "camera key") { ws.openScanner() }
     // Same chain without the camera: a crumpled pack still has its number.
     TapRow("Type a barcode", "digits") { ws.typeBarcode() }
+    TapRow("Recipes", "›", openRecipes)
     Rule()
 
     if (query.isBlank()) {
@@ -160,12 +75,10 @@ internal fun LogSection(ws: Workspace) {
             BodyText("and " + (logged.size - 8) + " more", secondary = true)
         }
     }
-    FooterNotice(state)
 }
 
 @Composable
-internal fun QuickSection(ws: Workspace) {
-    val state by ws.store.state.collectAsState()
+internal fun BodySection(ws: Workspace, state: TodayState) {
     val water = state.water
     Heading("Water")
     if (water == null) {
@@ -195,15 +108,20 @@ internal fun QuickSection(ws: Workspace) {
             if (kg != null && kg in 20.0..400.0) ws.store.logWeight(kg)
         }
     }
+    state.weight?.trend?.rateKgPerWeek?.let { rate ->
+        val sign = if (rate > 0) "+" else ""
+        BodyText(sign + TrpcProtocol.number(rate, 2) + " kg/week trend", secondary = true)
+    }
     state.weight?.entries?.takeLast(4)?.reversed()?.forEach { entry ->
         KeyValueRow(prettyDate(entry.date), TrpcProtocol.number(entry.kg, 1) + " kg")
     }
-    FooterNotice(state)
+
+    Rule()
+    WorkoutBlock(state.workouts, detailed = false)
 }
 
 @Composable
-internal fun RecipesSection(ws: Workspace) {
-    val state by ws.store.state.collectAsState()
+internal fun RecipesSection(ws: Workspace, state: TodayState) {
     Heading("Chef recipes")
     if (state.recipes.isEmpty()) {
         BodyText("No recipes imported yet — they arrive from mealforge.", secondary = true)
@@ -236,12 +154,10 @@ internal fun RecipesSection(ws: Workspace) {
     Rule()
     BodyText("A mapped recipe logs by weight, the way the scale reads it.", secondary = true)
     BodyText("Portion size is the pot's cooked weight over its servings.", secondary = true)
-    FooterNotice(state)
 }
 
 @Composable
-internal fun CoachSection(ws: Workspace) {
-    val state by ws.store.state.collectAsState()
+internal fun PlanSection(state: TodayState) {
     val plan = state.plan
     Heading("Nutrition plan")
     if (plan == null) {
@@ -263,8 +179,15 @@ internal fun CoachSection(ws: Workspace) {
     }
 
     Rule()
-    Heading("Workout block")
-    val workouts = state.workouts
+    WorkoutBlock(state.workouts, detailed = true)
+
+    Rule()
+    BodyText("Coach's chat stays in BrightHermes. This pane reads what he pushed.", secondary = true)
+}
+
+@Composable
+private fun WorkoutBlock(workouts: WorkoutView?, detailed: Boolean) {
+    Heading(if (detailed) "Workout block" else "Workout")
     if (workouts?.plan == null) {
         BodyText("No workout plan pushed.", secondary = true)
     } else {
@@ -276,45 +199,26 @@ internal fun CoachSection(ws: Workspace) {
             (completion.weekIndex?.plus(1)?.toString() ?: "—") + " · " +
                 completion.done + " of " + completion.planned + " done",
         )
-        workouts.sessions.forEach { session ->
+        val sessions = if (detailed) workouts.sessions else workouts.sessions.asSequence()
+            .filter { it.isToday || (!it.done && it.due) }.take(2).asIterable()
+        sessions.forEach { session ->
+            val whenLabel = if (session.isToday) "Today" else prettyDate(session.date)
             LightText(
-                (if (session.done) "✓ " else "· ") + prettyDate(session.date) + "  " + session.title,
+                (if (session.done) "✓ " else "· ") + whenLabel + "  " + session.title,
                 LightTextVariant.ParagraphWide,
                 lighten = session.done,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (session.exercises.isNotEmpty()) {
+            if (detailed && session.exercises.isNotEmpty()) {
                 BodyText(
                     session.exercises.joinToString(", ") { it.name + " " + it.sets + "×" + it.repTarget },
                     secondary = true,
                 )
             }
         }
-        if (workout.rationale.isNotBlank()) BodyText(workout.rationale, secondary = true)
+        if (detailed && workout.rationale.isNotBlank()) BodyText(workout.rationale, secondary = true)
     }
-
-    Rule()
-    BodyText("Coach's chat stays in BrightHermes. This pane reads what he pushed.", secondary = true)
-    FooterNotice(state)
-}
-
-@Composable
-private fun MetricLine(
-    label: String,
-    value: Double,
-    goal: Double?,
-    unit: String,
-    kcal: Boolean = false,
-    emphasise: Boolean = false,
-) {
-    fun text(number: Double): String = if (kcal) kcalText(number) else TrpcProtocol.number(number)
-    KeyValueRow(
-        label,
-        if (goal != null) text(value) + " / " + text(goal) + " " + unit else text(value) + " " + unit,
-        emphasised = emphasise,
-    )
-    if (goal != null && goal > 0) Meter((value / goal).toFloat())
 }
 
 @Composable
@@ -342,19 +246,21 @@ private fun HitRow(name: String, brand: String?, detail: String, action: () -> U
 }
 
 @Composable
-private fun FooterNotice(state: TodayState) {
+internal fun FooterNotice(state: TodayState) {
+    val age = state.savedAt?.let { TrpcProtocol.ago(it, nowMs()) }
     val line = when {
         state.error != null -> state.error
-        state.notice != null -> state.notice
         state.loading -> "Updating…"
+        state.stale -> state.status ?: if (age != null) "Saved day · $age" else "Showing saved data"
+        state.notice != null -> state.notice
         state.status != null -> state.status
-        state.savedAt != null -> "Updated " + TrpcProtocol.ago(state.savedAt, nowMs())
-        else -> null
+        age != null -> "Updated $age"
+        else -> return
     }
-    if (line != null) {
-        Rule()
-        BodyText(line, secondary = true)
-    }
+    LightText(
+        line, LightTextVariant.Detail, lighten = true, maxLines = 1,
+        overflow = TextOverflow.Ellipsis, modifier = Modifier.heightIn(min = 21.dp),
+    )
 }
 
 private fun recipeMeta(recipe: RecipeCard): String {
