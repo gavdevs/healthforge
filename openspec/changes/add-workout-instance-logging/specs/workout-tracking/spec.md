@@ -4,7 +4,7 @@
 
 ### Requirement: Guided session logging
 
-MCP, web and LP3 SHALL read the dated prescription separately from actuals and save only confirmed actual changes against the original scheduled-instance identity. Partial saves SHALL retain existing actuals and leave omitted, unrecorded slots blank. A session SHALL become complete only by explicit finish with an actual for every prescribed slot. A save SHALL include the actual local workout date and the revision being edited.
+MCP, web and LP3 SHALL read prescriptions separately from actuals and save confirmed changes by original instance ID, actual local workout date and expected revision. Partial saves SHALL keep existing actuals, leave omitted unrecorded slots blank and require at least one confirmed actual. Explicit finish SHALL require an actual for every slot. Edits to completed sessions SHALL preserve completion and SHALL NOT delete actuals.
 
 #### Scenario: a full session logs from the web
 
@@ -26,7 +26,7 @@ MCP, web and LP3 SHALL read the dated prescription separately from actuals and s
 
 ### Requirement: Workout completion in the weekly summary
 
-The workout plan-week review SHALL show due scheduled instances by complete, partial, skipped, due without actuals and legacy outcome unknown; only explicit complete contributes to the completion numerator. Rest days, future instances and superseded unstarted slots SHALL NOT be counted as due in the current generation. Review SHALL preserve archived schedules and outcomes without changing the nutrition or weight engine.
+The workout plan-week review SHALL count instances in the current generation's week scheduled through server-local today, including partial, skipped and legacy unknown. Only explicit complete SHALL count toward the rounded whole-percent numerator; with no due instances the percentage SHALL be null. Rest, future and superseded unstarted slots SHALL NOT count. Archived schedules and outcomes SHALL remain readable; nutrition and weight math SHALL stay unchanged.
 
 #### Scenario: a seeded week reports its completion
 
@@ -59,13 +59,18 @@ Each scheduled instance SHALL have stable exercise occurrences and planned set s
 
 ### Requirement: The logger finds the last comparable completed set
 
-Logger readback SHALL select the latest earlier confirmed performed actual with the same stable exercise ID, same planned set index and exact normalized recorded setup. A performed set in a partial session is eligible. Unknown or missing material setup SHALL NOT match; fallback evidence SHALL be visibly labeled non-comparable. Copying a prior setup SHALL require explicit action and stage only editable setup in the selected row.
+Logger readback SHALL select the latest earlier performed actual with the same stable exercise ID, planned index and exact normalized setup as the selected row's draft (or saved setup if unedited). Performed sets in partial sessions qualify. Unknown material setup SHALL NOT match. Fallback evidence SHALL be labeled non-comparable. Explicit copy SHALL stage only editable setup on the selected row.
 
 #### Scenario: Exact recorded match beats a newer similar set
 
 - **WHEN** a newer set differs by one band's ID or doubled flag, routing, implement or spacers, and an earlier set has the exact recorded combination
 - **THEN** the logger shows that earlier set's date and recorded actuals as the match, even if known order-insensitive picks were supplied in a different order or catalog labels were renamed
-- **AND** a higher-rep row at a different index, a different stable exercise with the same label, current unsaved edits and zero-rep attempts cannot win; future and same-session rows are excluded
+- **AND** a higher-rep row at a different index, a different stable exercise with the same label, unsaved historical input and zero-rep attempts cannot win; later-dated and same-instance rows are excluded
+
+#### Scenario: Editing a candidate refreshes comparison without saving
+
+- **WHEN** the owner changes one unsaved row's setup or workout date so that its previous exact match no longer qualifies
+- **THEN** only evidence for the current candidate is shown as comparable; an out-of-order lookup reply cannot relabel the old match as current, and neither the draft nor the source history is written by lookup
 
 #### Scenario: Unknown and legacy records do not imply sameness
 
@@ -95,7 +100,7 @@ The shared schedule SHALL distinguish future upcoming and due unrecorded from ex
 #### Scenario: Skip targets exactly one due item with no makeup
 
 - **WHEN** the owner explicitly skips a due unrecorded instance by ID
-- **THEN** only that item becomes skipped, records the decision date, writes no actual set, and returns the next due unresolved current-generation item in schedule order (or the next future item identified as upcoming, or none)
+- **THEN** only that item becomes skipped, records the decision date, writes no actual set, and returns the first current-generation due unrecorded or partial instance ordered by scheduled date then prescription order (or the first future instance labeled upcoming, or none)
 - **AND** the other instances keep their dates; rest, a future item, a partial or complete item and a superseded unstarted item are refused without writes
 
 #### Scenario: Safe undo and an intentional late correction
@@ -121,7 +126,7 @@ Scheduled commands SHALL atomically validate the target, payload and expected re
 
 ### Requirement: Date-based restart previews a new schedule generation
 
-Restart SHALL anchor a new generation of the current block's unchanged prescription to an explicit server-local start date no earlier than today. Preview SHALL write nothing and bind the exact dates, retained evidence and superseded old slots to the current plan and generation revision. Confirmation SHALL require the exact preview and explicit owner consent before creating a generation atomically.
+Restart SHALL anchor a new generation of the current block's unchanged prescription to an explicit server-local calendar date no earlier than today. Preview SHALL write nothing and bind the exact dates, retained evidence and superseded old slots to the current plan, time zone and generation revision. Confirmation SHALL require the exact preview and explicit owner consent before creating a generation atomically.
 
 #### Scenario: Explicit restart preserves history and creates one schedule
 
@@ -131,7 +136,7 @@ Restart SHALL anchor a new generation of the current block's unchanged prescript
 
 #### Scenario: Stale preview or invalid confirmation changes nothing
 
-- **WHEN** the active plan, prescription, schedule or any source instance outcome/actual changes after preview, the chosen date is now in the past, or confirmation changes a preview parameter or omits consent
+- **WHEN** the active plan, prescription, time zone, schedule or any source instance outcome/actual changes after preview, the chosen date is now in the past, or confirmation changes a preview parameter or omits consent
 - **THEN** no schedule, log or receipt is created and a fresh valid preview is needed; a retry of a previously committed confirmation still returns its original receipt
 
 #### Scenario: Resume partial after schedule restart

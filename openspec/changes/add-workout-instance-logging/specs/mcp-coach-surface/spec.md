@@ -4,7 +4,7 @@
 
 ### Requirement: MCP exposes exact scheduled-instance reads and owner-directed commands
 
-MCP SHALL expose active schedule and exact instance/history readback, set saves with explicit partial or complete intent, skip, safe skip undo, and separate restart preview and confirmation. These SHALL use the same identity, revision, receipt, outcome and validation contracts as web and LP3. New writes SHALL record only explicitly owner-supplied facts and directions, not Coach-inferred actuals or autonomous progression.
+MCP SHALL expose active schedule and exact instance/history readback, read-only set comparison for a given slot and setup candidate, set saves with explicit partial or complete intent, skip, safe skip undo, and separate restart preview and confirmation. These SHALL use the same identity, revision, receipt, outcome and validation contracts as web and LP3. New writes SHALL record only explicitly owner-supplied facts and directions, not Coach-inferred actuals or autonomous progression.
 
 #### Scenario: Explicit facts round-trip over MCP
 

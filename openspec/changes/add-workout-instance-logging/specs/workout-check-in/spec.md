@@ -24,7 +24,7 @@ Web and LP3 SHALL offer one optional owner-entered check-in per profile and serv
 
 ### Requirement: Weekly context shows the denominator for each metric
 
-Authorized web, LP3 and MCP weekly review SHALL show the same observations and coverage for seven server-local calendar dates ending on the requested review date (default today), alongside the existing weight trend and its own window and units. Missing metrics SHALL stay unknown and SHALL NOT enter an aggregate. Review SHALL NOT infer values, score readiness, diagnose, or alter workouts or nutrition calculations.
+Authorized web, LP3 and MCP weekly review SHALL show the same observations and coverage for seven server-local calendar dates ending on the requested nonfuture review date (default today), alongside the existing weight trend and its own window and units. Each wellness metric SHALL have its own count and denominator; missing metrics SHALL stay unknown and SHALL NOT enter an aggregate. Review SHALL NOT infer values, score readiness, diagnose, or alter workouts or nutrition calculations.
 
 #### Scenario: Uneven coverage across a local week
 
@@ -40,10 +40,10 @@ Authorized web, LP3 and MCP weekly review SHALL show the same observations and c
 
 ### Requirement: Check-in access is explicitly scoped
 
-Check-in writes SHALL be owner-only from web or LP3. The owner SHALL be able to read their own records; explicitly authorized Coach access SHALL be read-only and limited to the requested weekly context for that profile. Access SHALL be enforced at the server boundary; deployments without verified identity and permission SHALL NOT expose the new data. These reads SHALL NOT use shared caches or expose observations in unrelated tools or telemetry.
+Check-in writes SHALL be owner-only from web or LP3. The owner SHALL be able to read their own records; explicitly authorized Coach access SHALL be read-only and limited to the requested weekly context for that profile. Access SHALL be enforced at the server boundary; deployments without verified identity and permission SHALL NOT expose the new data. These reads SHALL NOT use shared caches or expose observations in unrelated tools, unprotected exports or telemetry.
 
 #### Scenario: Possessing an endpoint URL is not permission
 
-- **WHEN** an unauthenticated caller, unauthorized MCP principal, or another profile requests the daily check-in or weekly context directly
+- **WHEN** an unauthenticated caller, unauthorized MCP principal, or another profile requests the daily check-in or weekly context directly, or an unauthenticated caller requests a generic data export
 - **THEN** new data is not disclosed, even when using the existing summary path, and a rejected write creates no record
 - **AND** the authorized Coach can read weekly context but cannot create, edit or clear observations; the pre-existing summary fields continue to follow their existing contract
