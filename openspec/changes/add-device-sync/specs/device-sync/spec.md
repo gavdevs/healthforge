@@ -2,24 +2,30 @@
 
 ## ADDED Requirements
 
-### Requirement: A push is idempotent per client reference
+### Requirement: A push is an ordered, idempotent upsert
 
-The server SHALL accept, for each entry op in a push batch, a client-supplied `clientRef` and SHALL
-store it on the diary row. A ref already stored for the profile SHALL be answered in `duplicates`
-without writing a second row, and uniqueness SHALL be enforced by a database index rather than by a
-read-then-write check.
+Each entry op SHALL carry a `clientRef` and a `clientUpdatedAt`. The server SHALL store both, insert
+when the ref is unknown, and replace the stored row only when the incoming `clientUpdatedAt` is not
+older than the stored one. Uniqueness SHALL be enforced by a database index, not by a read-then-write
+check. An older write SHALL be answered in `stale` and SHALL NOT change the stored row.
 
 #### Scenario: the same batch twice
 
 - **WHEN** an identical batch is pushed a second time
-- **THEN** every ref comes back in `duplicates`
+- **THEN** every ref comes back in `accepted`
 - **AND** the diary row count is unchanged
 
-#### Scenario: a concurrent retry
+#### Scenario: an edit after a push
 
-- **WHEN** two pushes carrying the same ref arrive at once
-- **THEN** exactly one row exists
-- **AND** the other request reports the ref under `duplicates` or is refused as a conflict
+- **WHEN** the phone pushes the same ref again with new grams and a newer `clientUpdatedAt`
+- **THEN** the stored row carries the new grams
+- **AND** no second row is created
+
+#### Scenario: an out-of-order replay
+
+- **WHEN** an older `clientUpdatedAt` arrives for a ref the server already holds newer
+- **THEN** the ref is answered in `stale`
+- **AND** the stored row is byte-identical to before the request
 
 ### Requirement: A push batch is atomic
 
@@ -61,6 +67,25 @@ day's single weight row, so replaying a push can never stack a second glass or a
 - **WHEN** the same water total for a date is pushed twice
 - **THEN** the day reads that total once
 - **AND** no additional `water_entries` row is created by the replay
+
+### Requirement: A bounded range read reconciles the phone
+
+`device.days` SHALL return, for a date range of at most 31 days, every device-written entry keyed by
+its `clientRef` with its `clientUpdatedAt`, plus the ids of entries deleted since they were written,
+the day's water total and the day's weigh-in. Entries with no `clientRef` SHALL be omitted rather
+than given an invented one. The read SHALL write nothing.
+
+#### Scenario: an entry logged on the web
+
+- **WHEN** the range read covers a day with an entry logged in the web UI
+- **THEN** that entry is absent from the response
+- **AND** the phone is not offered a row it cannot key
+
+#### Scenario: an entry logged on the phone
+
+- **WHEN** the range read covers a day with an entry the phone pushed
+- **THEN** the entry appears with its ref and server-side `updatedAt`
+- **AND** repeated reads return identical data
 
 ### Requirement: The device surface advertises what it implements
 
