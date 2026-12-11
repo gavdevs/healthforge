@@ -1,26 +1,46 @@
 # Device sync (Lightfare)
 
 HealthForge is the reference server half of **Lightfare sync protocol v1**. The phone keeps the diary;
-this server stores what it pushes, so the same rows show up in the web UI and in Coach's weekly
-numbers.
+this server stores what it pushes and answers with the plan, so the same rows show up in the web UI
+and in Coach's weekly numbers.
 
 **The normative contract is not this file.** It lives in the Lightfare repo at
-`docs/sync-protocol.md` (commit `f75610b`), and both sides are tested against it. If the two ever
+`docs/sync-protocol.md` (commit `e249012`), and both sides are tested against it. If the two ever
 disagree, that document wins and this one is the bug. Changing a field's meaning there is protocol 2.
 
 ## The surface
 
-Three tRPC procedures, one additive router, all at `/trpc/device.*`:
+Four tRPC procedures, one additive router, all at `/trpc/device.*`:
 
-| Procedure          | Kind     | Input             | Answers                                                                                                                |
-| ------------------ | -------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `device.handshake` | query    | none              | `protocol: 1`, `server {kind, version}`, `capabilities`, the server's local `today` and `timezone`. No database write. |
-| `device.push`      | mutation | one batch (below) | `accepted`, `duplicates`, `deleted`, `water`, `weights`, `rejected`                                                    |
-| `device.state`     | query    | none              | `serverDate`, `targets`/`plan` (null when no plan is active), `waterGoalMl`, `weightKg`                                |
+| Procedure          | Kind     | Input             | Answers                                                                                                       |
+| ------------------ | -------- | ----------------- | ------------------------------------------------------------------------------------------------------------- |
+| `device.handshake` | query    | none              | `protocol: 1`, `server {kind, version}`, `capabilities`, the server's local `today` and `timezone`. No write. |
+| `device.push`      | mutation | one batch (below) | `accepted`, `stale`, `deleted`, `water`, `weights`, `rejected`                                                |
+| `device.days`      | query    | `{from, to}`      | `serverDate`, `days[]` — ref-keyed entries, deleted refs, water total, weigh-in. No write.                    |
+| `device.state`     | query    | none              | `serverDate`, `targets`/`plan` (null when no plan is active), `waterGoalMl`, `weightKg`                       |
+
+`capabilities` advertises `entries`, `water`, `weights`, `targets` and `days`.
 
 The wire forms are tRPC v11's HTTP ones — `GET /trpc/device.state` for queries, `POST` with the input
 as the whole JSON body for `push`, `{"result":{"data":…}}` on success, `{"error":{"message":…}}`
 otherwise. The shapes live in `packages/shared/src/schemas/device.ts`.
+
+## Ordered writes: `clientRef` and `clientUpdatedAt`
+
+The phone is the local truth and logs offline; a batch is rebuilt from its queue whenever a connection
+appears. That makes the push an **upsert ordered by the phone's clock**, not an insert-or-skip:
+
+- every op carries `clientRef` (opaque, ≤ 64 chars, stable for the life of the row) and
+  `clientUpdatedAt` (epoch milliseconds, bumped on every local change);
+- the server inserts when the ref is unknown, replaces the stored row when the incoming time is **not
+  older** than the stored one, and answers an older write in `stale` with the stored row untouched;
+- uniqueness is still the database's: the partial unique index `diary_entries_client_ref_unique` on
+  `(profile_id, client_ref)` is the arbiter of the single upsert statement. There is no read-then-write
+  uniqueness check anywhere in the path — a racing pair of pushes still leaves exactly one row.
+
+`clientUpdatedAt` is the only ordering here, and it is never "corrected": a phone whose clock lags can
+have a genuine edit refused as `stale`, which is why the phone adopts the server's copy on the next
+`days` read rather than retrying.
 
 ### `device.push`
 
@@ -29,7 +49,8 @@ otherwise. The shapes live in `packages/shared/src/schemas/device.ts`.
   "entries": [
     {
       "clientRef": "9f2c…",
-      "op": "log",
+      "op": "upsert",
+      "clientUpdatedAt": 1765468800000,
       "date": "2026-12-11",
       "mealType": "breakfast",
       "name": "Rolled oats, dry",
@@ -37,7 +58,7 @@ otherwise. The shapes live in `packages/shared/src/schemas/device.ts`.
       "quantityKind": "grams",
       "portionName": null,
       "sourceRef": "1100000",
-      "snapshot": {
+      "totals": {
         "kcal": 233.4,
         "proteinG": 8.6,
         "carbsG": 39.7,
@@ -48,10 +69,10 @@ otherwise. The shapes live in `packages/shared/src/schemas/device.ts`.
         "micros": { "potassium_mg": { "name": "Potassium", "unit": "mg", "value": 220 } }
       }
     },
-    { "clientRef": "1a4b…", "op": "delete" }
+    { "clientRef": "1a4b…", "op": "delete", "clientUpdatedAt": 1765468900000 }
   ],
-  "water": [{ "date": "2026-12-11", "ml": 1750 }],
-  "weights": [{ "date": "2026-12-11", "kg": 84.2 }]
+  "water": [{ "date": "2026-12-11", "ml": 1750, "clientUpdatedAt": 1765468800000 }],
+  "weights": [{ "date": "2026-12-11", "kg": 84.2, "clientUpdatedAt": 1765468800000 }]
 }
 ```
 
@@ -59,30 +80,81 @@ Every key is optional; an omitted list is an empty list.
 
 What the server does with it, in one synchronous transaction:
 
-- **`log` is idempotent on `clientRef`** (≤ 64 chars, stored on the row). A ref already stored answers
-  in `duplicates` and writes nothing. The arbiter is the partial unique index
-  `diary_entries_client_ref_unique` on `(profile_id, client_ref)` — never a read-then-write check — so
-  two pushes racing on the same ref still leave exactly one row.
-- **`delete` is idempotent too**: deleting an absent ref answers in `deleted`.
-- **Entries are snapshots.** `snapshot` is what the phone showed — entry _totals_, not a per-100g
-  vector. The server stores them verbatim and never resolves them against its own `foods` catalogue,
-  so a pack rebuild or a catalogue edit cannot move a pushed row. Rows are written with
-  `source: 'device'`, `foodId: null`, and the phone's own quantity (`grams` / `portion` +
-  `portionName`). The diary's snapshot column holds per-100g values, so the entry is divided by its
-  quantity once — exactly invertible, and it keeps the web's own quantity edits proportional.
-  Micros are stored the same way, per 100 g.
+- **`upsert` is idempotent and ordered.** An identical replay is `accepted` and writes no second row;
+  a newer `clientUpdatedAt` replaces the row in place; an older one is `stale` and changes nothing.
+- **`delete` is idempotent** (an absent ref is still answered in `deleted`) and follows the same
+  ordering, so a queued old delete cannot destroy a newer edit. A delete leaves a **tombstone** in
+  `device_deleted_refs` that `days` reports, and a later upsert older than that tombstone is `stale` —
+  a retried pre-delete batch cannot resurrect the row. A genuinely newer write does clear the
+  tombstone and recreate the row.
+- **Entries are snapshots.** `totals` are the entry's **whole-portion** values — what the phone showed
+  on the row, not a per-100g vector. The server stores them verbatim (macro columns) and never resolves
+  them against its own `foods` catalogue, so a pack rebuild or a catalogue edit cannot move a pushed
+  row. Rows are written with `source: 'device'`, `foodId: null`, and the phone's own quantity
+  (`grams` / `portion` + `portionName`). The diary's snapshot column holds per-100g values, so the
+  entry is divided by its quantity once — exactly invertible, which is also how `days` hands the totals
+  back, and it keeps the web's own quantity edits proportional. Micros are stored the same way.
 - **`water` sets the day's total**, replacing whatever that day held (delete-then-insert), so a replay
-  can never stack a second glass.
-- **`weights` upsert by `(profile, date)`** — one weigh-in per day, as the table's own unique index
-  requires.
+  can never stack a second glass. An older `clientUpdatedAt` than the day's stored write is `stale`.
+- **`weights` upsert by `(profile, date)`** — one weigh-in per day, same `stale` rule.
+- **`stale` holds identifiers, not only refs**: an entry ref, or a day's `date` for water and weights,
+  which have no ref of their own.
 - **One bad entry rejects nothing else.** Each entry is validated on its own; a failure is answered in
   `rejected` with its ref and the first reason (`grams: …` for the classic `grams: 0`), and the valid
   entries in the same batch commit. An entry whose `clientRef` itself is missing is a wire-level
-  refusal of the whole batch (400) — there would be no ref to report it against.
+  refusal of the whole batch (400) — there would be no ref to report it against. Water and weight rows
+  have no per-ref bucket, so a malformed one refuses the batch (400) before anything is written.
 - **A batch that cannot commit stores nothing** and answers an error, never a partial `accepted` list.
 
-`sourceRef` is accepted and deliberately not stored: the entry's values are the snapshot, and keeping
-a pointer into the catalogue would invite exactly the re-resolution the contract forbids.
+`sourceRef` is accepted and deliberately not stored: the entry's values are the totals, and keeping a
+pointer into the catalogue would invite exactly the re-resolution the contract forbids.
+
+### `device.days`
+
+```json
+{ "from": "2026-12-05", "to": "2026-12-11" }
+```
+
+At most **31 days** (a longer or reversed range is a 400). Answers every day in the range, in order:
+
+```json
+{
+  "serverDate": "2026-12-11",
+  "days": [
+    {
+      "date": "2026-12-11",
+      "entries": [
+        {
+          "clientRef": "9f2c…",
+          "updatedAt": 1765468800000,
+          "mealType": "breakfast",
+          "name": "Rolled oats, dry",
+          "grams": 60,
+          "quantityKind": "grams",
+          "portionName": null,
+          "totals": { "kcal": 233.4, "proteinG": 8.6, "carbsG": 39.7, "fatG": 4.2, "fiberG": 6.1 }
+        }
+      ],
+      "deleted": ["3b7e…"],
+      "waterMl": 1750,
+      "weightKg": 84.2
+    }
+  ]
+}
+```
+
+- `updatedAt` is the `clientUpdatedAt` the phone last sent for that row — the same ordering the phone
+  uses to decide whether the server's copy is newer.
+- `deleted` is the refs deleted since: by the phone, or on the web/MCP. A diary row a phone pushed
+  leaves a tombstone when it is deleted here, so a phone that still shows it is told to drop it. A ref
+  this server never held leaves no tombstone.
+- Entries whose `client_ref` is **NULL** — logged in the web UI before sync existed, or by MCP without
+  a ref — are **omitted**. The phone cannot merge a row it cannot key, and inventing a ref would turn
+  every pull into a duplicate.
+- `waterMl` / `weightKg` are `null` when the server holds nothing for that day (not reported), never a
+  zero standing in for "unknown". `waterMl` is the day's summed total, so glasses logged on the web are
+  included.
+- Nothing is written by this read.
 
 ### `device.state`
 
@@ -129,13 +201,26 @@ Stated plainly, because a phone that silently misses data is worse than one that
 - **`targets.netCarbCeilingG` is always null.** The wire carries the field; this server keeps no
   net-carb ceiling (the diary's net-carb math is derived, not stored).
 - **No push of plans to the phone** — the phone only reads `state`.
+- **Tombstones are kept, not pruned.** One row per deleted ref, no expiry, and they are not part of
+  `data.export` / `data.import` (that envelope is versioned; adding a table would change its shape).
+  A restore therefore leaves any tombstones already in the database in place, while a phone that had
+  deleted those rows simply never pushes them again. A long-lived install accumulates them slowly and
+  a future card can add a retention window and an export field.
 - **Out of scope for v1**: fasts, meal skips, custom foods, recipes and the Fat Secret cache; multiple
   users, per-device tokens and revocation; any server-initiated notification (there is no websocket in
   this contract).
 
 ## Migrating an existing install
 
-Migration `0009_device_sync.sql` adds one nullable column (`diary_entries.client_ref`) and one partial
-unique index. Rows that existed before keep `NULL`, which SQLite treats as distinct, so the index never
-collides with history. `apps/api/src/db/migrations.test.ts` migrates a populated pre-0009 database
-through it and checks both that the rows survive and that a repeated ref is refused.
+Migration `0009_device_sync.sql` is the whole schema change:
+
+- `diary_entries.client_ref` and `diary_entries.client_updated_at` (both nullable), plus the partial
+  unique index `diary_entries_client_ref_unique` on `(profile_id, client_ref)`;
+- `water_entries.client_updated_at` and `weight_entries.client_updated_at` (both nullable), so the
+  `stale` rule has somewhere to remember the phone's last write for a day;
+- `device_deleted_refs`, the tombstone table `days` reads.
+
+Rows that existed before keep `NULL` in every new column, which SQLite treats as distinct, so the index
+never collides with history and no row is backfilled or invented. `apps/api/src/db/migrations.test.ts`
+migrates a populated pre-0009 database through it and checks that the rows survive, that the columns
+arrive empty, and that a repeated ref is refused by the database itself.

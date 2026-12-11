@@ -28,7 +28,7 @@ import {
 import { TRPCError } from '@trpc/server';
 import { eq } from 'drizzle-orm';
 import type { Db } from '../../db/client';
-import { diaryEntries, type EntrySnapshot } from '../../db/schema';
+import { deviceDeletedRefs, diaryEntries, type EntrySnapshot } from '../../db/schema';
 
 import { bumpUsage, type FoodProvenance, type FoodRow, getFoodRow } from '../foods/service';
 import { getActiveNutritionPlan, planTargetsForDate } from '../plans/service';
@@ -585,7 +585,31 @@ export async function updateEntry(db: Db, input: UpdateEntryInput): Promise<Diar
 
 export async function deleteEntry(db: Db, id: number): Promise<void> {
   const entry = entryById(db, id);
-  await db.delete(diaryEntries).where(eq(diaryEntries.id, entry.id));
+  // Lightfare sync (contract §device.days, reconcile rule 4): a row a phone
+  // pushed leaves a tombstone, so a phone that still shows it is told the ref is
+  // gone. The response is unchanged and a web-only row (NULL ref) leaves
+  // nothing behind. One synchronous transaction — the delete and the tombstone
+  // are one state change.
+  db.transaction((tx) => {
+    const row = tx
+      .select({ clientRef: diaryEntries.clientRef, date: diaryEntries.date })
+      .from(diaryEntries)
+      .where(eq(diaryEntries.id, entry.id))
+      .limit(1)
+      .all()[0];
+    tx.delete(diaryEntries).where(eq(diaryEntries.id, entry.id)).run();
+    if (row?.clientRef != null) {
+      // this server's clock: the delete happened here, not on the phone
+      const deletedAt = Date.now();
+      tx.insert(deviceDeletedRefs)
+        .values({ clientRef: row.clientRef, date: row.date, deletedAt })
+        .onConflictDoUpdate({
+          target: [deviceDeletedRefs.profileId, deviceDeletedRefs.clientRef],
+          set: { date: row.date, deletedAt },
+        })
+        .run();
+    }
+  });
 }
 
 async function copyEntries(

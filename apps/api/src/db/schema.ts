@@ -17,7 +17,15 @@ import type {
 } from '@healthforge/shared/schemas';
 import type { CarbohydrateBasis, MicroVector, Per100gValues } from '@healthforge/shared/utils';
 import { sql } from 'drizzle-orm';
-import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import {
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core';
 
 /** Snapshot captured at log time (spec §5 snapshot rule). */
 export interface EntrySnapshot {
@@ -116,9 +124,11 @@ export const diaryEntries = sqliteTable(
     // name + per-100g values + micros captured at log time — later food-DB
     // edits never rewrite history (snapshot rule, spec §5)
     snapshot: text('snapshot', { mode: 'json' }).$type<EntrySnapshot>().notNull(),
-    // Lightfare sync (contract v1, migration 0009): the phone's opaque per-entry
-    // ref — max 64 chars. NULL for every row this server logged itself.
+    // Lightfare sync (contract v1 rev 2, migration 0009): the phone's opaque
+    // per-entry ref — max 64 chars — and the phone-clock time of its last change,
+    // epoch ms. Both NULL for every row this server logged itself.
     clientRef: text('client_ref'),
+    clientUpdatedAt: integer('client_updated_at'),
     // computed & stored at log time from the snapshot
     kcal: real('kcal').notNull(),
     proteinG: real('protein_g').notNull().default(0),
@@ -156,6 +166,10 @@ export const weightEntries = sqliteTable(
     // storage is always kg; lb is a display unit only (FR-4)
     kg: real('kg').notNull(),
     notes: text('notes'),
+    // Lightfare sync: the phone-clock time of the pushed weigh-in (epoch ms);
+    // NULL for a weigh-in logged here. Read only by the device surface's
+    // `stale` rule — no existing procedure selects it.
+    clientUpdatedAt: integer('client_updated_at'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .notNull()
       .$defaultFn(() => new Date()),
@@ -543,6 +557,10 @@ export const waterEntries = sqliteTable(
     // user-local calendar date, "YYYY-MM-DD" — the day the glass counts on
     date: text('date').notNull(),
     ml: real('ml').notNull(),
+    // Lightfare sync: the phone-clock time of the pushed day total (epoch ms);
+    // NULL for glasses logged here. Read only by the device surface's `stale`
+    // rule — no existing procedure selects it.
+    clientUpdatedAt: integer('client_updated_at'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .notNull()
       .$defaultFn(() => new Date()),
@@ -551,4 +569,21 @@ export const waterEntries = sqliteTable(
       .$defaultFn(() => new Date()),
   },
   (t) => [index('water_entries_date_idx').on(t.date)],
+);
+
+// Lightfare sync (contract v1 rev 2, migration 0009): deleted diary refs.
+// `device.days` reports these so a phone stops showing a row the server no
+// longer holds — including a row deleted on the web or by MCP. `deletedAt` is
+// the phone-clock time of the delete (or this server's clock, for a delete it
+// made itself) and orders an older upsert away from resurrecting the row;
+// `date` is the day the row was on, NULL when this server never held the ref.
+export const deviceDeletedRefs = sqliteTable(
+  'device_deleted_refs',
+  {
+    profileId: integer('profile_id').notNull().default(1),
+    clientRef: text('client_ref').notNull(),
+    date: text('date'),
+    deletedAt: integer('deleted_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.profileId, t.clientRef] })],
 );

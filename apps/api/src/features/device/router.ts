@@ -1,12 +1,12 @@
-// The device surface (Lightfare sync contract v1) — three procedures, nothing
-// else: `handshake` (protocol + capabilities + the server's day), `push` (one
-// atomic batch) and `state` (the read a phone syncs against). Additive by
-// design: no existing procedure changes shape, and the web/MCP surfaces are
-// untouched.
+// The device surface (Lightfare sync contract v1 rev 2) — four procedures,
+// nothing else: `handshake` (protocol + capabilities + the server's day),
+// `push` (one atomic batch of ordered upserts), `days` (the bounded reconcile
+// read) and `state` (the plan read). Additive by design: no existing procedure
+// changes shape, and the web/MCP surfaces are untouched.
 
 import { timingSafeEqual } from 'node:crypto';
 
-import { DevicePushSchema } from '@healthforge/shared/schemas';
+import { DeviceDaysInputSchema, DevicePushSchema } from '@healthforge/shared/schemas';
 import { TRPCError } from '@trpc/server';
 
 import { publicProcedure, router } from '../../trpcInit';
@@ -47,6 +47,11 @@ export const deviceRouter = router({
   push: deviceProcedure
     .input(DevicePushSchema)
     .mutation(({ ctx, input }) => svc.pushBatch(ctx.db, input)),
+
+  /** Query, bounded range, no database write. */
+  days: deviceProcedure
+    .input(DeviceDaysInputSchema)
+    .query(({ ctx, input }) => svc.getDays(ctx.db, input)),
 
   state: deviceProcedure.query(({ ctx }) => svc.getState(ctx.db)),
 });

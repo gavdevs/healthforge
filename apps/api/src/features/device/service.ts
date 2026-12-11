@@ -1,9 +1,16 @@
-// Lightfare device sync — the reference server half of contract v1
-// (Lightfare docs/sync-protocol.md, commit f75610b; normative). One additive
-// surface: a batch push of diary ops, day water totals and weigh-ins, and the
-// read a phone syncs against. Nothing here re-resolves a pushed entry against
-// this server's food catalogue: the phone's numbers are what get stored, so the
-// two catalogues never have to agree.
+// Lightfare device sync — the reference server half of contract v1 rev 2
+// (Lightfare docs/sync-protocol.md, commit e249012; normative). One additive
+// surface: an ordered, idempotent batch push of diary upserts and deletes, day
+// water totals and weigh-ins; the reconcile read a phone pulls a window of days
+// from; and the state read. Nothing here re-resolves a pushed entry against this
+// server's food catalogue: the phone's numbers are what get stored, so the two
+// catalogues never have to agree.
+//
+// Ordering is the phone's clock alone (`clientUpdatedAt`, epoch ms): the server
+// refuses an older write and answers it in `stale`, and never corrects a phone
+// whose clock disagrees with its own. Uniqueness is the partial unique index on
+// (profile_id, client_ref) — the upsert is one statement guarded by that index,
+// never a read-then-write check.
 //
 // Everything written by a push is marked `source: 'device'`; the web diary
 // renders those rows exactly like its own (same table, same snapshot rule).
@@ -13,21 +20,33 @@ import {
   DEVICE_CAPABILITIES,
   DEVICE_PROTOCOL,
   DEVICE_SERVER_KIND,
-  type DeviceEntryLog,
+  type DeviceDay,
+  type DeviceDayEntry,
+  type DeviceDays,
+  type DeviceDaysInput,
+  type DeviceEntryDelete,
   DeviceEntryOpSchema,
+  type DeviceEntryUpsert,
   type DeviceHandshake,
   type DevicePushInput,
   type DevicePushResult,
   type DeviceRejection,
   type DeviceState,
   type DeviceTargets,
+  type DeviceTotals,
 } from '@healthforge/shared/schemas';
-import { dailyTargetsFor, todayKey } from '@healthforge/shared/utils';
+import { addDays, dailyTargetsFor, todayKey } from '@healthforge/shared/utils';
 import { TRPCError } from '@trpc/server';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, between, desc, eq, isNotNull, sql } from 'drizzle-orm';
 
 import type { Db } from '../../db/client';
-import { diaryEntries, type EntrySnapshot, waterEntries, weightEntries } from '../../db/schema';
+import {
+  deviceDeletedRefs,
+  diaryEntries,
+  type EntrySnapshot,
+  waterEntries,
+  weightEntries,
+} from '../../db/schema';
 import { getActiveNutritionPlan } from '../plans/service';
 import { getWaterConfig } from '../settings/service';
 
@@ -53,8 +72,8 @@ export function handshake(): DeviceHandshake {
 // ---- validation, per entry -------------------------------------------------
 
 interface PlannedBatch {
-  logs: DeviceEntryLog[];
-  deletes: string[];
+  upserts: DeviceEntryUpsert[];
+  deletes: DeviceEntryDelete[];
   rejected: DeviceRejection[];
 }
 
@@ -65,7 +84,7 @@ interface PlannedBatch {
  * whole batch rather than a silent drop — the phone always sends a UUID.
  */
 function planEntries(entries: ReadonlyArray<unknown>): PlannedBatch {
-  const planned: PlannedBatch = { logs: [], deletes: [], rejected: [] };
+  const planned: PlannedBatch = { upserts: [], deletes: [], rejected: [] };
   entries.forEach((raw, index) => {
     const ref = ClientRefSchema.safeParse(
       typeof raw === 'object' && raw !== null && 'clientRef' in raw
@@ -93,16 +112,16 @@ function planEntries(entries: ReadonlyArray<unknown>): PlannedBatch {
       });
       return;
     }
-    if (parsed.data.op === 'log') {
-      planned.logs.push(parsed.data);
+    if (parsed.data.op === 'upsert') {
+      planned.upserts.push(parsed.data);
     } else {
-      planned.deletes.push(parsed.data.clientRef);
+      planned.deletes.push(parsed.data);
     }
   });
   return planned;
 }
 
-// ---- the snapshot the phone sent, stored --------------------------------
+// ---- the snapshot the phone sent, stored ----------------------------------
 
 /**
  * Store the pushed totals as a diary snapshot. The wire carries *entry* totals
@@ -111,20 +130,20 @@ function planEntries(entries: ReadonlyArray<unknown>): PlannedBatch {
  * once, exactly invertible, and the macro columns keep the totals verbatim.
  * Nothing is looked up in `foods`: a catalogue rebuild cannot move these rows.
  */
-function snapshotOf(entry: DeviceEntryLog): EntrySnapshot {
-  const { snapshot, name } = entry;
+function snapshotOf(entry: DeviceEntryUpsert): EntrySnapshot {
+  const { totals, name } = entry;
   const factor = 100 / entry.grams;
   const micros = Object.fromEntries(
-    Object.entries(snapshot.micros ?? {}).map(([key, micro]) => [
+    Object.entries(totals.micros ?? {}).map(([key, micro]) => [
       key,
       { ...micro, value: micro.value * factor },
     ]),
   );
   const reported = [
-    snapshot.fiberG,
-    snapshot.sugarG,
-    snapshot.sodiumMg,
-    ...Object.values(snapshot.micros ?? {}),
+    totals.fiberG,
+    totals.sugarG,
+    totals.sodiumMg,
+    ...Object.values(totals.micros ?? {}),
   ].filter((value) => value !== undefined && value !== null).length;
   return {
     name,
@@ -133,13 +152,13 @@ function snapshotOf(entry: DeviceEntryLog): EntrySnapshot {
     provenance: 'user',
     nutrientCount: 4 + reported,
     per100g: {
-      kcal: snapshot.kcal * factor,
-      proteinG: snapshot.proteinG * factor,
-      carbsG: snapshot.carbsG * factor,
-      fatG: snapshot.fatG * factor,
-      fiberG: snapshot.fiberG == null ? null : snapshot.fiberG * factor,
-      sugarG: snapshot.sugarG == null ? null : snapshot.sugarG * factor,
-      sodiumMg: snapshot.sodiumMg == null ? null : snapshot.sodiumMg * factor,
+      kcal: totals.kcal * factor,
+      proteinG: totals.proteinG * factor,
+      carbsG: totals.carbsG * factor,
+      fatG: totals.fatG * factor,
+      fiberG: totals.fiberG == null ? null : totals.fiberG * factor,
+      sugarG: totals.sugarG == null ? null : totals.sugarG * factor,
+      sodiumMg: totals.sodiumMg == null ? null : totals.sodiumMg * factor,
     },
     micros,
     // the label convention behind the phone's carb total is the phone's
@@ -148,86 +167,215 @@ function snapshotOf(entry: DeviceEntryLog): EntrySnapshot {
   };
 }
 
+/** The row values a push writes, for both the insert and the conflict update. */
+function rowValues(entry: DeviceEntryUpsert, now: Date) {
+  const snapshot = snapshotOf(entry);
+  return {
+    profileId: PROFILE_ID,
+    date: entry.date,
+    mealType: entry.mealType,
+    // never resolved against `foods` — the phone's snapshot is the entry
+    foodId: null,
+    quantityKind: entry.quantityKind,
+    grams: entry.grams,
+    portionName: entry.quantityKind === 'portion' ? (entry.portionName ?? null) : null,
+    snapshot,
+    kcal: entry.totals.kcal,
+    proteinG: entry.totals.proteinG,
+    carbsG: entry.totals.carbsG,
+    fatG: entry.totals.fatG,
+    fiberG: entry.totals.fiberG ?? 0,
+    sugarG: entry.totals.sugarG ?? 0,
+    sodiumMg: entry.totals.sodiumMg ?? 0,
+    source: 'device' as const,
+    clientRef: entry.clientRef,
+    clientUpdatedAt: entry.clientUpdatedAt,
+    updatedAt: now,
+  };
+}
+
 /**
  * Apply one batch. One synchronous better-sqlite3 transaction (§3 of the
  * contract): the entries, the deletes, the day totals and the weigh-ins commit
  * together or not at all, and a transaction that cannot commit stores nothing.
  *
- * Idempotency is the database's: `onConflictDoNothing` plus the partial unique
- * index on (profile_id, client_ref) decide the winner, so a retried push — or
- * two pushes racing — leaves exactly one row and reports the other ref as a
- * duplicate. There is no read-then-write check anywhere in this path.
+ * Each entry is ONE upsert statement against the partial unique index, with the
+ * ordering rule in the statement's own WHERE clause: a conflict whose stored
+ * `client_updated_at` is newer than the incoming one updates nothing, so an
+ * empty RETURNING is exactly a `stale` answer. There is no read-then-write
+ * uniqueness check anywhere in this path.
  */
 export function pushBatch(db: Db, input: DevicePushInput): DevicePushResult {
-  const { logs, deletes, rejected } = planEntries(input.entries);
+  const { upserts, deletes, rejected } = planEntries(input.entries);
   const accepted: string[] = [];
-  const duplicates: string[] = [];
+  const stale: string[] = [];
+  const deleted: string[] = [];
+  const water: string[] = [];
+  const weights: string[] = [];
   const now = new Date();
 
   try {
     db.transaction((tx) => {
-      for (const entry of logs) {
-        const inserted = tx
+      for (const entry of upserts) {
+        // A ref deleted since it was last pushed: the tombstone's write time is
+        // the truth, so an older change must not resurrect the row. Anything at
+        // or after it is a real edit and clears the tombstone.
+        const tombstone = tx
+          .select({ deletedAt: deviceDeletedRefs.deletedAt })
+          .from(deviceDeletedRefs)
+          .where(
+            and(
+              eq(deviceDeletedRefs.profileId, PROFILE_ID),
+              eq(deviceDeletedRefs.clientRef, entry.clientRef),
+            ),
+          )
+          .limit(1)
+          .all()[0];
+        if (tombstone !== undefined && entry.clientUpdatedAt < tombstone.deletedAt) {
+          stale.push(entry.clientRef);
+          continue;
+        }
+
+        const values = rowValues(entry, now);
+        // the conflict target's own columns are not rewritten; everything else
+        // is the incoming write, so an accepted upsert replaces the row in place
+        const { profileId: _profileId, clientRef: _clientRef, ...incoming } = values;
+        const landed = tx
           .insert(diaryEntries)
-          .values({
-            profileId: PROFILE_ID,
-            date: entry.date,
-            mealType: entry.mealType,
-            // never resolved against `foods` — the phone's snapshot is the entry
-            foodId: null,
-            quantityKind: entry.quantityKind,
-            grams: entry.grams,
-            portionName: entry.quantityKind === 'portion' ? (entry.portionName ?? null) : null,
-            snapshot: snapshotOf(entry),
-            kcal: entry.snapshot.kcal,
-            proteinG: entry.snapshot.proteinG,
-            carbsG: entry.snapshot.carbsG,
-            fatG: entry.snapshot.fatG,
-            fiberG: entry.snapshot.fiberG ?? 0,
-            sugarG: entry.snapshot.sugarG ?? 0,
-            sodiumMg: entry.snapshot.sodiumMg ?? 0,
-            source: 'device',
-            clientRef: entry.clientRef,
+          .values(values)
+          .onConflictDoUpdate({
+            // the partial unique index is the arbiter; the target repeats its
+            // predicate so SQLite can infer it
+            target: [diaryEntries.profileId, diaryEntries.clientRef],
+            targetWhere: sql`${diaryEntries.clientRef} IS NOT NULL`,
+            set: incoming,
+            // an incoming write older than the stored one updates nothing;
+            // NULL (a row that never carried a phone time) loses to anything
+            setWhere: sql`coalesce(${diaryEntries.clientUpdatedAt}, -1) <= ${entry.clientUpdatedAt}`,
           })
-          // no conflict target: the partial unique index on (profile_id,
-          // client_ref) is the only uniqueness this table has, and letting
-          // SQLite raise the conflict is what makes the index the arbiter
-          .onConflictDoNothing()
           .returning({ id: diaryEntries.id })
           .all();
-        if (inserted.length === 0) {
-          duplicates.push(entry.clientRef);
-        } else {
-          accepted.push(entry.clientRef);
+        if (landed.length === 0) {
+          stale.push(entry.clientRef);
+          continue;
         }
+        if (tombstone !== undefined) {
+          tx.delete(deviceDeletedRefs)
+            .where(
+              and(
+                eq(deviceDeletedRefs.profileId, PROFILE_ID),
+                eq(deviceDeletedRefs.clientRef, entry.clientRef),
+              ),
+            )
+            .run();
+        }
+        accepted.push(entry.clientRef);
       }
 
-      // deletes are idempotent: an absent ref is still answered in `deleted`
-      for (const ref of deletes) {
-        tx.delete(diaryEntries)
-          .where(and(eq(diaryEntries.profileId, PROFILE_ID), eq(diaryEntries.clientRef, ref)))
-          .run();
+      // deletes are idempotent: an absent ref is still answered in `deleted`.
+      // The tombstone is what `days` reports, so a ref this server never held
+      // leaves none — there is nothing for a reader to reconcile.
+      for (const op of deletes) {
+        const stored = tx
+          .select({
+            id: diaryEntries.id,
+            date: diaryEntries.date,
+            clientUpdatedAt: diaryEntries.clientUpdatedAt,
+          })
+          .from(diaryEntries)
+          .where(
+            and(eq(diaryEntries.profileId, PROFILE_ID), eq(diaryEntries.clientRef, op.clientRef)),
+          )
+          .limit(1)
+          .all()[0];
+        if (
+          stored !== undefined &&
+          stored.clientUpdatedAt !== null &&
+          stored.clientUpdatedAt > op.clientUpdatedAt
+        ) {
+          // an older delete must not destroy a newer edit
+          stale.push(op.clientRef);
+          continue;
+        }
+        if (stored !== undefined) {
+          tx.delete(diaryEntries).where(eq(diaryEntries.id, stored.id)).run();
+          tx.insert(deviceDeletedRefs)
+            .values({
+              profileId: PROFILE_ID,
+              clientRef: op.clientRef,
+              date: stored.date,
+              deletedAt: op.clientUpdatedAt,
+            })
+            .onConflictDoUpdate({
+              target: [deviceDeletedRefs.profileId, deviceDeletedRefs.clientRef],
+              set: { date: stored.date, deletedAt: op.clientUpdatedAt },
+            })
+            .run();
+        } else {
+          // no row and no tombstone: the phone already dropped it, so there is
+          // nothing to record; an existing tombstone keeps the newest time so a
+          // replay of the old entry batch cannot slip past it
+          tx.update(deviceDeletedRefs)
+            .set({ deletedAt: op.clientUpdatedAt })
+            .where(
+              and(
+                eq(deviceDeletedRefs.profileId, PROFILE_ID),
+                eq(deviceDeletedRefs.clientRef, op.clientRef),
+              ),
+            )
+            .run();
+        }
+        deleted.push(op.clientRef);
       }
 
       // water is a day total, not a glass: replace whatever that day held, so a
-      // replay can never stack a second pour
+      // replay can never stack a second pour — unless the stored write is newer
       for (const day of input.water) {
+        const stored = tx
+          .select({ maxAt: sql<number | null>`max(${waterEntries.clientUpdatedAt})` })
+          .from(waterEntries)
+          .where(and(eq(waterEntries.profileId, PROFILE_ID), eq(waterEntries.date, day.date)))
+          .all()[0];
+        if (stored?.maxAt != null && day.clientUpdatedAt < stored.maxAt) {
+          stale.push(day.date);
+          continue;
+        }
         tx.delete(waterEntries)
           .where(and(eq(waterEntries.profileId, PROFILE_ID), eq(waterEntries.date, day.date)))
           .run();
-        tx.insert(waterEntries).values({ profileId: PROFILE_ID, date: day.date, ml: day.ml }).run();
-      }
-
-      // weights upsert by (profile, date) — one weigh-in per day, as the
-      // server's own unique index requires
-      for (const weighIn of input.weights) {
-        tx.insert(weightEntries)
-          .values({ profileId: PROFILE_ID, date: weighIn.date, kg: weighIn.kg })
-          .onConflictDoUpdate({
-            target: [weightEntries.profileId, weightEntries.date],
-            set: { kg: weighIn.kg, updatedAt: now },
+        tx.insert(waterEntries)
+          .values({
+            profileId: PROFILE_ID,
+            date: day.date,
+            ml: day.ml,
+            clientUpdatedAt: day.clientUpdatedAt,
           })
           .run();
+        water.push(day.date);
+      }
+
+      // weights upsert by (profile, date) — one weigh-in per day, same ordering
+      for (const weighIn of input.weights) {
+        const landed = tx
+          .insert(weightEntries)
+          .values({
+            profileId: PROFILE_ID,
+            date: weighIn.date,
+            kg: weighIn.kg,
+            clientUpdatedAt: weighIn.clientUpdatedAt,
+          })
+          .onConflictDoUpdate({
+            target: [weightEntries.profileId, weightEntries.date],
+            set: { kg: weighIn.kg, clientUpdatedAt: weighIn.clientUpdatedAt, updatedAt: now },
+            setWhere: sql`coalesce(${weightEntries.clientUpdatedAt}, -1) <= ${weighIn.clientUpdatedAt}`,
+          })
+          .returning({ date: weightEntries.date })
+          .all();
+        if (landed.length === 0) {
+          stale.push(weighIn.date);
+        } else {
+          weights.push(weighIn.date);
+        }
       }
     });
   } catch (error) {
@@ -239,17 +387,168 @@ export function pushBatch(db: Db, input: DevicePushInput): DevicePushResult {
     });
   }
 
+  return { accepted, stale, deleted, water, weights, rejected };
+}
+
+// ---- the reconcile read ----------------------------------------------------
+
+/**
+ * The totals a stored entry stands for, recovered from the per-100g snapshot
+ * (× grams / 100) so the phone reads back exactly what it sent — including a
+ * nutrient it did not report, which stays null rather than becoming a zero.
+ */
+function totalsOf(row: {
+  grams: number | null;
+  snapshot: EntrySnapshot;
+  kcal: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+}): DeviceTotals {
+  const per100g = row.snapshot.per100g;
+  if (per100g === null) {
+    // no per-100g vector to scale (never written by a push): the macro columns
+    // are the totals, and nothing beyond them is known
+    return {
+      kcal: row.kcal,
+      proteinG: row.proteinG,
+      carbsG: row.carbsG,
+      fatG: row.fatG,
+      fiberG: null,
+      sugarG: null,
+      sodiumMg: null,
+      micros: {},
+    };
+  }
+  const factor = (row.grams ?? 0) / 100;
+  // the ÷100 that stored a per-100g snapshot is inverted here; rounding at six
+  // decimals (micrograms) removes float noise so 6.1 g reads back as 6.1
+  const round = (value: number): number => Math.round(value * 1e6) / 1e6;
+  const scaled = (value: number | null | undefined): number | null =>
+    value == null ? null : round(value * factor);
   return {
-    accepted,
-    duplicates,
-    deleted: deletes,
-    water: input.water.map((day) => day.date),
-    weights: input.weights.map((weighIn) => weighIn.date),
-    rejected,
+    kcal: round((per100g.kcal ?? 0) * factor),
+    proteinG: round((per100g.proteinG ?? 0) * factor),
+    carbsG: round((per100g.carbsG ?? 0) * factor),
+    fatG: round((per100g.fatG ?? 0) * factor),
+    fiberG: scaled(per100g.fiberG),
+    sugarG: scaled(per100g.sugarG),
+    sodiumMg: scaled(per100g.sodiumMg),
+    micros: Object.fromEntries(
+      Object.entries(row.snapshot.micros ?? {}).map(([key, micro]) => [
+        key,
+        { ...micro, value: round(micro.value * factor) },
+      ]),
+    ),
   };
 }
 
-// ---- the read the phone syncs against --------------------------------------
+/**
+ * A bounded range read that writes nothing (contract §device.days): every
+ * device-written entry keyed by its ref with the change time the phone last
+ * sent, the refs deleted since, and the day's water total and weigh-in. Entries
+ * with a NULL `client_ref` — logged on the web before sync existed, or by MCP
+ * without a ref — are omitted, never given an invented one: the phone cannot
+ * merge a row it cannot key.
+ *
+ * The response carries every day in the requested range in order, so the phone
+ * can tell "nothing to adopt" from "not asked".
+ */
+export async function getDays(db: Db, range: DeviceDaysInput): Promise<DeviceDays> {
+  const [rows, gone, water, weights] = await Promise.all([
+    db
+      .select()
+      .from(diaryEntries)
+      .where(
+        and(
+          eq(diaryEntries.profileId, PROFILE_ID),
+          isNotNull(diaryEntries.clientRef),
+          between(diaryEntries.date, range.from, range.to),
+        ),
+      ),
+    db
+      .select({ clientRef: deviceDeletedRefs.clientRef, date: deviceDeletedRefs.date })
+      .from(deviceDeletedRefs)
+      .where(
+        and(
+          eq(deviceDeletedRefs.profileId, PROFILE_ID),
+          isNotNull(deviceDeletedRefs.date),
+          between(deviceDeletedRefs.date, range.from, range.to),
+        ),
+      ),
+    db
+      .select({ date: waterEntries.date, ml: waterEntries.ml })
+      .from(waterEntries)
+      .where(
+        and(
+          eq(waterEntries.profileId, PROFILE_ID),
+          between(waterEntries.date, range.from, range.to),
+        ),
+      ),
+    db
+      .select({ date: weightEntries.date, kg: weightEntries.kg })
+      .from(weightEntries)
+      .where(
+        and(
+          eq(weightEntries.profileId, PROFILE_ID),
+          between(weightEntries.date, range.from, range.to),
+        ),
+      ),
+  ]);
+
+  const entriesByDate = new Map<string, DeviceDayEntry[]>();
+  for (const row of rows) {
+    if (row.clientRef === null) continue; // narrowed by the WHERE, not by trust
+    const entry: DeviceDayEntry = {
+      clientRef: row.clientRef,
+      // the phone's clock is the only ordering in this contract; a row that has
+      // a ref but no phone time (only reachable by hand) falls back to ours
+      updatedAt: row.clientUpdatedAt ?? row.updatedAt.getTime(),
+      mealType: row.mealType as DeviceDayEntry['mealType'],
+      name: row.snapshot.name,
+      grams: row.grams,
+      quantityKind: row.quantityKind as DeviceDayEntry['quantityKind'],
+      portionName: row.portionName,
+      totals: totalsOf(row),
+    };
+    const day = entriesByDate.get(row.date) ?? [];
+    day.push(entry);
+    entriesByDate.set(row.date, day);
+  }
+
+  const deletedByDate = new Map<string, string[]>();
+  for (const row of gone) {
+    if (row.date === null) continue;
+    const day = deletedByDate.get(row.date) ?? [];
+    day.push(row.clientRef);
+    deletedByDate.set(row.date, day);
+  }
+
+  // a day can hold several web-logged glasses, so the day's total is the sum
+  const waterByDate = new Map<string, number>();
+  for (const row of water) {
+    waterByDate.set(row.date, (waterByDate.get(row.date) ?? 0) + row.ml);
+  }
+  const weightByDate = new Map<string, number>();
+  for (const row of weights) {
+    weightByDate.set(row.date, row.kg);
+  }
+
+  const days: DeviceDay[] = [];
+  for (let date = range.from; date <= range.to; date = addDays(date, 1)) {
+    days.push({
+      date,
+      entries: entriesByDate.get(date) ?? [],
+      deleted: deletedByDate.get(date) ?? [],
+      waterMl: waterByDate.get(date) ?? null,
+      weightKg: weightByDate.get(date) ?? null,
+    });
+  }
+
+  return { serverDate: todayKey(), days };
+}
+
+// ---- the state read --------------------------------------------------------
 
 /**
  * `targets` and `plan` are null — not zeroed — when no plan is active, and the

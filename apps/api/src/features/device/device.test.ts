@@ -2,19 +2,21 @@
 // network, no live server (the whole suite runs offline; the food API is the
 // same unreachable-port stub trpc.test.ts uses, and nothing here calls it).
 //
-// What is being pinned, in the contract's words: a ref-keyed push is idempotent
-// because of the unique index (not a read-then-write check), a batch commits as
-// a whole while a single bad entry is reported per ref, a pushed entry keeps the
-// phone's numbers even when this server's catalogue changes, water is a day
-// total and weight is one row per day, `state` says null when no plan is active,
-// and the optional token gates device.* and nothing else.
+// What is being pinned, in the contract's words (rev 2): a push is an ordered,
+// idempotent upsert — the partial unique index is the arbiter, an identical
+// replay is `accepted`, a newer edit replaces the row in place, and an older
+// write is `stale` without touching the stored row; a batch commits as a whole
+// while a single bad entry is reported per ref; a pushed entry keeps the totals
+// the phone sent even when this server's catalogue changes; water is a day total
+// and weight is one row per day, both with the same ordering rule; `days` reads
+// a bounded window back by ref and omits rows it cannot key; `state` says null
+// when no plan is active; and the optional token gates device.* and nothing else.
 
 import type { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../../app';
 import { createDb, type Db, migrateDb } from '../../db/client';
-import { foods } from '../../db/schema';
 import { createFoodApi } from '../foodapi';
 import { pushNutritionPlan } from '../plans/service';
 import { setWaterConfig } from '../settings/service';
@@ -23,14 +25,48 @@ const MIGRATIONS = new URL('../../db/migrations', import.meta.url).pathname;
 
 const TODAY = '2026-12-11';
 const YESTERDAY = '2026-12-10';
+const LAST_WEEK = '2026-12-04';
+
+/** the phone's clock, epoch ms — the only ordering this contract has */
+const T0 = 1_765_468_740_000;
+const T1 = 1_765_468_800_000;
+const T2 = T1 + 60_000;
+const T3 = T2 + 60_000;
 
 interface PushResult {
   accepted: string[];
-  duplicates: string[];
+  stale: string[];
   deleted: string[];
   water: string[];
   weights: string[];
   rejected: Array<{ clientRef: string; reason: string }>;
+}
+
+interface DaysResult {
+  serverDate: string;
+  days: Array<{
+    date: string;
+    entries: Array<{
+      clientRef: string;
+      updatedAt: number;
+      mealType: string;
+      name: string;
+      grams: number | null;
+      quantityKind: string;
+      portionName: string | null;
+      totals: {
+        kcal: number;
+        proteinG: number;
+        carbsG: number;
+        fatG: number;
+        fiberG?: number | null;
+        micros?: Record<string, { value: number }>;
+      };
+    }>;
+    deleted: string[];
+    waterMl: number | null;
+    weightKg: number | null;
+  }>;
 }
 
 function offlineFoodApi() {
@@ -46,10 +82,11 @@ function offlineFoodApi() {
   });
 }
 
-function logEntry(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+function upsert(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     clientRef: 'ref-oats',
-    op: 'log',
+    op: 'upsert',
+    clientUpdatedAt: T1,
     date: TODAY,
     mealType: 'breakfast',
     name: 'Rolled oats, dry',
@@ -57,7 +94,7 @@ function logEntry(overrides: Record<string, unknown> = {}): Record<string, unkno
     quantityKind: 'grams',
     portionName: null,
     sourceRef: '1100000',
-    snapshot: {
+    totals: {
       kcal: 233.4,
       proteinG: 8.6,
       carbsG: 39.7,
@@ -76,7 +113,12 @@ function countRows(db: Db, table: string): number {
   return row.c;
 }
 
-describe('Lightfare device sync (contract v1)', () => {
+/** every row of a table, for "the stored row did not change" assertions */
+function rows(db: Db, table: string): unknown[] {
+  return db.$client.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all();
+}
+
+describe('Lightfare device sync (contract v1 rev 2)', () => {
   let db: Db;
   let app: Hono;
 
@@ -126,6 +168,14 @@ describe('Lightfare device sync (contract v1)', () => {
     return mutate<PushResult>('device.push', input, headers);
   }
 
+  async function days(
+    input: unknown,
+    headers: Record<string, string> = {},
+    target: Hono = app,
+  ): Promise<DaysResult> {
+    return query<DaysResult>('device.days', input, headers, target);
+  }
+
   // ---- handshake ----
 
   it('handshake advertises protocol 1, the capabilities and the server day — and writes nothing', async () => {
@@ -143,7 +193,7 @@ describe('Lightfare device sync (contract v1)', () => {
     expect(hello.protocol).toBe(1);
     expect(hello.server.kind).toBe('healthforge');
     expect(hello.server.version).toMatch(/\d+\.\d+\.\d+/);
-    expect(hello.capabilities).toEqual(['entries', 'water', 'weights', 'targets']);
+    expect(hello.capabilities).toEqual(['entries', 'water', 'weights', 'targets', 'days']);
     expect(hello.today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(hello.timezone.length).toBeGreaterThan(0);
 
@@ -154,9 +204,9 @@ describe('Lightfare device sync (contract v1)', () => {
     ).toEqual(before);
   });
 
-  // ---- the worked example: two logs, a delete, water and a weigh-in ----
+  // ---- the worked example: two upserts, a delete, water and a weigh-in ----
 
-  it('applies one batch: two logs, a delete, a water total and a weigh-in', async () => {
+  it('applies one batch: two upserts, a delete, a water total and a weigh-in', async () => {
     // an entry the web logged earlier that the phone deletes
     const webEntry = await mutate<{ id: number }>('diary.logQuickAdd', {
       date: TODAY,
@@ -170,17 +220,17 @@ describe('Lightfare device sync (contract v1)', () => {
 
     const result = await push({
       entries: [
-        logEntry(),
-        logEntry({ clientRef: 'ref-yogurt', mealType: 'lunch', name: 'Greek yogurt', grams: 170 }),
-        { clientRef: 'ref-web-pizza', op: 'delete' },
+        upsert(),
+        upsert({ clientRef: 'ref-yogurt', mealType: 'lunch', name: 'Greek yogurt', grams: 170 }),
+        { clientRef: 'ref-web-pizza', op: 'delete', clientUpdatedAt: T1 },
       ],
-      water: [{ date: TODAY, ml: 1750 }],
-      weights: [{ date: TODAY, kg: 84.2 }],
+      water: [{ date: TODAY, ml: 1750, clientUpdatedAt: T1 }],
+      weights: [{ date: TODAY, kg: 84.2, clientUpdatedAt: T1 }],
     });
 
     expect(result).toEqual({
       accepted: ['ref-oats', 'ref-yogurt'],
-      duplicates: [],
+      stale: [],
       deleted: ['ref-web-pizza'],
       water: [TODAY],
       weights: [TODAY],
@@ -213,21 +263,26 @@ describe('Lightfare device sync (contract v1)', () => {
     expect(sources.map((row) => row.source)).toEqual(['device', 'device']);
   });
 
-  // ---- idempotency: the index, not a read-then-write check ----
+  // ---- ordered idempotency: the index, not a read-then-write check ----
 
-  it('answers a repeated batch with duplicates and writes one row per ref', async () => {
+  it('answers an identical replay as accepted and writes one row per ref', async () => {
     const batch = {
-      entries: [logEntry(), logEntry({ clientRef: 'ref-yogurt', mealType: 'lunch' })],
+      entries: [
+        upsert(),
+        upsert({ clientRef: 'ref-yogurt', mealType: 'lunch', name: 'Greek yogurt' }),
+      ],
     };
 
     const first = await push(batch);
     expect(first.accepted).toEqual(['ref-oats', 'ref-yogurt']);
-    expect(first.duplicates).toEqual([]);
+    expect(first.stale).toEqual([]);
     expect(countRows(db, 'diary_entries')).toBe(2);
 
+    // a lost response, the identical batch again: no second row, no user-visible
+    // error — every ref comes back accepted
     const second = await push(batch);
-    expect(second.accepted).toEqual([]);
-    expect(second.duplicates).toEqual(['ref-oats', 'ref-yogurt']);
+    expect(second.accepted).toEqual(['ref-oats', 'ref-yogurt']);
+    expect(second.stale).toEqual([]);
     expect(second.rejected).toEqual([]);
     expect(countRows(db, 'diary_entries')).toBe(2);
 
@@ -247,12 +302,80 @@ describe('Lightfare device sync (contract v1)', () => {
     ).toThrow(/UNIQUE/);
   });
 
+  it('replaces a pushed entry in place when a newer clientUpdatedAt arrives', async () => {
+    await push({ entries: [upsert()] });
+    const id = (db.$client.prepare('SELECT id FROM diary_entries').get() as { id: number }).id;
+
+    const edit = await push({
+      entries: [
+        upsert({
+          clientUpdatedAt: T2,
+          grams: 80,
+          totals: { ...(upsert().totals as Record<string, number>), kcal: 311.2 },
+        }),
+      ],
+    });
+
+    expect(edit.accepted).toEqual(['ref-oats']);
+    expect(edit.stale).toEqual([]);
+    expect(countRows(db, 'diary_entries')).toBe(1);
+    const row = db.$client
+      .prepare('SELECT id, grams, kcal, client_updated_at FROM diary_entries')
+      .get() as { id: number; grams: number; kcal: number; client_updated_at: number };
+    // the same row, with the phone's newest numbers
+    expect(row.id).toBe(id);
+    expect(row.grams).toBe(80);
+    expect(row.kcal).toBeCloseTo(311.2, 6);
+    expect(row.client_updated_at).toBe(T2);
+  });
+
+  it('answers an out-of-order replay in stale and leaves the stored row byte-identical', async () => {
+    await push({ entries: [upsert({ clientUpdatedAt: T2 })] });
+    const before = rows(db, 'diary_entries');
+
+    // an older queued write arrives after a newer one: refused, nothing written
+    const late = await push({ entries: [upsert({ clientUpdatedAt: T1, grams: 45 })] });
+
+    expect(late.accepted).toEqual([]);
+    expect(late.stale).toEqual(['ref-oats']);
+    expect(rows(db, 'diary_entries')).toEqual(before);
+
+    // equal times are not older, so a replay at the same time is accepted
+    const replay = await push({ entries: [upsert({ clientUpdatedAt: T2 })] });
+    expect(replay.accepted).toEqual(['ref-oats']);
+    expect(countRows(db, 'diary_entries')).toBe(1);
+  });
+
   it('answers a delete of an absent ref in deleted — the second delete is not an error', async () => {
-    await push({ entries: [{ clientRef: 'ref-never-logged', op: 'delete' }] });
-    const again = await push({ entries: [{ clientRef: 'ref-never-logged', op: 'delete' }] });
+    const once = await push({
+      entries: [{ clientRef: 'ref-never-logged', op: 'delete', clientUpdatedAt: T1 }],
+    });
+    expect(once.deleted).toEqual(['ref-never-logged']);
+
+    const again = await push({
+      entries: [{ clientRef: 'ref-never-logged', op: 'delete', clientUpdatedAt: T2 }],
+    });
     expect(again.deleted).toEqual(['ref-never-logged']);
     expect(again.rejected).toEqual([]);
     expect(countRows(db, 'diary_entries')).toBe(0);
+    // this server never held the ref, so there is nothing for a reader to adopt
+    expect(countRows(db, 'device_deleted_refs')).toBe(0);
+  });
+
+  it('keeps an older upsert from resurrecting a deleted ref, and lets a newer edit back in', async () => {
+    await push({ entries: [upsert({ clientUpdatedAt: T1 })] });
+    await push({ entries: [{ clientRef: 'ref-oats', op: 'delete', clientUpdatedAt: T2 }] });
+    expect(countRows(db, 'diary_entries')).toBe(0);
+
+    // a retry of the pre-delete batch must not re-create the row
+    const late = await push({ entries: [upsert({ clientUpdatedAt: T1 })] });
+    expect(late.stale).toEqual(['ref-oats']);
+    expect(countRows(db, 'diary_entries')).toBe(0);
+
+    // a write newer than the delete is a real reappearance
+    const later = await push({ entries: [upsert({ clientUpdatedAt: T3 })] });
+    expect(later.accepted).toEqual(['ref-oats']);
+    expect(countRows(db, 'diary_entries')).toBe(1);
   });
 
   // ---- one bad entry rejects nothing else ----
@@ -260,10 +383,10 @@ describe('Lightfare device sync (contract v1)', () => {
   it('rejects the entries with grams: 0 and commits the valid ones in the same batch', async () => {
     const result = await push({
       entries: [
-        logEntry(),
-        logEntry({ clientRef: 'ref-empty', grams: 0 }),
-        logEntry({ clientRef: 'ref-yogurt', mealType: 'lunch', name: 'Greek yogurt' }),
-        logEntry({ clientRef: 'ref-toast', mealType: 'dinner', name: 'Toast' }),
+        upsert(),
+        upsert({ clientRef: 'ref-empty', grams: 0 }),
+        upsert({ clientRef: 'ref-yogurt', mealType: 'lunch', name: 'Greek yogurt' }),
+        upsert({ clientRef: 'ref-toast', mealType: 'dinner', name: 'Toast' }),
       ],
     });
 
@@ -275,20 +398,20 @@ describe('Lightfare device sync (contract v1)', () => {
   });
 
   it('refuses a batch whose entry carries no clientRef at all — nothing could be reported by ref', async () => {
-    const { clientRef: _dropped, ...noRef } = logEntry();
+    const { clientRef: _dropped, ...noRef } = upsert();
     const res = await app.request('/trpc/device.push', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ entries: [logEntry({ clientRef: 'ref-ok' }), noRef] }),
+      body: JSON.stringify({ entries: [upsert({ clientRef: 'ref-ok' }), noRef] }),
     });
     expect(res.status).toBe(400);
     // and the good entry in that batch was not written: validation precedes writes
     expect(countRows(db, 'diary_entries')).toBe(0);
   });
 
-  // ---- a snapshot is the phone's numbers, and stays that way ----
+  // ---- the totals are the phone's numbers, and stay that way ----
 
-  it('stores the pushed values and keeps them when this server’s catalogue changes', async () => {
+  it('stores the pushed totals and keeps them when this server’s catalogue changes', async () => {
     db.$client
       .prepare(
         `INSERT INTO foods (source, source_ref, name, provenance, nutrient_count, kcal, protein_g, carbs_g, fat_g, micros, portions, search_text, created_at, updated_at)
@@ -296,7 +419,7 @@ describe('Lightfare device sync (contract v1)', () => {
       )
       .run();
 
-    await push({ entries: [logEntry()] });
+    await push({ entries: [upsert()] });
 
     const read = async () => {
       const day = await query<{
@@ -332,13 +455,22 @@ describe('Lightfare device sync (contract v1)', () => {
     };
     expect(snapshot.micros.potassium_mg?.value).toBeCloseTo(220 * (100 / 60), 6);
     expect(snapshot.per100g?.kcal).toBeCloseTo(233.4 * (100 / 60), 6);
+
+    // and `days` hands the whole-portion totals back exactly as they were sent
+    const readBack = await days({ from: TODAY, to: TODAY });
+    const entry = readBack.days[0]?.entries[0];
+    expect(entry?.clientRef).toBe('ref-oats');
+    expect(entry?.totals.kcal).toBeCloseTo(233.4, 6);
+    expect(entry?.totals.proteinG).toBeCloseTo(8.6, 6);
+    expect(entry?.totals.fiberG).toBeCloseTo(6.1, 6);
+    expect(entry?.totals.micros?.potassium_mg?.value).toBeCloseTo(220, 6);
   });
 
   // ---- day totals, not deltas ----
 
   it('replaces the day’s water total on replay instead of stacking pours', async () => {
-    await push({ water: [{ date: TODAY, ml: 1750 }] });
-    await push({ water: [{ date: TODAY, ml: 1750 }] });
+    await push({ water: [{ date: TODAY, ml: 1750, clientUpdatedAt: T1 }] });
+    await push({ water: [{ date: TODAY, ml: 1750, clientUpdatedAt: T1 }] });
     const replay = await query<{ ml: number; entries: unknown[] }>('trackers.waterDay', {
       date: TODAY,
     });
@@ -346,7 +478,7 @@ describe('Lightfare device sync (contract v1)', () => {
     expect(replay.entries).toHaveLength(1);
 
     // a later, larger total replaces it — the phone keeps one row per day
-    await push({ water: [{ date: TODAY, ml: 2100 }] });
+    await push({ water: [{ date: TODAY, ml: 2100, clientUpdatedAt: T2 }] });
     const replaced = await query<{ ml: number; entries: unknown[] }>('trackers.waterDay', {
       date: TODAY,
     });
@@ -355,17 +487,35 @@ describe('Lightfare device sync (contract v1)', () => {
     expect(countRows(db, 'water_entries')).toBe(1);
 
     // …and another day is its own row
-    await push({ water: [{ date: YESTERDAY, ml: 900 }] });
+    await push({ water: [{ date: YESTERDAY, ml: 900, clientUpdatedAt: T1 }] });
     expect(countRows(db, 'water_entries')).toBe(2);
   });
 
-  it('upserts one weigh-in per day', async () => {
-    await push({ weights: [{ date: TODAY, kg: 84.2 }] });
-    await push({ weights: [{ date: TODAY, kg: 83.9 }] });
+  it('answers an older water total in stale and leaves the day alone', async () => {
+    await push({ water: [{ date: TODAY, ml: 2100, clientUpdatedAt: T2 }] });
+    const late = await push({ water: [{ date: TODAY, ml: 900, clientUpdatedAt: T0 }] });
+
+    expect(late.stale).toEqual([TODAY]);
+    expect(late.water).toEqual([]);
+    const water = await query<{ ml: number }>('trackers.waterDay', { date: TODAY });
+    expect(water.ml).toBe(2100);
+    expect(countRows(db, 'water_entries')).toBe(1);
+  });
+
+  it('upserts one weigh-in per day, honouring the same ordering', async () => {
+    await push({ weights: [{ date: TODAY, kg: 84.2, clientUpdatedAt: T1 }] });
+    await push({ weights: [{ date: TODAY, kg: 83.9, clientUpdatedAt: T2 }] });
 
     expect(countRows(db, 'weight_entries')).toBe(1);
     const row = db.$client.prepare('SELECT kg FROM weight_entries').get() as { kg: number };
     expect(row.kg).toBe(83.9);
+
+    // an older weigh-in is refused, so a replay cannot undo the newer one
+    const late = await push({ weights: [{ date: TODAY, kg: 90, clientUpdatedAt: T0 }] });
+    expect(late.stale).toEqual([TODAY]);
+    expect(late.weights).toEqual([]);
+    const after = db.$client.prepare('SELECT kg FROM weight_entries').get() as { kg: number };
+    expect(after.kg).toBe(83.9);
   });
 
   // ---- atomicity ----
@@ -380,9 +530,9 @@ describe('Lightfare device sync (contract v1)', () => {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          entries: [logEntry()],
-          water: [{ date: TODAY, ml: 1750 }],
-          weights: [{ date: TODAY, kg: 84.2 }],
+          entries: [upsert()],
+          water: [{ date: TODAY, ml: 1750, clientUpdatedAt: T1 }],
+          weights: [{ date: TODAY, kg: 84.2, clientUpdatedAt: T1 }],
         }),
       });
       expect(res.status).toBe(500);
@@ -395,6 +545,107 @@ describe('Lightfare device sync (contract v1)', () => {
     // an error, never a partial accepted list: nothing landed
     expect(countRows(db, 'diary_entries')).toBe(0);
     expect(countRows(db, 'weight_entries')).toBe(0);
+  });
+
+  // ---- days: the reconcile read ----
+
+  it('returns ref-keyed entries with their change time and omits rows logged on the web', async () => {
+    await push({ entries: [upsert({ clientUpdatedAt: T1 })] });
+    // an entry this server logged itself: no ref, so the phone cannot key it
+    await mutate<{ id: number }>('diary.logQuickAdd', {
+      date: TODAY,
+      mealType: 'lunch',
+      name: 'Leftover pizza',
+      kcal: 640,
+    });
+
+    const read = await days({ from: YESTERDAY, to: TODAY });
+    expect(read.serverDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    // every day asked for, in order
+    expect(read.days.map((day) => day.date)).toEqual([YESTERDAY, TODAY]);
+    expect(read.days[0]).toEqual({
+      date: YESTERDAY,
+      entries: [],
+      deleted: [],
+      waterMl: null,
+      weightKg: null,
+    });
+    expect(read.days[1]?.entries).toHaveLength(1);
+    expect(read.days[1]?.entries[0]?.clientRef).toBe('ref-oats');
+    expect(read.days[1]?.entries[0]?.updatedAt).toBe(T1);
+    expect(read.days[1]?.entries[0]?.mealType).toBe('breakfast');
+  });
+
+  it('writes nothing, and two reads of the same window are identical', async () => {
+    await push({
+      entries: [upsert()],
+      water: [{ date: TODAY, ml: 1750, clientUpdatedAt: T1 }],
+      weights: [{ date: TODAY, kg: 84.2, clientUpdatedAt: T1 }],
+    });
+    const before = ['diary_entries', 'water_entries', 'weight_entries', 'device_deleted_refs'].map(
+      (table) => rows(db, table),
+    );
+
+    const first = await days({ from: LAST_WEEK, to: TODAY });
+    const second = await days({ from: LAST_WEEK, to: TODAY });
+
+    expect(first).toEqual(second);
+    expect(
+      ['diary_entries', 'water_entries', 'weight_entries', 'device_deleted_refs'].map((table) =>
+        rows(db, table),
+      ),
+    ).toEqual(before);
+  });
+
+  it('reports a ref deleted since it was pushed, plus the day’s water and weigh-in', async () => {
+    await push({ entries: [upsert(), upsert({ clientRef: 'ref-yogurt', name: 'Greek yogurt' })] });
+    await push({
+      entries: [{ clientRef: 'ref-yogurt', op: 'delete', clientUpdatedAt: T2 }],
+      water: [{ date: TODAY, ml: 1750, clientUpdatedAt: T1 }],
+      weights: [{ date: TODAY, kg: 84.2, clientUpdatedAt: T1 }],
+    });
+
+    const read = await days({ from: TODAY, to: TODAY });
+    const day = read.days[0];
+    expect(day?.entries.map((entry) => entry.clientRef)).toEqual(['ref-oats']);
+    expect(day?.deleted).toEqual(['ref-yogurt']);
+    expect(day?.waterMl).toBe(1750);
+    expect(day?.weightKg).toBe(84.2);
+  });
+
+  it('propagates a row deleted in the web UI, so a phone that still holds it can drop it', async () => {
+    const pushed = await push({ entries: [upsert()] });
+    expect(pushed.accepted).toEqual(['ref-oats']);
+    const id = (db.$client.prepare('SELECT id FROM diary_entries').get() as { id: number }).id;
+
+    // the owner deletes the row on the web
+    await mutate<unknown>('diary.deleteEntry', { id });
+
+    const read = await days({ from: TODAY, to: TODAY });
+    expect(read.days[0]?.entries).toEqual([]);
+    expect(read.days[0]?.deleted).toEqual(['ref-oats']);
+    // …and a web-only row leaves no tombstone: nothing to reconcile by ref
+    expect(countRows(db, 'device_deleted_refs')).toBe(1);
+  });
+
+  it('refuses a window longer than 31 days, and a reversed one', async () => {
+    const tooLong = await app.request(
+      `/trpc/device.days?input=${encodeURIComponent(
+        JSON.stringify({ from: '2026-11-01', to: '2026-12-11' }),
+      )}`,
+    );
+    expect(tooLong.status).toBe(400);
+
+    const reversed = await app.request(
+      `/trpc/device.days?input=${encodeURIComponent(
+        JSON.stringify({ from: TODAY, to: YESTERDAY }),
+      )}`,
+    );
+    expect(reversed.status).toBe(400);
+
+    // exactly 31 days is inside the contract
+    const widest = await days({ from: '2026-11-11', to: TODAY });
+    expect(widest.days).toHaveLength(31);
   });
 
   // ---- state ----
@@ -418,8 +669,8 @@ describe('Lightfare device sync (contract v1)', () => {
   it('reports the active plan’s targets, the water goal and the latest weigh-in', async () => {
     await push({
       weights: [
-        { date: YESTERDAY, kg: 84.4 },
-        { date: TODAY, kg: 84.2 },
+        { date: YESTERDAY, kg: 84.4, clientUpdatedAt: T1 },
+        { date: TODAY, kg: 84.2, clientUpdatedAt: T1 },
       ],
     });
     await setWaterConfig(db, { goalMl: 3000 });
@@ -469,7 +720,7 @@ describe('Lightfare device sync (contract v1)', () => {
       const res = await guarded.request('/trpc/device.push', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ entries: [logEntry()] }),
+        body: JSON.stringify({ entries: [upsert()] }),
       });
       expect(res.status).toBe(401);
       expect(countRows(db, 'diary_entries')).toBe(0);
@@ -479,6 +730,10 @@ describe('Lightfare device sync (contract v1)', () => {
       expect(hello.status).toBe(401);
       const state = await guarded.request('/trpc/device.state');
       expect(state.status).toBe(401);
+      const range = await guarded.request(
+        `/trpc/device.days?input=${encodeURIComponent(JSON.stringify({ from: TODAY, to: TODAY }))}`,
+      );
+      expect(range.status).toBe(401);
 
       // a wrong token is as good as none
       const wrong = await guarded.request('/trpc/device.handshake', {
@@ -494,11 +749,14 @@ describe('Lightfare device sync (contract v1)', () => {
 
       const pushed = await mutate<PushResult>(
         'device.push',
-        { entries: [logEntry()] },
+        { entries: [upsert()] },
         auth,
         guarded,
       );
       expect(pushed.accepted).toEqual(['ref-oats']);
+
+      const read = await days({ from: TODAY, to: TODAY }, auth, guarded);
+      expect(read.days[0]?.entries[0]?.clientRef).toBe('ref-oats');
 
       // …and the web's own procedures need no token on the same server
       const day = await query<{ entryCount: number }>('diary.getDay', { date: TODAY }, {}, guarded);
@@ -506,7 +764,7 @@ describe('Lightfare device sync (contract v1)', () => {
     });
 
     it('accepts unauthenticated calls when no token is configured', async () => {
-      const pushed = await push({ entries: [logEntry()] });
+      const pushed = await push({ entries: [upsert()] });
       expect(pushed.accepted).toEqual(['ref-oats']);
     });
   });
@@ -539,6 +797,7 @@ describe('Lightfare device sync (contract v1)', () => {
       expect(await query<{ plan: unknown }>('plans.active', undefined, {}, nutrition)).toBeTruthy();
       expect(await query<unknown>('coverage.week', undefined, {}, nutrition)).toBeTruthy();
       expect(await query<unknown>('foods.recents', {}, {}, nutrition)).toBeTruthy();
+      expect((await days({ from: TODAY, to: TODAY }, {}, nutrition)).days).toHaveLength(1);
 
       // the unasked-for half is absent, not merely hidden
       for (const path of [

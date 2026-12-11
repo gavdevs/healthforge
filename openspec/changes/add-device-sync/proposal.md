@@ -21,9 +21,12 @@ the reference implementation a self-hoster runs. Two facts shape the work:
   (one atomic batch of ordered entry upserts, water totals and weigh-ins), `days` (a bounded range
   read so a web- or Coach-side change reaches the phone), and `state` (active plan targets, water
   goal, last weight). It is the only new HTTP surface.
-- **Two columns**: `diary_entries.client_ref` and `diary_entries.client_updated_at`, plus a unique
-  index on `(profile_id, client_ref)`, migration `0009_device_sync.sql`. Existing rows keep `NULL`,
-  which SQLite treats as distinct, so the index does not collide with history.
+- **Four nullable columns and one table**: `diary_entries.client_ref` and
+  `diary_entries.client_updated_at`, plus `client_updated_at` on `water_entries` and
+  `weight_entries` (the `stale` rule needs the phone's last write for a day to compare against); a
+  unique index on `(profile_id, client_ref)`; and `device_deleted_refs`, the tombstone table `days`
+  reports deletions from — migration `0009_device_sync.sql`. Existing rows keep `NULL`, which SQLite
+  treats as distinct, so the index does not collide with history.
 - **One shared schema module**: `packages/shared/src/schemas/device.ts`, so the phone's payloads and
   the server's validation are the same zod objects the router uses.
 - **Optional auth**: `LIGHTFARE_SYNC_TOKEN` unset keeps today's behaviour (no auth, private network
@@ -39,18 +42,18 @@ shape. A Lightfare push lands in the same diary the web UI renders, which is the
 - Fasts, meal skips, custom foods, recipes and Fat Secret cache rows (next batch; fasts need the
   one-running-fast rule decided for a device writer).
 - Multi-user, accounts, per-device tokens, revocation.
-- Push of plans *to* the phone (the phone only reads `state`).
+- Push of plans _to_ the phone (the phone only reads `state`).
 - Any server-initiated notification; there is no websocket in this contract.
 
 ## Impact
 
-| Surface | Change |
-| --- | --- |
-| `apps/api/src/db/migrations/0009_device_sync.sql` | one `ALTER TABLE` + one unique index |
-| `apps/api/src/features/device/{router,service}.ts` | new |
-| `packages/shared/src/schemas/device.ts` | new |
-| `apps/api/src/index.ts` | mount `device`; `LIGHTFARE_PROFILE` gates the router set |
-| Web UI, MCP, existing procedures | none |
+| Surface                                            | Change                                                       |
+| -------------------------------------------------- | ------------------------------------------------------------ |
+| `apps/api/src/db/migrations/0009_device_sync.sql`  | four nullable columns, one unique index, one tombstone table |
+| `apps/api/src/features/device/{router,service}.ts` | new                                                          |
+| `packages/shared/src/schemas/device.ts`            | new                                                          |
+| `apps/api/src/index.ts`                            | mount `device`; `LIGHTFARE_PROFILE` gates the router set     |
+| Web UI, MCP, existing procedures                   | none                                                         |
 
 ## Worked example (acceptance)
 

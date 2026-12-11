@@ -41,6 +41,18 @@ describe('domain migrations', () => {
     // the device_sync schema generation marker (0009)
     expect(db.$client.pragma('user_version', { simple: true })).toBe(9);
 
+    // every column the ordered push relies on, on the three tables it writes
+    const columns = (table: string): string[] =>
+      (
+        db.$client.prepare(`SELECT name FROM pragma_table_info('${table}')`).all() as Array<{
+          name: string;
+        }>
+      ).map((row) => row.name);
+    expect(columns('diary_entries')).toContain('client_ref');
+    expect(columns('diary_entries')).toContain('client_updated_at');
+    expect(columns('water_entries')).toContain('client_updated_at');
+    expect(columns('weight_entries')).toContain('client_updated_at');
+
     const names = tableNames(db);
     // P1 domain tables
     for (const t of ['foods', 'diary_entries', 'weight_entries', 'settings']) {
@@ -68,6 +80,8 @@ describe('domain migrations', () => {
     }
     // P18 band equipment: the user-authored equipment table
     expect(names).toContain('equipment');
+    // device sync (0009): the tombstone table `device.days` reads
+    expect(names).toContain('device_deleted_refs');
     // FTS5 virtual tables + sync triggers (raw SQL migration 0002)
     for (const t of ['food_fts', 'food_fts_trigram']) {
       expect(names).toContain(t);
@@ -381,6 +395,19 @@ describe('domain migrations', () => {
       }
 
       // the boot path of a real upgrade: same DB, the shipped folder
+      // (a water total and a weigh-in logged before the change: they keep their
+      // rows and gain a NULL phone time)
+      db.$client
+        .prepare(
+          `INSERT INTO water_entries (date, ml, created_at, updated_at) VALUES ('2026-12-10', 1750, ${ts}, ${ts})`,
+        )
+        .run();
+      db.$client
+        .prepare(
+          `INSERT INTO weight_entries (date, kg, created_at, updated_at) VALUES ('2026-12-10', 84.2, ${ts}, ${ts})`,
+        )
+        .run();
+
       migrateDb(db, MIGRATIONS);
       const after = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
         c: number;
@@ -401,6 +428,28 @@ describe('domain migrations', () => {
         client_ref: string | null;
       }>;
       expect(refs.every((row) => row.client_ref === null)).toBe(true);
+
+      // …and the phone's change time arrives on all three written tables, NULL
+      // for the rows that predate it — nothing is backfilled or invented
+      const columns = (table: string): string[] =>
+        (
+          db.$client.prepare(`SELECT name FROM pragma_table_info('${table}')`).all() as Array<{
+            name: string;
+          }>
+        ).map((row) => row.name);
+      for (const table of ['diary_entries', 'water_entries', 'weight_entries']) {
+        expect(columns(table), `${table} should gain client_updated_at`).toContain(
+          'client_updated_at',
+        );
+      }
+      const times = db.$client
+        .prepare(
+          `SELECT (SELECT COUNT(*) FROM diary_entries WHERE client_updated_at IS NULL) AS diary,
+                  (SELECT COUNT(*) FROM water_entries WHERE client_updated_at IS NULL) AS water,
+                  (SELECT COUNT(*) FROM weight_entries WHERE client_updated_at IS NULL) AS weight`,
+        )
+        .get() as { diary: number; water: number; weight: number };
+      expect(times).toEqual({ diary: 2, water: 1, weight: 1 });
 
       // the index is partial, so those NULL refs never collide…
       const index = db.$client
