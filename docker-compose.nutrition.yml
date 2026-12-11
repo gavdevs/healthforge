@@ -1,0 +1,39 @@
+# Self-hosting HealthForge as a phone-only nutrition server (P0 builds from source):
+#   docker compose -f docker-compose.nutrition.yml up -d
+#
+# Same container, same data dir, one difference: LIGHTFARE_PROFILE=nutrition.
+# The API then mounts only foods, diary, trackers, weight, plans, coverage and
+# device — no workouts, no progress, no recipes/equipment (the mealforge
+# bridge), no settings/data/weekly pages, and no /mcp endpoint. That is the
+# profile for a Lightfare phone syncing into the diary without the coach half;
+# see docs/device-sync.md.
+#
+# There is NO built-in auth: run this on a private network (Tailscale/VPN) or
+# behind a reverse proxy that handles authentication. Setting
+# LIGHTFARE_SYNC_TOKEN additionally requires `Authorization: Bearer <token>` on
+# the device.* procedures (and on nothing else).
+services:
+  healthforge:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: healthforge-nutrition
+    restart: unless-stopped
+    ports:
+      - "8091:3000"
+    environment:
+      - APP_URL=${APP_URL:-http://localhost:8091}
+      # Diary day boundaries are local days: the image ships no timezone, so
+      # without this the container runs UTC and an evening log lands on
+      # tomorrow's date.
+      - TZ=${TZ:-UTC}
+      - USDA_API_KEY=${USDA_API_KEY:-}
+      - OFF_COUNTRY=${OFF_COUNTRY:-us}
+      # The nutrition profile has no mealforge bridge; leave MEALFORGE_URL unset.
+      - MEALFORGE_URL=
+      # The whole point of this file.
+      - LIGHTFARE_PROFILE=nutrition
+      # Optional: require a bearer token on device.* (empty = private network only).
+      - LIGHTFARE_SYNC_TOKEN=${LIGHTFARE_SYNC_TOKEN:-}
+    volumes:
+      - ./data:/app/data

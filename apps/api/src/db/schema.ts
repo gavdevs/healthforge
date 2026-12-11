@@ -116,6 +116,9 @@ export const diaryEntries = sqliteTable(
     // name + per-100g values + micros captured at log time — later food-DB
     // edits never rewrite history (snapshot rule, spec §5)
     snapshot: text('snapshot', { mode: 'json' }).$type<EntrySnapshot>().notNull(),
+    // Lightfare sync (contract v1, migration 0009): the phone's opaque per-entry
+    // ref — max 64 chars. NULL for every row this server logged itself.
+    clientRef: text('client_ref'),
     // computed & stored at log time from the snapshot
     kcal: real('kcal').notNull(),
     proteinG: real('protein_g').notNull().default(0),
@@ -133,7 +136,15 @@ export const diaryEntries = sqliteTable(
       .notNull()
       .$defaultFn(() => new Date()),
   },
-  (t) => [index('diary_entries_date_idx').on(t.date)],
+  (t) => [
+    index('diary_entries_date_idx').on(t.date),
+    // one row per client ref per profile — the device push's retry-safety is
+    // enforced here, not by a read-then-write check (contract v1). Partial so
+    // the NULL refs of rows logged by this server never collide.
+    uniqueIndex('diary_entries_client_ref_unique')
+      .on(t.profileId, t.clientRef)
+      .where(sql`${t.clientRef} IS NOT NULL`),
+  ],
 );
 
 export const weightEntries = sqliteTable(

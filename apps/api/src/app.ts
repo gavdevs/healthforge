@@ -16,7 +16,7 @@ import { resolveStoredPath } from './features/progress/photoStore';
 import { ingestPhoto } from './features/progress/service';
 import { createMcpServer } from './mcp/server';
 import { errorHandler } from './middleware/errorHandler';
-import { appRouter, type Context } from './trpc';
+import { appRouter, type Context, nutritionRouter } from './trpc';
 
 export interface BuildAppOptions {
   /** injected in tests; defaults to the env-configured live clients */
@@ -31,6 +31,17 @@ export interface BuildAppOptions {
    * when the environment carries a URL.
    */
   mealforge?: MealforgeClient | null;
+  /**
+   * LIGHTFARE_PROFILE, injected so tests need not touch the environment.
+   * Defaults to the env value; empty/'full' serves everything, 'nutrition'
+   * serves the diary half only (docs/device-sync.md).
+   */
+  profile?: string;
+  /**
+   * LIGHTFARE_SYNC_TOKEN, injected for the same reason. null means "not
+   * configured" (the default), which leaves device.* unauthenticated.
+   */
+  syncToken?: string | null;
 }
 
 /** Content types the media route serves — stored files are re-encoded JPEGs,
@@ -46,30 +57,49 @@ export function defaultPhotosDir(): string {
   return process.env.PHOTOS_DIR ?? './data/photos';
 }
 
+/** `LIGHTFARE_PROFILE=nutrition` — the diary half only (docs/device-sync.md). */
+function isNutritionProfile(profile: string): boolean {
+  return profile.trim().toLowerCase() === 'nutrition';
+}
+
 export function buildApp(db: Db, opts: BuildAppOptions = {}): Hono {
   const app = new Hono();
   const foodApi = opts.foodApi ?? createFoodApi();
   const packs = opts.packs === undefined ? loadBundledPacks() : opts.packs;
   const photosDir = opts.photosDir ?? defaultPhotosDir();
+  const profile = (opts.profile ?? process.env.LIGHTFARE_PROFILE ?? '').trim();
+  const nutritionOnly = isNutritionProfile(profile);
+  if (profile !== '' && !nutritionOnly && profile.toLowerCase() !== 'full') {
+    console.warn(
+      `[healthforge] unknown LIGHTFARE_PROFILE "${profile}" — serving the full surface (known: full, nutrition)`,
+    );
+  }
   // FR-11's config gate: MEALFORGE_URL set → the bridge exists (tools, routes,
-  // web); unset → null and the whole bridge is hidden
-  const mealforge = opts.mealforge !== undefined ? opts.mealforge : defaultMealforgeClient();
+  // web); unset → null and the whole bridge is hidden. The nutrition profile
+  // has no bridge at all — neither its procedures nor its `/mcp` tools.
+  const mealforge =
+    opts.mealforge !== undefined ? opts.mealforge : nutritionOnly ? null : defaultMealforgeClient();
+  const syncToken =
+    opts.syncToken !== undefined ? opts.syncToken : (process.env.LIGHTFARE_SYNC_TOKEN ?? null);
 
   app.onError(errorHandler);
 
   // MCP endpoint (streamable http, stateless): a fresh server + transport per
-  // request so concurrent client calls can't interleave.
-  app.all('/mcp', async (c) => {
-    const transport = new StreamableHTTPTransport();
-    await createMcpServer(db, foodApi, { mealforge, packs }).connect(transport);
-    return transport.handleRequest(c);
-  });
+  // request so concurrent client calls can't interleave. Not mounted under the
+  // nutrition profile — that self-hoster asked for the diary, not the coach.
+  if (!nutritionOnly) {
+    app.all('/mcp', async (c) => {
+      const transport = new StreamableHTTPTransport();
+      await createMcpServer(db, foodApi, { mealforge, packs }).connect(transport);
+      return transport.handleRequest(c);
+    });
+  }
 
   // Mount tRPC
   app.use(
     '/trpc/*',
     trpcServer({
-      router: appRouter,
+      router: nutritionOnly ? nutritionRouter : appRouter,
       createContext: async ({ req }): Promise<Context> => ({
         req,
         db,
@@ -77,6 +107,7 @@ export function buildApp(db: Db, opts: BuildAppOptions = {}): Hono {
         packs,
         photosDir,
         mealforge,
+        syncToken,
       }),
     }),
   );

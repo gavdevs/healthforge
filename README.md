@@ -98,6 +98,11 @@ generated on the server, never exposed over MCP), so the backup story stays "cop
 > household on a private network — put it on your Tailscale/VPN, or behind a reverse proxy that
 > does auth. Progress photos make the private-network stance more important, not less.
 
+**Phone client (Lightfare):** this server is the reference half of Lightfare's sync protocol — the
+`device.*` procedures, the optional `LIGHTFARE_SYNC_TOKEN`, and the `LIGHTFARE_PROFILE=nutrition`
+diary-only profile are documented in [`docs/device-sync.md`](docs/device-sync.md) (the normative
+contract lives in the Lightfare repo, `docs/sync-protocol.md`).
+
 ### Configuration
 
 Set `TZ` (e.g. `TZ=America/Denver`) — the image ships no timezone, so without it the container

@@ -28,6 +28,13 @@ services:
       - USDA_API_KEY=${USDA_API_KEY:-}
       - OFF_COUNTRY=${OFF_COUNTRY:-us}
       - MEALFORGE_URL=${MEALFORGE_URL:-}
+      # Lightfare device sync (docs/device-sync.md). Leave the token empty on a
+      # private network — that keeps `device.*` as open as the rest of the
+      # server; set it to require `Authorization: Bearer <token>` there.
+      - LIGHTFARE_SYNC_TOKEN=${LIGHTFARE_SYNC_TOKEN:-}
+      # 'full' (default) or 'nutrition' — the latter mounts only the diary half
+      # (foods/diary/trackers/weight/plans/coverage/device, no MCP).
+      - LIGHTFARE_PROFILE=${LIGHTFARE_PROFILE:-full}
     volumes:
       # ./data carries the DB, photos/, and (P14) packs/ — the verified offline
       # artifacts land in ./data/packs via scripts/update-packs.ts on the host.

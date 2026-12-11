@@ -36,10 +36,10 @@ describe('domain migrations', () => {
     const applied = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
       c: number;
     };
-    expect(applied.c).toBe(9);
+    expect(applied.c).toBe(10);
 
-    // the P18 schema generation marker
-    expect(db.$client.pragma('user_version', { simple: true })).toBe(8);
+    // the device_sync schema generation marker (0009)
+    expect(db.$client.pragma('user_version', { simple: true })).toBe(9);
 
     const names = tableNames(db);
     // P1 domain tables
@@ -291,10 +291,12 @@ describe('domain migrations', () => {
       const journal = JSON.parse(
         readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8'),
       ) as { entries: Array<{ tag: string }> };
-      journal.entries = journal.entries.filter((e) => e.tag !== '0008_band_equipment');
+      journal.entries = journal.entries.filter(
+        (e) => e.tag !== '0008_band_equipment' && e.tag !== '0009_device_sync',
+      );
       writeFileSync(join(oldDir, 'meta', '_journal.json'), JSON.stringify(journal, null, 2));
       for (const f of readdirSync(MIGRATIONS)) {
-        if (f.endsWith('.sql') && f !== '0008_band_equipment.sql') {
+        if (f.endsWith('.sql') && f !== '0008_band_equipment.sql' && f !== '0009_device_sync.sql') {
           copyFileSync(join(MIGRATIONS, f), join(oldDir, f));
         }
       }
@@ -313,9 +315,108 @@ describe('domain migrations', () => {
       const after = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
         c: number;
       };
-      expect(after.c).toBe(9);
+      expect(after.c).toBe(10);
       expect(tableNames(db)).toContain('equipment');
-      expect(db.$client.pragma('user_version', { simple: true })).toBe(8);
+      expect(db.$client.pragma('user_version', { simple: true })).toBe(9);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('applies 0009 on upgrade: a database last migrated at 0008 keeps its rows and gains client_ref', () => {
+    // the device-sync column arrives on a populated database in the field, so
+    // build that state for real: a folder with 0000–0008 + its own journal,
+    // migrated onto a file DB, seeded with history, then re-migrated with the
+    // shipped folder — exactly the boot path of an existing install.
+    const tmp = mkdtempSync(join(tmpdir(), 'healthforge-upg-device-'));
+    try {
+      const oldDir = join(tmp, 'old');
+      mkdirSync(join(oldDir, 'meta'), { recursive: true });
+      const journal = JSON.parse(
+        readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8'),
+      ) as { entries: Array<{ tag: string }> };
+      journal.entries = journal.entries.filter((e) => e.tag !== '0009_device_sync');
+      writeFileSync(join(oldDir, 'meta', '_journal.json'), JSON.stringify(journal, null, 2));
+      for (const f of readdirSync(MIGRATIONS)) {
+        if (f.endsWith('.sql') && f !== '0009_device_sync.sql') {
+          copyFileSync(join(MIGRATIONS, f), join(oldDir, f));
+        }
+      }
+
+      const dbPath = join(tmp, 'upgrade-device.db');
+      const db = createDb(dbPath);
+      migrateDb(db, oldDir);
+      const before = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
+        c: number;
+      };
+      expect(before.c).toBe(9); // 0000–0008 applied, pre-device state
+      expect(
+        (
+          db.$client
+            .prepare(
+              "SELECT COUNT(*) AS c FROM pragma_table_info('diary_entries') WHERE name = 'client_ref'",
+            )
+            .get() as { c: number }
+        ).c,
+      ).toBe(0);
+
+      // two rows logged by this server before the change: both keep NULL refs
+      const ts = 'unixepoch() * 1000';
+      for (const name of ['Rolled oats', 'Greek yogurt']) {
+        db.$client
+          .prepare(
+            `INSERT INTO diary_entries (date, meal_type, quantity_kind, grams, snapshot, kcal, created_at, updated_at)
+             VALUES ('2026-12-10', 'breakfast', 'grams', 60, ?, 233, ${ts}, ${ts})`,
+          )
+          .run(
+            JSON.stringify({
+              name,
+              brand: null,
+              provenance: 'user',
+              nutrientCount: 0,
+              per100g: null,
+              micros: {},
+            }),
+          );
+      }
+
+      // the boot path of a real upgrade: same DB, the shipped folder
+      migrateDb(db, MIGRATIONS);
+      const after = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
+        c: number;
+      };
+      expect(after.c).toBe(10);
+      expect(db.$client.pragma('user_version', { simple: true })).toBe(9);
+
+      // the history is intact and every pre-0009 row reads NULL
+      const kept = db.$client
+        .prepare('SELECT snapshot FROM diary_entries ORDER BY id')
+        .all() as Array<{ snapshot: string }>;
+      expect(kept).toHaveLength(2);
+      expect(kept.map((row) => (JSON.parse(row.snapshot) as { name: string }).name)).toEqual([
+        'Rolled oats',
+        'Greek yogurt',
+      ]);
+      const refs = db.$client.prepare('SELECT client_ref FROM diary_entries').all() as Array<{
+        client_ref: string | null;
+      }>;
+      expect(refs.every((row) => row.client_ref === null)).toBe(true);
+
+      // the index is partial, so those NULL refs never collide…
+      const index = db.$client
+        .prepare(
+          "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'diary_entries_client_ref_unique'",
+        )
+        .get() as { sql: string } | undefined;
+      expect(index?.sql).toMatch(/WHERE [`"]?client_ref[`"]? IS NOT NULL/);
+
+      // …and a repeated (profile, client_ref) is refused by the database
+      const insert = db.$client.prepare(
+        `INSERT INTO diary_entries (date, meal_type, quantity_kind, grams, snapshot, kcal, client_ref, created_at, updated_at)
+         VALUES ('2026-12-11', 'lunch', 'grams', 50, '{}', 100, ?, ${ts}, ${ts})`,
+      );
+      insert.run('9f2c-ref');
+      expect(() => insert.run('9f2c-ref')).toThrow(/UNIQUE/);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

@@ -38,18 +38,18 @@ shape. A Lightfare push lands in the same diary the web UI renders, which is the
 - Fasts, meal skips, custom foods, recipes and Fat Secret cache rows (next batch; fasts need the
   one-running-fast rule decided for a device writer).
 - Multi-user, accounts, per-device tokens, revocation.
-- Push of plans *to* the phone (the phone only reads `state`).
+- Push of plans _to_ the phone (the phone only reads `state`).
 - Any server-initiated notification; there is no websocket in this contract.
 
 ## Impact
 
-| Surface | Change |
-| --- | --- |
-| `apps/api/src/db/migrations/0009_device_sync.sql` | one `ALTER TABLE` + one unique index |
-| `apps/api/src/features/device/{router,service}.ts` | new |
-| `packages/shared/src/schemas/device.ts` | new |
-| `apps/api/src/index.ts` | mount `device`; `LIGHTFARE_PROFILE` gates the router set |
-| Web UI, MCP, existing procedures | none |
+| Surface                                            | Change                                                   |
+| -------------------------------------------------- | -------------------------------------------------------- |
+| `apps/api/src/db/migrations/0009_device_sync.sql`  | one `ALTER TABLE` + one unique index                     |
+| `apps/api/src/features/device/{router,service}.ts` | new                                                      |
+| `packages/shared/src/schemas/device.ts`            | new                                                      |
+| `apps/api/src/index.ts`                            | mount `device`; `LIGHTFARE_PROFILE` gates the router set |
+| Web UI, MCP, existing procedures                   | none                                                     |
 
 ## Worked example (acceptance)
 

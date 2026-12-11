@@ -4,6 +4,7 @@
 
 import { coverageRouter } from './features/coverage/router';
 import { dataRouter } from './features/data/router';
+import { deviceRouter } from './features/device/router';
 import { diaryRouter } from './features/diary/router';
 import { equipmentRouter } from './features/equipment/router';
 import { foodsRouter } from './features/foods/router';
@@ -22,11 +23,13 @@ import { publicProcedure, router } from './trpcInit';
 export type { Context } from './trpcInit';
 export { publicProcedure, router } from './trpcInit';
 
+// Liveness for the Docker HEALTHCHECK and uptime checks.
+const health = publicProcedure.query((): { status: string } => {
+  return { status: 'ok' };
+});
+
 export const appRouter = router({
-  // Liveness for the Docker HEALTHCHECK and uptime checks.
-  health: publicProcedure.query((): { status: string } => {
-    return { status: 'ok' };
-  }),
+  health,
   foods: foodsRouter,
   diary: diaryRouter,
   weight: weightRouter,
@@ -40,7 +43,31 @@ export const appRouter = router({
   data: dataRouter,
   trackers: trackersRouter,
   weekly: weeklyRouter,
+  // Lightfare device sync — the only additive HTTP surface (contract v1)
+  device: deviceRouter,
   // forge:feature-routers — the feature generator registers feature routers above this line
 });
 
+/**
+ * `LIGHTFARE_PROFILE=nutrition` (docs/device-sync.md): a self-hoster who wants
+ * the diary half only — a phone pushing entries against foods, the diary, the
+ * trackers, weight, plans and coverage, and nothing else. Workouts, progress,
+ * recipes/equipment (the mealforge bridge), settings, data, weekly and the MCP
+ * endpoint are not mounted at all, so a call to one is a tRPC "no procedure"
+ * error rather than a hidden surface.
+ *
+ * `health` stays: it is the container's liveness probe, not a data surface.
+ */
+export const nutritionRouter = router({
+  health,
+  foods: foodsRouter,
+  diary: diaryRouter,
+  trackers: trackersRouter,
+  weight: weightRouter,
+  plans: plansRouter,
+  coverage: coverageRouter,
+  device: deviceRouter,
+});
+
 export type AppRouter = typeof appRouter;
+export type NutritionRouter = typeof nutritionRouter;

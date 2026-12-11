@@ -22,6 +22,12 @@ export type Context = {
    * hides the bridge entirely (FR-11). Injectable like foodApi.
    */
   mealforge: MealforgeClient | null;
+  /**
+   * LIGHTFARE_SYNC_TOKEN, or null when unset. Read by the device router only:
+   * unset keeps the device surface as open as the rest of the server; set makes
+   * every device.* call carry a bearer token (contract §Optional auth).
+   */
+  syncToken: string | null;
 };
 
 const t = initTRPC.context<Context>().create();
