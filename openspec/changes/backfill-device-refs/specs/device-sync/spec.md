@@ -20,6 +20,25 @@ restarts and database copies all produce the same string.
 - **THEN** the row keeps the same reference
 - **AND** no duplicate reference exists for the profile
 
+### Requirement: A row written on the server is addressable as it is written
+
+Every server-side diary write — `logFood`, `logQuickAdd`, the copy-meal and copy-day paths, and every
+MCP tool that reaches them — SHALL assign the row its `hf:<id>:<created_at>` reference in the same
+transaction as the insert, so a row logged on the web or by Coach is pullable on the phone's next sync
+without waiting for a migration.
+
+#### Scenario: logging on the web today
+
+- **WHEN** a food is logged in the web UI and `device.days` is read for that date
+- **THEN** the row is returned with an `hf:` reference
+- **AND** the phone's ordinary seven-day pull reconciles it with no extra step
+
+#### Scenario: Coach logs over MCP
+
+- **WHEN** an MCP tool logs a food
+- **THEN** the stored row carries a reference
+- **AND** it is indistinguishable to `device.days` from a web-logged row
+
 ### Requirement: A backfilled row can be updated by the phone
 
 A push whose `clientRef` matches a backfilled row SHALL update that row under the same ordering rule
