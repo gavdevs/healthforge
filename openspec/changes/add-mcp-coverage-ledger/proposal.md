@@ -1,7 +1,7 @@
 # add-mcp-coverage-ledger
 
-Status: draft — owner directive 2026-12-11, verbatim: *"anything he can do in the app, agents must be
-able to do via MCP — and more"*. Measured: **86 tRPC procedures** across 15 routers versus **21 MCP
+Status: draft — owner directive 2026-12-11, verbatim: _"anything he can do in the app, agents must be
+able to do via MCP — and more"_. Measured: **86 tRPC procedures** across 15 routers versus **21 MCP
 tools**; the tools are hand-curated, so every new route silently drifts out of reach of the agent.
 
 ## Why
@@ -13,7 +13,7 @@ against the subset shrinking: `settings.setUnitsDisplay`, `trackers.waterDelete`
 reachable from the web and from nothing else. Nothing in CI notices.
 
 The fix is not "mirror 86 routes as 86 tools" — that is an unusable, context-blowing surface with
-ambiguous names. It is: name a tool per user intent, and make coverage a *tested property* rather than
+ambiguous names. It is: name a tool per user intent, and make coverage a _tested property_ rather than
 a curator's memory. Every procedure is either wrapped by a named tool or listed as deliberately
 unexposed with a reason, and the same table generates the write contract, the `initialize` guidance
 and the docs, so the three cannot drift.

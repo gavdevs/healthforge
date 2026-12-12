@@ -1,15 +1,15 @@
 # add-diary-entry-editing
 
 Status: draft — owner directive 2026-12-11. Verified on main (`a9acc94`): `updateEntry` refuses a
-quick entry outright — *"quick entries carry totals directly — delete and re-add instead of editing a
-quantity"* — and `UpdateEntrySchema` offers only `mealType` and `quantity`. Correcting a half cup of
+quick entry outright — _"quick entries carry totals directly — delete and re-add instead of editing a
+quantity"_ — and `UpdateEntrySchema` offers only `mealType` and `quantity`. Correcting a half cup of
 spicy mayo to a quarter cup therefore costs a delete plus a log, with a double-log window in between.
 
 ## Why
 
 A diary is a record of what was eaten, and the owner gets it slightly wrong before he gets it right.
 Today the only correction path for a quick entry destroys and recreates it, and no MCP tool touches
-the diary at all: the 21 live tools can *write* an entry (`log_food`) and cannot read, correct or
+the diary at all: the 21 live tools can _write_ an entry (`log_food`) and cannot read, correct or
 delete one. Coach is left judging its own work from the write response, which is not evidence of what
 the day now contains.
 

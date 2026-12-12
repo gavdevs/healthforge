@@ -1,7 +1,7 @@
 # add-mcp-food-library-write
 
-Status: draft — owner directive 2026-12-11: *"anything he can do in the app, agents must be able to do
-via MCP — and more"*, plus the concrete failure: a small-chain restaurant meal exists in none of the
+Status: draft — owner directive 2026-12-11: _"anything he can do in the app, agents must be able to do
+via MCP — and more"_, plus the concrete failure: a small-chain restaurant meal exists in none of the
 three live databases, so seven dinner rows went in as quick entries with `foodId: null`.
 
 ## Why
@@ -10,7 +10,7 @@ Measured against main (`a9acc94`) and the live endpoint on 2026-12-11: `foods.*`
 carries `createCustom`, `updateCustom`, `get`, `recents`, `favorites`, `setFavorite`, `portions`,
 `searchLocal` and `lookupBarcode` — `foods.recents` answers 200 with real rows. None of the write
 half is on the MCP surface: the 21 live tools offer `search_foods`, `get_food` and `lookup_barcode`
-only. So the agent can *find* a food and never *create* one, which is why a Pūlehu chicken plate can
+only. So the agent can _find_ a food and never _create_ one, which is why a Pūlehu chicken plate can
 only enter the diary as an anonymous quick add.
 
 The gap is not "build a foods API". It is: expose the existing one, and give a custom food the three

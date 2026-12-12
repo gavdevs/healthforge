@@ -13,8 +13,7 @@ rebase and re-count — the ledger test is the source of truth, never a hardcode
       `{ procedure, kind: 'tool' | 'unexposed' | 'device-only', tool?, reason? }`. Include the
       `nutritionRouter` profile note: a procedure missing from the nutrition profile is still
       classified, and the row says so.
-- [ ] 1.2 Test: enumerate `appRouter` (`_def.procedures` keys are acceptable — assert the count is
-      > 80 so a broken enumeration fails loudly), assert every procedure has exactly one row, every
+- [ ] 1.2 Test: enumerate `appRouter` (`_def.procedures` keys are acceptable — assert the count is > 80 so a broken enumeration fails loudly), assert every procedure has exactly one row, every
       row names a live procedure, every `tool` row names a registered tool, and every `unexposed` row
       carries a non-empty reason.
 - [ ] 1.3 Print the coverage summary (wrapped / unexposed / total) in the test output.
