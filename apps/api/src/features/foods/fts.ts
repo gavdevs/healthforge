@@ -34,6 +34,7 @@ export interface FoodRow {
   sodium_mg: number | null;
   micros: Record<string, { name: string; unit: string; value: number }>;
   portions: Array<{ name: string; grams: number }>;
+  source_url: string | null;
   verified: number;
   search_text: string;
   is_favorite: number;
@@ -46,7 +47,7 @@ const TIER_SQL = "CASE f.provenance WHEN 'lab' THEN 0 WHEN 'label' THEN 1 ELSE 2
 export const FOOD_COLUMNS =
   'f.id, f.profile_id, f.source, f.source_ref, f.barcode, f.name, f.brand, f.provenance, ' +
   'f.nutrient_count, f.kcal, f.protein_g, f.carbs_g, f.fat_g, f.fiber_g, f.sugar_g, f.sodium_mg, ' +
-  'f.micros, f.portions, f.verified, f.search_text, f.is_favorite, f.use_count, f.last_used_at';
+  'f.micros, f.portions, f.source_url, f.verified, f.search_text, f.is_favorite, f.use_count, f.last_used_at';
 
 export const BARCODE_RE = /^\d{8,14}$/;
 
