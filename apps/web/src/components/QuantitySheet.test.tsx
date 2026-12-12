@@ -48,6 +48,7 @@ const porkChop: FoodCard = {
   ],
   isFavorite: false,
   verified: false,
+  sourceUrl: null,
 };
 
 function renderSheet(): void {

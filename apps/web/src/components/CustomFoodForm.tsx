@@ -2,7 +2,13 @@ import type { FoodCard, Portion } from '@healthforge/shared/schemas';
 import { useState } from 'react';
 
 import { trpc } from '../lib/trpc';
-import { type NumState, numStateFromEditing, parseNum } from './customFoodFormState';
+import {
+  citationFromSourceUrl,
+  type NumState,
+  numStateFromEditing,
+  parseNum,
+  sourceUrlFromEditing,
+} from './customFoodFormState';
 
 // Custom foods (FR-3): label-entry foods with named portions — save a
 // restaurant meal once, log it forever. Also used for editing existing
@@ -56,6 +62,7 @@ export function CustomFoodForm({
 
   const [name, setName] = useState(editing?.name ?? '');
   const [brand, setBrand] = useState(editing?.brand ?? '');
+  const [sourceUrl, setSourceUrl] = useState(sourceUrlFromEditing(editing));
   // every numeric field initializes from the food being edited — the
   // saved edit must preserve fiber/sugar/sodium, not null them
   const [per100, setPer100] = useState<NumState>(numStateFromEditing(editing));
@@ -72,6 +79,7 @@ export function CustomFoodForm({
   const payload = () => ({
     name: name.trim(),
     brand: brand.trim() === '' ? undefined : brand.trim(),
+    ...citationFromSourceUrl(sourceUrl),
     per100g: {
       kcal: parseNum(per100.kcal),
       proteinG: parseNum(per100.proteinG),
@@ -135,6 +143,14 @@ export function CustomFoodForm({
         onChange={(e) => setBrand(e.target.value)}
         placeholder="Brand (optional)"
         maxLength={120}
+        className="w-full rounded-ui border border-line bg-card px-3 py-2.5 text-sm focus:border-pulse focus:outline-none"
+      />
+      <input
+        type="url"
+        value={sourceUrl}
+        onChange={(e) => setSourceUrl(e.target.value)}
+        placeholder="Source URL (the vendor's nutrition page, optional)"
+        maxLength={500}
         className="w-full rounded-ui border border-line bg-card px-3 py-2.5 text-sm focus:border-pulse focus:outline-none"
       />
 

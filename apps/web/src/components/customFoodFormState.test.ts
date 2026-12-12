@@ -1,7 +1,12 @@
 import type { FoodCard } from '@healthforge/shared/schemas';
 import { describe, expect, it } from 'vitest';
 
-import { numStateFromEditing, parseNum } from './customFoodFormState';
+import {
+  citationFromSourceUrl,
+  numStateFromEditing,
+  parseNum,
+  sourceUrlFromEditing,
+} from './customFoodFormState';
 
 // Review round 1 regression: the edit path hardcoded fiber/sugar/sodium to
 // '' so a save nulled those columns. The initial state must carry every
@@ -28,6 +33,7 @@ const customFood: FoodCard = {
   portions: [{ name: '1 bowl', grams: 400 }],
   isFavorite: false,
   verified: false,
+  sourceUrl: null,
 };
 
 describe('numStateFromEditing', () => {
@@ -78,6 +84,29 @@ describe('numStateFromEditing', () => {
     // sparse values the user leaves untouched become null on save, as
     // before — parseNum('') is undefined, which the schema nullishes
     expect(parseNum(sparse.fiberG)).toBeUndefined();
+  });
+});
+
+describe('source citation form state', () => {
+  it('prefills the stored URL when editing and stays empty when creating', () => {
+    expect(sourceUrlFromEditing(undefined)).toBe('');
+    expect(sourceUrlFromEditing(customFood)).toBe('');
+    expect(
+      sourceUrlFromEditing({
+        ...customFood,
+        provenance: 'label',
+        sourceUrl: 'https://mobettahs.example/nutrition',
+      }),
+    ).toBe('https://mobettahs.example/nutrition');
+  });
+
+  it('a non-empty URL saves the citation and label tier; empty saves neither', () => {
+    expect(citationFromSourceUrl('')).toEqual({});
+    expect(citationFromSourceUrl('   ')).toEqual({});
+    expect(citationFromSourceUrl(' https://mobettahs.example/nutrition ')).toEqual({
+      sourceUrl: 'https://mobettahs.example/nutrition',
+      provenance: 'label',
+    });
   });
 });
 

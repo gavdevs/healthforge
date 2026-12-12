@@ -7,7 +7,7 @@ import {
 import { useLayoutEffect, useRef } from 'react';
 import { trpc } from '../lib/trpc';
 import { EntryEditor } from './EntryEditor';
-import { ProvenanceBadge } from './ProvenanceBadge';
+import { CitationLink, ProvenanceBadge } from './ProvenanceBadge';
 
 const amountFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
 const tinyAmountFormat = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 3 });
@@ -262,6 +262,7 @@ export function LoggedFoodDialog({
                   nutrientCount={entry.nutrientCount}
                 />
               )}
+              {entry.quantityKind !== 'quick' && <CitationLink sourceUrl={entry.sourceUrl} />}
               <p className="text-sm">
                 {entry.source
                   ? sourceLabels[entry.source.provider]

@@ -10,7 +10,7 @@ import { useState } from 'react';
 
 import { trpc } from '../lib/trpc';
 import { useUnitsDisplay } from '../lib/units';
-import { ProvenanceBadge } from './ProvenanceBadge';
+import { CitationLink, ProvenanceBadge } from './ProvenanceBadge';
 
 function kcalOf(per100g: Per100gValuesInput): string {
   return per100g.kcal != null ? `${Math.round(per100g.kcal)} kcal/100g` : 'kcal n/a';
@@ -144,6 +144,7 @@ export function CachedFoodRow({
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{food.name}</p>
             <p className="truncate text-xs text-ink-soft">{subtitleOf(food) || 'in your foods'}</p>
+            {food.sourceUrl && <CitationLink sourceUrl={food.sourceUrl} />}
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1">
             <ProvenanceBadge provenance={food.provenance} nutrientCount={food.nutrientCount} />

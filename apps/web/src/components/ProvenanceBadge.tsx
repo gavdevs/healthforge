@@ -26,6 +26,35 @@ const STYLES: Record<FoodProvenance, { label: string; className: string }> = {
   },
 };
 
+/**
+ * The citation a custom food stored, rendered as a real link where the detail
+ * already badges provenance. Link text names the host (or "source" when the
+ * stored URL is not parseable); nothing renders when there is no citation.
+ */
+export function CitationLink({
+  sourceUrl,
+}: {
+  sourceUrl: string | null | undefined;
+}): React.ReactElement | null {
+  if (!sourceUrl) return null;
+  let label = 'source';
+  try {
+    label = new URL(sourceUrl).host;
+  } catch {
+    // a stored URL that no longer parses still links to what was saved
+  }
+  return (
+    <a
+      href={sourceUrl}
+      target="_blank"
+      rel="noreferrer"
+      className="text-xs text-pulse-deep underline underline-offset-2"
+    >
+      {label}
+    </a>
+  );
+}
+
 export function ProvenanceBadge({
   provenance,
   nutrientCount,

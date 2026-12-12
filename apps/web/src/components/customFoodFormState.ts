@@ -39,3 +39,21 @@ export function parseNum(v: string): number | undefined {
   const n = Number(v);
   return v.trim() !== '' && Number.isFinite(n) && n >= 0 ? n : undefined;
 }
+
+/** The source-URL field's initial text: the stored citation when editing. */
+export function sourceUrlFromEditing(editing: FoodCard | undefined): string {
+  return editing?.sourceUrl ?? '';
+}
+
+/**
+ * Form text → the citation fields a save sends. A non-empty URL sends the URL
+ * and `label` provenance (a cited vendor panel is label-tier data); empty sends
+ * neither, so an uncited food stays today's `user` row.
+ */
+export function citationFromSourceUrl(url: string): {
+  sourceUrl?: string;
+  provenance?: 'label';
+} {
+  const trimmed = url.trim();
+  return trimmed === '' ? {} : { sourceUrl: trimmed, provenance: 'label' };
+}
