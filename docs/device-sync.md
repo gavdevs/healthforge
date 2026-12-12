@@ -144,8 +144,9 @@ At most **31 days** (a longer or reversed range is a 400). Answers every day in 
 ```
 
 - `updatedAt` is the `clientUpdatedAt` the phone last sent for that row — the same ordering the phone
-  uses to decide whether the server's copy is newer. A row backfilled by migration `0010` never carried
-  a phone time, so it falls back to this server's `updated_at`.
+  uses to decide whether the server's copy is newer. A row this server wrote (backfilled by `0010`, or
+  logged since with its ref at insert time) never carried a phone time, so it falls back to this
+  server's `updated_at`.
 - `deleted` is the refs deleted since: by the phone, or on the web/MCP. A diary row a phone pushed
   leaves a tombstone when it is deleted here, so a phone that still shows it is told to drop it. A ref
   this server never held leaves no tombstone.
@@ -155,9 +156,13 @@ At most **31 days** (a longer or reversed range is a 400). Answers every day in 
 - A backfilled quick add comes back as `quantityKind: "quick"` with `grams: null` and its macro totals:
   a quick add stores no grams, so there is no quantity to divide. The phone cannot _push_ `quick`; an
   adopted quick row is edited into grams or a portion, which is the first moment a quantity exists.
-- Entries whose `client_ref` is still **NULL** — logged in the web UI or by MCP _after_ `0010` ran —
-  are **omitted**. The phone cannot merge a row it cannot key, and inventing a ref at read time would
-  turn every pull into a duplicate.
+- **Everything logged since is keyed at insert time**, so it is pullable on the next sync instead of
+  waiting for a migration: `logFood`, `logQuickAdd`, the copy-meal and copy-day paths, and MCP's
+  `log_food` (which calls the same services) write `client_ref = 'hf:<id>:<created_at>'` in the same
+  transaction as the insert.
+- Entries whose `client_ref` is still **NULL** are **omitted**. That is now a row that did not arrive
+  through one of those paths; the phone cannot merge a row it cannot key, and inventing a ref at read
+  time would turn every pull into a duplicate.
 - `waterMl` / `weightKg` are `null` when the server holds nothing for that day (not reported), never a
   zero standing in for "unknown". `waterMl` is the day's summed total, so glasses logged on the web are
   included.
@@ -241,6 +246,9 @@ database copies and a second run of the statement all produce it, and a ref the 
 never rewritten (`WHERE client_ref IS NULL`). `PRAGMA user_version` becomes `10`, and `handshake` lists
 `"history"`.
 
-What the backfill does _not_ do: give rows logged by the web or MCP **after** it ran a ref. Those stay
-`NULL` and stay invisible to `device.days` — a follow-up (a ref at insert time for web/MCP rows) is a
-separate change.
+The backfill is a one-time repair, not the mechanism: `logFood`, `logQuickAdd`, `copyMeal`, `copyDay`
+and MCP's `log_food` stamp the same `hf:<id>:<created_at>` in the transaction that inserts the row
+(`apps/api/src/db/refs.ts` is the single definition — `refFor()` for the writers, `CLIENT_REF_SQL` for
+the migration, with a test asserting the file holds that expression and that SQLite computes it to
+`refFor()`'s output). So a row logged a minute ago is pullable, and a database that skips `0010`
+entirely still ends up in the same shape for everything written after this change.

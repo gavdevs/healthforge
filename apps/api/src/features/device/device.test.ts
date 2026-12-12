@@ -21,8 +21,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../../app';
 import { createDb, type Db, migrateDb } from '../../db/client';
-import { logFood, logQuickAdd } from '../diary/service';
 import { createFoodApi } from '../foodapi';
+import { createCustomFood } from '../foods/service';
 import { pushNutritionPlan } from '../plans/service';
 import { setWaterConfig } from '../settings/service';
 import { pushBatch } from './service';
@@ -563,16 +563,20 @@ describe('Lightfare device sync (contract v1 rev 2)', () => {
 
   // ---- days: the reconcile read ----
 
-  it('returns ref-keyed entries with their change time and omits a row logged here since the backfill', async () => {
+  it('returns ref-keyed entries with their change time, and keys a row this server logs now', async () => {
     await push({ entries: [upsert({ clientUpdatedAt: T1 })] });
-    // an entry this server logged itself *after* 0010 ran: still no ref, so the
-    // phone cannot key it (the backfill only covers rows that predate it)
-    await mutate<{ id: number }>('diary.logQuickAdd', {
+    // a row this server logs *now* is ref-at-write (tasks.md §1b): the phone
+    // pulls it on the ordinary sync instead of waiting for a migration
+    const logged = await mutate<{ id: number }>('diary.logQuickAdd', {
       date: TODAY,
       mealType: 'lunch',
       name: 'Leftover pizza',
       kcal: 640,
     });
+    const stored = db.$client
+      .prepare('SELECT client_ref, created_at FROM diary_entries WHERE id = ?')
+      .get(logged.id) as { client_ref: string; created_at: number };
+    expect(stored.client_ref).toBe(`hf:${logged.id}:${stored.created_at}`);
 
     const read = await days({ from: YESTERDAY, to: TODAY });
     expect(read.serverDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -585,10 +589,12 @@ describe('Lightfare device sync (contract v1 rev 2)', () => {
       waterMl: null,
       weightKg: null,
     });
-    expect(read.days[1]?.entries).toHaveLength(1);
-    expect(read.days[1]?.entries[0]?.clientRef).toBe('ref-oats');
-    expect(read.days[1]?.entries[0]?.updatedAt).toBe(T1);
-    expect(read.days[1]?.entries[0]?.mealType).toBe('breakfast');
+    expect(read.days[1]?.entries.map((entry) => entry.clientRef).sort()).toEqual(
+      ['ref-oats', stored.client_ref].sort(),
+    );
+    const pushed = read.days[1]?.entries.find((entry) => entry.clientRef === 'ref-oats');
+    expect(pushed?.updatedAt).toBe(T1);
+    expect(pushed?.mealType).toBe('breakfast');
   });
 
   it('writes nothing, and two reads of the same window are identical', async () => {
@@ -661,6 +667,79 @@ describe('Lightfare device sync (contract v1 rev 2)', () => {
     // exactly 31 days is inside the contract
     const widest = await days({ from: '2026-11-11', to: TODAY });
     expect(widest.days).toHaveLength(31);
+  });
+
+  // ---- ref at write (tasks.md §1b) ----
+  //
+  // A backfill alone fixes yesterday and leaves today invisible. Every write
+  // path this server owns must key its row in the same transaction as the
+  // insert, so the phone's ordinary pull sees what was logged a minute ago.
+
+  it('keys logFood, logQuickAdd, copyMeal and copyDay rows as they are written', async () => {
+    const food = await createCustomFood(db, {
+      name: 'Chicken breast',
+      brand: null,
+      per100g: { kcal: 165, proteinG: 31, carbsG: 0, fatG: 3.6 },
+      portions: [],
+    });
+
+    const logged = await mutate<{ id: number }>('diary.logFood', {
+      date: TODAY,
+      mealType: 'breakfast',
+      foodId: food.id,
+      quantity: { kind: 'grams', grams: 150 },
+    });
+    const quick = await mutate<{ id: number }>('diary.logQuickAdd', {
+      date: TODAY,
+      mealType: 'lunch',
+      name: 'Restaurant ramen',
+      kcal: 650,
+      proteinG: 25,
+    });
+    // the copy paths create rows too: they must not leave a NULL behind
+    const copiedDay = await mutate<{ copied: number }>('diary.copyDay', {
+      fromDate: TODAY,
+      toDate: YESTERDAY,
+    });
+    const copiedMeal = await mutate<{ copied: number }>('diary.copyMeal', {
+      fromDate: TODAY,
+      toDate: YESTERDAY,
+      mealType: 'breakfast',
+    });
+    expect(copiedDay.copied).toBe(2);
+    expect(copiedMeal.copied).toBe(1);
+
+    // every row this server wrote carries hf:<id>:<created_at> — deterministic
+    // in the row's own identity, and no two rows can share one
+    const stored = db.$client
+      .prepare('SELECT id, created_at, client_ref FROM diary_entries ORDER BY id')
+      .all() as Array<{ id: number; created_at: number; client_ref: string | null }>;
+    expect(stored).toHaveLength(5);
+    for (const row of stored) expect(row.client_ref).toBe(`hf:${row.id}:${row.created_at}`);
+    expect(new Set(stored.map((row) => row.client_ref)).size).toBe(5);
+
+    // …and the pull returns them: yesterday's copy and today's originals
+    const read = await days({ from: YESTERDAY, to: TODAY });
+    const yesterday = read.days[0];
+    const today = read.days[1];
+    expect(yesterday?.entries).toHaveLength(3);
+    expect(today?.entries).toHaveLength(2);
+    const refOf = (id: number) => stored.find((row) => row.id === id)?.client_ref;
+    expect(today?.entries.map((entry) => entry.clientRef).sort()).toEqual(
+      [refOf(logged.id), refOf(quick.id)].sort(),
+    );
+    const chicken = today?.entries.find((entry) => entry.clientRef === refOf(logged.id));
+    expect(chicken).toMatchObject({
+      name: 'Chicken breast',
+      grams: 150,
+      mealType: 'breakfast',
+      // 165 kcal/100 g × 150 g — the totals the web row always carried
+      totals: { kcal: 247.5 },
+    });
+    // the copy of that row is its own row with its own ref
+    const copied = yesterday?.entries.find((entry) => entry.name === 'Chicken breast');
+    expect(copied?.clientRef).toMatch(/^hf:\d+:\d+$/);
+    expect(copied?.clientRef).not.toBe(refOf(logged.id));
   });
 
   // ---- state ----
@@ -882,36 +961,76 @@ describe('backfilled history: a user_version 9 database, upgraded and pulled', (
     migrateDb(db, migrationsThrough(tmp, '0009_device_sync'));
     expect(db.$client.pragma('user_version', { simple: true })).toBe(9);
 
-    // a catalogue row, then three entries logged the way the web and MCP log
-    const foodId = Number(
+    // a catalogue row, then three entries exactly as the pre-ref-at-write code
+    // left them: snapshot and totals stored, `client_ref` NULL. This is the
+    // field state 0010 exists to repair — a row logged by today's code already
+    // carries a ref (that is tasks.md §1b, proven separately below).
+    db.$client
+      .prepare(
+        `INSERT INTO foods (source, provenance, name, nutrient_count, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sodium_mg, search_text, created_at, updated_at)
+         VALUES ('user', 'user', 'Rolled oats, dry', 7, 389, 16.9, 66.3, 6.9, 10.6, 1, 2, '', unixepoch() * 1000, unixepoch() * 1000)`,
+      )
+      .run();
+    const seedLegacy = (input: {
+      meal: string;
+      name: string;
+      grams: number | null;
+      per100g: Record<string, number> | null;
+      totals: { kcal: number; proteinG: number; carbsG: number; fatG: number };
+      createdAt: number;
+    }): void => {
+      const snapshot = {
+        name: input.name,
+        brand: null,
+        provenance: 'user',
+        nutrientCount: 7,
+        per100g: input.per100g,
+        micros: {},
+        capturedAt: new Date(input.createdAt).toISOString(),
+      };
       db.$client
         .prepare(
-          `INSERT INTO foods (source, provenance, name, nutrient_count, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sodium_mg, search_text, created_at, updated_at)
-           VALUES ('user', 'user', 'Rolled oats, dry', 7, 389, 16.9, 66.3, 6.9, 10.6, 1, 2, '', unixepoch() * 1000, unixepoch() * 1000)`,
+          `INSERT INTO diary_entries (date, meal_type, food_id, quantity_kind, grams, portion_name, snapshot, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sodium_mg, source, created_at, updated_at)
+           VALUES (?, ?, NULL, ?, ?, NULL, ?, ?, ?, ?, ?, 0, 0, 0, 'web', ?, ?)`,
         )
-        .run().lastInsertRowid,
-    );
-    await logFood(db, {
-      date: HISTORY_DAY,
-      mealType: 'breakfast',
-      foodId,
-      quantity: { kind: 'grams', grams: 60 },
+        .run(
+          HISTORY_DAY,
+          input.meal,
+          input.grams === null ? 'quick' : 'grams',
+          input.grams,
+          JSON.stringify(snapshot),
+          input.totals.kcal,
+          input.totals.proteinG,
+          input.totals.carbsG,
+          input.totals.fatG,
+          input.createdAt,
+          input.createdAt,
+        );
+    };
+    const oats = { kcal: 389, proteinG: 16.9, carbsG: 66.3, fatG: 6.9 };
+    seedLegacy({
+      meal: 'breakfast',
+      name: 'Rolled oats, dry',
+      grams: 60,
+      per100g: oats,
+      totals: { kcal: 233.4, proteinG: 10.14, carbsG: 39.78, fatG: 4.14 },
+      createdAt: 1765000000000,
     });
-    await logFood(db, {
-      date: HISTORY_DAY,
-      mealType: 'lunch',
-      foodId,
-      quantity: { kind: 'grams', grams: 100 },
+    seedLegacy({
+      meal: 'lunch',
+      name: 'Rolled oats, dry',
+      grams: 100,
+      per100g: oats,
+      totals: { kcal: 389, proteinG: 16.9, carbsG: 66.3, fatG: 6.9 },
+      createdAt: 1765000000001,
     });
-    await logQuickAdd(db, {
-      date: HISTORY_DAY,
-      mealType: 'dinner',
+    seedLegacy({
+      meal: 'dinner',
       name: 'Leftover pizza',
-      kcal: 640,
-      proteinG: 28,
-      carbsG: 72,
-      fatG: 26,
-      sugarG: 0,
+      grams: null,
+      per100g: null,
+      totals: { kcal: 640, proteinG: 28, carbsG: 72, fatG: 26 },
+      createdAt: 1765000900000,
     });
     // …and one row the phone pushed before the upgrade: it already has a ref
     pushBatch(db, {

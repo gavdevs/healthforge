@@ -449,11 +449,11 @@ function totalsOf(row: {
  * since, and the day's water total and weigh-in.
  *
  * Since migration 0010 every row this server logged before device sync existed
- * carries a backfilled `hf:<id>:<created_at>` ref, so that history is served
- * here too — and a push on one of those refs updates the row in place. The only
- * rows still omitted are the ones logged on the web or by MCP *after* the
- * backfill ran: they have no ref, and the phone cannot merge a row it cannot
- * key, so no ref is invented at read time.
+ * carries a backfilled `hf:<id>:<created_at>` ref, and every row written since
+ * is keyed at insert time (`db/refs.ts`), so history and today are both served
+ * here — and a push on one of those refs updates the row in place. Only a row
+ * that reached the table without a ref is omitted: the phone cannot merge a row
+ * it cannot key, so no ref is invented at read time.
  *
  * The response carries every day in the requested range in order, so the phone
  * can tell "nothing to adopt" from "not asked".

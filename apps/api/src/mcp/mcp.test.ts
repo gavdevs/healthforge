@@ -353,6 +353,52 @@ describe('MCP v1 surface', () => {
     expect(twoModes).toContain('exactly one');
   });
 
+  it('log_food over MCP keys its row at write time, so the pull sees it', async () => {
+    const created = await createCustomFood(db, {
+      name: 'Chicken breast test',
+      brand: null,
+      per100g: { kcal: 165, proteinG: 31, carbsG: 0, fatG: 3.6 },
+      portions: [],
+    });
+    const logged = await callOk<{ id: number }>(app, 'log_food', {
+      date: TODAY,
+      mealType: 'dinner',
+      foodId: created.id,
+      grams: 150,
+    });
+    const quick = await callOk<{ id: number }>(app, 'log_food', {
+      date: TODAY,
+      mealType: 'snack',
+      name: 'Restaurant ramen',
+      kcal: 650,
+    });
+
+    // Coach's tool reaches the same service the web does, so it inherits the
+    // ref-at-write (tasks.md §1b) — the same string, from the row's own columns
+    const stored = db.$client
+      .prepare('SELECT id, created_at, client_ref FROM diary_entries ORDER BY id')
+      .all() as Array<{ id: number; created_at: number; client_ref: string | null }>;
+    expect(stored.map((row) => row.id)).toEqual([logged.id, quick.id]);
+    for (const row of stored) expect(row.client_ref).toBe(`hf:${row.id}:${row.created_at}`);
+
+    // …and the phone's read returns them with no special case for MCP
+    const deviceApp = buildApp(db, { syncToken: null });
+    const qs = `?input=${encodeURIComponent(JSON.stringify({ from: TODAY, to: TODAY }))}`;
+    const res = await deviceApp.request(`/trpc/device.days${qs}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      result: { data: { days: Array<{ entries: Array<{ clientRef: string; name: string }> }> } };
+    };
+    const entries = body.result.data.days[0]?.entries ?? [];
+    expect(entries.map((entry) => entry.clientRef).sort()).toEqual(
+      stored.map((row) => row.client_ref).sort(),
+    );
+    expect(entries.map((entry) => entry.name).sort()).toEqual([
+      'Chicken breast test',
+      'Restaurant ramen',
+    ]);
+  });
+
   it('log_water logs 500 ml; a repeat honestly double-logs; the day status carries the total', async () => {
     // AC1's chat half: log_water over MCP logs 500 ml
     const first = await callOk<{ id: number; ml: number; date: string }>(app, 'log_water', {

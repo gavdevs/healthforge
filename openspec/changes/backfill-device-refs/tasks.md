@@ -15,13 +15,13 @@ see past days".
 
 ## 1b. New rows get a ref at write time
 
-- [ ] a shared helper `refFor(id, createdAt)` = `hf:<id>:<created_at>`, used by the migration path and
+- [x] a shared helper `refFor(id, createdAt)` = `hf:<id>:<created_at>`, used by the migration path and
       by both writers so the two can never disagree
-- [ ] `logFood`, `logQuickAdd`, `copyMeal`, `copyDay` set the ref in the same transaction as the insert
+- [x] `logFood`, `logQuickAdd`, `copyMeal`, `copyDay` set the ref in the same transaction as the insert
       (insert, then update by the new id; no second round trip outside the transaction)
-- [ ] MCP tools reach the same services, so they inherit it — assert it through the MCP surface, not
+- [x] MCP tools reach the same services, so they inherit it — assert it through the MCP surface, not
       just the tRPC one
-- [ ] test: log a food on the server, then `device.days` for today returns it with an `hf:` ref
+- [x] test: log a food on the server, then `device.days` for today returns it with an `hf:` ref
 
 ## 2. Read surface
 

@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { createDb, type Db, migrateDb } from './client';
+import { CLIENT_REF_SQL, refFor } from './refs';
 import { foods } from './schema';
 
 const MIGRATIONS = new URL('./migrations', import.meta.url).pathname;
@@ -595,7 +596,7 @@ describe('domain migrations', () => {
       // each server-logged row carries exactly the string 0010's formula gives
       for (const row of logged) {
         const stored = rowsAfter.find((candidate) => candidate.id === row);
-        expect(stored?.client_ref).toBe(`hf:${row}:${created[logged.indexOf(row)]}`);
+        expect(stored?.client_ref).toBe(refFor(row, created[logged.indexOf(row)] ?? 0));
       }
       // …and the ref the phone set is never rewritten
       expect(rowsAfter.find((row) => row.id === pushed)?.client_ref).toBe('lf:1:1765468700000');
@@ -668,8 +669,8 @@ describe('domain migrations', () => {
         client_ref: string | null;
       }>;
     const once = refs();
-    expect(once.find((row) => row.id === first)?.client_ref).toBe(`hf:${first}:1765000000000`);
-    expect(once.find((row) => row.id === second)?.client_ref).toBe(`hf:${second}:1765000000000`);
+    expect(once.find((row) => row.id === first)?.client_ref).toBe(refFor(first, 1765000000000));
+    expect(once.find((row) => row.id === second)?.client_ref).toBe(refFor(second, 1765000000000));
     expect(once.find((row) => row.id === setByPhone)?.client_ref).toBe('lf:1:1765468700000');
 
     // the second run writes nothing at all
@@ -677,5 +678,53 @@ describe('domain migrations', () => {
     expect(refs()).toEqual(once);
     // …and the statement never moved the generation marker backwards
     expect(db.$client.pragma('user_version', { simple: true })).toBe(10);
+  });
+
+  it('0010 and refFor() are one definition: the file holds the expression, and SQLite computes it the same way', () => {
+    // the migration is static SQL, so the shared definition is the expression
+    // text: the shipped file must contain it verbatim (db/refs.ts)…
+    const sql = readFileSync(join(MIGRATIONS, '0010_backfill_client_refs.sql'), 'utf8');
+    expect(sql).toContain(CLIENT_REF_SQL);
+
+    // …and evaluating that expression is exactly what the writers' helper
+    // returns, for rows of different ids and log times — including two rows in
+    // the same millisecond, which only the id can tell apart
+    const db = createDb(':memory:');
+    migrateDb(db, MIGRATIONS);
+    const ids = [
+      insertEntry(db, {
+        date: '2026-12-07',
+        meal: 'breakfast',
+        name: 'Rolled oats, dry',
+        grams: 60,
+        kcal: 233.4,
+        createdAt: 1765000000000,
+      }),
+      insertEntry(db, {
+        date: '2026-12-07',
+        meal: 'lunch',
+        name: 'Chicken breast',
+        grams: 220,
+        kcal: 364.5,
+        createdAt: 1765000000000,
+      }),
+      insertEntry(db, {
+        date: '2026-12-07',
+        meal: 'dinner',
+        name: 'Skyr',
+        grams: 150,
+        kcal: 96,
+        createdAt: 1765000900000,
+      }),
+    ];
+    const evaluated = db.$client
+      .prepare(`SELECT id, created_at, ${CLIENT_REF_SQL} AS ref FROM diary_entries ORDER BY id`)
+      .all() as Array<{ id: number; created_at: number; ref: string }>;
+    expect(evaluated.map((row) => row.id)).toEqual(ids);
+    for (const row of evaluated) {
+      expect(row.ref).toBe(refFor(row.id, row.created_at));
+      expect(row.ref).toMatch(/^hf:\d+:\d+$/);
+    }
+    expect(new Set(evaluated.map((row) => row.ref)).size).toBe(3);
   });
 });

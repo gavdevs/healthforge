@@ -126,7 +126,9 @@ export const diaryEntries = sqliteTable(
     snapshot: text('snapshot', { mode: 'json' }).$type<EntrySnapshot>().notNull(),
     // Lightfare sync (contract v1 rev 2, migration 0009): the phone's opaque
     // per-entry ref — max 64 chars — and the phone-clock time of its last change,
-    // epoch ms. Both NULL for every row this server logged itself.
+    // epoch ms. A row this server logs carries `hf:<id>:<created_at>` from the
+    // insert (db/refs.ts) so the phone can key it; `client_updated_at` stays NULL
+    // until the phone edits it.
     clientRef: text('client_ref'),
     clientUpdatedAt: integer('client_updated_at'),
     // computed & stored at log time from the snapshot

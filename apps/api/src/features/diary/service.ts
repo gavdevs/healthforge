@@ -28,6 +28,7 @@ import {
 import { TRPCError } from '@trpc/server';
 import { eq } from 'drizzle-orm';
 import type { Db } from '../../db/client';
+import { refFor } from '../../db/refs';
 import { deviceDeletedRefs, diaryEntries, type EntrySnapshot } from '../../db/schema';
 
 import { bumpUsage, type FoodProvenance, type FoodRow, getFoodRow } from '../foods/service';
@@ -421,6 +422,45 @@ function resolvePortion(food: FoodRow, portionName: string): { name: string; gra
   return portion;
 }
 
+type NewDiaryEntry = typeof diaryEntries.$inferInsert;
+
+/**
+ * Insert diary rows and stamp each one's ref in the SAME transaction
+ * (tasks.md §1b): the id exists only after the insert, so the ref is the second
+ * statement of one transaction — no committed row can be left without a ref, and
+ * there is no second round trip outside it.
+ *
+ * `created_at` is fixed once for the batch and written explicitly, so the value
+ * the ref is derived from is the value the column holds — the same one migration
+ * 0010 would read on a database that predates ref-at-write. The format itself
+ * comes from `refFor` (`db/refs.ts`), the single definition the migration's SQL
+ * is tested against.
+ */
+function insertEntriesWithRefs(db: Db, values: NewDiaryEntry[]): number[] {
+  const at = new Date();
+  const ms = at.getTime();
+  return db.transaction((tx) => {
+    const inserted = tx
+      .insert(diaryEntries)
+      .values(values.map((row) => ({ ...row, createdAt: at, updatedAt: at })))
+      .returning({ id: diaryEntries.id })
+      .all();
+    if (inserted.length !== values.length) {
+      throw new TRPCError({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'entry insert returned no row',
+      });
+    }
+    for (const row of inserted) {
+      tx.update(diaryEntries)
+        .set({ clientRef: refFor(row.id, ms) })
+        .where(eq(diaryEntries.id, row.id))
+        .run();
+    }
+    return inserted.map((row) => row.id);
+  });
+}
+
 export async function logFood(db: Db, input: LogFoodInput): Promise<DiaryEntryView> {
   const food = getFoodRow(db, input.foodId);
 
@@ -436,9 +476,8 @@ export async function logFood(db: Db, input: LogFoodInput): Promise<DiaryEntryVi
 
   const snapshot = snapshotOfFood(food);
   const totals = scalePer100g(snapshot.per100g ?? {}, grams);
-  const result = await db
-    .insert(diaryEntries)
-    .values({
+  const [inserted] = insertEntriesWithRefs(db, [
+    {
       date: input.date,
       mealType: input.mealType,
       foodId: food.id,
@@ -453,19 +492,14 @@ export async function logFood(db: Db, input: LogFoodInput): Promise<DiaryEntryVi
       fiberG: totals.fiberG,
       sugarG: totals.sugarG,
       sodiumMg: totals.sodiumMg,
-    })
-    .returning({ id: diaryEntries.id });
-  const inserted = result[0];
-  if (!inserted)
+    },
+  ]);
+  if (inserted === undefined)
     throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'entry insert returned no row' });
 
   await bumpUsage(db, food.id); // recents follow what you actually log
 
-  const rows = entryRows(db, 'id = ?', [inserted.id]);
-  const row = rows[0];
-  if (!row)
-    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'entry vanished after insert' });
-  return toView(row);
+  return toView(entryById(db, inserted));
 }
 
 export async function logQuickAdd(db: Db, input: QuickAddInput): Promise<DiaryEntryView> {
@@ -490,9 +524,8 @@ export async function logQuickAdd(db: Db, input: QuickAddInput): Promise<DiaryEn
       sugarAlcoholG: input.sugarAlcoholG,
     },
   };
-  const result = await db
-    .insert(diaryEntries)
-    .values({
+  const result = insertEntriesWithRefs(db, [
+    {
       date: input.date,
       mealType: input.mealType,
       foodId: null,
@@ -507,12 +540,12 @@ export async function logQuickAdd(db: Db, input: QuickAddInput): Promise<DiaryEn
       fiberG: input.fiberG ?? 0,
       sugarG: input.sugarG,
       sodiumMg: input.sodiumMg ?? 0,
-    })
-    .returning({ id: diaryEntries.id });
+    },
+  ]);
   const inserted = result[0];
-  if (!inserted)
+  if (inserted === undefined)
     throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'entry insert returned no row' });
-  const row = entryById(db, inserted.id);
+  const row = entryById(db, inserted);
   return toView(row);
 }
 
@@ -585,11 +618,12 @@ export async function updateEntry(db: Db, input: UpdateEntryInput): Promise<Diar
 
 export async function deleteEntry(db: Db, id: number): Promise<void> {
   const entry = entryById(db, id);
-  // Lightfare sync (contract §device.days, reconcile rule 4): a row a phone
-  // pushed leaves a tombstone, so a phone that still shows it is told the ref is
-  // gone. The response is unchanged and a web-only row (NULL ref) leaves
-  // nothing behind. One synchronous transaction — the delete and the tombstone
-  // are one state change.
+  // Lightfare sync (contract §device.days, reconcile rule 4): a row that carries
+  // a ref leaves a tombstone, so a phone that still shows it is told the ref is
+  // gone. Every row this server logs now carries one (db/refs.ts), so a delete on
+  // the web propagates too; only a row with no ref at all leaves nothing behind.
+  // The response is unchanged. One synchronous transaction — the delete and the
+  // tombstone are one state change.
   db.transaction((tx) => {
     const row = tx
       .select({ clientRef: diaryEntries.clientRef, date: diaryEntries.date })
@@ -619,7 +653,10 @@ async function copyEntries(
   toMealType: MealType,
 ): Promise<number> {
   if (rows.length === 0) return 0;
-  await db.insert(diaryEntries).values(
+  // each copy is a new row, so it gets its own ref at write time (§1b) — a
+  // copied meal is pullable on the phone like anything else logged here
+  const inserted = insertEntriesWithRefs(
+    db,
     rows.map((r) => ({
       date: toDate,
       mealType: toMealType,
@@ -637,7 +674,7 @@ async function copyEntries(
       sodiumMg: r.sodium_mg,
     })),
   );
-  return rows.length;
+  return inserted.length;
 }
 
 export async function copyMeal(db: Db, input: CopyMealInput): Promise<{ copied: number }> {
