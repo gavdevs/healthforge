@@ -1,6 +1,6 @@
 # MCP write contract
 
-HealthForge exposes 19 Coach tools, plus two when `MEALFORGE_URL` is set.
+HealthForge exposes 20 Coach tools, plus two when `MEALFORGE_URL` is set.
 The tables below match the shared contract rows that supply the tool guidance in
 `initialize`. Tests check both the registered surface and the table's contents.
 
@@ -37,6 +37,7 @@ The tables below match the shared contract rows that supply the tool guidance in
 | search_foods              | read        | none         | safe to repeat                                                                                               | logs a search result                             |
 | get_food                  | read        | none         | safe to repeat                                                                                               | invents per-100g values                          |
 | lookup_barcode            | write       | none         | retry-safe; live hits cache, repeats reuse the cache                                                         | guesses a label on a miss or logs a meal         |
+| create_custom_food        | write       | none         | NOT retry-safe; a repeat creates a second custom food                                                        | invents per-100g values or micros                |
 | log_food                  | write       | none         | NOT retry-safe; repeat double-logs, confirm amount first                                                     | guesses kcal or quantity                         |
 | log_water                 | write       | none         | NOT retry-safe; repeat adds a glass, confirm amount first                                                    | guesses an amount or date                        |
 | log_fast                  | write       | none         | start is idempotent; end errors with none open                                                               | invents a fast to end                            |

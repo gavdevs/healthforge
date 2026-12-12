@@ -20,6 +20,7 @@ import type {
 } from '@healthforge/shared/schemas';
 import {
   BRIDGE_TOOL_CONTRACTS,
+  CustomFoodInputSchema,
   DateKeySchema,
   FastProtocolSchema,
   LocalIsoSchema,
@@ -40,6 +41,7 @@ import type { FoodApi } from '../features/foodapi/types';
 import type { BundledPacks } from '../features/foods/bundled-loader';
 import { BARCODE_RE } from '../features/foods/fts';
 import {
+  createCustomFood,
   getFoodRow,
   resolveBarcode,
   rowToCard,
@@ -653,6 +655,17 @@ export function createMcpServer(
           food: { ...rowToCard(row), micros: row.micros },
         };
       }),
+  );
+
+  server.registerTool(
+    'create_custom_food',
+    {
+      title: 'Create a custom food',
+      description:
+        'Records a food the owner is reading off a label: per-100g values they supply, never invented. micros are optional and stored verbatim — units included; a food with no micros stores an empty vector. NOT retry-safe: a repeat creates a second custom food.',
+      inputSchema: CustomFoodInputSchema,
+    },
+    (args) => toolCall(() => createCustomFood(db, args)),
   );
 
   server.registerTool(

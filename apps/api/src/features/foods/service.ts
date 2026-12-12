@@ -227,7 +227,14 @@ export async function searchLocal(
           .filter((f) => !cachedRefs.has(f.fdcId))
           .map(bundledToLiveFood)
       : [];
-  return { ...found, results: found.rows.map(rowToCard), bundled };
+  const results = found.rows.map((row) => {
+    const card = rowToCard(row);
+    // user-authored rows are the ones the sheet echoes back, so a custom
+    // food's vector rides on its card. Cached USDA/OFF rows stay lean —
+    // 20 results × 58 micros is real payload for a list nobody opened yet.
+    return row.source === 'user' ? { ...card, micros: row.micros } : card;
+  });
+  return { ...found, results, bundled };
 }
 
 function rawRows(db: Db, where: string, order: string, limit: number): FoodRow[] {
@@ -806,6 +813,7 @@ function countCoreValues(per100g: Per100gValuesInput): number {
 }
 
 export async function createCustomFood(db: Db, input: CustomFoodInput): Promise<FoodCard> {
+  const micros = input.micros ?? {};
   const row = await upsertFood(db, {
     source: 'user',
     sourceRef: null,
@@ -813,13 +821,14 @@ export async function createCustomFood(db: Db, input: CustomFoodInput): Promise<
     name: input.name,
     brand: input.brand ?? null,
     provenance: 'user',
-    nutrientCount: countCoreValues(input.per100g),
+    // core values plus micros, the same rule the live sources use
+    nutrientCount: countCoreValues(input.per100g) + Object.keys(micros).length,
     per100g: input.per100g,
-    micros: {},
+    micros,
     portions: input.portions,
     searchText: (input.brand ?? '').trim(),
   });
-  return rowToCard(row);
+  return { ...rowToCard(row), micros: row.micros };
 }
 
 export async function updateCustomFood(db: Db, input: UpdateCustomFoodInput): Promise<FoodCard> {
@@ -830,6 +839,9 @@ export async function updateCustomFood(db: Db, input: UpdateCustomFoodInput): Pr
       message: 'only custom (user-created) foods are editable — API foods stay as fetched',
     });
   }
+  // absent means "keep what is stored": a client that predates micros must not
+  // erase a vector it never knew about
+  const micros = input.micros ?? existing.micros;
   // a plain UPDATE by id: user foods have no sourceRef, so the upsert's
   // (source, sourceRef) conflict target would never fire here
   await db
@@ -837,7 +849,7 @@ export async function updateCustomFood(db: Db, input: UpdateCustomFoodInput): Pr
     .set({
       name: input.name,
       brand: input.brand ?? null,
-      nutrientCount: countCoreValues(input.per100g),
+      nutrientCount: countCoreValues(input.per100g) + Object.keys(micros).length,
       kcal: input.per100g.kcal ?? null,
       proteinG: input.per100g.proteinG ?? null,
       carbsG: input.per100g.carbsG ?? null,
@@ -845,10 +857,12 @@ export async function updateCustomFood(db: Db, input: UpdateCustomFoodInput): Pr
       fiberG: input.per100g.fiberG ?? null,
       sugarG: input.per100g.sugarG ?? null,
       sodiumMg: input.per100g.sodiumMg ?? null,
+      micros,
       portions: input.portions,
       searchText: (input.brand ?? '').trim(),
       updatedAt: new Date(),
     })
     .where(eq(foods.id, input.id));
-  return rowToCard(getFoodRow(db, input.id));
+  const row = getFoodRow(db, input.id);
+  return { ...rowToCard(row), micros: row.micros };
 }

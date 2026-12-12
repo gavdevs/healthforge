@@ -341,6 +341,97 @@ describe('tRPC integration: search → select → cache → log', () => {
     expect(favoriteMine?.portions).toEqual([{ name: '1 bowl', grams: 400 }]);
   });
 
+  it('custom foods: a micro vector survives create, search, and an edit that omits it', async () => {
+    const { app } = ctx;
+    const micros = {
+      sodium: { name: 'Sodium, Na', unit: 'mg', value: 400 },
+      potassium: { name: 'Potassium, K', unit: 'mg', value: 300 },
+      cholesterol: { name: 'Cholesterol', unit: 'mg', value: 55 },
+    };
+    const created = await trpcMutate<{
+      id: number;
+      nutrientCount: number;
+      micros?: Record<string, { name: string; unit: string; value: number }>;
+    }>(app, 'foods.createCustom', {
+      name: "Mo' Bettahs Pulehu Chicken, 4 oz",
+      per100g: { kcal: 150, proteinG: 26, carbsG: 0, fatG: 6, fiberG: 0 },
+      micros,
+    });
+    // five core values + three micros, the same rule the live sources use
+    expect(created.nutrientCount).toBe(8);
+    expect(created.micros).toEqual(micros);
+
+    const local = await trpcQuery<{
+      results: Array<{
+        id: number;
+        source: string;
+        nutrientCount: number;
+        micros?: Record<string, { name: string; unit: string; value: number }>;
+      }>;
+    }>(app, 'foods.searchLocal', { query: 'pulehu chicken' });
+    const found = local.results.find((r) => r.id === created.id);
+    expect(found?.source).toBe('user');
+    expect(found?.nutrientCount).toBe(8);
+    expect(found?.micros).toEqual(micros);
+
+    // an edit from a client that predates micros keeps the stored vector
+    const updated = await trpcMutate<{
+      nutrientCount: number;
+      micros?: Record<string, { name: string; unit: string; value: number }>;
+    }>(app, 'foods.updateCustom', {
+      id: created.id,
+      name: "Mo' Bettahs Pulehu Chicken, 4 oz",
+      per100g: { kcal: 150, proteinG: 26, carbsG: 0, fatG: 6, fiberG: 0 },
+      portions: [],
+    });
+    expect(updated.micros).toEqual(micros);
+    expect(updated.nutrientCount).toBe(8);
+
+    // a client that does know micros writes the new vector
+    const replaced = await trpcMutate<{
+      nutrientCount: number;
+      micros?: Record<string, { name: string; unit: string; value: number }>;
+    }>(app, 'foods.updateCustom', {
+      id: created.id,
+      name: "Mo' Bettahs Pulehu Chicken, 4 oz",
+      per100g: { kcal: 150, proteinG: 26, carbsG: 0, fatG: 6, fiberG: 0 },
+      portions: [],
+      micros: { ...micros, zinc: { name: 'Zinc, Zn', unit: 'mg', value: 2 } },
+    });
+    expect(replaced.micros?.zinc).toEqual({ name: 'Zinc, Zn', unit: 'mg', value: 2 });
+    expect(replaced.nutrientCount).toBe(9);
+
+    // unknown fields inside an entry are refused, not silently stripped
+    const refused = await expectTrpcError(app, 'foods.createCustom', {
+      name: 'Typo food',
+      per100g: { kcal: 10 },
+      micros: { sodium: { name: 'Sodium, Na', unit: 'mg', value: 1, bogus: true } },
+    });
+    expect(refused.status).toBe(400);
+    expect(refused.message).toMatch(/unrecognized key/i);
+  });
+
+  it("custom foods: no micros keeps today's count and an empty vector", async () => {
+    const { app } = ctx;
+    const created = await trpcMutate<{ id: number; nutrientCount: number; micros?: unknown }>(
+      app,
+      'foods.createCustom',
+      {
+        name: 'Plain toast',
+        per100g: { kcal: 270, proteinG: 9, carbsG: 49, fatG: 3.2 },
+      },
+    );
+    expect(created.nutrientCount).toBe(4);
+    expect(created.micros).toEqual({});
+
+    const local = await trpcQuery<{ results: Array<{ id: number; micros?: unknown }> }>(
+      app,
+      'foods.searchLocal',
+      { query: 'plain toast' },
+    );
+    expect(local.results.find((r) => r.id === created.id)?.micros).toEqual({});
+  });
+
   it('quick-add, copy day, copy meal, goals, and weight land correctly', async () => {
     const { app } = ctx;
     await trpcMutate(app, 'diary.logQuickAdd', {
