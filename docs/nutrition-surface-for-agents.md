@@ -38,7 +38,7 @@ Consequences, all enforced by construction rather than by trust:
 ## The tools Chef and Coach use
 
 All tool names below are the real MCP surface; `scripts/verify-mcp.sh` exercises
-them live (19 tools without the mealforge bridge, 21 with it).
+them live (20 tools without the mealforge bridge, 22 with it).
 
 ### `search_foods` — the single nutrition surface for names
 
@@ -121,6 +121,15 @@ source knows this product", and the bot should relay the difference.
 `micros` (canonical keys such as `potassium`, `calcium`, `iron`, `vitamin-c`,
 `saturated-fat`).
 
+### `create_custom_food` — record a food from its label
+
+Takes the per-100 g values the owner reads off a package (never invented):
+`name`, optional `brand`, `per100g`, optional named `portions`, and optional
+`micros` (canonical keys such as `potassium` or `vitamin-b6`, each
+`{ name, unit, value }`; units are stored verbatim). A food with no micros
+stores an empty vector. **Not retry-safe** — a repeat creates a second custom
+food.
+
 ### `log_food` — the only way food enters the diary
 
 One of exactly three forms, with an explicit quantity (grams or a portion name —
@@ -167,9 +176,9 @@ made-up expenditure number; that is a real answer, not a failure.
   FatSecret/USDA/OFF — they are read-only sources, and there is no
   provider-facing tool here.
 - **Photos.** Progress photos have no MCP surface at all.
-- **Custom-food editing.** Creating/editing a custom food is a web-app action
-  (`Add food → custom food`); the MCP surface can log a quick entry for a
-  one-off meal.
+- **Custom-food editing.** Creating a custom food is the MCP
+  `create_custom_food` tool; editing one stays a web-app action (`Add food →
+  custom food`). The MCP surface can also log a quick entry for a one-off meal.
 - **Provider-native MCP or OAuth seats.** Rejected on 2026-12-01; see
   `docs/fatsecret.md`.
 

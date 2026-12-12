@@ -712,12 +712,12 @@ describe('mealforge bridge — import, mapping, logging (the P5 acceptance)', ()
     expect(ghost).toContain('no recipe 999');
   });
 
-  it('AC6 — the MCP surface with the bridge: exactly 21 tools, never photos', async () => {
+  it('AC6 — the MCP surface with the bridge: exactly 22 tools, never photos', async () => {
     const tools = (await rpc(app, 'tools/list')) as {
       tools: Array<{ name: string; description?: string }>;
     };
     const names = tools.tools.map((t) => t.name).sort();
-    expect(tools.tools).toHaveLength(21);
+    expect(tools.tools).toHaveLength(22);
     expect(names).toEqual(
       [...TOOL_CONTRACTS, ...BRIDGE_TOOL_CONTRACTS].map((row) => row.tool).sort(),
     );

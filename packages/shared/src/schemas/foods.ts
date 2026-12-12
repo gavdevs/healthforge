@@ -118,12 +118,25 @@ export const FoodPortionsResultSchema = z.object({
 });
 export type FoodPortionsResult = z.infer<typeof FoodPortionsResultSchema>;
 
+/**
+ * A micro the owner types in is strict: a typo'd field is refused, not
+ * silently dropped. The tolerant `MicroEntrySchema` stays that way — it also
+ * parses stored rows and the device contract, where extra keys are harmless.
+ */
+const CustomMicroEntrySchema = z.strictObject({
+  name: z.string().min(1),
+  unit: z.string().min(1).max(16),
+  value: nutr,
+});
+
 /** A food the user creates in-app (FR-3). */
 export const CustomFoodInputSchema = z.object({
   name: z.string().min(1).max(200),
   brand: z.string().max(120).nullish(),
   per100g: Per100gSchema,
   portions: z.array(PortionSchema).max(20).default([]),
+  /** Canonical slugs (`sodium`, `vitamin-b6`, …); units are stored verbatim. */
+  micros: z.record(z.string().min(1), CustomMicroEntrySchema).optional(),
 });
 export type CustomFoodInput = z.infer<typeof CustomFoodInputSchema>;
 

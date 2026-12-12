@@ -126,6 +126,13 @@ export const TOOL_CONTRACTS: readonly ToolContractRow[] = [
     neverDoes: 'guesses a label on a miss or logs a meal',
   },
   {
+    tool: 'create_custom_food',
+    effectClass: 'write',
+    confirmation: 'none',
+    retry: 'NOT retry-safe; a repeat creates a second custom food',
+    neverDoes: 'invents per-100g values or micros',
+  },
+  {
     tool: 'log_food',
     effectClass: 'write',
     confirmation: 'none',

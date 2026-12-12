@@ -86,6 +86,7 @@ const V1_TOOLS = [
   'search_foods',
   'get_food',
   'lookup_barcode',
+  'create_custom_food',
   'log_food',
   'log_water',
   'log_fast',
@@ -309,6 +310,40 @@ describe('MCP v1 surface', () => {
     }>(app, 'get_food', { id: 1 });
     expect(food.portions).toEqual([{ name: 'cup', grams: 226 }]);
     expect(food.per100g.kcal).toBe(59);
+  });
+
+  it('create_custom_food stores the vector; get_food reads it back', async () => {
+    const micros = {
+      sodium: { name: 'Sodium, Na', unit: 'mg', value: 400 },
+      potassium: { name: 'Potassium, K', unit: 'mg', value: 300 },
+      cholesterol: { name: 'Cholesterol', unit: 'mg', value: 55 },
+    };
+    const created = await callOk<{
+      id: number;
+      nutrientCount: number;
+      micros?: Record<string, { name: string; unit: string; value: number }>;
+    }>(app, 'create_custom_food', {
+      name: "Mo' Bettahs Pulehu Chicken, 4 oz",
+      per100g: { kcal: 150, proteinG: 26, carbsG: 0, fatG: 6, fiberG: 0 },
+      micros,
+    });
+    expect(created.nutrientCount).toBe(8);
+    expect(created.micros).toEqual(micros);
+
+    const detail = await callOk<{
+      id: number;
+      micros?: Record<string, { name: string; unit: string; value: number }>;
+    }>(app, 'get_food', { id: created.id });
+    expect(detail.micros).toEqual(micros);
+
+    // no vector is still a valid label entry: the empty vector is stored
+    const plain = await callOk<{ nutrientCount: number; micros?: unknown }>(
+      app,
+      'create_custom_food',
+      { name: 'Plain toast', per100g: { kcal: 270, proteinG: 9, carbsG: 49, fatG: 3.2 } },
+    );
+    expect(plain.nutrientCount).toBe(4);
+    expect(plain.micros).toEqual({});
   });
 
   it('log_food: cached food in grams, quick add, and the refusal errors', async () => {

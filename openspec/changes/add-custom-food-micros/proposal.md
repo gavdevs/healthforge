@@ -1,7 +1,7 @@
 # add-custom-food-micros
 
-Status: draft — owner, 2026-12-11: *"the custom added food from HealthForge [should] show all of the
-data"*.
+Status: draft — owner, 2026-12-11: _"the custom added food from HealthForge [should] show all of the
+data"_.
 
 ## Why
 

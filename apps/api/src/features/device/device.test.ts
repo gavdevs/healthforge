@@ -742,6 +742,65 @@ describe('Lightfare device sync (contract v1 rev 2)', () => {
     expect(copied?.clientRef).not.toBe(refOf(logged.id));
   });
 
+  it('a custom food logged in grams carries its micros into device.days', async () => {
+    const food = await createCustomFood(db, {
+      name: "Mo' Bettahs Pulehu Chicken, 4 oz",
+      brand: null,
+      per100g: { kcal: 150, proteinG: 26, carbsG: 0, fatG: 6, fiberG: 0 },
+      portions: [],
+      micros: {
+        sodium: { name: 'Sodium, Na', unit: 'mg', value: 400 },
+        potassium: { name: 'Potassium, K', unit: 'mg', value: 300 },
+        cholesterol: { name: 'Cholesterol', unit: 'mg', value: 55 },
+      },
+    });
+    expect(food.nutrientCount).toBe(8);
+
+    await mutate<unknown>('diary.logFood', {
+      date: TODAY,
+      mealType: 'dinner',
+      foodId: food.id,
+      quantity: { kind: 'grams', grams: 150 },
+    });
+
+    const read = await days({ from: TODAY, to: TODAY });
+    const entry = read.days[0]?.entries[0];
+    expect(entry).toMatchObject({
+      name: "Mo' Bettahs Pulehu Chicken, 4 oz",
+      grams: 150,
+      quantityKind: 'grams',
+      mealType: 'dinner',
+    });
+    // per-100 g × 150 g: 400 → 600, 300 → 450, 55 → 82.5
+    expect(entry?.totals.micros?.sodium?.value).toBeCloseTo(600, 6);
+    expect(entry?.totals.micros?.potassium?.value).toBeCloseTo(450, 6);
+    expect(entry?.totals.micros?.cholesterol?.value).toBeCloseTo(82.5, 6);
+  });
+
+  it('a custom food without micros still logs and reads back an empty vector', async () => {
+    const food = await createCustomFood(db, {
+      name: 'Plain toast',
+      brand: null,
+      per100g: { kcal: 270, proteinG: 9, carbsG: 49, fatG: 3.2 },
+      portions: [],
+    });
+    expect(food.nutrientCount).toBe(4);
+    expect(food.micros).toEqual({});
+
+    await mutate<unknown>('diary.logFood', {
+      date: TODAY,
+      mealType: 'breakfast',
+      foodId: food.id,
+      quantity: { kind: 'grams', grams: 50 },
+    });
+    const read = await days({ from: TODAY, to: TODAY });
+    const entry = read.days[0]?.entries[0];
+    expect(entry?.quantityKind).toBe('grams');
+    expect(entry?.totals.micros).toEqual({});
+    // 270 kcal/100 g × 50 g — unchanged from before the vector existed
+    expect(entry?.totals.kcal).toBeCloseTo(135, 6);
+  });
+
   // ---- state ----
 
   it('returns null targets and no plan when nothing is active', async () => {
