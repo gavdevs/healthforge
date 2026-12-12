@@ -129,7 +129,7 @@ export const TOOL_CONTRACTS: readonly ToolContractRow[] = [
     tool: 'create_custom_food',
     effectClass: 'write',
     confirmation: 'none',
-    retry: 'NOT retry-safe; a repeat creates a second custom food',
+    retry: 'retry-safe by clientRef',
     neverDoes: 'invents per-100g values or micros',
   },
   {
