@@ -13,6 +13,16 @@ see past days".
 - [x] `db/migrations.test.ts`: a database with web-logged rows gains refs; running 0010 twice leaves
       the same values
 
+## 1b. New rows get a ref at write time
+
+- [ ] a shared helper `refFor(id, createdAt)` = `hf:<id>:<created_at>`, used by the migration path and
+      by both writers so the two can never disagree
+- [ ] `logFood`, `logQuickAdd`, `copyMeal`, `copyDay` set the ref in the same transaction as the insert
+      (insert, then update by the new id; no second round trip outside the transaction)
+- [ ] MCP tools reach the same services, so they inherit it — assert it through the MCP surface, not
+      just the tRPC one
+- [ ] test: log a food on the server, then `device.days` for today returns it with an `hf:` ref
+
 ## 2. Read surface
 
 - [x] `device.days` returns the backfilled rows unchanged in shape (ref, meal, grams, totals)

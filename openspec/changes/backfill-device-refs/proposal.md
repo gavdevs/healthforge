@@ -21,6 +21,10 @@ predates the phone is invisible to it.
 - **`device.days` then returns that history** with no further change: the rows have refs, so the
   existing read serves them, and a phone that adopts one can edit and push it back (it upserts on the
   same ref).
+- **Every server-side write assigns a ref too.** A backfill alone fixes yesterday and leaves today
+  invisible: a row logged on the web or by Coach right now still gets `NULL`, so the phone ignores it
+  until the next migration. `logFood`, `logQuickAdd` and the copy-meal/copy-day paths therefore set
+  `client_ref = 'hf:<id>:<created_at>'` in the same transaction, after the insert has the id.
 - **One capability flag**, `"history"`, so a phone can tell a backfilled server from an older one.
 
 Deliberately unchanged: existing procedures, the web UI, the phone's queue, the 31-day cap.
