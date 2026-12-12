@@ -144,13 +144,20 @@ At most **31 days** (a longer or reversed range is a 400). Answers every day in 
 ```
 
 - `updatedAt` is the `clientUpdatedAt` the phone last sent for that row — the same ordering the phone
-  uses to decide whether the server's copy is newer.
+  uses to decide whether the server's copy is newer. A row backfilled by migration `0010` never carried
+  a phone time, so it falls back to this server's `updated_at`.
 - `deleted` is the refs deleted since: by the phone, or on the web/MCP. A diary row a phone pushed
   leaves a tombstone when it is deleted here, so a phone that still shows it is told to drop it. A ref
   this server never held leaves no tombstone.
-- Entries whose `client_ref` is **NULL** — logged in the web UI before sync existed, or by MCP without
-  a ref — are **omitted**. The phone cannot merge a row it cannot key, and inventing a ref would turn
-  every pull into a duplicate.
+- **History logged before sync existed is served**, because migration `0010` gave every such row a
+  deterministic ref (`hf:<id>:<created_at>` — see _Migrating an existing install_). That is what makes
+  a past day pullable at all; `capabilities` carries `"history"` to say so.
+- A backfilled quick add comes back as `quantityKind: "quick"` with `grams: null` and its macro totals:
+  a quick add stores no grams, so there is no quantity to divide. The phone cannot _push_ `quick`; an
+  adopted quick row is edited into grams or a portion, which is the first moment a quantity exists.
+- Entries whose `client_ref` is still **NULL** — logged in the web UI or by MCP _after_ `0010` ran —
+  are **omitted**. The phone cannot merge a row it cannot key, and inventing a ref at read time would
+  turn every pull into a duplicate.
 - `waterMl` / `weightKg` are `null` when the server holds nothing for that day (not reported), never a
   zero standing in for "unknown". `waterMl` is the day's summed total, so glasses logged on the web are
   included.
@@ -212,7 +219,8 @@ Stated plainly, because a phone that silently misses data is worse than one that
 
 ## Migrating an existing install
 
-Migration `0009_device_sync.sql` is the whole schema change:
+Migration `0009_device_sync.sql` is the schema change, and `0010_backfill_client_refs.sql` is the data
+change that makes the history it could not key addressable:
 
 - `diary_entries.client_ref` and `diary_entries.client_updated_at` (both nullable), plus the partial
   unique index `diary_entries_client_ref_unique` on `(profile_id, client_ref)`;
@@ -220,7 +228,19 @@ Migration `0009_device_sync.sql` is the whole schema change:
   `stale` rule has somewhere to remember the phone's last write for a day;
 - `device_deleted_refs`, the tombstone table `days` reads.
 
-Rows that existed before keep `NULL` in every new column, which SQLite treats as distinct, so the index
-never collides with history and no row is backfilled or invented. `apps/api/src/db/migrations.test.ts`
-migrates a populated pre-0009 database through it and checks that the rows survive, that the columns
-arrive empty, and that a repeated ref is refused by the database itself.
+Rows that existed before `0009` keep `NULL` in every new column, which SQLite treats as distinct, so the
+index never collides with history. `apps/api/src/db/migrations.test.ts` migrates a populated pre-0009
+database through it and checks that the rows survive and that a repeated ref is refused by the database
+itself.
+
+`0010` then backfills one ref per row: `client_ref = 'hf:' || id || ':' || created_at`. No schema change
+and no index change — the same partial unique index arbitrates a backfilled value, so a push on one of
+those refs updates the row in place (its `client_updated_at` is `NULL`, which loses to any phone time).
+The string is deterministic by construction: `id` and `created_at` are both immutable, so restarts,
+database copies and a second run of the statement all produce it, and a ref the phone already set is
+never rewritten (`WHERE client_ref IS NULL`). `PRAGMA user_version` becomes `10`, and `handshake` lists
+`"history"`.
+
+What the backfill does _not_ do: give rows logged by the web or MCP **after** it ran a ref. Those stay
+`NULL` and stay invisible to `device.days` — a follow-up (a ref at insert time for web/MCP rows) is a
+separate change.

@@ -5,25 +5,25 @@ see past days".
 
 ## 1. Migration
 
-- [ ] `apps/api/src/db/migrations/0010_backfill_client_refs.sql`:
+- [x] `apps/api/src/db/migrations/0010_backfill_client_refs.sql`:
       `UPDATE diary_entries SET client_ref = 'hf:' || id || ':' || created_at WHERE client_ref IS NULL;`
       plus `PRAGMA user_version = 10;` and the `_journal.json` entry
-- [ ] no schema change and no index change — the existing partial unique index already covers the
+- [x] no schema change and no index change — the existing partial unique index already covers the
       backfilled values
-- [ ] `db/migrations.test.ts`: a database with web-logged rows gains refs; running 0010 twice leaves
+- [x] `db/migrations.test.ts`: a database with web-logged rows gains refs; running 0010 twice leaves
       the same values
 
 ## 2. Read surface
 
-- [ ] `device.days` returns the backfilled rows unchanged in shape (ref, meal, grams, totals)
-- [ ] `handshake` advertises `"history"` in `capabilities`
-- [ ] confirm `device.push` on a backfilled ref updates in place (test, not by inspection)
+- [x] `device.days` returns the backfilled rows unchanged in shape (ref, meal, grams, totals)
+- [x] `handshake` advertises `"history"` in `capabilities`
+- [x] confirm `device.push` on a backfilled ref updates in place (test, not by inspection)
 
 ## 3. Tests
 
-- [ ] a day with 3 web rows and 1 device row returns all 4, refs distinct
-- [ ] adopting-then-editing: push a backfilled ref with new grams → one row, new grams
-- [ ] a database at `user_version 9` upgrades to 10 with rows intact
+- [x] a day with 3 web rows and 1 device row returns all 4, refs distinct
+- [x] adopting-then-editing: push a backfilled ref with new grams → one row, new grams
+- [x] a database at `user_version 9` upgrades to 10 with rows intact
 
 ## 4. Gates
 

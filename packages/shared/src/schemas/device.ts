@@ -20,8 +20,22 @@ export const DEVICE_PROTOCOL = 1;
 
 export const DEVICE_SERVER_KIND = 'healthforge';
 
-/** What this server implements — the phone only uses what it advertises. */
-export const DEVICE_CAPABILITIES = ['entries', 'water', 'weights', 'targets', 'days'] as const;
+/**
+ * What this server implements — the phone only uses what it advertises.
+ * `history` says migration 0010 has run, so diary rows logged here before device
+ * sync existed carry a backfilled `hf:<id>:<created_at>` ref and are pullable.
+ * It is a property of the build the migration ships with, which is why it is a
+ * constant: an older server does not list it, and a client that ignores unknown
+ * capabilities reads the response unchanged (contract §handshake).
+ */
+export const DEVICE_CAPABILITIES = [
+  'entries',
+  'water',
+  'weights',
+  'targets',
+  'days',
+  'history',
+] as const;
 
 /** `clientRef` is opaque to the server, stable for the life of the entry. */
 export const CLIENT_REF_MAX = 64;
@@ -35,8 +49,18 @@ export const ClientRefSchema = z.string().trim().min(1).max(CLIENT_REF_MAX);
  */
 export const ClientUpdatedAtSchema = z.number().int().nonnegative();
 
-/** The two quantity kinds the wire carries (quick adds stay a web/MCP thing). */
+/** The two quantity kinds a push may carry (quick adds stay a web/MCP thing). */
 export const DeviceQuantityKindSchema = z.enum(['grams', 'portion']);
+
+/**
+ * What a day entry can say about its quantity when the server reads it back: the
+ * two a push carries, plus `quick`. A web quick-add stores no grams at all, so a
+ * backfilled one reads back as `quick` with `grams: null` and its macro totals —
+ * the truthful shape, since there is no quantity to divide. A phone cannot push
+ * `quick`; an adopted quick row is edited into grams or a portion, which is the
+ * first moment a quantity exists.
+ */
+export const DeviceDayQuantityKindSchema = z.enum(['grams', 'portion', 'quick']);
 
 /**
  * The nutrient totals the phone showed for this entry — **whole-portion** values,
@@ -221,7 +245,7 @@ export const DeviceDayEntrySchema = z.object({
   mealType: MealTypeSchema,
   name: z.string(),
   grams: z.number().finite().nullable(),
-  quantityKind: DeviceQuantityKindSchema,
+  quantityKind: DeviceDayQuantityKindSchema,
   portionName: z.string().nullable(),
   totals: DeviceTotalsSchema,
 });

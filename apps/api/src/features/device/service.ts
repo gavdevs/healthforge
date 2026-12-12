@@ -444,12 +444,16 @@ function totalsOf(row: {
 }
 
 /**
- * A bounded range read that writes nothing (contract §device.days): every
- * device-written entry keyed by its ref with the change time the phone last
- * sent, the refs deleted since, and the day's water total and weigh-in. Entries
- * with a NULL `client_ref` — logged on the web before sync existed, or by MCP
- * without a ref — are omitted, never given an invented one: the phone cannot
- * merge a row it cannot key.
+ * A bounded range read that writes nothing (contract §device.days): every entry
+ * keyed by its ref with the change time the phone last sent, the refs deleted
+ * since, and the day's water total and weigh-in.
+ *
+ * Since migration 0010 every row this server logged before device sync existed
+ * carries a backfilled `hf:<id>:<created_at>` ref, so that history is served
+ * here too — and a push on one of those refs updates the row in place. The only
+ * rows still omitted are the ones logged on the web or by MCP *after* the
+ * backfill ran: they have no ref, and the phone cannot merge a row it cannot
+ * key, so no ref is invented at read time.
  *
  * The response carries every day in the requested range in order, so the phone
  * can tell "nothing to adopt" from "not asked".

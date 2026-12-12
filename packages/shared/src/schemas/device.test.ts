@@ -210,8 +210,15 @@ describe('the responses', () => {
     ).toBe(true);
   });
 
-  it('advertises days alongside the four write capabilities', () => {
-    expect(DEVICE_CAPABILITIES).toEqual(['entries', 'water', 'weights', 'targets', 'days']);
+  it('advertises days and history alongside the four write capabilities', () => {
+    expect(DEVICE_CAPABILITIES).toEqual([
+      'entries',
+      'water',
+      'weights',
+      'targets',
+      'days',
+      'history',
+    ]);
   });
 });
 
@@ -236,6 +243,37 @@ describe('the days range', () => {
     expect(
       DeviceDaysInputSchema.safeParse({ from: '2026-12-05T00:00:00Z', to: '2026-12-11' }).success,
     ).toBe(false);
+  });
+
+  it('carries a quick add back on the read path — the one kind a push cannot send', () => {
+    // a backfilled web quick-add has no grams: the read says so rather than
+    // inventing a quantity (schema comment, DeviceDayQuantityKindSchema)
+    const parsed = DeviceDaysSchema.safeParse({
+      serverDate: '2026-12-11',
+      days: [
+        {
+          date: '2026-12-07',
+          entries: [
+            {
+              clientRef: 'hf:12:1765468800000',
+              updatedAt: T1,
+              mealType: 'lunch',
+              name: 'Leftover pizza',
+              grams: null,
+              quantityKind: 'quick',
+              portionName: null,
+              totals: { kcal: 640, proteinG: 28, carbsG: 72, fatG: 26 },
+            },
+          ],
+          deleted: [],
+          waterMl: null,
+          weightKg: null,
+        },
+      ],
+    });
+    expect(parsed.success).toBe(true);
+    // …and a push still refuses it: the phone edits a quick row into a quantity
+    expect(DeviceEntryOpSchema.safeParse(upsert({ quantityKind: 'quick' })).success).toBe(false);
   });
 
   it('shapes a day with ref-keyed entries, deleted refs and nullable totals', () => {

@@ -3,7 +3,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -25,6 +24,94 @@ function tableNames(db: Db): string[] {
   return rows.map((r) => r.name);
 }
 
+/**
+ * A migrations folder holding only the entries up to and including `last`, plus
+ * a matching journal — the exact state a database in the field was last migrated
+ * at. Copying the shipped folder and slicing its journal (rather than writing a
+ * second journal by hand) keeps `when`/order faithful, which matters: the
+ * drizzle migrator gates on the last applied row's created_at.
+ */
+function folderThrough(tmp: string, last: string): string {
+  const dir = join(tmp, `through-${last}`);
+  mkdirSync(join(dir, 'meta'), { recursive: true });
+  const journal = JSON.parse(readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8')) as {
+    entries: Array<{ tag: string }>;
+  };
+  const end = journal.entries.findIndex((entry) => entry.tag === last);
+  if (end === -1) throw new Error(`no migration tagged ${last}`);
+  journal.entries = journal.entries.slice(0, end + 1);
+  writeFileSync(join(dir, 'meta', '_journal.json'), JSON.stringify(journal, null, 2));
+  for (const entry of journal.entries) {
+    copyFileSync(join(MIGRATIONS, `${entry.tag}.sql`), join(dir, `${entry.tag}.sql`));
+  }
+  return dir;
+}
+
+function appliedCount(db: Db): number {
+  const row = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
+    c: number;
+  };
+  return row.c;
+}
+
+/**
+ * Run one shipped migration file's statements again by hand. The migrator will
+ * never re-apply an entry it has recorded, so this is how a re-run is actually
+ * exercised — against the real file, not a paraphrase of it.
+ */
+function applySqlFile(db: Db, file: string): void {
+  const sql = readFileSync(join(MIGRATIONS, file), 'utf8');
+  for (const statement of sql.split('--> statement-breakpoint')) {
+    const trimmed = statement.trim();
+    if (trimmed !== '') db.$client.exec(trimmed);
+  }
+}
+
+/**
+ * One diary row as the app writes it, with a chosen log time — the two columns
+ * 0010 builds a ref from. Returns the new row's id.
+ */
+function insertEntry(
+  db: Db,
+  row: {
+    date: string;
+    meal: string;
+    name: string;
+    grams: number | null;
+    kcal: number;
+    createdAt: number;
+    clientRef?: string;
+    clientUpdatedAt?: number;
+  },
+): number {
+  const snapshot = {
+    name: row.name,
+    brand: null,
+    provenance: 'user',
+    nutrientCount: 0,
+    per100g: null,
+    micros: {},
+  };
+  const info = db.$client
+    .prepare(
+      `INSERT INTO diary_entries (date, meal_type, quantity_kind, grams, snapshot, kcal, client_ref, client_updated_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      row.date,
+      row.meal,
+      row.grams === null ? 'quick' : 'grams',
+      row.grams,
+      JSON.stringify(snapshot),
+      row.kcal,
+      row.clientRef ?? null,
+      row.clientUpdatedAt ?? null,
+      row.createdAt,
+      row.createdAt,
+    );
+  return Number(info.lastInsertRowid);
+}
+
 describe('domain migrations', () => {
   it('applies baseline + domain + FTS cleanly and is idempotent on re-run', () => {
     const db = createDb(':memory:');
@@ -36,10 +123,10 @@ describe('domain migrations', () => {
     const applied = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
       c: number;
     };
-    expect(applied.c).toBe(10);
+    expect(applied.c).toBe(11);
 
-    // the device_sync schema generation marker (0009)
-    expect(db.$client.pragma('user_version', { simple: true })).toBe(9);
+    // the backfill generation marker (0010)
+    expect(db.$client.pragma('user_version', { simple: true })).toBe(10);
 
     // every column the ordered push relies on, on the three tables it writes
     const columns = (table: string): string[] =>
@@ -296,42 +383,23 @@ describe('domain migrations', () => {
     // the drizzle migrator gates on the last applied row's created_at < the
     // new migration's folderMillis — a 0008 entry dated *before* 0007 would
     // silently never run on existing databases (review F1). Build the
-    // pre-P18 state for real: a folder with 0000–0007 + its own journal,
-    // migrated onto a file DB, then re-migrate with the shipped folder.
+    // pre-P18 state for real: a folder with 0000–0007, migrated onto a file DB,
+    // then re-migrate with the shipped folder.
     const tmp = mkdtempSync(join(tmpdir(), 'healthforge-upg-'));
     try {
-      const oldDir = join(tmp, 'old');
-      mkdirSync(join(oldDir, 'meta'), { recursive: true });
-      const journal = JSON.parse(
-        readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8'),
-      ) as { entries: Array<{ tag: string }> };
-      journal.entries = journal.entries.filter(
-        (e) => e.tag !== '0008_band_equipment' && e.tag !== '0009_device_sync',
-      );
-      writeFileSync(join(oldDir, 'meta', '_journal.json'), JSON.stringify(journal, null, 2));
-      for (const f of readdirSync(MIGRATIONS)) {
-        if (f.endsWith('.sql') && f !== '0008_band_equipment.sql' && f !== '0009_device_sync.sql') {
-          copyFileSync(join(MIGRATIONS, f), join(oldDir, f));
-        }
-      }
+      const oldDir = folderThrough(tmp, '0007_small_trackers');
 
       const dbPath = join(tmp, 'upgrade.db');
       const db = createDb(dbPath);
       migrateDb(db, oldDir);
-      const before = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
-        c: number;
-      };
-      expect(before.c).toBe(8); // 0000–0007 applied, pre-P18 state
+      expect(appliedCount(db)).toBe(8); // 0000–0007 applied, pre-P18 state
       expect(tableNames(db)).not.toContain('equipment');
 
       // the boot path of a real upgrade: same DB, the shipped folder
       migrateDb(db, MIGRATIONS);
-      const after = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
-        c: number;
-      };
-      expect(after.c).toBe(10);
+      expect(appliedCount(db)).toBe(11);
       expect(tableNames(db)).toContain('equipment');
-      expect(db.$client.pragma('user_version', { simple: true })).toBe(9);
+      expect(db.$client.pragma('user_version', { simple: true })).toBe(10);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
@@ -339,31 +407,18 @@ describe('domain migrations', () => {
 
   it('applies 0009 on upgrade: a database last migrated at 0008 keeps its rows and gains client_ref', () => {
     // the device-sync column arrives on a populated database in the field, so
-    // build that state for real: a folder with 0000–0008 + its own journal,
-    // migrated onto a file DB, seeded with history, then re-migrated with the
-    // shipped folder — exactly the boot path of an existing install.
+    // build that state for real: a folder with 0000–0008, migrated onto a file
+    // DB, seeded with history, then re-migrated step by step — exactly the boot
+    // path of an existing install.
     const tmp = mkdtempSync(join(tmpdir(), 'healthforge-upg-device-'));
     try {
-      const oldDir = join(tmp, 'old');
-      mkdirSync(join(oldDir, 'meta'), { recursive: true });
-      const journal = JSON.parse(
-        readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8'),
-      ) as { entries: Array<{ tag: string }> };
-      journal.entries = journal.entries.filter((e) => e.tag !== '0009_device_sync');
-      writeFileSync(join(oldDir, 'meta', '_journal.json'), JSON.stringify(journal, null, 2));
-      for (const f of readdirSync(MIGRATIONS)) {
-        if (f.endsWith('.sql') && f !== '0009_device_sync.sql') {
-          copyFileSync(join(MIGRATIONS, f), join(oldDir, f));
-        }
-      }
+      const preDeviceDir = folderThrough(tmp, '0008_band_equipment');
+      const deviceDir = folderThrough(tmp, '0009_device_sync');
 
       const dbPath = join(tmp, 'upgrade-device.db');
       const db = createDb(dbPath);
-      migrateDb(db, oldDir);
-      const before = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
-        c: number;
-      };
-      expect(before.c).toBe(9); // 0000–0008 applied, pre-device state
+      migrateDb(db, preDeviceDir);
+      expect(appliedCount(db)).toBe(9); // 0000–0008 applied, pre-device state
       expect(
         (
           db.$client
@@ -394,9 +449,8 @@ describe('domain migrations', () => {
           );
       }
 
-      // the boot path of a real upgrade: same DB, the shipped folder
-      // (a water total and a weigh-in logged before the change: they keep their
-      // rows and gain a NULL phone time)
+      // a water total and a weigh-in logged before the change: they keep their
+      // rows and gain a NULL phone time
       db.$client
         .prepare(
           `INSERT INTO water_entries (date, ml, created_at, updated_at) VALUES ('2026-12-10', 1750, ${ts}, ${ts})`,
@@ -408,11 +462,11 @@ describe('domain migrations', () => {
         )
         .run();
 
-      migrateDb(db, MIGRATIONS);
-      const after = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
-        c: number;
-      };
-      expect(after.c).toBe(10);
+      // 0009 alone: the columns arrive empty and no ref is invented by the
+      // schema change itself — the backfill is 0010's job, and its values are
+      // pinned by the next test
+      migrateDb(db, deviceDir);
+      expect(appliedCount(db)).toBe(10);
       expect(db.$client.pragma('user_version', { simple: true })).toBe(9);
 
       // the history is intact and every pre-0009 row reads NULL
@@ -430,7 +484,7 @@ describe('domain migrations', () => {
       expect(refs.every((row) => row.client_ref === null)).toBe(true);
 
       // …and the phone's change time arrives on all three written tables, NULL
-      // for the rows that predate it — nothing is backfilled or invented
+      // for the rows that predate it
       const columns = (table: string): string[] =>
         (
           db.$client.prepare(`SELECT name FROM pragma_table_info('${table}')`).all() as Array<{
@@ -466,8 +520,162 @@ describe('domain migrations', () => {
       );
       insert.run('9f2c-ref');
       expect(() => insert.run('9f2c-ref')).toThrow(/UNIQUE/);
+
+      // 0010 then makes that history addressable: the three rows that had no
+      // ref gain one, and the hand-set ref above is left exactly as it was
+      migrateDb(db, MIGRATIONS);
+      expect(appliedCount(db)).toBe(11);
+      expect(db.$client.pragma('user_version', { simple: true })).toBe(10);
+      const after = db.$client
+        .prepare('SELECT id, client_ref FROM diary_entries ORDER BY id')
+        .all() as Array<{ id: number; client_ref: string | null }>;
+      expect(after.filter((row) => row.client_ref === '9f2c-ref')).toHaveLength(1);
+      const backfilled = after.filter((row) => row.client_ref !== '9f2c-ref');
+      expect(backfilled).toHaveLength(2);
+      for (const row of backfilled) expect(row.client_ref).toMatch(/^hf:\d+:\d+$/);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
+  });
+
+  it('applies 0010 on upgrade: every NULL ref in a user_version 9 database becomes hf:<id>:<created_at>', () => {
+    // the owner's field state: a v9 database full of rows the web and MCP
+    // logged, none of them carrying a ref. 0009 recorded the columns; 0010 is
+    // what makes that history addressable.
+    const tmp = mkdtempSync(join(tmpdir(), 'healthforge-upg-backfill-'));
+    try {
+      const db = createDb(join(tmp, 'backfill.db'));
+      migrateDb(db, folderThrough(tmp, '0009_device_sync'));
+      expect(appliedCount(db)).toBe(10);
+      expect(db.$client.pragma('user_version', { simple: true })).toBe(9);
+
+      // three rows logged by this server, one row the phone pushed
+      const created = [1765000000000, 1765000000001, 1765000900000];
+      const logged = [
+        { meal: 'breakfast', name: 'Rolled oats, dry', grams: 60, kcal: 233.4 },
+        { meal: 'lunch', name: 'Chicken breast', grams: 220, kcal: 364.5 },
+        { meal: 'snack', name: 'Leftover pizza', grams: null, kcal: 640 },
+      ].map((row, index) =>
+        insertEntry(db, { ...row, date: '2026-12-07', createdAt: created[index] ?? 0 }),
+      );
+      const pushed = insertEntry(db, {
+        date: '2026-12-07',
+        meal: 'dinner',
+        name: 'Skyr',
+        grams: 150,
+        kcal: 96,
+        createdAt: 1765000950000,
+        clientRef: 'lf:1:1765468700000',
+        clientUpdatedAt: 1765468700000,
+      });
+
+      // nothing about the table or the index may move: the partial unique index
+      // already arbitrates the backfilled values
+      const shapeBefore = db.$client
+        .prepare(
+          "SELECT sql FROM sqlite_master WHERE name IN ('diary_entries', 'diary_entries_client_ref_unique') ORDER BY name",
+        )
+        .all();
+      const columnsBefore = db.$client
+        .prepare("SELECT name, type FROM pragma_table_info('diary_entries')")
+        .all();
+
+      // the boot path: same database, the shipped folder
+      migrateDb(db, MIGRATIONS);
+      expect(appliedCount(db)).toBe(11);
+      expect(db.$client.pragma('user_version', { simple: true })).toBe(10);
+
+      const rowsAfter = db.$client
+        .prepare('SELECT id, created_at, client_ref FROM diary_entries ORDER BY id')
+        .all() as Array<{ id: number; created_at: number; client_ref: string | null }>;
+      expect(rowsAfter).toHaveLength(4);
+      expect(rowsAfter.every((row) => row.client_ref !== null)).toBe(true);
+      expect(new Set(rowsAfter.map((row) => row.client_ref)).size).toBe(4);
+
+      // each server-logged row carries exactly the string 0010's formula gives
+      for (const row of logged) {
+        const stored = rowsAfter.find((candidate) => candidate.id === row);
+        expect(stored?.client_ref).toBe(`hf:${row}:${created[logged.indexOf(row)]}`);
+      }
+      // …and the ref the phone set is never rewritten
+      expect(rowsAfter.find((row) => row.id === pushed)?.client_ref).toBe('lf:1:1765468700000');
+
+      // no schema change, no index change
+      expect(
+        db.$client
+          .prepare(
+            "SELECT sql FROM sqlite_master WHERE name IN ('diary_entries', 'diary_entries_client_ref_unique') ORDER BY name",
+          )
+          .all(),
+      ).toEqual(shapeBefore);
+      expect(
+        db.$client.prepare("SELECT name, type FROM pragma_table_info('diary_entries')").all(),
+      ).toEqual(columnsBefore);
+
+      // the history itself is intact
+      const kept = db.$client
+        .prepare('SELECT snapshot, kcal FROM diary_entries ORDER BY id')
+        .all() as Array<{ snapshot: string; kcal: number }>;
+      expect(kept.map((row) => (JSON.parse(row.snapshot) as { name: string }).name)).toEqual([
+        'Rolled oats, dry',
+        'Chicken breast',
+        'Leftover pizza',
+        'Skyr',
+      ]);
+      expect(kept.map((row) => row.kcal)).toEqual([233.4, 364.5, 640, 96]);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('re-running 0010 is a no-op: the same strings, and a ref already set is never rewritten', () => {
+    const db = createDb(':memory:');
+    migrateDb(db, MIGRATIONS);
+
+    // rows that arrive without a ref after the migration (nothing to do with
+    // 0010 yet — this is the "run it twice" case the spec requires)
+    const first = insertEntry(db, {
+      date: '2026-12-07',
+      meal: 'breakfast',
+      name: 'Rolled oats, dry',
+      grams: 60,
+      kcal: 233.4,
+      createdAt: 1765000000000,
+    });
+    const second = insertEntry(db, {
+      date: '2026-12-07',
+      meal: 'lunch',
+      name: 'Chicken breast',
+      grams: 220,
+      kcal: 364.5,
+      // same millisecond as the first row: the id is what keeps refs distinct
+      createdAt: 1765000000000,
+    });
+    const setByPhone = insertEntry(db, {
+      date: '2026-12-07',
+      meal: 'dinner',
+      name: 'Skyr',
+      grams: 150,
+      kcal: 96,
+      createdAt: 1765000000000,
+      clientRef: 'lf:1:1765468700000',
+    });
+
+    applySqlFile(db, '0010_backfill_client_refs.sql');
+    const refs = () =>
+      db.$client.prepare('SELECT id, client_ref FROM diary_entries ORDER BY id').all() as Array<{
+        id: number;
+        client_ref: string | null;
+      }>;
+    const once = refs();
+    expect(once.find((row) => row.id === first)?.client_ref).toBe(`hf:${first}:1765000000000`);
+    expect(once.find((row) => row.id === second)?.client_ref).toBe(`hf:${second}:1765000000000`);
+    expect(once.find((row) => row.id === setByPhone)?.client_ref).toBe('lf:1:1765468700000');
+
+    // the second run writes nothing at all
+    applySqlFile(db, '0010_backfill_client_refs.sql');
+    expect(refs()).toEqual(once);
+    // …and the statement never moved the generation marker backwards
+    expect(db.$client.pragma('user_version', { simple: true })).toBe(10);
   });
 });

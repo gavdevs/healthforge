@@ -12,14 +12,20 @@
 // a bounded window back by ref and omits rows it cannot key; `state` says null
 // when no plan is active; and the optional token gates device.* and nothing else.
 
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DeviceDaysSchema } from '@healthforge/shared/schemas';
 import type { Hono } from 'hono';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../../app';
 import { createDb, type Db, migrateDb } from '../../db/client';
+import { logFood, logQuickAdd } from '../diary/service';
 import { createFoodApi } from '../foodapi';
 import { pushNutritionPlan } from '../plans/service';
 import { setWaterConfig } from '../settings/service';
+import { pushBatch } from './service';
 
 const MIGRATIONS = new URL('../../db/migrations', import.meta.url).pathname;
 
@@ -193,7 +199,15 @@ describe('Lightfare device sync (contract v1 rev 2)', () => {
     expect(hello.protocol).toBe(1);
     expect(hello.server.kind).toBe('healthforge');
     expect(hello.server.version).toMatch(/\d+\.\d+\.\d+/);
-    expect(hello.capabilities).toEqual(['entries', 'water', 'weights', 'targets', 'days']);
+    // `history`: migration 0010 ran, so a past day is pullable (§2 of tasks.md)
+    expect(hello.capabilities).toEqual([
+      'entries',
+      'water',
+      'weights',
+      'targets',
+      'days',
+      'history',
+    ]);
     expect(hello.today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(hello.timezone.length).toBeGreaterThan(0);
 
@@ -549,9 +563,10 @@ describe('Lightfare device sync (contract v1 rev 2)', () => {
 
   // ---- days: the reconcile read ----
 
-  it('returns ref-keyed entries with their change time and omits rows logged on the web', async () => {
+  it('returns ref-keyed entries with their change time and omits a row logged here since the backfill', async () => {
     await push({ entries: [upsert({ clientUpdatedAt: T1 })] });
-    // an entry this server logged itself: no ref, so the phone cannot key it
+    // an entry this server logged itself *after* 0010 ran: still no ref, so the
+    // phone cannot key it (the backfill only covers rows that predate it)
     await mutate<{ id: number }>('diary.logQuickAdd', {
       date: TODAY,
       mealType: 'lunch',
@@ -821,5 +836,271 @@ describe('Lightfare device sync (contract v1 rev 2)', () => {
       const fullMcp = await app.request('/mcp', { method: 'POST' });
       expect(fullMcp.status).not.toBe(404);
     });
+  });
+});
+
+// ---- the backfilled history (migration 0010) -------------------------------
+//
+// The card's own proof, against the shapes the web and MCP really write: a
+// file database at `user_version 9` holding a day of server-logged rows plus one
+// device row, migrated to 10 by the shipped folder, then read back through
+// `device.days` — and a push on a backfilled ref landing on the same row.
+
+const HISTORY_DAY = '2026-12-07';
+/** the phone's own ref for the one row it pushed, before the backfill ran */
+const DEVICE_REF = 'lf:1:1765468700000';
+const DEVICE_TIME = 1_765_468_700_000;
+
+/** A folder holding migrations 0000..`last` — a database's state before the rest shipped. */
+function migrationsThrough(tmp: string, last: string): string {
+  const dir = join(tmp, `through-${last}`);
+  mkdirSync(join(dir, 'meta'), { recursive: true });
+  const journal = JSON.parse(readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8')) as {
+    entries: Array<{ tag: string }>;
+  };
+  const end = journal.entries.findIndex((entry) => entry.tag === last);
+  if (end === -1) throw new Error(`no migration tagged ${last}`);
+  journal.entries = journal.entries.slice(0, end + 1);
+  writeFileSync(join(dir, 'meta', '_journal.json'), JSON.stringify(journal, null, 2));
+  for (const entry of journal.entries) {
+    copyFileSync(join(MIGRATIONS, `${entry.tag}.sql`), join(dir, `${entry.tag}.sql`));
+  }
+  return dir;
+}
+
+describe('backfilled history: a user_version 9 database, upgraded and pulled', () => {
+  let tmp: string;
+  let db: Db;
+  let app: Hono;
+  /** the three rows this server logged itself, with the identity 0010 builds the ref from */
+  let logged: Array<{ id: number; name: string; grams: number | null; createdAt: number }>;
+
+  beforeEach(async () => {
+    tmp = mkdtempSync(join(tmpdir(), 'healthforge-history-'));
+    db = createDb(join(tmp, 'history.db'));
+    // the field state this card is about: sync shipped, nothing backfilled yet
+    migrateDb(db, migrationsThrough(tmp, '0009_device_sync'));
+    expect(db.$client.pragma('user_version', { simple: true })).toBe(9);
+
+    // a catalogue row, then three entries logged the way the web and MCP log
+    const foodId = Number(
+      db.$client
+        .prepare(
+          `INSERT INTO foods (source, provenance, name, nutrient_count, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sodium_mg, search_text, created_at, updated_at)
+           VALUES ('user', 'user', 'Rolled oats, dry', 7, 389, 16.9, 66.3, 6.9, 10.6, 1, 2, '', unixepoch() * 1000, unixepoch() * 1000)`,
+        )
+        .run().lastInsertRowid,
+    );
+    await logFood(db, {
+      date: HISTORY_DAY,
+      mealType: 'breakfast',
+      foodId,
+      quantity: { kind: 'grams', grams: 60 },
+    });
+    await logFood(db, {
+      date: HISTORY_DAY,
+      mealType: 'lunch',
+      foodId,
+      quantity: { kind: 'grams', grams: 100 },
+    });
+    await logQuickAdd(db, {
+      date: HISTORY_DAY,
+      mealType: 'dinner',
+      name: 'Leftover pizza',
+      kcal: 640,
+      proteinG: 28,
+      carbsG: 72,
+      fatG: 26,
+      sugarG: 0,
+    });
+    // …and one row the phone pushed before the upgrade: it already has a ref
+    pushBatch(db, {
+      entries: [
+        {
+          clientRef: DEVICE_REF,
+          op: 'upsert',
+          clientUpdatedAt: DEVICE_TIME,
+          date: HISTORY_DAY,
+          mealType: 'snack',
+          name: 'Skyr',
+          grams: 150,
+          quantityKind: 'grams',
+          portionName: null,
+          totals: { kcal: 96, proteinG: 16, carbsG: 4, fatG: 0.3 },
+        },
+      ],
+      water: [],
+      weights: [],
+    });
+
+    logged = db.$client
+      .prepare(
+        'SELECT id, created_at, grams, snapshot FROM diary_entries WHERE client_ref IS NULL ORDER BY id',
+      )
+      .all()
+      .map((row) => {
+        const { id, created_at, grams, snapshot } = row as {
+          id: number;
+          created_at: number;
+          grams: number | null;
+          snapshot: string;
+        };
+        return {
+          id,
+          createdAt: created_at,
+          grams,
+          name: (JSON.parse(snapshot) as { name: string }).name,
+        };
+      });
+    expect(logged).toHaveLength(3);
+    // nothing is addressable yet — this is the bug the card fixes
+    expect(
+      db.$client.prepare('SELECT client_ref FROM diary_entries WHERE client_ref IS NOT NULL').all(),
+    ).toHaveLength(1);
+
+    // the boot path of a real install: same database, the shipped folder
+    migrateDb(db, MIGRATIONS);
+    expect(db.$client.pragma('user_version', { simple: true })).toBe(10);
+    app = buildApp(db, { foodApi: offlineFoodApi(), syncToken: null, profile: '' });
+  });
+
+  afterEach(() => {
+    rmSync(tmp, { recursive: true, force: true });
+  });
+
+  async function readDay(): Promise<DaysResult> {
+    const qs = `?input=${encodeURIComponent(JSON.stringify({ from: HISTORY_DAY, to: HISTORY_DAY }))}`;
+    const res = await app.request(`/trpc/device.days${qs}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { result: { data: DaysResult } };
+    return body.result.data;
+  }
+
+  it('every web row gains hf:<id>:<created_at>, and the day comes back with meals, grams and totals', async () => {
+    const read = await readDay();
+    // the response is a valid contract payload, not just the right numbers
+    expect(DeviceDaysSchema.safeParse(read).success).toBe(true);
+
+    const day = read.days[0];
+    if (day === undefined) throw new Error('no day returned');
+    expect(day.date).toBe(HISTORY_DAY);
+    // three rows logged here plus the one the phone pushed: all four, distinct
+    expect(day.entries).toHaveLength(4);
+    const refs = day.entries.map((entry) => entry.clientRef);
+    expect(new Set(refs).size).toBe(4);
+
+    // each backfilled ref is exactly the deterministic string 0010 computes
+    for (const row of logged) {
+      expect(refs).toContain(`hf:${row.id}:${row.createdAt}`);
+    }
+    // …and the phone's own ref was never rewritten
+    expect(refs).toContain(DEVICE_REF);
+
+    const oats = day.entries.find(
+      (entry) => entry.clientRef === `hf:${logged[0]?.id}:${logged[0]?.createdAt}`,
+    );
+    expect(oats).toMatchObject({
+      name: 'Rolled oats, dry',
+      grams: 60,
+      mealType: 'breakfast',
+      quantityKind: 'grams',
+      // 389 kcal/100 g × 60 g — the totals the web row always carried
+      totals: { kcal: 233.4, proteinG: 10.14, carbsG: 39.78, fatG: 4.14 },
+    });
+
+    const pizza = day.entries.find((entry) => entry.name === 'Leftover pizza');
+    expect(pizza).toMatchObject({
+      // a quick add has no grams: the read says so instead of inventing a quantity
+      grams: null,
+      quantityKind: 'quick',
+      mealType: 'dinner',
+      totals: { kcal: 640, proteinG: 28, carbsG: 72, fatG: 26 },
+    });
+
+    const skyr = day.entries.find((entry) => entry.clientRef === DEVICE_REF);
+    expect(skyr).toMatchObject({ name: 'Skyr', grams: 150, updatedAt: DEVICE_TIME });
+  });
+
+  it('adopting-then-editing: a push on a backfilled ref updates that row in place', async () => {
+    const read = await readDay();
+    const adopted = read.days[0]?.entries[0];
+    if (adopted === undefined) throw new Error('no entry to adopt');
+    const ref = adopted.clientRef;
+    expect(ref).toMatch(/^hf:\d+:\d+$/);
+    const rowsBefore = countRows(db, 'diary_entries');
+
+    const edited = await (async () => {
+      const res = await app.request('/trpc/device.push', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          entries: [
+            {
+              clientRef: ref,
+              op: 'upsert',
+              clientUpdatedAt: T2,
+              date: HISTORY_DAY,
+              mealType: 'breakfast',
+              name: adopted.name,
+              grams: 90,
+              quantityKind: 'grams',
+              portionName: null,
+              totals: { kcal: 350.1, proteinG: 15.21, carbsG: 59.67, fatG: 6.21 },
+            },
+          ],
+        }),
+      });
+      expect(res.status).toBe(200);
+      return ((await res.json()) as { result: { data: PushResult } }).result.data;
+    })();
+    // the upsert landed on the existing row: nothing was created
+    expect(edited).toEqual({
+      accepted: [ref],
+      stale: [],
+      deleted: [],
+      water: [],
+      weights: [],
+      rejected: [],
+    });
+    expect(countRows(db, 'diary_entries')).toBe(rowsBefore);
+
+    const reread = await readDay();
+    const day = reread.days[0];
+    expect(day?.entries).toHaveLength(4);
+    const updated = day?.entries.find((entry) => entry.clientRef === ref);
+    expect(updated).toMatchObject({ grams: 90, totals: { kcal: 350.1 }, updatedAt: T2 });
+
+    // …and the ordering rule holds for an adopted row too: its stored phone time
+    // is the one this push just wrote, so an older write is `stale`
+    const res = await app.request('/trpc/device.push', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        entries: [
+          {
+            clientRef: ref,
+            op: 'upsert',
+            clientUpdatedAt: T1,
+            date: HISTORY_DAY,
+            mealType: 'breakfast',
+            name: adopted.name,
+            grams: 60,
+            quantityKind: 'grams',
+            portionName: null,
+            totals: { kcal: 233.4, proteinG: 10.14, carbsG: 39.78, fatG: 4.14 },
+          },
+        ],
+      }),
+    });
+    const stale = ((await res.json()) as { result: { data: PushResult } }).result.data;
+    expect(stale.stale).toEqual([ref]);
+    expect(stale.accepted).toEqual([]);
+    expect(
+      (
+        db.$client.prepare('SELECT grams FROM diary_entries WHERE client_ref = ?').get(ref) as {
+          grams: number;
+        }
+      ).grams,
+    ).toBe(90);
   });
 });

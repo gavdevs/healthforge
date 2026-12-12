@@ -1,0 +1,21 @@
+-- Backfilled device refs (contract v1 rev 2, docs/device-sync.md): `device.days`
+-- returns only rows that carry a `client_ref`, so every diary row logged before
+-- 0009 — on the web, or by MCP — was invisible to the phone for the whole life
+-- of the history. This gives each such row a ref derived from the row itself:
+-- `hf:<id>:<created_at>`.
+--
+-- Deterministic by construction: `id` is the primary key and `created_at` is the
+-- row's own log time (ms, NOT NULL), both immutable, so restarts, database
+-- copies and a second run of this statement all produce the same string. The
+-- shape matches the phone's own `lf:<id>:<created_at>` fallback, and the result
+-- is 20-odd characters — well inside the contract's 64-char `clientRef`.
+--
+-- No schema change and no index change: `diary_entries_client_ref_unique` is
+-- partial on `client_ref IS NOT NULL`, so it arbitrates a backfilled value
+-- exactly as it does a pushed one, and `device.push` on such a ref updates the
+-- row in place (its `client_updated_at` is NULL, which loses to any phone time).
+--
+-- Idempotent by the WHERE clause: a second run finds no NULL row, and a ref the
+-- phone already set is never rewritten.
+UPDATE `diary_entries` SET `client_ref` = 'hf:' || `id` || ':' || `created_at` WHERE `client_ref` IS NULL;--> statement-breakpoint
+PRAGMA user_version = 10;
