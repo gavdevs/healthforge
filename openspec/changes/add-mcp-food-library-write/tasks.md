@@ -45,8 +45,9 @@ Depends on `add-custom-food-micros` (`factory/custom-micros`, `bc0bfc3`): the mi
 
 - [x] 5.1 Repeated `clientRef` create → one row, same id, second payload wins.
 - [x] 5.2 `label` without `sourceUrl` refused on create and on update; `user` unaffected.
-- [x] 5.3 Round trip: create over MCP with micros + portion → `get_food` → `log_food` portion →
-      `get_diary_day` shows `foodId`, not `quantityKind: "quick"`.
+- [x] 5.3 Round trip: create over MCP with micros + portion → `get_food` → `log_food` portion → the
+      logged entry carries that `foodId` with `quantityKind: "portion"` (verified through the returned
+      entry and `diary/service.getDay` — the surface has no `get_diary_day` tool).
 - [x] 5.4 `list_foods` recents/favorite/query return the same rows as `foods.recents` /
       `favorites` / `searchLocal` for the same seed.
 
@@ -60,3 +61,9 @@ pnpm tsc -p apps/api --noEmit
 npx -y @fission-ai/openspec@latest validate add-mcp-food-library-write --strict
 bash scripts/verify-mcp.sh   # against a scratch instance, not the live server
 ```
+
+Verified 2026-12-12 on `factory/mcp-food-write`: tests 133 shared / 69 web / 274 api (3 skipped),
+biome 0 errors, both `tsc --noEmit` projects clean, openspec strict valid, and `verify-mcp.sh` exit 0
+/ 84 checks against a scratch instance on port 8091 with a throwaway database (the barcode section of
+that script makes its usual read-only Open Food Facts call; no test suite touches the network). The
+Android project was excluded from the test run (`--exclude=light-phone`) — no Android code changed.

@@ -174,6 +174,42 @@ else
     "a miss offers a custom food and names every rung it tried"
 fi
 
+echo "==> the food library writes: create_food → list_foods → update_food → favorites → portions"
+# every URL here is example.invalid: stored verbatim, never fetched
+CREATED=$(calltool create_food '{"name":"Mtn Dew Baja Blast, 20 oz bottle","brand":"Taco Bell","per100g":{"kcal":44,"carbsG":12,"sodiumMg":19},"portions":[{"name":"20 oz bottle","grams":567}],"micros":{"caffeine":{"name":"Caffeine","unit":"mg","value":72}},"provenance":"label","sourceUrl":"https://example.invalid/baja-nutrition","clientRef":"verify:baja-blast-20oz"}')
+assert_json "$CREATED" "d['created'] is True and d['id'] > 0 and d['provenance'] == 'label' and d['sourceUrl'] == 'https://example.invalid/baja-nutrition'" \
+  "a cited custom food is created (label tier + vendor URL)"
+FOOD_ID=$(echo "$CREATED" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+RETRY=$(calltool create_food '{"name":"Mtn Dew Baja Blast, 20 oz bottle","brand":"Taco Bell","per100g":{"kcal":44,"carbsG":12,"sodiumMg":25},"portions":[{"name":"20 oz bottle","grams":567}],"micros":{"caffeine":{"name":"Caffeine","unit":"mg","value":74}},"provenance":"label","sourceUrl":"https://example.invalid/baja-nutrition","clientRef":"verify:baja-blast-20oz"}')
+assert_json "$RETRY" "d['created'] is False and d['id'] == $FOOD_ID and d['per100g']['sodiumMg'] == 25" \
+  "the same clientRef retry updates one row and returns the same foodId"
+DETAIL=$(calltool get_food "{\"id\":$FOOD_ID}")
+assert_json "$DETAIL" "d['sourceUrl'] == 'https://example.invalid/baja-nutrition' and d['provenance'] == 'label' and d['micros']['caffeine']['value'] == 74" \
+  "get_food returns the citation, the tier and the retried micro vector"
+QUERY=$(calltool list_foods '{"view":"query","query":"baja"}')
+assert_json "$QUERY" "d['view'] == 'query' and any(f['id'] == $FOOD_ID for f in d['foods'])" \
+  "list_foods query finds the new food off the local index"
+MISSING_QUERY=$(rpc tools/call '{"name":"list_foods","arguments":{"view":"query"}}')
+assert_json "$MISSING_QUERY" "d['isError'] is True and 'requires a query' in d['content'][0]['text']" \
+  "view query without a query is an honest error, not an empty list"
+UPDATED=$(calltool update_food "{\"id\":$FOOD_ID,\"name\":\"Mtn Dew Baja Blast, 20 oz\",\"per100g\":{\"kcal\":44,\"carbsG\":12,\"sodiumMg\":25}}")
+assert_json "$UPDATED" "d['name'] == 'Mtn Dew Baja Blast, 20 oz' and d['sourceRef'] == 'verify:baja-blast-20oz' and d['provenance'] == 'label' and d['sourceUrl'] == 'https://example.invalid/baja-nutrition'" \
+  "update_food keeps the clientRef and the stored citation"
+IMMUTABLE=$(rpc tools/call "{\"name\":\"update_food\",\"arguments\":{\"id\":$FOOD_ID,\"name\":\"nope\",\"per100g\":{\"kcal\":1},\"clientRef\":\"verify:other\"}}")
+assert_json "$IMMUTABLE" "d['isError'] is True and 'immutable' in d['content'][0]['text']" \
+  "a differing clientRef is refused as immutable"
+PORTIONS=$(calltool get_food_portions "{\"foodId\":$FOOD_ID}")
+assert_json "$PORTIONS" "d['cached'] is True and d['portions'] == [{'name':'20 oz bottle','grams':567}]" \
+  "get_food_portions answers the stored portion with no network hop"
+FAV=$(calltool set_food_favorite "{\"id\":$FOOD_ID,\"favorite\":true}")
+assert_json "$FAV" "d['isFavorite'] is True" "the food is starred"
+FAV_LIST=$(calltool list_foods '{"view":"favorite"}')
+assert_json "$FAV_LIST" "any(f['id'] == $FOOD_ID for f in d['foods'])" \
+  "list_foods favorite returns the starred food"
+LOGGED_LIB=$(calltool log_food "{\"mealType\":\"dinner\",\"foodId\":$FOOD_ID,\"portionName\":\"20 oz bottle\"}")
+assert_json "$LOGGED_LIB" "d['foodId'] == $FOOD_ID and d['quantityKind'] == 'portion'" \
+  "the logged entry is food-backed (portion), not an anonymous quick add"
+
 echo "==> log_food (quick entry) → get_day_status"
 QUICK=$(calltool log_food "{\"mealType\":\"breakfast\",\"name\":\"verify ramen\",\"kcal\":500}")
 assert_json "$QUICK" "d['kcal'] == 500" "quick entry logged (500 kcal)"
