@@ -18,7 +18,9 @@ notes-only in `~/Trainer` and never reach HealthForge.
 - Make a set's `romMm` optional, so a set can record its setup with no force
   estimate. Estimates stay null when the basis is missing; band tension stays
   estimated and no force number is invented.
-- Add optional `rir` beside `rpe` on a logged set.
+- Add optional `rir` beside `rpe` on a logged set, and an optional `cadence`
+  (`downS`/`pauseS`/`upS`) beside them — recorded, never derived, never a
+  comparability input.
 - Add MCP `log_workout` (per-set actuals, same service as the web) and
   `get_comparable_sets` (exact-setup history read), plus a `workouts.comparable`
   tRPC query.

@@ -7,13 +7,16 @@ server, no import of real `~/Trainer` notes, no deployment. Node 22:
 ## 1. Shared contracts
 
 - [ ] 1.1 Extend `BandStackItemSchema` in `packages/shared/src/schemas/workouts.ts` with optional `orientation`, `attachment` and `spacers` (closed enums per design), keeping `doubled` as the single/doubled bit; make `BandStackSchema.romMm` optional/nullable; refuse a repeated `equipmentId` within one stack.
-- [ ] 1.2 Add optional `rir` (0–10) to `LoggedSetSchema` beside `rpe`, and to the service's stored-set handling; keep `kg` required on the wire.
+- [ ] 1.2 Add optional `rir` (0–10) and optional `cadence` (`{downS?, pauseS?, upS?}`, each 0–30 s)
+      to `LoggedSetSchema` beside `rpe`, and to the service's stored-set handling; keep `kg` required
+      on the wire. Neither is derived from the other or from session duration.
 - [ ] 1.3 Add a pure `setupSignature(equipment)` / `setsComparable(a, b)` helper (sorted multiset of per-band fields, `romMm` null-matches-null, null orientation/attachment normalised to `unknown`) in the shared package with unit tests for: band order irrelevant, doubled vs single differ, orientation/attachment/spacers/ROM differ, weight set never matches a band set, legacy `{equipmentId,doubled}`-only items.
 
 ## 2. Service and tRPC
 
 - [ ] 2.1 Update `apps/api/src/features/workouts/service.ts`: the band snapshot key (`sameStack`/`keepsSetEquipment` equivalent) must include every per-band field and a null `romMm`; a set with a stack and no ROM stores `meanForceN`/`volumeJ` null (not zero, not refused); a set with ROM keeps the existing P18 estimate unchanged.
-- [ ] 2.2 Persist and read back `rir` without touching the reps-only patch path (a reps edit preserves stack, ROM, RIR and the pinned work-per-rep behaviour).
+- [ ] 2.2 Persist and read back `rir` and `cadence` without touching the reps-only patch path (a reps
+      edit preserves stack, ROM, RIR, cadence and the pinned work-per-rep behaviour).
 - [ ] 2.3 Add `workouts.comparable` tRPC query: input `{ exerciseId?, name?, setIndex, equipment? }`, output the newest exact matches (date, reps, rir, rpe, logId, setIndex, equipment) and an explicit `none` with the differing field(s) when there is no match.
 - [ ] 2.4 Tests in `apps/api`: the two-set Floor Press fixture (set 1 White single 20 reps; set 2 White + Yellow doubled 17 reps) round-trips exactly, set 2 is not comparable to set 1, an earlier identical set 2 is, and v1/P18 stored payloads still read.
 
@@ -26,7 +29,7 @@ server, no import of real `~/Trainer` notes, no deployment. Node 22:
 ## 4. Web per-set setup
 
 - [ ] 4.1 Remove the per-exercise `bands`/`stack`/`rom` draft state in `apps/web/src/routes/workouts.tsx`; each `SetDraft` owns `loadKind` (`weight` | `bands`), its own stack, optional ROM and RIR.
-- [ ] 4.2 Per-set band editor: add/remove bands from the catalog, per-band doubled toggle, orientation and attachment selects, spacer stepper (0–8), optional ROM, one-line collapsed summary ("White single · longways · door anchor"), "copy previous set's setup" as an editable copy.
+- [ ] 4.2 Per-set band editor: add/remove bands from the catalog, per-band doubled toggle, orientation and attachment selects, spacer stepper (0–8), optional ROM, optional RIR and cadence, one-line collapsed summary ("White single · longways · door anchor"), "copy previous set's setup" as an editable copy.
 - [ ] 4.3 Saved rows render their own stored setup read-only; reopening a mixed session preserves each row's setup, and a row's preview shows a joule estimate only when ROM and all band specs resolve, otherwise "estimate unavailable — setup recorded".
 - [ ] 4.4 Web tests (React/Vitest as the route already uses): mixed-set reopen round-trip, copy applies to one row only, band↔weight kind switch does not silently rewrite another row's stored set, RIR field persists.
 

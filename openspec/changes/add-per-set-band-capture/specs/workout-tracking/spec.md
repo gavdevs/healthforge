@@ -109,6 +109,26 @@ the same exercise and set index.
   index
 - **THEN** they are not comparable
 
+### Requirement: A logged set may record its cadence
+
+A logged set SHALL accept an optional `cadence` describing its repetition tempo as
+`{ downS?, pauseS?, upS? }` — non-negative seconds, each independently optional. An absent
+phase SHALL be stored null and SHALL NOT be inferred, defaulted to a plan's prescription, or
+derived from the set's duration. Cadence SHALL NOT affect comparability, RIR, RPE or any force
+estimate.
+
+#### Scenario: tempo recorded without a prescription
+
+- **WHEN** a set is logged with `cadence: { downS: 3, upS: 1 }`
+- **THEN** the log returns 3 s and 1 s with `pauseS` null, and an identical set logged later is
+  still comparable on exercise, index and setup alone
+
+#### Scenario: cadence is never invented
+
+- **WHEN** a set is logged with no cadence
+- **THEN** every phase is null and no value is copied from another set, the plan, or the session's
+  duration
+
 ### Requirement: The web logger chooses load kind and setup per set
 
 The web Workouts logger SHALL record load kind (`weight` or `bands`) and the
