@@ -203,12 +203,13 @@ describe('tRPC integration: search → select → cache → log', () => {
 
     // the repeat search is instant from cache: zero new external calls
     const logBefore = (await trpcQuery<Array<{ ts: number }>>(app, 'foods.externalLog')).length;
-    const local = await trpcQuery<{ results: Array<{ id: number; provenance: string }> }>(
-      app,
-      'foods.searchLocal',
-      { query: 'chicken breast' },
-    );
-    expect(local.results.some((r) => r.id === selected.id)).toBe(true);
+    const local = await trpcQuery<{
+      results: Array<{ id: number; provenance: string; micros?: unknown }>;
+    }>(app, 'foods.searchLocal', { query: 'chicken breast' });
+    const cachedUsda = local.results.find((r) => r.id === selected.id);
+    expect(cachedUsda).toBeDefined();
+    // external rows keep the lean list card; the vector is on foods.get
+    expect(cachedUsda).not.toHaveProperty('micros');
     const logAfter = await trpcQuery<Array<{ ts: number }>>(app, 'foods.externalLog');
     expect(logAfter.length).toBe(logBefore);
 
