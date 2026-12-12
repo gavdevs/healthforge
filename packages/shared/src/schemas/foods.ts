@@ -200,12 +200,15 @@ export type CustomFoodInput = z.infer<typeof CustomFoodInputSchema>;
 export type CustomFoodInputDraft = z.input<typeof CustomFoodInputSchema>;
 
 /**
- * The update payload: provenance is optional (not defaulted) so the service can
- * tell "absent" from "explicitly user" and preserve a stored label tier.
+ * The update payload: `portions` and `provenance` are optional (not defaulted)
+ * so the service can tell "absent" from "explicitly empty/user" and keep what
+ * is stored — an update that names one field must not wipe a vector it never
+ * mentioned.
  */
 export const UpdateCustomFoodSchema = z
   .object({
     ...customFoodFields,
+    portions: z.array(PortionSchema).max(20).optional(),
     provenance: CustomFoodProvenanceSchema.optional(),
     id: z.number().int().positive(),
   })

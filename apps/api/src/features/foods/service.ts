@@ -928,7 +928,7 @@ export async function updateCustomFood(
       sugarG: input.per100g.sugarG ?? null,
       sodiumMg: input.per100g.sodiumMg ?? null,
       micros,
-      portions: input.portions ?? [],
+      portions: input.portions ?? existing.portions,
       searchText: (input.brand ?? '').trim(),
       updatedAt: new Date(),
     })

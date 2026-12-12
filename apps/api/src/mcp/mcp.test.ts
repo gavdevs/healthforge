@@ -1403,6 +1403,28 @@ describe('food library writes (MCP)', () => {
     });
     expect(again.isFavorite).toBe(true);
   });
+
+  it('update_food keeps the portions and micros a partial payload never mentioned', async () => {
+    const created = await callOk<{ id: number }>(app, 'create_food', {
+      ...pulehu,
+      micros: { sodium: { name: 'Sodium, Na', unit: 'mg', value: 380 } },
+    });
+    // a coach renaming the food sends only the field it means to change
+    const renamed = await callOk<{
+      name: string;
+      portions: Array<{ name: string; grams: number }>;
+      micros?: Record<string, { value: number }>;
+      sourceUrl: string | null;
+    }>(app, 'update_food', {
+      id: created.id,
+      name: "Mo' Bettahs Pulehu Chicken",
+      per100g: { ...pulehu.per100g, sodiumMg: 410 },
+    });
+    expect(renamed.name).toBe("Mo' Bettahs Pulehu Chicken");
+    expect(renamed.portions).toEqual([{ name: '4 oz', grams: 113 }]);
+    expect(renamed.micros?.sodium?.value).toBe(380);
+    expect(renamed.sourceUrl).toBe(pulehu.sourceUrl);
+  });
 });
 
 describe('lookup_barcode (P9)', () => {

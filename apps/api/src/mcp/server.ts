@@ -681,7 +681,7 @@ export function createMcpServer(
     {
       title: 'Create a food in the library',
       description:
-        "Create a library food from a label or a vendor's nutrition page. per100g is the storage basis — every core value is per 100 g, not per serving. portions are {name, grams}; micros are canonical keys carrying {name, unit, value}, stored verbatim with their units. provenance 'label' is a vendor-published panel and requires sourceUrl (http/https). With a clientRef (a vendor slug such as 'mobettahs:pulehu-chicken-4oz') a retry updates the same row and returns the same foodId; without one, a repeat creates a second food. Returns the stored card plus created: true on insert, false when a clientRef updated an existing row.",
+        "Create a library food from a label or a vendor's nutrition page. per100g is the storage basis — every core value is per 100 g, not per serving. portions are {name, grams}; micros are canonical keys carrying {name, unit, value}, stored verbatim with their units, and an omitted vector stores empty. provenance 'label' is a vendor-published panel and requires sourceUrl (http/https). With a clientRef (a vendor slug such as 'mobettahs:pulehu-chicken-4oz') a retry updates the same row and returns the same foodId; the retry's payload replaces the whole row, so send the full food rather than a patch (use update_food to change one field). Without a clientRef, a repeat creates a second food. Returns the stored card plus created: true on insert, false when a clientRef updated an existing row.",
       inputSchema: CustomFoodInputSchema,
     },
     (args) => toolCall(() => createCustomFood(db, args)),
@@ -692,7 +692,7 @@ export function createMcpServer(
     {
       title: 'Update a custom food',
       description:
-        'Update a custom (user-source) food by id. Omitted optional fields (provenance, sourceUrl, micros) keep their stored values; a payload may repeat clientRef but never change it — clientRef is immutable. A label-tier row still needs a sourceUrl after the merge. Returns the updated card.',
+        'Update a custom (user-source) food by id. Omitted optional fields (portions, provenance, sourceUrl, micros) keep their stored values; a payload may repeat clientRef but never change it — clientRef is immutable. A label-tier row still needs a sourceUrl after the merge. Returns the updated card.',
       inputSchema: UpdateCustomFoodSchema,
     },
     (args) => toolCall(() => updateCustomFood(db, args)),
