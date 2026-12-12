@@ -1,15 +1,26 @@
 import { readFileSync } from 'node:fs';
 
-import { BRIDGE_TOOL_CONTRACTS, TOOL_CONTRACTS } from '@healthforge/shared/schemas';
+import {
+  BRIDGE_TOOL_CONTRACTS,
+  CustomFoodInputSchema,
+  TOOL_CONTRACTS,
+} from '@healthforge/shared/schemas';
 import { addDays, todayKey } from '@healthforge/shared/utils';
 import type { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../app';
 import { createDb, type Db, migrateDb } from '../db/client';
-import { logQuickAdd } from '../features/diary/service';
+import { getDay, logQuickAdd } from '../features/diary/service';
 import type { ApiFoodDraft, FoodApi } from '../features/foodapi/types';
-import { createCustomFood, setFavorite } from '../features/foods/service';
+import {
+  createCustomFood,
+  favorites,
+  recents,
+  searchLocal,
+  setFavorite,
+  updateCustomFood,
+} from '../features/foods/service';
 import { logWeight } from '../features/weight/service';
 import { COACH_INSTRUCTIONS } from './server';
 
@@ -87,6 +98,11 @@ const V1_TOOLS = [
   'get_food',
   'lookup_barcode',
   'create_custom_food',
+  'create_food',
+  'update_food',
+  'list_foods',
+  'set_food_favorite',
+  'get_food_portions',
   'log_food',
   'log_water',
   'log_fast',
@@ -1168,6 +1184,226 @@ interface LookupPayload {
     micros: Record<string, { value: number }>;
   };
 }
+
+describe('food library writes (MCP)', () => {
+  let db: Db;
+  let app: Hono;
+
+  beforeEach(async () => {
+    db = createDb(':memory:');
+    migrateDb(db, new URL('../db/migrations', import.meta.url).pathname);
+    app = buildApp(db);
+  });
+
+  const pulehu = {
+    name: "Mo' Bettahs Pulehu Chicken, 4 oz",
+    per100g: { kcal: 150, proteinG: 26, carbsG: 0, fatG: 6, sodiumMg: 380 },
+    portions: [{ name: '4 oz', grams: 113 }],
+    provenance: 'label' as const,
+    sourceUrl: 'https://mobettahs.example/nutrition',
+    clientRef: 'mobettahs:pulehu-chicken-4oz',
+  };
+
+  it('the same clientRef retries into one row, the same foodId, and the corrected values', async () => {
+    const first = await callOk<{
+      id: number;
+      created: boolean;
+      per100g: { sodiumMg: number | null };
+    }>(app, 'create_food', pulehu);
+    expect(first.created).toBe(true);
+    expect(first.per100g.sodiumMg).toBe(380);
+
+    const retry = await callOk<{
+      id: number;
+      created: boolean;
+      per100g: { sodiumMg: number | null };
+    }>(app, 'create_food', {
+      ...pulehu,
+      per100g: { ...pulehu.per100g, sodiumMg: 410 },
+    });
+    expect(retry.id).toBe(first.id);
+    expect(retry.created).toBe(false);
+
+    // exactly one row carries the ref — the existing unique index arbitrated it
+    const rows = db.$client
+      .prepare("SELECT COUNT(*) AS c FROM foods WHERE source = 'user' AND source_ref = ?")
+      .get(pulehu.clientRef) as { c: number };
+    expect(rows.c).toBe(1);
+
+    const detail = await callOk<{ id: number; per100g: { sodiumMg: number | null } }>(
+      app,
+      'get_food',
+      { id: first.id },
+    );
+    expect(detail.id).toBe(first.id);
+    expect(detail.per100g.sodiumMg).toBe(410);
+  });
+
+  it('an uncited label is refused before any write, on create and on update; user stays unaffected', async () => {
+    // the schema layer refuses it too, not only the service
+    expect(CustomFoodInputSchema.safeParse({ ...pulehu, sourceUrl: undefined }).success).toBe(
+      false,
+    );
+
+    const before = db.$client.prepare('SELECT COUNT(*) AS c FROM foods').get() as { c: number };
+    await expect(
+      createCustomFood(db, {
+        name: 'Uncited label',
+        per100g: { kcal: 100 },
+        provenance: 'label',
+      }),
+    ).rejects.toThrow(/sourceUrl/);
+    const after = db.$client.prepare('SELECT COUNT(*) AS c FROM foods').get() as { c: number };
+    expect(after.c).toBe(before.c);
+
+    // the user path is exactly today's row
+    const user = await createCustomFood(db, {
+      name: 'Uncited user food',
+      per100g: { kcal: 100 },
+    });
+    expect(user.provenance).toBe('user');
+    expect(user.sourceUrl).toBeNull();
+
+    // flipping that row to label without a citation is refused before the UPDATE
+    await expect(
+      updateCustomFood(db, {
+        id: user.id,
+        name: user.name,
+        per100g: { kcal: 100 },
+        provenance: 'label',
+      }),
+    ).rejects.toThrow(/sourceUrl/);
+
+    // …and an update that omits provenance keeps a stored label tier + citation
+    const label = await createCustomFood(db, {
+      ...pulehu,
+      clientRef: undefined,
+    });
+    const kept = await updateCustomFood(db, {
+      id: label.id,
+      name: 'Renamed label food',
+      per100g: { kcal: 151 },
+    });
+    expect(kept.provenance).toBe('label');
+    expect(kept.sourceUrl).toBe(pulehu.sourceUrl);
+
+    // a supplied clientRef may repeat the stored one but never move it
+    const refed = await createCustomFood(db, pulehu);
+    await expect(
+      updateCustomFood(db, {
+        id: refed.id,
+        name: refed.name,
+        per100g: { kcal: 150 },
+        clientRef: 'mobettahs:other-food',
+      }),
+    ).rejects.toThrow(/immutable/);
+    const unchanged = await callOk<{ sourceRef: string | null }>(app, 'get_food', {
+      id: refed.id,
+    });
+    expect(unchanged.sourceRef).toBe(pulehu.clientRef);
+  });
+
+  it('round-trips create_food → get_food → get_food_portions → log_food → the diary', async () => {
+    const created = await callOk<{
+      id: number;
+      provenance: string;
+      sourceUrl: string | null;
+      micros?: Record<string, { name: string; unit: string; value: number }>;
+    }>(app, 'create_food', {
+      ...pulehu,
+      micros: { sodium: { name: 'Sodium, Na', unit: 'mg', value: 380 } },
+    });
+
+    const detail = await callOk<{
+      provenance: string;
+      sourceUrl: string | null;
+      portions: Array<{ name: string; grams: number }>;
+      micros?: Record<string, { value: number }>;
+    }>(app, 'get_food', { id: created.id });
+    expect(detail.provenance).toBe('label');
+    expect(detail.sourceUrl).toBe(pulehu.sourceUrl);
+    expect(detail.portions).toEqual([{ name: '4 oz', grams: 113 }]);
+    expect(detail.micros?.sodium?.value).toBe(380);
+
+    const portions = await callOk<{
+      foodId: number;
+      cached: boolean;
+      portions: Array<{ name: string; grams: number }>;
+    }>(app, 'get_food_portions', { foodId: created.id });
+    expect(portions.cached).toBe(true);
+    expect(portions.portions).toEqual([{ name: '4 oz', grams: 113 }]);
+
+    const entry = await callOk<{ id: number; foodId: number | null; quantityKind: string }>(
+      app,
+      'log_food',
+      { date: TODAY, mealType: 'dinner', foodId: created.id, portionName: '4 oz' },
+    );
+    const day = await getDay(db, TODAY);
+    const logged = day.meals.dinner.find((row) => row.id === entry.id);
+    expect(logged?.foodId).toBe(created.id);
+    expect(logged?.quantityKind).not.toBe('quick');
+    expect(logged?.quantityKind).toBe('portion');
+  });
+
+  it('list_foods returns the same rows as foods.recents, favorites, and searchLocal', async () => {
+    const created = await createCustomFood(db, {
+      ...pulehu,
+      clientRef: undefined,
+    });
+    await setFavorite(db, created.id, true);
+    await callOk(app, 'log_food', {
+      date: TODAY,
+      mealType: 'dinner',
+      foodId: created.id,
+      grams: 100,
+    });
+
+    const recent = await callOk<{ view: string; today: string; foods: Array<{ id: number }> }>(
+      app,
+      'list_foods',
+      { view: 'recent' },
+    );
+    expect(recent.view).toBe('recent');
+    expect(recent.today).toBe(TODAY);
+    expect(recent.foods.map((f) => f.id)).toEqual((await recents(db, 12)).map((f) => f.id));
+
+    const favorite = await callOk<{ foods: Array<{ id: number }> }>(app, 'list_foods', {
+      view: 'favorite',
+    });
+    expect(favorite.foods.map((f) => f.id)).toEqual((await favorites(db, 24)).map((f) => f.id));
+
+    const query = await callOk<{ foods: Array<{ id: number }> }>(app, 'list_foods', {
+      view: 'query',
+      query: 'pulehu',
+    });
+    expect(query.foods.map((f) => f.id)).toEqual(
+      (await searchLocal(db, 'pulehu', 20)).results.map((f) => f.id),
+    );
+
+    // view 'query' without a query is an isError naming the missing field
+    const missing = await callErr(app, 'list_foods', { view: 'query' });
+    expect(missing).toContain('requires a query');
+  });
+
+  it('set_food_favorite is retry-safe and create_custom_food stays the alias', async () => {
+    const created = await callOk<{ id: number; isFavorite: boolean }>(app, 'create_custom_food', {
+      name: 'Alias toast',
+      per100g: { kcal: 270 },
+    });
+    expect(created.isFavorite).toBe(false);
+
+    const starred = await callOk<{ id: number; isFavorite: boolean }>(app, 'set_food_favorite', {
+      id: created.id,
+      favorite: true,
+    });
+    expect(starred.isFavorite).toBe(true);
+    const again = await callOk<{ id: number; isFavorite: boolean }>(app, 'set_food_favorite', {
+      id: created.id,
+      favorite: true,
+    });
+    expect(again.isFavorite).toBe(true);
+  });
+});
 
 describe('lookup_barcode (P9)', () => {
   let db: Db;

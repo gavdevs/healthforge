@@ -1,8 +1,11 @@
 # MCP write contract
 
-HealthForge exposes 20 Coach tools, plus two when `MEALFORGE_URL` is set.
+HealthForge exposes 25 Coach tools, plus two when `MEALFORGE_URL` is set.
 The tables below match the shared contract rows that supply the tool guidance in
 `initialize`. Tests check both the registered surface and the table's contents.
+`create_custom_food` is a documented alias of `create_food`: same schema and
+service, kept so an existing coach profile keeps working; new callers use
+`create_food`.
 
 - **read**: does not write. **write**: may change stored state, including the food cache.
   **destructive**: archives the active plan, preserving its history and leaving no active plan.
@@ -38,6 +41,11 @@ The tables below match the shared contract rows that supply the tool guidance in
 | get_food                  | read        | none         | safe to repeat                                                                                               | invents per-100g values                          |
 | lookup_barcode            | write       | none         | retry-safe; live hits cache, repeats reuse the cache                                                         | guesses a label on a miss or logs a meal         |
 | create_custom_food        | write       | none         | NOT retry-safe; a repeat creates a second custom food                                                        | invents per-100g values or micros                |
+| create_food               | write       | none         | retry-safe by clientRef                                                                                      | invents per-100g values or micros                |
+| update_food               | write       | none         | retry-safe; omitted fields kept                                                                              | rewrites clientRef or drops a stored citation    |
+| list_foods                | read        | none         | safe to repeat                                                                                               | writes or fetches live sources                   |
+| set_food_favorite         | write       | none         | retry-safe                                                                                                   | changes a food's nutrition                       |
+| get_food_portions         | read        | none         | safe to repeat                                                                                               | invents a portion size                           |
 | log_food                  | write       | none         | NOT retry-safe; repeat double-logs, confirm amount first                                                     | guesses kcal or quantity                         |
 | log_water                 | write       | none         | NOT retry-safe; repeat adds a glass, confirm amount first                                                    | guesses an amount or date                        |
 | log_fast                  | write       | none         | start is idempotent; end errors with none open                                                               | invents a fast to end                            |

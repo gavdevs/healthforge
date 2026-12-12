@@ -30,6 +30,7 @@ import {
   PushWorkoutPlanSchema,
   TOOL_CONTRACTS,
   type ToolContractRow,
+  UpdateCustomFoodSchema,
 } from '@healthforge/shared/schemas';
 import { addDays, dailyTargetsFor, planSessionDate, todayKey } from '@healthforge/shared/utils';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -42,12 +43,17 @@ import type { BundledPacks } from '../features/foods/bundled-loader';
 import { BARCODE_RE } from '../features/foods/fts';
 import {
   createCustomFood,
+  favorites,
+  foodPortions,
   getFoodRow,
+  recents,
   resolveBarcode,
   rowToCard,
   searchLive,
   searchLocal,
   selectFood,
+  setFavorite,
+  updateCustomFood,
 } from '../features/foods/service';
 import { defaultMealforgeClient, type MealforgeClient } from '../features/mealforge/client';
 import {
@@ -93,17 +99,19 @@ function contractInstructions(rows: readonly ToolContractRow[]): string {
   return [...groups].map(([guidance, tools]) => `${tools.join(', ')}: ${guidance}.`).join(' ');
 }
 
-const COACH_INSTRUCTIONS_BASE = `HealthForge coach loop — the app records; you decide.
+const COACH_INSTRUCTIONS_BASE = `HealthForge coach loop — you decide.
 
-DATES: use local YYYY-MM-DD. Trust server today/nowLocal, not your clock. Never log an unmentioned date.
+DATES: local YYYY-MM-DD; trust server today/nowLocal, not your clock. Never log an unmentioned date.
 
 ${contractInstructions(TOOL_CONTRACTS)}
 
-REFUSALS: never invent kcal or macros; search first, ask if missing. Never edit history without explicit confirmation. No medical advice; refer to a professional. Progress photos are unreachable over MCP.
+REFUSALS: never invent kcal or macros; search first, ask if missing. Never edit history without explicit confirmation. No medical advice; refer to a professional. Photos are unreachable over MCP.
 
-BARCODES: cache → bundled pack → FatSecret → OFF. Pack hit: kcal-only quick entry, or skipPack: true for macros. Miss: offer a custom food or quick entry; never guess a label.
+FOODS: food library writes are per-100g; label needs sourceUrl.
 
-REVIEW: get_weekly_summary returns adherence, weight trend/rate, expenditure, suggested targets/flags, workout completion, water + fasting roll-ups. Insufficient data: ask for logging, don't push a number.`;
+BARCODES: cache→pack→FatSecret→OFF. Pack hit: kcal-only quick entry or skipPack. Miss: offer a custom food or quick entry; never guess.
+
+REVIEW: get_weekly_summary returns adherence, weight trend/rate, expenditure, targets, workout completion, water + fasting roll-ups. Insufficient data: ask, don't push a number.`;
 
 const COACH_INSTRUCTIONS_BRIDGE = `${COACH_INSTRUCTIONS_BASE}
 
@@ -660,12 +668,114 @@ export function createMcpServer(
   server.registerTool(
     'create_custom_food',
     {
-      title: 'Create a custom food',
+      title: 'Create a custom food (alias of create_food)',
       description:
-        'Records a food the owner is reading off a label: per-100g values they supply, never invented. micros are optional and stored verbatim — units included; a food with no micros stores an empty vector. NOT retry-safe: a repeat creates a second custom food.',
+        'Alias of create_food; prefer create_food. Records a food the owner is reading off a label: per-100g values they supply, never invented. micros are optional and stored verbatim — units included. NOT retry-safe without a clientRef: a repeat creates a second custom food.',
       inputSchema: CustomFoodInputSchema,
     },
     (args) => toolCall(() => createCustomFood(db, args)),
+  );
+
+  server.registerTool(
+    'create_food',
+    {
+      title: 'Create a food in the library',
+      description:
+        "Create a library food from a label or a vendor's nutrition page. per100g is the storage basis — every core value is per 100 g, not per serving. portions are {name, grams}; micros are canonical keys carrying {name, unit, value}, stored verbatim with their units. provenance 'label' is a vendor-published panel and requires sourceUrl (http/https). With a clientRef (a vendor slug such as 'mobettahs:pulehu-chicken-4oz') a retry updates the same row and returns the same foodId; without one, a repeat creates a second food. Returns the stored card plus created: true on insert, false when a clientRef updated an existing row.",
+      inputSchema: CustomFoodInputSchema,
+    },
+    (args) => toolCall(() => createCustomFood(db, args)),
+  );
+
+  server.registerTool(
+    'update_food',
+    {
+      title: 'Update a custom food',
+      description:
+        'Update a custom (user-source) food by id. Omitted optional fields (provenance, sourceUrl, micros) keep their stored values; a payload may repeat clientRef but never change it — clientRef is immutable. A label-tier row still needs a sourceUrl after the merge. Returns the updated card.',
+      inputSchema: UpdateCustomFoodSchema,
+    },
+    (args) => toolCall(() => updateCustomFood(db, args)),
+  );
+
+  server.registerTool(
+    'list_foods',
+    {
+      title: 'List the food library',
+      description:
+        "List the food library without a live search. view: 'recent' (newest use first, default limit 12), 'favorite' (default 24), or 'query' (text search over the local cache; requires query, default limit 20). Returns {view, today, foods} — the same cards the web library shows.",
+      inputSchema: {
+        view: z.enum(['recent', 'favorite', 'query']),
+        query: z.string().trim().min(1).max(200).optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      },
+    },
+    (args) =>
+      toolCall(async () => {
+        if (args.view === 'query') {
+          if (args.query === undefined) {
+            throw new Error("list_foods view 'query' requires a query");
+          }
+          const found = await searchLocal(db, args.query, args.limit ?? 20, packs);
+          return { view: args.view, today: todayKey(), foods: found.results };
+        }
+        const limit = args.limit ?? (args.view === 'recent' ? 12 : 24);
+        const foods =
+          args.view === 'recent' ? await recents(db, limit) : await favorites(db, limit);
+        return { view: args.view, today: todayKey(), foods };
+      }),
+  );
+
+  server.registerTool(
+    'set_food_favorite',
+    {
+      title: 'Star or unstar a food',
+      description:
+        'Set a food favorite flag. Retry-safe: repeating the same id and favorite leaves the same state, and nutrition is untouched. Returns the updated card.',
+      inputSchema: {
+        id: z.number().int().positive(),
+        favorite: z.boolean(),
+      },
+    },
+    (args) => toolCall(() => setFavorite(db, args.id, args.favorite)),
+  );
+
+  server.registerTool(
+    'get_food_portions',
+    {
+      title: 'Get a food’s named portions',
+      description:
+        'Grams per named portion. Exactly one of: foodId (the stored portions of a cached or custom food; cached: true, no network), or source + sourceRef (cache-first, one detail call when uncached — the same path foods.portions takes). An empty portions list is honest: the source offers none, so take grams rather than guessing a size.',
+      inputSchema: {
+        foodId: z.number().int().positive().optional(),
+        source: z.enum(['usda', 'off', 'fatsecret']).optional(),
+        sourceRef: z.string().trim().min(1).max(64).optional(),
+      },
+    },
+    (args) =>
+      toolCall(async () => {
+        const hasId = args.foodId !== undefined;
+        const hasLive = args.source !== undefined && args.sourceRef !== undefined;
+        if (Number(hasId) + Number(hasLive) !== 1) {
+          throw new Error('get_food_portions needs exactly one of foodId or source+sourceRef');
+        }
+        if (hasId) {
+          const row = getFoodRow(db, args.foodId ?? 0);
+          return {
+            foodId: row.id,
+            source: row.source,
+            sourceRef: row.source_ref,
+            portions: row.portions,
+            cached: true,
+          };
+        }
+        return foodPortions(
+          db,
+          foodApi,
+          { source: args.source as 'usda' | 'off' | 'fatsecret', sourceRef: args.sourceRef ?? '' },
+          packs,
+        );
+      }),
   );
 
   server.registerTool(
