@@ -59,6 +59,11 @@ export const FoodCardSchema = z.object({
   portions: z.array(PortionSchema),
   isFavorite: z.boolean(),
   verified: z.boolean(),
+  /**
+   * The citation a custom food stored (the vendor's nutrition page). Null for
+   * every row that was not created with one; `provenance: 'label'` requires it.
+   */
+  sourceUrl: z.string().nullable(),
   /** only set on detail fetches, not list rows */
   micros: z.record(z.string(), MicroEntrySchema).optional(),
 });
@@ -129,21 +134,84 @@ const CustomMicroEntrySchema = z.strictObject({
   value: nutr,
 });
 
-/** A food the user creates in-app (FR-3). */
-export const CustomFoodInputSchema = z.object({
+/**
+ * The stable reference a caller can attach to a custom food (a vendor slug,
+ * e.g. `mobettahs:pulehu-chicken-4oz`). Stored as `foods.source_ref` on the
+ * `user` row, so a retried create updates that row instead of inserting.
+ */
+const ClientRefSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .regex(/^[a-z0-9:._-]+$/, 'clientRef is lowercase letters, digits, and : . _ -');
+
+/** The vendor nutrition page a `label`-tier food is cited from. */
+const SourceUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((value) => {
+    try {
+      const url = new URL(value);
+      return url.protocol === 'http:' || url.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }, 'sourceUrl must be the http(s) citation for this food — the vendor nutrition page');
+
+/** The custom-food provenance a caller may assert; `lab`/`recipe` stay derived. */
+const CustomFoodProvenanceSchema = z.enum(['user', 'label']);
+
+const LABEL_NEEDS_CITATION = 'provenance "label" requires a sourceUrl — cite the vendor page';
+
+function labelHasCitation(value: {
+  provenance?: 'user' | 'label' | undefined;
+  sourceUrl?: string | undefined;
+}): boolean {
+  return value.provenance !== 'label' || (value.sourceUrl ?? '').trim() !== '';
+}
+
+/**
+ * One field map for create and update. The update variant composes the same
+ * fields rather than extending a refined/defaulted schema (zod v4 keeps
+ * `extend` on refined objects, but extending would drop the refinement).
+ */
+const customFoodFields = {
   name: z.string().min(1).max(200),
   brand: z.string().max(120).nullish(),
   per100g: Per100gSchema,
   portions: z.array(PortionSchema).max(20).default([]),
   /** Canonical slugs (`sodium`, `vitamin-b6`, …); units are stored verbatim. */
   micros: z.record(z.string().min(1), CustomMicroEntrySchema).optional(),
-});
-export type CustomFoodInput = z.infer<typeof CustomFoodInputSchema>;
+  clientRef: ClientRefSchema.optional(),
+  sourceUrl: SourceUrlSchema.optional(),
+};
 
-export const UpdateCustomFoodSchema = CustomFoodInputSchema.extend({
-  id: z.number().int().positive(),
-});
+/** A food the user creates in-app (FR-3). */
+export const CustomFoodInputSchema = z
+  .object({
+    ...customFoodFields,
+    provenance: CustomFoodProvenanceSchema.default('user'),
+  })
+  .refine(labelHasCitation, { message: LABEL_NEEDS_CITATION, path: ['sourceUrl'] });
+export type CustomFoodInput = z.infer<typeof CustomFoodInputSchema>;
+/** The raw shape a caller may pass before defaults are applied. */
+export type CustomFoodInputDraft = z.input<typeof CustomFoodInputSchema>;
+
+/**
+ * The update payload: provenance is optional (not defaulted) so the service can
+ * tell "absent" from "explicitly user" and preserve a stored label tier.
+ */
+export const UpdateCustomFoodSchema = z
+  .object({
+    ...customFoodFields,
+    provenance: CustomFoodProvenanceSchema.optional(),
+    id: z.number().int().positive(),
+  })
+  .refine(labelHasCitation, { message: LABEL_NEEDS_CITATION, path: ['sourceUrl'] });
 export type UpdateCustomFoodInput = z.infer<typeof UpdateCustomFoodSchema>;
+export type UpdateCustomFoodInputDraft = z.input<typeof UpdateCustomFoodSchema>;
 
 export const BarcodeSchema = z.string().regex(/^\d{8,14}$/, 'barcode is 8–14 digits');
 

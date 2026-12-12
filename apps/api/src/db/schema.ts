@@ -39,6 +39,8 @@ export interface EntrySnapshot {
   carbohydrateBasis?: CarbohydrateBasis | undefined;
   /** Optional for snapshots saved before the entry label. Kept when copied. */
   foodSource?: { provider: FoodSource; reference: string | null };
+  /** The citation the food carried when logged; absent on older snapshots. */
+  sourceUrl?: string | null;
   capturedAt?: string;
   /** Reported amounts for quick entries. Old quick snapshots lacked presence information. */
   quickNutrition?: {
@@ -82,6 +84,9 @@ export const foods = sqliteTable(
       .$type<Array<{ name: string; grams: number }>>()
       .notNull()
       .default([]),
+    // the vendor nutrition page a custom food was cited from (0011 migration);
+    // NULL for every row that was not created with a citation
+    sourceUrl: text('source_url'),
     // staff-verified equivalents do not exist here yet; user foods stay false
     verified: integer('verified', { mode: 'boolean' }).notNull().default(false),
     // extra searchable terms: brand, barcode, category, alternate names

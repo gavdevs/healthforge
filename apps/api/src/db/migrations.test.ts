@@ -124,7 +124,7 @@ describe('domain migrations', () => {
     const applied = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
       c: number;
     };
-    expect(applied.c).toBe(11);
+    expect(applied.c).toBe(12);
 
     // the backfill generation marker (0010)
     expect(db.$client.pragma('user_version', { simple: true })).toBe(10);
@@ -140,6 +140,8 @@ describe('domain migrations', () => {
     expect(columns('diary_entries')).toContain('client_updated_at');
     expect(columns('water_entries')).toContain('client_updated_at');
     expect(columns('weight_entries')).toContain('client_updated_at');
+    // 0011: the citation a custom food was created from
+    expect(columns('foods')).toContain('source_url');
 
     const names = tableNames(db);
     // P1 domain tables
@@ -398,7 +400,7 @@ describe('domain migrations', () => {
 
       // the boot path of a real upgrade: same DB, the shipped folder
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(11);
+      expect(appliedCount(db)).toBe(12);
       expect(tableNames(db)).toContain('equipment');
       expect(db.$client.pragma('user_version', { simple: true })).toBe(10);
     } finally {
@@ -525,7 +527,7 @@ describe('domain migrations', () => {
       // 0010 then makes that history addressable: the three rows that had no
       // ref gain one, and the hand-set ref above is left exactly as it was
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(11);
+      expect(appliedCount(db)).toBe(12);
       expect(db.$client.pragma('user_version', { simple: true })).toBe(10);
       const after = db.$client
         .prepare('SELECT id, client_ref FROM diary_entries ORDER BY id')
@@ -583,7 +585,7 @@ describe('domain migrations', () => {
 
       // the boot path: same database, the shipped folder
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(11);
+      expect(appliedCount(db)).toBe(12);
       expect(db.$client.pragma('user_version', { simple: true })).toBe(10);
 
       const rowsAfter = db.$client
@@ -726,5 +728,50 @@ describe('domain migrations', () => {
       expect(row.ref).toMatch(/^hf:\d+:\d+$/);
     }
     expect(new Set(evaluated.map((row) => row.ref)).size).toBe(3);
+  });
+
+  it('0011 adds source_url and leaves the existing (source, source_ref) unique as the only arbiter', () => {
+    const db = createDb(':memory:');
+    migrateDb(db, MIGRATIONS);
+    const ts = 'unixepoch() * 1000';
+    const insert = db.$client.prepare(
+      `INSERT INTO foods (source, provenance, name, search_text, created_at, updated_at)
+       VALUES ('user', 'user', ?, '', ${ts}, ${ts})`,
+    );
+
+    // SQLite treats NULL refs as distinct, so ref-less user foods still coexist
+    // under the single index the base already shipped — no second index.
+    insert.run('Thai green curry');
+    insert.run('Restaurant ramen');
+    const refs = db.$client
+      .prepare("SELECT COUNT(*) AS c FROM foods WHERE source = 'user' AND source_ref IS NULL")
+      .get() as { c: number };
+    expect(refs.c).toBe(2);
+    const refIndexes = db.$client
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'foods' AND sql LIKE '%source_ref%'",
+      )
+      .all() as Array<{ name: string }>;
+    expect(refIndexes.map((row) => row.name)).toEqual(['foods_source_ref_unique']);
+
+    // the new nullable citation column accepts a URL on that row
+    db.$client
+      .prepare(
+        "UPDATE foods SET source_ref = 'mobettahs:pulehu-chicken-4oz', source_url = 'https://mobettahs.example/nutrition' WHERE name = 'Thai green curry'",
+      )
+      .run();
+    const cited = db.$client
+      .prepare("SELECT source_url FROM foods WHERE source_ref = 'mobettahs:pulehu-chicken-4oz'")
+      .get() as { source_url: string | null };
+    expect(cited.source_url).toBe('https://mobettahs.example/nutrition');
+
+    // …and the existing index, not a new one, refuses a second row with that ref
+    expect(() =>
+      db.$client
+        .prepare(
+          "UPDATE foods SET source_ref = 'mobettahs:pulehu-chicken-4oz' WHERE name = 'Restaurant ramen'",
+        )
+        .run(),
+    ).toThrow(/UNIQUE/);
   });
 });
