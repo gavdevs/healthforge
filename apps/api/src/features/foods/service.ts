@@ -3,7 +3,7 @@
 // itself lives in fts.ts; this file owns the `foods` rows.
 
 import type {
-  CustomFoodInput,
+  CustomFoodInputDraft,
   FoodCard,
   FoodPortionsResult,
   FoodProvenance,
@@ -13,7 +13,7 @@ import type {
   PackBarcodeHit,
   Per100gValuesInput,
   Portion,
-  UpdateCustomFoodInput,
+  UpdateCustomFoodInputDraft,
 } from '@healthforge/shared/schemas';
 import type { MicroVector, Per100gValues } from '@healthforge/shared/utils';
 import { TRPCError } from '@trpc/server';
@@ -69,6 +69,7 @@ export function rowToCard(row: FoodRow): FoodCard {
     portions: row.portions,
     isFavorite: row.is_favorite === 1,
     verified: row.verified === 1,
+    sourceUrl: row.source_url,
   };
 }
 
@@ -86,6 +87,11 @@ interface FoodInsertValues {
   micros: MicroVector;
   portions: Portion[];
   searchText: string;
+  /**
+   * the citation a `label`-tier custom food carries; null for live sources and
+   * for every caller that predates the column
+   */
+  sourceUrl?: string | null;
 }
 
 /**
@@ -115,6 +121,7 @@ export async function upsertFood(db: Db, values: FoodInsertValues): Promise<Food
       micros: values.micros,
       portions: values.portions,
       searchText: values.searchText,
+      sourceUrl: values.sourceUrl ?? null,
     })
     .onConflictDoUpdate({
       target: [foods.source, foods.sourceRef],
@@ -134,6 +141,7 @@ export async function upsertFood(db: Db, values: FoodInsertValues): Promise<Food
         micros: values.micros,
         portions: values.portions,
         searchText: values.searchText,
+        sourceUrl: values.sourceUrl ?? null,
         updatedAt: new Date(),
       },
     })
@@ -156,6 +164,8 @@ export function draftToInsertValues(draft: ApiFoodDraft): FoodInsertValues {
     micros: draft.micros,
     portions: draft.portions,
     searchText: draft.searchText,
+    // a live-source row has no vendor-page citation of its own
+    sourceUrl: null,
   };
 }
 
@@ -303,6 +313,7 @@ export async function selectFood(
         // the artifact's own FTS text (aliases/common names), so caching a
         // bundled row never narrows what it matches once picked
         searchText: bundled.searchText,
+        sourceUrl: null,
       });
       return rowToCard(row);
     }
@@ -812,26 +823,67 @@ function countCoreValues(per100g: Per100gValuesInput): number {
     .length;
 }
 
-export async function createCustomFood(db: Db, input: CustomFoodInput): Promise<FoodCard> {
+const LABEL_NEEDS_CITATION =
+  'provenance "label" requires a sourceUrl — cite the vendor nutrition page';
+
+/**
+ * The `clientRef`-keyed write result: the card plus whether this call inserted
+ * the row (`true`) or refreshed an existing one (`false`). Write-path only —
+ * the flag never rides a read.
+ */
+export type CustomFoodWriteResult = FoodCard & { created: boolean };
+
+/** The row a `clientRef` already owns, or null — the retry-safe create's key. */
+async function userRefRow(db: Db, clientRef: string): Promise<FoodRow | null> {
+  const rows = await db
+    .select({ id: foods.id })
+    .from(foods)
+    .where(and(eq(foods.source, 'user'), eq(foods.sourceRef, clientRef)))
+    .limit(1);
+  const hit = rows[0];
+  return hit ? getFoodRow(db, hit.id) : null;
+}
+
+export async function createCustomFood(
+  db: Db,
+  input: CustomFoodInputDraft,
+): Promise<CustomFoodWriteResult> {
   const micros = input.micros ?? {};
+  const portions = input.portions ?? [];
+  const provenance = input.provenance ?? 'user';
+  const sourceUrl = input.sourceUrl ?? null;
+  // refuse before any write: a label-tier row without its citation is not data
+  // the owner can check, and the schema cannot be the only fence (direct callers)
+  if (provenance === 'label' && (sourceUrl === null || sourceUrl.trim() === '')) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: LABEL_NEEDS_CITATION });
+  }
+  // a clientRef makes the create idempotent on the EXISTING (source, source_ref)
+  // index: upsertFood's onConflictDoUpdate target arbitrates the retry, and the
+  // pre-read only says whether this call created the row.
+  const clientRef = input.clientRef ?? null;
+  const existing = clientRef !== null ? await userRefRow(db, clientRef) : null;
   const row = await upsertFood(db, {
     source: 'user',
-    sourceRef: null,
+    sourceRef: clientRef,
     barcode: null,
     name: input.name,
     brand: input.brand ?? null,
-    provenance: 'user',
+    provenance,
     // core values plus micros, the same rule the live sources use
     nutrientCount: countCoreValues(input.per100g) + Object.keys(micros).length,
     per100g: input.per100g,
     micros,
-    portions: input.portions,
+    portions,
     searchText: (input.brand ?? '').trim(),
+    sourceUrl,
   });
-  return { ...rowToCard(row), micros: row.micros };
+  return { ...rowToCard(row), micros: row.micros, created: existing === null };
 }
 
-export async function updateCustomFood(db: Db, input: UpdateCustomFoodInput): Promise<FoodCard> {
+export async function updateCustomFood(
+  db: Db,
+  input: UpdateCustomFoodInputDraft,
+): Promise<FoodCard> {
   const existing = getFoodRow(db, input.id);
   if (existing.source !== 'user') {
     throw new TRPCError({
@@ -839,9 +891,25 @@ export async function updateCustomFood(db: Db, input: UpdateCustomFoodInput): Pr
       message: 'only custom (user-created) foods are editable — API foods stay as fetched',
     });
   }
+  // the ref is the food's identity: a payload may repeat the stored value but
+  // never move it (a new ref would silently create a second food next time)
+  if (input.clientRef !== undefined && input.clientRef !== existing.source_ref) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'clientRef is immutable — it was set when the food was created',
+    });
+  }
   // absent means "keep what is stored": a client that predates micros must not
-  // erase a vector it never knew about
+  // erase a vector it never knew about, and an omitted provenance must not
+  // demote a stored label row
   const micros = input.micros ?? existing.micros;
+  const provenance = input.provenance ?? existing.provenance;
+  const sourceUrl = input.sourceUrl ?? existing.source_url;
+  // the URL may come from storage, so the merged row — not just the payload —
+  // is what the label rule must pass before the UPDATE
+  if (provenance === 'label' && (sourceUrl === null || sourceUrl.trim() === '')) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: LABEL_NEEDS_CITATION });
+  }
   // a plain UPDATE by id: user foods have no sourceRef, so the upsert's
   // (source, sourceRef) conflict target would never fire here
   await db
@@ -849,6 +917,8 @@ export async function updateCustomFood(db: Db, input: UpdateCustomFoodInput): Pr
     .set({
       name: input.name,
       brand: input.brand ?? null,
+      provenance,
+      sourceUrl,
       nutrientCount: countCoreValues(input.per100g) + Object.keys(micros).length,
       kcal: input.per100g.kcal ?? null,
       proteinG: input.per100g.proteinG ?? null,
@@ -858,7 +928,7 @@ export async function updateCustomFood(db: Db, input: UpdateCustomFoodInput): Pr
       sugarG: input.per100g.sugarG ?? null,
       sodiumMg: input.per100g.sodiumMg ?? null,
       micros,
-      portions: input.portions,
+      portions: input.portions ?? [],
       searchText: (input.brand ?? '').trim(),
       updatedAt: new Date(),
     })

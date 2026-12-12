@@ -211,6 +211,7 @@ export function getEntryDetail(db: Db, { id, date }: { id: number; date: string 
     ...nutritionOf(row),
     carbohydrateBasis: carbohydrateBasis ?? null,
     source: foodSource ?? null,
+    sourceUrl: row.snapshot.sourceUrl ?? null,
     capturedAt: capturedAt ?? null,
     // Quick-add sugar defaults to zero even when omitted; only positive values
     // can be recovered. Sodium is presence-aware in newer snapshots.
@@ -390,6 +391,7 @@ function snapshotOfFood(food: FoodRow): EntrySnapshot {
     provenance: food.provenance,
     nutrientCount: food.nutrient_count,
     foodSource: { provider: food.source, reference: food.source_ref },
+    sourceUrl: food.source_url,
     capturedAt: new Date().toISOString(),
     per100g: {
       kcal: food.kcal,
