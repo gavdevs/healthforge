@@ -4,6 +4,7 @@ import {
   BRIDGE_TOOL_CONTRACTS,
   CustomFoodInputSchema,
   TOOL_CONTRACTS,
+  type BandLadderView,
 } from '@healthforge/shared/schemas';
 import { addDays, NEWTONS_PER_KG, todayKey } from '@healthforge/shared/utils';
 import type { Hono } from 'hono';
@@ -25,7 +26,11 @@ import {
   updateCustomFood,
 } from '../features/foods/service';
 import { logWeight } from '../features/weight/service';
-import { pushWorkoutPlan, recentWorkoutLogs } from '../features/workouts/service';
+import {
+  logWorkoutSession,
+  pushWorkoutPlan,
+  recentWorkoutLogs,
+} from '../features/workouts/service';
 import { COACH_INSTRUCTIONS } from './server';
 
 const MCP_HEADERS = {
@@ -121,6 +126,7 @@ const V1_TOOLS = [
   'delete_diary_entry',
   'log_water',
   'log_fast',
+  'get_band_ladder',
 ].sort();
 
 // the hand-checked synthetic week (AC4): flat 80.0 kg weigh-ins every day and
@@ -224,6 +230,75 @@ describe('MCP v1 surface', () => {
       expect(confirm !== undefined).toBe(approval);
       expect(dry_run !== undefined).toBe(preview);
     }
+  });
+
+  it('lists the seeded owner ladder with current/next and is repeat-safe', async () => {
+    const measuredSpec = {
+      minForceN: 10,
+      maxForceN: 50,
+      restLengthMm: 965.2,
+      maxElongationMm: 2895.6,
+    };
+    const byLabel = new Map(
+      ['Orange band', 'Yellow band', 'White band', 'Light Green band', 'Heavy Green band'].map(
+        (label) => [label, createEquipment(db, { label, kind: 'band', bandSpec: measuredSpec })],
+      ),
+    );
+    const white = byLabel.get('White band');
+    const yellow = byLabel.get('Yellow band');
+    if (white === undefined || yellow === undefined) throw new Error('missing band seed');
+    await logWorkoutSession(db, {
+      date: TODAY,
+      sessionTitle: 'MCP band day',
+      exercises: [
+        {
+          name: 'Band row',
+          sets: [
+            {
+              reps: 12,
+              kg: 0,
+              equipment: {
+                romMm: 300,
+                stack: [
+                  { equipmentId: white.id, doubled: false },
+                  { equipmentId: yellow.id, doubled: false },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    const first = await callOk<BandLadderView>(app, 'get_band_ladder', {});
+    expect(first.steps).toHaveLength(31);
+    expect(first.current?.label).toBe('White + Yellow');
+    expect(first.next?.label).toBe('White + Yellow + Orange');
+    expect(first.previous?.label).toBe('White + Orange');
+    expect(first.steps.some((step) => step.bands.some((band) => band === 'black'))).toBe(false);
+    expect(first.steps.some((step) => step.bands.some((band) => band === 'blue-kong'))).toBe(false);
+    expect(first.excludedRungs).toBe(96);
+
+    const count = (table: string): number => {
+      const row = db.$client.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as
+        | { n: number }
+        | undefined;
+      return row?.n ?? 0;
+    };
+    const before = ['equipment', 'workout_plans', 'workout_logs'].map(count);
+    const second = await callOk<BandLadderView>(app, 'get_band_ladder', {});
+    expect(second).toEqual(first);
+    expect(['equipment', 'workout_plans', 'workout_logs'].map(count)).toEqual(before);
+
+    // a what-if anchor moves current/next without writing anything
+    const top = first.steps.at(-1);
+    if (top === undefined) throw new Error('no top rung');
+    const anchored = await callOk<BandLadderView>(app, 'get_band_ladder', {
+      fromStepId: top.id,
+    });
+    expect(anchored.current?.id).toBe(top.id);
+    expect(anchored.next).toBeNull();
+    expect(['equipment', 'workout_plans', 'workout_logs'].map(count)).toEqual(before);
   });
 
   it('documents every base and bridge tool effect, approval, retry, and boundary', () => {

@@ -8,7 +8,7 @@
 # active enforced → history), get_weekly_summary (with the completeness
 # gate refusing an under-logged week), complete.
 #
-# P5/P9: MEALFORGE_URL unset → 34 base tools; set → 36 with both bridge tools
+# P5/P9/P19: MEALFORGE_URL unset → 37 base tools; set → 39 with both bridge tools
 # (never a partial surface, never photos). When the bridge tools are present both are exercised:
 # import (recipe id 1 — success or an honest no-such-recipe), and the
 # logging refusal for an unmapped recipe.
@@ -104,20 +104,22 @@ for tool in get_app_info push_nutrition_plan get_active_nutrition_plan get_nutri
   list_exercises get_exercise set_if_then_plan coach_note \
   get_weekly_summary get_day_status get_next_best_action \
   get_weight_trend log_weight search_foods get_food lookup_barcode create_custom_food \
-  create_food update_food list_foods set_food_favorite get_food_portions log_food get_diary_day delete_diary_entry log_water log_fast; do
+  create_food update_food list_foods set_food_favorite get_food_portions log_food get_diary_day delete_diary_entry log_water log_fast \
+  get_band_ladder; do
   assert_json "$TOOLS" "any(t['name'] == '$tool' for t in d['tools'])" "tool $tool listed"
 done
 # the P4 fence holds on every surface: no photo tool, ever
-# the P5 fence: exactly 34 base tools, or exactly 36 with BOTH bridge tools —
+# the P5 fence: exactly 37 base tools, or exactly 39 with BOTH bridge tools —
 # never a partial bridge, never photo vocabulary. (P9 added lookup_barcode;
 # per-set capture added log_workout + get_comparable_sets; t_a90b41c1 added
 # list_exercises; add-workout-recall-reads added get_last_exercise; t_9692af91
-# added get_exercise, set_if_then_plan and coach_note. single-level
+# added get_exercise, set_if_then_plan and coach_note; add-band-ladder-progression
+# added get_band_ladder. single-level
 # comprehensions only: eval's locals don't reach nested generator scopes.)
 assert_json "$TOOLS" "not any('photo' in t['name'] or 'photo' in t.get('description','').lower() for t in d['tools'])" \
   "the photo fence holds: zero photo tools"
-assert_json "$TOOLS" "(len(d['tools']) == 34 and not any('mealforge' in t['name'] for t in d['tools'])) or (len(d['tools']) == 36 and 'import_mealforge_recipe' in [t['name'] for t in d['tools']] and 'log_mealforge_recipe' in [t['name'] for t in d['tools']])" \
-  "the bridge fence holds: 34 tools without MEALFORGE_URL, 36 with both bridge tools, never a partial surface"
+assert_json "$TOOLS" "(len(d['tools']) == 37 and not any('mealforge' in t['name'] for t in d['tools'])) or (len(d['tools']) == 39 and 'import_mealforge_recipe' in [t['name'] for t in d['tools']] and 'log_mealforge_recipe' in [t['name'] for t in d['tools']])" \
+  "the bridge fence holds: 37 tools without MEALFORGE_URL, 39 with both bridge tools, never a partial surface"
 if command -v python3 >/dev/null 2>&1; then
   BRIDGE=$(echo "$TOOLS" | python3 -c 'import json,sys; d=json.load(sys.stdin)["result"]["tools"]; print("yes" if any(t["name"]=="import_mealforge_recipe" for t in d) else "no")')
 else

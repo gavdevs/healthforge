@@ -265,6 +265,13 @@ export const TOOL_CONTRACTS: readonly ToolContractRow[] = [
     retry: 'start is idempotent; end errors with none open',
     neverDoes: 'invents a fast to end',
   },
+  {
+    tool: 'get_band_ladder',
+    effectClass: 'read',
+    confirmation: 'none',
+    retry: READ,
+    neverDoes: 'writes progression into a plan',
+  },
 ];
 
 export const BRIDGE_TOOL_CONTRACTS: readonly ToolContractRow[] = [

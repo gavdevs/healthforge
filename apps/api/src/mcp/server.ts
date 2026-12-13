@@ -79,6 +79,7 @@ import {
   updateCustomFood,
 } from '../features/foods/service';
 import { defaultMealforgeClient, type MealforgeClient } from '../features/mealforge/client';
+import { bandLadder } from '../features/equipment/ladder';
 import {
   completeNutritionPlan,
   getActiveNutritionPlan,
@@ -93,7 +94,7 @@ import { dayStatus, nextBestAction, weeklySummary } from '../features/weekly/ser
 import { logWeight, weightSeries } from '../features/weight/service';
 import {
   activeWorkoutView,
-  assertExerciseIds,
+  assertPlanReferences,
   comparableSets,
   comparableSetsForLog,
   completeWorkoutPlan,
@@ -507,6 +508,7 @@ export function createMcpServer(
                           rpeTarget: z.number().finite().min(1).max(10).optional(),
                           notes: z.string().trim().max(1_000).optional(),
                           role: z.enum(['main', 'finisher']).optional(),
+                          ladderStepId: z.number().int().min(1).max(127).optional(),
                         }),
                       )
                       .min(1)
@@ -527,7 +529,7 @@ export function createMcpServer(
       toolCall(async () => {
         const input = PushWorkoutPlanSchema.parse(args);
         if (args.dry_run === true) {
-          assertExerciseIds(db, input);
+          assertPlanReferences(db, input);
           const prior = getActiveWorkoutPlan(db);
           return {
             dryRun: true,
@@ -742,6 +744,19 @@ export function createMcpServer(
           }),
         ),
       ),
+  );
+
+  server.registerTool(
+    'get_band_ladder',
+    {
+      title: 'Read the band ladder',
+      description:
+        "The owner's usable band ladder from their equipment labels: the published rungs ordered by minimum, the rung the newest logged band set sits on, the next and previous rungs (null at either end), the spacer and rope sub-step facts, and how many rungs the owner's unowned bands exclude. Read-only; pass fromStepId to anchor a what-if rung.",
+      inputSchema: {
+        fromStepId: z.number().int().min(1).max(127).optional(),
+      },
+    },
+    (args) => toolCall(() => bandLadder(db, args.fromStepId)),
   );
 
   server.registerTool(
