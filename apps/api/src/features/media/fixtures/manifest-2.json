@@ -1,0 +1,26 @@
+[
+  {
+    "slug": "back-squat",
+    "kind": "video",
+    "ext": "mp4",
+    "sha256": "9f2c1c0b7a5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f",
+    "bytes": 14751844,
+    "source_url": "https://cdn.shopify.com/videos/c/vp/0032dd763edf4073b009f612a65a2306/0032dd763edf4073b009f612a65a2306.HD-1080p-3.3Mbps-103109032.mp4",
+    "fetched_at": "2026-12-13T04:10:00.000Z",
+    "exercise_id": "back-squat",
+    "catalogue_index": 0,
+    "aliases": []
+  },
+  {
+    "slug": "romanian-deadlift-rdl",
+    "kind": "video",
+    "ext": "mp4",
+    "sha256": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809",
+    "bytes": 8123456,
+    "source_url": "https://cdn.shopify.com/videos/c/vp/aaaaaaaabbbbbbbbccccccccdddddddd/aaaaaaaabbbbbbbbccccccccdddddddd.HD-1080p-2.5Mbps-103101838.mp4",
+    "fetched_at": "2026-12-13T04:10:02.000Z",
+    "exercise_id": "romanian-deadlift-rdl",
+    "catalogue_index": 44,
+    "aliases": ["romanian-deadlift-rdl-2"]
+  }
+]

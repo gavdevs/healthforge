@@ -10,3 +10,9 @@ apps/api/data/
 .nx/
 .turbo/
 .worktrees
+# demo media pack (Phase 5A): Harambé's copyrighted demos live OUTSIDE the repo
+# (HEALTHFORGE_MEDIA_DIR); these two anchored paths are the only places a stray
+# copy could land, so never let one be tracked. Anchored on purpose: a bare
+# `media/` pattern would swallow apps/api/src/features/media/ (the P6 lesson).
+/.media/
+apps/api/media/
