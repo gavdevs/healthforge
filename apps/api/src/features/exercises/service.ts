@@ -7,10 +7,10 @@
 import type {
   ExerciseDetailView,
   ExerciseGuideView,
+  ExerciseLastSessionView,
   ExerciseView,
   GetExerciseInput,
   GuideGap,
-  LastPerformanceView,
   ListExercisesInput,
   LoggedExercise,
 } from '@healthforge/shared/schemas';
@@ -199,7 +199,7 @@ function parseLogged(value: unknown, logId: number): LoggedExercise[] {
 function lastPerformance(
   db: Db,
   exercise: { id: number; name: string },
-): LastPerformanceView | null {
+): ExerciseLastSessionView | null {
   const rows = db.$client
     .prepare(
       `SELECT id, date, session_title, exercises, created_at

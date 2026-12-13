@@ -78,6 +78,8 @@ vi.mock('../lib/trpc', () => ({
       },
       recent: { useQuery: () => ({ data: h.recent }) },
     },
+    exercises: { list: { useQuery: () => ({ data: [] }) } },
+    hc: { compare: { useQuery: () => ({ data: [] }) } },
   },
 }));
 

@@ -63,6 +63,16 @@ vi.mock('../lib/trpc', () => ({
       delete: { useMutation: () => ({}) },
     },
     exercises: { list: { useQuery: () => ({ data: [] }) } },
+    hc: { compare: { useQuery: () => ({ data: [] }) } },
+    engagement: {
+      record: { useMutation: () => ({ mutate: vi.fn() }) },
+      rollup: {
+        useQuery: () => ({
+          data: { weeks: [], totals: { events: 0, sessionStarts: 0, abandonedAfterSetOne: 0 } },
+        }),
+      },
+      recent: { useQuery: () => ({ data: [] }) },
+    },
   },
 }));
 

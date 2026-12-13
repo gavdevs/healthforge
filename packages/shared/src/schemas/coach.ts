@@ -160,8 +160,10 @@ export interface ExerciseGuideView {
   gaps: GuideGap[];
 }
 
-/** The most recent logged performance of the movement, sets verbatim. */
-export interface LastPerformanceView {
+/** The most recent logged session of the movement, sets verbatim. Distinct from
+ * workouts' `LastPerformanceView`, which is the single set a "last time" strip
+ * recalls; this one carries the whole session's sets for the exercise detail. */
+export interface ExerciseLastSessionView {
   logId: number;
   date: string;
   sessionTitle: string;
@@ -188,5 +190,5 @@ export interface ExerciseDetailView {
   equipment: string[];
   guide: ExerciseGuideView;
   /** null when the movement has never been logged — never a fabricated zero */
-  lastPerformance: LastPerformanceView | null;
+  lastPerformance: ExerciseLastSessionView | null;
 }

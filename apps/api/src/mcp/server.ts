@@ -120,21 +120,21 @@ function contractInstructions(rows: readonly ToolContractRow[]): string {
 
 const COACH_INSTRUCTIONS_BASE = `HealthForge coach loop.
 
-DATES: local YYYY-MM-DD; trust server today/nowLocal. Never log an unmentioned date.
+DATES: local YYYY-MM-DD; trust server today/nowLocal. Never invent a date.
 
 ${contractInstructions(TOOL_CONTRACTS)}
 
-REFUSALS: never invent kcal or macros; search first, ask. Never edit history without confirmation. No medical advice; refer out. Photos: unreachable over MCP.
+REFUSALS: never invent kcal or macros; search first. Never edit history without confirmation. No medical advice. Photos: unreachable over MCP.
 
-FOODS: library writes are per-100g; label needs sourceUrl.
+FOODS: writes are per-100g; label needs sourceUrl.
 
-BARCODES: cache→pack→FatSecret→OFF. Pack hit: kcal-only quick entry or skipPack. Miss: custom food or quick entry; never guess.
+BARCODES: cache→pack→FatSecret→OFF. Pack hit: kcal-only or skipPack. Miss: custom food or quick entry; never guess.
 
-REVIEW: get_weekly_summary returns adherence, weight trend/rate, expenditure, targets, workout completion, water + fasting roll-ups. Insufficient data: ask.`;
+REVIEW: get_weekly_summary: adherence, weight trend/rate, expenditure, targets, workout completion, water + fasting roll-ups. Insufficient data: ask.`;
 
 const COACH_INSTRUCTIONS_BRIDGE = `${COACH_INSTRUCTIONS_BASE}
 
-RECIPES: map ingredients in web Recipes; never guess. ${contractInstructions(BRIDGE_TOOL_CONTRACTS)}`;
+RECIPES: map in web Recipes; never guess. ${contractInstructions(BRIDGE_TOOL_CONTRACTS)}`;
 
 export function coachInstructions(opts: { mealforge: boolean }): string {
   return opts.mealforge ? COACH_INSTRUCTIONS_BRIDGE : COACH_INSTRUCTIONS_BASE;
