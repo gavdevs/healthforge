@@ -6,6 +6,7 @@
 
 import {
   CompleteWorkoutPlanSchema,
+  ExerciseSelectorSchema,
   LogWorkoutRepsSchema,
   LogWorkoutSessionSchema,
   PushWorkoutPlanSchema,
@@ -43,6 +44,16 @@ export const workoutsRouter = router({
   logs: publicProcedure
     .input(LogsInput.optional())
     .query(({ ctx, input }) => workouts.recentWorkoutLogs(ctx.db, input?.limit ?? 20)),
+
+  /** the most recent performance of one movement; null when it was never logged */
+  lastExercise: publicProcedure
+    .input(ExerciseSelectorSchema)
+    .query(({ ctx, input }) => workouts.lastExercisePerformance(ctx.db, input)),
+
+  /** one exercise's trend points, split by load kind so kg and J never share an axis */
+  exerciseHistory: publicProcedure
+    .input(ExerciseSelectorSchema)
+    .query(({ ctx, input }) => workouts.exerciseHistory(ctx.db, input)),
 
   /** web-side push (Coach's MCP push is the primary path, FR-10) */
   push: publicProcedure.input(PushWorkoutPlanSchema).mutation(({ ctx, input }) => {
