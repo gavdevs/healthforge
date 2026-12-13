@@ -159,6 +159,8 @@ describe('health session archive', () => {
     });
     expect(result.matched).toBe(0);
     expect(result.ambiguous).toBe(0);
+    // a session with no candidate log at all is an honest miss, not a silence
+    expect(result.unmatched).toBe(1);
 
     const linked = db.$client
       .prepare('SELECT health_session_id FROM workout_logs WHERE id = ?')

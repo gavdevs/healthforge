@@ -62,8 +62,9 @@ interface CandidateRow {
   session_id: number;
   start_at: number;
   end_at: number;
-  log_id: number;
-  log_date: string;
+  /** null when the session has no unlinked log within a day: an honest miss */
+  log_id: number | null;
+  log_date: string | null;
   duration_min: number | null;
 }
 
@@ -154,6 +155,7 @@ export function ingestSessions(
   updated: number;
   matched: number;
   ambiguous: number;
+  unmatched: number;
 } {
   const now = Date.now();
   const exists = db.$client.prepare(
@@ -211,6 +213,7 @@ export function ingestSessions(
     updated,
     matched: match.matched,
     ambiguous: match.ambiguous,
+    unmatched: match.unmatched,
   };
 }
 
@@ -231,7 +234,7 @@ export function matchToLogs(db: Db): {
       `SELECT s.id AS session_id, s.start_at, s.end_at,
               l.id AS log_id, l.date AS log_date, l.duration_min
        FROM health_sessions s
-       JOIN workout_logs l
+       LEFT JOIN workout_logs l
          ON l.health_session_id IS NULL
         AND abs(julianday(l.date) - julianday(date(s.start_at / 1000, 'unixepoch', 'localtime'))) <= 1
        WHERE NOT EXISTS (
@@ -262,6 +265,8 @@ export function matchToLogs(db: Db): {
     const sessionMs = first.end_at - first.start_at;
     const passing: CandidateRow[] = [];
     for (const row of rows) {
+      // a LEFT JOIN row with no log is the "no candidate on that date" miss
+      if (row.log_id === null || row.log_date === null) continue;
       const logStart = new Date(`${row.log_date}T00:00:00`).getTime();
       const logWindowMs = row.duration_min ? row.duration_min * 60_000 : DAY_MS;
       const overlapMs = Math.max(
@@ -277,7 +282,7 @@ export function matchToLogs(db: Db): {
       continue;
     }
     const winner = passing[0];
-    if (winner === undefined) {
+    if (winner === undefined || winner.log_id === null) {
       unmatched += 1;
       continue;
     }
