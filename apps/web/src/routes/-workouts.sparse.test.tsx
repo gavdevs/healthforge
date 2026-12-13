@@ -32,6 +32,7 @@ vi.mock('../lib/trpc', () => ({
       update: { useMutation: () => ({}) },
       delete: { useMutation: () => ({}) },
     },
+    exercises: { list: { useQuery: () => ({ data: [] }) } },
   },
 }));
 

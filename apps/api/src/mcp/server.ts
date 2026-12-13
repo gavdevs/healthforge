@@ -26,8 +26,11 @@ import {
   LocalIsoSchema,
   LogMealforgeRecipeSchema,
   MealTypeSchema,
+  MuscleFamilySchema,
+  MuscleTagSchema,
   PushNutritionPlanSchema,
   PushWorkoutPlanSchema,
+  SetupSchema,
   TOOL_CONTRACTS,
   type ToolContractRow,
   UpdateCustomFoodSchema,
@@ -38,6 +41,7 @@ import { z } from 'zod';
 
 import type { Db } from '../db/client';
 import { logFood as diaryLogFood, logQuickAdd } from '../features/diary/service';
+import { listExercises } from '../features/exercises/service';
 import type { FoodApi } from '../features/foodapi/types';
 import type { BundledPacks } from '../features/foods/bundled-loader';
 import { BARCODE_RE } from '../features/foods/fts';
@@ -473,6 +477,36 @@ export function createMcpServer(
       toolCall(() => {
         requireCompletionConfirmation(args.confirm, 'complete_workout_plan');
         return completeWorkoutPlan(db, args.id);
+      }),
+  );
+
+  server.registerTool(
+    'list_exercises',
+    {
+      title: 'List the exercise library',
+      description:
+        'The seeded exercise library: each movement name with its per-movement setup (singled, doubled, or null for the two no-setup bodyweight movements), its fine muscle tags and their families, and its equipment tokens. Filter by a fine tag or family and by setup; name-ordered. This is the library — it does not log, edit or invent a movement.',
+      inputSchema: {
+        muscleGroup: z.union([MuscleTagSchema, MuscleFamilySchema]).optional(),
+        setup: SetupSchema.optional(),
+      },
+    },
+    (args) =>
+      toolCall(() => {
+        const rows = listExercises(db, {
+          ...(args.muscleGroup !== undefined ? { muscleGroup: args.muscleGroup } : {}),
+          ...(args.setup !== undefined ? { setup: args.setup } : {}),
+        });
+        return {
+          count: rows.length,
+          exercises: rows.map((exercise) => ({
+            name: exercise.name,
+            setup: exercise.setup,
+            muscleGroups: exercise.muscleGroups,
+            families: exercise.families,
+            equipment: exercise.equipment,
+          })),
+        };
       }),
   );
 

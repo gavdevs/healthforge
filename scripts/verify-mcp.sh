@@ -8,7 +8,7 @@
 # active enforced → history), get_weekly_summary (with the completeness
 # gate refusing an under-logged week), complete.
 #
-# P5/P9: MEALFORGE_URL unset → 25 base tools; set → 27 with both bridge tools
+# P5/P9: MEALFORGE_URL unset → 26 base tools; set → 28 with both bridge tools
 # (never a partial surface, never photos). When the bridge tools are present both are exercised:
 # import (recipe id 1 — success or an honest no-such-recipe), and the
 # logging refusal for an unmapped recipe.
@@ -100,20 +100,20 @@ echo "==> tools/list — the v1 surface (+ the config-gated P5 bridge)"
 TOOLS=$(rpc tools/list '{}')
 for tool in get_app_info push_nutrition_plan get_active_nutrition_plan get_nutrition_plans \
   complete_nutrition_plan push_workout_plan get_active_workout_plan complete_workout_plan \
-  get_weekly_summary get_day_status get_next_best_action \
+  list_exercises get_weekly_summary get_day_status get_next_best_action \
   get_weight_trend log_weight search_foods get_food lookup_barcode create_custom_food \
   create_food update_food list_foods set_food_favorite get_food_portions log_food log_water log_fast; do
   assert_json "$TOOLS" "any(t['name'] == '$tool' for t in d['tools'])" "tool $tool listed"
 done
 # the P4 fence holds on every surface: no photo tool, ever
-# the P5 fence: exactly 25 base tools, or exactly 27 with BOTH bridge tools —
-# never a partial bridge, never photo vocabulary. (P9 added lookup_barcode to
-# both counts; single-level comprehensions only: eval's locals don't reach
-# nested generator scopes.)
+# the P5 fence: exactly 26 base tools, or exactly 28 with BOTH bridge tools —
+# never a partial bridge, never photo vocabulary. (P9 added lookup_barcode;
+# t_a90b41c1 added list_exercises. single-level comprehensions only: eval's
+# locals don't reach nested generator scopes.)
 assert_json "$TOOLS" "not any('photo' in t['name'] or 'photo' in t.get('description','').lower() for t in d['tools'])" \
   "the photo fence holds: zero photo tools"
-assert_json "$TOOLS" "(len(d['tools']) == 25 and not any('mealforge' in t['name'] for t in d['tools'])) or (len(d['tools']) == 27 and 'import_mealforge_recipe' in [t['name'] for t in d['tools']] and 'log_mealforge_recipe' in [t['name'] for t in d['tools']])" \
-  "the bridge fence holds: 25 tools without MEALFORGE_URL, 27 with both bridge tools, never a partial surface"
+assert_json "$TOOLS" "(len(d['tools']) == 26 and not any('mealforge' in t['name'] for t in d['tools'])) or (len(d['tools']) == 28 and 'import_mealforge_recipe' in [t['name'] for t in d['tools']] and 'log_mealforge_recipe' in [t['name'] for t in d['tools']])" \
+  "the bridge fence holds: 26 tools without MEALFORGE_URL, 28 with both bridge tools, never a partial surface"
 if command -v python3 >/dev/null 2>&1; then
   BRIDGE=$(echo "$TOOLS" | python3 -c 'import json,sys; d=json.load(sys.stdin)["result"]["tools"]; print("yes" if any(t["name"]=="import_mealforge_recipe" for t in d) else "no")')
 else
@@ -131,6 +131,11 @@ if [ "$BRIDGE" = "yes" ]; then
   assert_json "$LOGREFUSAL" "any('no imported mealforge recipe' in c.get('text','') for c in d.get('content', []))" \
     "log_mealforge_recipe refuses an unimported recipe with the import pointer"
 fi
+
+echo "==> list_exercises — the seeded library"
+EXERCISES=$(calltool list_exercises '{}')
+assert_json "$EXERCISES" "d['count'] >= 51 and any(e['name'] == 'Bench Press' and e['setup'] == 'doubled' and 'chest' in e['muscleGroups'] for e in d['exercises'])" \
+  "the library answers with at least 51 movements; Bench Press is doubled and chest-tagged"
 
 echo "==> get_app_info"
 INFO=$(calltool get_app_info '{}')
