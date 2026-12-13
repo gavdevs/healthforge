@@ -7,6 +7,7 @@
 import {
   ComparableSetsQuerySchema,
   CompleteWorkoutPlanSchema,
+  ExerciseSelectorSchema,
   LogWorkoutRepsSchema,
   LogWorkoutSessionSchema,
   PushWorkoutPlanSchema,
@@ -49,6 +50,16 @@ export const workoutsRouter = router({
   comparable: publicProcedure
     .input(ComparableSetsQuerySchema)
     .query(({ ctx, input }) => workouts.comparableSets(ctx.db, input)),
+
+  /** the most recent performance of one movement; null when it was never logged */
+  lastExercise: publicProcedure
+    .input(ExerciseSelectorSchema)
+    .query(({ ctx, input }) => workouts.lastExercisePerformance(ctx.db, input)),
+
+  /** one exercise's trend points, split by load kind so kg and J never share an axis */
+  exerciseHistory: publicProcedure
+    .input(ExerciseSelectorSchema)
+    .query(({ ctx, input }) => workouts.exerciseHistory(ctx.db, input)),
 
   /** web-side push (Coach's MCP push is the primary path, FR-10) */
   push: publicProcedure.input(PushWorkoutPlanSchema).mutation(({ ctx, input }) => {

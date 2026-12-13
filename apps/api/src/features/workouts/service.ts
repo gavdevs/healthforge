@@ -5,24 +5,30 @@
 // weekly summary reads weekCompletion; it does not change the engine's
 // intake/weight math (P3 non-goal).
 
-import type {
-  ActiveWorkoutView,
-  BandStack,
-  ComparableSetsQuery,
-  ComparableSetsView,
-  LoggedExercise,
-  LoggedSet,
-  LogWorkoutRepsInput,
-  LogWorkoutSessionInput,
-  PlannedExercise,
-  PlannedSession,
-  PushWorkoutPlanInput,
-  WorkoutCompletionView,
-  WorkoutLogView,
-  WorkoutPlanView,
-  WorkoutPushSource,
-  WorkoutStatsView,
-  WorkoutsSummaryBlock,
+import {
+  type ActiveWorkoutView,
+  type BandStack,
+  type ComparableSetsQuery,
+  type ComparableSetsView,
+  EXERCISE_HISTORY_UNITS,
+  type ExerciseHistoryKind,
+  type ExerciseHistoryPoint,
+  type ExerciseHistoryView,
+  type ExerciseSelector,
+  type LastPerformanceView,
+  type LoggedExercise,
+  type LoggedSet,
+  type LogWorkoutRepsInput,
+  type LogWorkoutSessionInput,
+  type PlannedExercise,
+  type PlannedSession,
+  type PushWorkoutPlanInput,
+  type WorkoutCompletionView,
+  type WorkoutLogView,
+  type WorkoutPlanView,
+  type WorkoutPushSource,
+  type WorkoutStatsView,
+  type WorkoutsSummaryBlock,
 } from '@healthforge/shared/schemas';
 import {
   addDays,
@@ -1034,6 +1040,201 @@ export function workoutStats(db: Db, days: number, today: string = todayKey()): 
     repMaxes: series,
     bandVolume: bandVolumeSeries,
   };
+}
+
+// ---- recall and history reads (Helios §5.1/§5.3) ----
+
+/** Page size for the log walks: bounded reads, never a whole-table slurp. */
+const LOG_PAGE = 200;
+
+const NEWEST_FIRST = 'date DESC, created_at DESC, id DESC';
+const OLDEST_FIRST = 'date ASC, created_at ASC, id ASC';
+
+/**
+ * The logs in the given order, page by page. A page is materialised before it
+ * is yielded, so the caller never holds an open cursor across a write.
+ */
+function* walkLogs(db: Db, order: string, pageSize: number = LOG_PAGE): Generator<WorkoutLogView> {
+  for (let offset = 0; ; offset += pageSize) {
+    const rows = db.$client
+      .prepare(`SELECT ${LOG_COLUMNS} FROM workout_logs ORDER BY ${order} LIMIT ? OFFSET ?`)
+      .all(pageSize, offset) as LogRow[];
+    for (const row of rows) yield rowToLog(row);
+    if (rows.length < pageSize) return;
+  }
+}
+
+/** The movement a read is about, resolved against the library. */
+interface ExerciseTarget {
+  exerciseId: number | null;
+  name: string;
+}
+
+/**
+ * Resolve a selector the way the stats resolve a logged row: the library id is
+ * authoritative and its spelling is the display name; a name-only selector uses
+ * the library row when the name matches one, else the logged spelling. An
+ * unknown id is an error rather than "never logged" — a typo must not read as
+ * an absence of data.
+ */
+function resolveExerciseTarget(db: Db, selector: ExerciseSelector): ExerciseTarget {
+  const index = exerciseIndex(db);
+  if (selector.exerciseId != null) {
+    const row = index.byId.get(selector.exerciseId);
+    if (row === undefined) {
+      throw new TRPCError({
+        code: 'NOT_FOUND',
+        message: `exercise ${selector.exerciseId} not found in the exercise library — pass its name instead`,
+      });
+    }
+    return { exerciseId: row.id, name: row.name };
+  }
+  if (selector.name == null) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'pass exerciseId or name — a read with no exercise identity has no answer',
+    });
+  }
+  const named = index.byName.get(selector.name.trim().toLowerCase());
+  return named !== undefined
+    ? { exerciseId: named.id, name: named.name }
+    : { exerciseId: null, name: selector.name.trim() };
+}
+
+/**
+ * Is this logged row the selected movement? When both sides carry an id the ids
+ * decide — a name is never a fallback for a mismatched id — otherwise the
+ * trimmed, case-folded names must agree (the legacy id-less rows).
+ */
+function sameExercise(row: LoggedExercise, target: ExerciseTarget): boolean {
+  if (target.exerciseId !== null && row.exerciseId != null) {
+    return row.exerciseId === target.exerciseId;
+  }
+  return row.name.trim().toLowerCase() === target.name.trim().toLowerCase();
+}
+
+/**
+ * The set a "last time" read recalls: the highest-index set that actually
+ * happened. A failed 0-rep top set is not the performance to autofill, so the
+ * walk falls back to the last set with reps on it — and only when every set was
+ * 0 reps does the highest-index (missed) set stand.
+ */
+function recalledSet(sets: readonly LoggedSet[]): LoggedSet | undefined {
+  const performed = sets.filter((set) => set.reps > 0);
+  const pool = performed.length > 0 ? performed : sets;
+  let best: LoggedSet | undefined;
+  for (const set of pool) {
+    // a legacy row carries no setIndex: the array order stands in for it
+    if (best === undefined || (set.setIndex ?? -1) >= (best.setIndex ?? -1)) best = set;
+  }
+  return best;
+}
+
+/** The stored set carries `rir` once the per-set capture path writes it. */
+type SetWithRir = LoggedSet & { rir?: number | null };
+
+/** Band labels for the setup summary, keyed by equipment id. */
+function equipmentLabels(db: Db): Map<number, string> {
+  const rows = db.$client.prepare('SELECT id, label FROM equipment').all() as Array<{
+    id: number;
+    label: string;
+  }>;
+  return new Map(rows.map((row) => [row.id, row.label]));
+}
+
+/** "heavy band doubled + light band single" — a band set's load, in words. */
+function stackSummary(
+  stack: ReadonlyArray<{ equipmentId: number; doubled: boolean }>,
+  labels: ReadonlyMap<number, string>,
+): string {
+  return stack
+    .map(
+      (item) =>
+        `${labels.get(item.equipmentId) ?? `equipment ${item.equipmentId}`}${
+          item.doubled ? ' doubled' : ' single'
+        }`,
+    )
+    .join(' + ');
+}
+
+/**
+ * The most recent performance of one movement (§5.1) — the "Last: 12 Dec · …"
+ * strip and the autofill source. Walks logs newest-first and returns that log's
+ * recalled set. An exercise with no log returns null: a fabricated zero would
+ * read as "you did nothing", which is a different fact from "no data".
+ */
+export function lastExercisePerformance(
+  db: Db,
+  selector: ExerciseSelector,
+): LastPerformanceView | null {
+  const target = resolveExerciseTarget(db, selector);
+  const labels = equipmentLabels(db);
+  for (const log of walkLogs(db, NEWEST_FIRST)) {
+    const exercise = log.exercises.find((row) => sameExercise(row, target));
+    const set = exercise === undefined ? undefined : recalledSet(exercise.sets);
+    if (set === undefined) continue;
+    return {
+      date: log.date,
+      logId: log.id,
+      setIndex: set.setIndex ?? null,
+      reps: set.reps,
+      rir: (set as SetWithRir).rir ?? null,
+      rpe: set.rpe ?? null,
+      equipmentSummary: set.equipment == null ? null : stackSummary(set.equipment.stack, labels),
+      // a band set's load is not a mass — kg stays null, never 0
+      kg: set.equipment == null ? set.kg : null,
+    };
+  }
+  return null;
+}
+
+/** Date-keyed values as typed trend points; the unit comes from the kind. */
+function historyPoints(
+  byDate: ReadonlyMap<string, number>,
+  kind: ExerciseHistoryKind,
+): ExerciseHistoryPoint[] {
+  return [...byDate.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, value]) => ({ date, kind, value, unit: EXERCISE_HISTORY_UNITS[kind] }));
+}
+
+/**
+ * One exercise's trend series (§5.3), split by load kind so a chart can never
+ * plot a joule on a kilogram axis:
+ *   • mass — that day's best Epley e1RM in kg, from loaded weight sets only;
+ *   • band — Σ stored volumeJ of that day's band sets (the P18 snapshot).
+ * Both fences refuse to invent a number: a bodyweight set has no e1RM to plot,
+ * a band set with no force basis stored no volume, and an exercise never logged
+ * comes back with empty series rather than null.
+ */
+export function exerciseHistory(db: Db, selector: ExerciseSelector): ExerciseHistoryView {
+  const target = resolveExerciseTarget(db, selector);
+  const massByDate = new Map<string, number>();
+  const bandByDate = new Map<string, number>();
+  for (const log of walkLogs(db, OLDEST_FIRST)) {
+    for (const exercise of log.exercises) {
+      if (!sameExercise(exercise, target)) continue;
+      for (const set of exercise.sets) {
+        if (set.equipment == null) {
+          if (set.kg <= 0 || set.reps <= 0) continue;
+          const e1rm = epley1RM(set.kg, set.reps);
+          const prior = massByDate.get(log.date);
+          if (prior === undefined || e1rm > prior) massByDate.set(log.date, e1rm);
+          continue;
+        }
+        if (set.volumeJ == null) continue;
+        bandByDate.set(log.date, (bandByDate.get(log.date) ?? 0) + set.volumeJ);
+      }
+    }
+  }
+  const series = {
+    mass: historyPoints(massByDate, 'mass'),
+    band: historyPoints(bandByDate, 'band'),
+  };
+  const points = [...series.mass, ...series.band].sort(
+    (a, b) => a.date.localeCompare(b.date) || (a.kind === b.kind ? 0 : a.kind === 'mass' ? -1 : 1),
+  );
+  return { exercise: target, points, series };
 }
 
 // ---- the weekly summary's workouts block (FR-9 + FR-10) ----

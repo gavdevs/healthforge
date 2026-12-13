@@ -1,6 +1,6 @@
 # MCP write contract
 
-HealthForge exposes 28 Coach tools, plus two when `MEALFORGE_URL` is set.
+HealthForge exposes 29 Coach tools, plus two when `MEALFORGE_URL` is set.
 The tables below match the shared contract rows that supply the tool guidance in
 `initialize`. Tests check both the registered surface and the table's contents.
 `create_custom_food` is a documented alias of `create_food`: same schema and
@@ -31,6 +31,7 @@ service, kept so an existing coach profile keeps working; new callers use
 | complete_nutrition_plan   | destructive | confirm      | archives the active plan, preserving history; a repeat for the same plan refuses                             | deletes plan history                             |
 | push_workout_plan         | write       | dry_run      | preview without writing; propose, then push on an explicit yes. NOT retry-safe: real pushes insert a new row | accepts an unknown exercise ID                   |
 | get_active_workout_plan   | read        | none         | safe to repeat                                                                                               | logs actual sets                                 |
+| get_last_exercise         | read        | none         | safe to repeat                                                                                               | fills a missing performance with a zero          |
 | complete_workout_plan     | destructive | confirm      | archives the active plan, preserving history; a repeat for the same plan refuses                             | deletes block history                            |
 | log_workout               | write       | confirm      | preview with dry_run: true; replaces the slot's log after confirm: true                                      | invents reps, load or a force value              |
 | get_comparable_sets       | read        | none         | safe to repeat                                                                                               | falls back to another setup or set index         |

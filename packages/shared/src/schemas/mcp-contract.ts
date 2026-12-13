@@ -63,6 +63,13 @@ export const TOOL_CONTRACTS: readonly ToolContractRow[] = [
     neverDoes: 'logs actual sets',
   },
   {
+    tool: 'get_last_exercise',
+    effectClass: 'read',
+    confirmation: 'none',
+    retry: READ,
+    neverDoes: 'fills a missing performance with a zero',
+  },
+  {
     tool: 'complete_workout_plan',
     effectClass: 'destructive',
     confirmation: 'confirm',

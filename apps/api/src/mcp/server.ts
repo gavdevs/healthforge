@@ -25,6 +25,7 @@ import {
   ComparableSetsQuerySchema,
   CustomFoodInputSchema,
   DateKeySchema,
+  ExerciseSelectorSchema,
   FastProtocolSchema,
   LocalIsoSchema,
   LogMealforgeRecipeSchema,
@@ -83,6 +84,7 @@ import {
   completeWorkoutPlan,
   findSessionLogView,
   getActiveWorkoutPlan,
+  lastExercisePerformance,
   logWorkoutSession,
   pushWorkoutPlan,
   requirePlannedSession,
@@ -540,6 +542,31 @@ export function createMcpServer(
           })),
         };
       }),
+  );
+
+  server.registerTool(
+    'get_last_exercise',
+    {
+      title: 'Get the last performance of an exercise',
+      description:
+        "The most recent logged performance of one movement: date, the recalled top set's reps, RIR/RPE when recorded, a band set's setup in words, and the weight in kg when it was a free-weight set. Pass exerciseId from the plan/library or the exercise's name. Returns null when the exercise has never been logged — never a zero.",
+      inputSchema: {
+        exerciseId: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe('Id into the exercise library.'),
+        name: z
+          .string()
+          .trim()
+          .min(1)
+          .max(120)
+          .optional()
+          .describe('The exercise name when no library id is known.'),
+      },
+    },
+    (args) => toolCall(() => lastExercisePerformance(db, ExerciseSelectorSchema.parse(args))),
   );
 
   server.registerTool(

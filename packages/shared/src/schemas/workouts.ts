@@ -586,3 +586,76 @@ export interface WorkoutStatsView {
   /** band sets' own volume series per exercise — never in the weight math */
   bandVolume: BandVolumeSeries[];
 }
+
+// ---- recall and history reads (Helios §5.1/§5.3) ----
+
+/**
+ * Which movement a read is about: the library id when the caller has one, the
+ * logged name otherwise (a legacy row may carry no id). Exactly one is needed —
+ * the service refuses a selector with neither.
+ */
+export const ExerciseSelectorSchema = z
+  .object({
+    exerciseId: z.number().int().positive().nullish(),
+    name: z.string().trim().min(1).max(120).nullish(),
+  })
+  .superRefine((selector, ctx) => {
+    const hasId = selector.exerciseId !== null && selector.exerciseId !== undefined;
+    const hasName = selector.name !== null && selector.name !== undefined;
+    if (!hasId && !hasName) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'pass exerciseId or name — a read with no exercise identity has no answer',
+      });
+    }
+  });
+export type ExerciseSelector = z.infer<typeof ExerciseSelectorSchema>;
+
+/**
+ * The last time a movement was performed — the "Last: 12 Dec · …" strip and the
+ * autofill source. `null` from the service means the exercise has never been
+ * logged: there is no zero-filled placeholder, because "no data" and "a bad
+ * session" are different facts.
+ */
+export interface LastPerformanceView {
+  /** the log's date, the day it was performed */
+  date: string;
+  logId: number;
+  /** position in the prescription; null on a legacy/free log */
+  setIndex: number | null;
+  /** the top set's actual reps */
+  reps: number;
+  /** reps in reserve, when the write path recorded it */
+  rir: number | null;
+  rpe: number | null;
+  /** a band set's setup in words ("heavy band doubled"); null on a weight set */
+  equipmentSummary: string | null;
+  /** the weight in kg — null on a band set, whose load is not a mass */
+  kg: number | null;
+}
+
+/** The two load kinds a trend point can belong to — and their units. */
+export const EXERCISE_HISTORY_UNITS = { mass: 'kg', band: 'J' } as const;
+export type ExerciseHistoryKind = keyof typeof EXERCISE_HISTORY_UNITS;
+export type ExerciseHistoryUnit = (typeof EXERCISE_HISTORY_UNITS)[ExerciseHistoryKind];
+
+/**
+ * One trend point. `unit` is a function of `kind` — never of the data — so a
+ * chart cannot plot a joule on a kilogram axis.
+ */
+export interface ExerciseHistoryPoint {
+  date: string;
+  kind: ExerciseHistoryKind;
+  /** mass: that day's best Epley e1RM in kg; band: Σ stored volumeJ that day */
+  value: number;
+  unit: ExerciseHistoryUnit;
+}
+
+export interface ExerciseHistoryView {
+  /** the library's spelling when the selection matched a library row */
+  exercise: { exerciseId: number | null; name: string };
+  /** every point, ascending by date, mass before band on a shared date */
+  points: ExerciseHistoryPoint[];
+  /** the same points split by kind — the only shape a chart should plot */
+  series: Record<ExerciseHistoryKind, ExerciseHistoryPoint[]>;
+}
