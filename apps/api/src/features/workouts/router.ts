@@ -5,6 +5,7 @@
 // complete_workout_plan) call the same service functions.
 
 import {
+  ComparableSetsQuerySchema,
   CompleteWorkoutPlanSchema,
   LogWorkoutRepsSchema,
   LogWorkoutSessionSchema,
@@ -43,6 +44,11 @@ export const workoutsRouter = router({
   logs: publicProcedure
     .input(LogsInput.optional())
     .query(({ ctx, input }) => workouts.recentWorkoutLogs(ctx.db, input?.limit ?? 20)),
+
+  /** exact-setup history for one exercise + literal set index (read-only) */
+  comparable: publicProcedure
+    .input(ComparableSetsQuerySchema)
+    .query(({ ctx, input }) => workouts.comparableSets(ctx.db, input)),
 
   /** web-side push (Coach's MCP push is the primary path, FR-10) */
   push: publicProcedure.input(PushWorkoutPlanSchema).mutation(({ ctx, input }) => {
