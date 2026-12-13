@@ -8,6 +8,7 @@ import { deviceRouter } from './features/device/router';
 import { diaryRouter } from './features/diary/router';
 import { equipmentRouter } from './features/equipment/router';
 import { foodsRouter } from './features/foods/router';
+import { healthRouter } from './features/health/router';
 import { plansRouter } from './features/plans/router';
 import { progressRouter } from './features/progress/router';
 import { recipesRouter } from './features/recipes/router';
@@ -38,6 +39,8 @@ export const appRouter = router({
   progress: progressRouter,
   recipes: recipesRouter,
   workouts: workoutsRouter,
+  // `health` is the liveness procedure below, so the archive mounts as `hc`.
+  hc: healthRouter,
   equipment: equipmentRouter,
   coverage: coverageRouter,
   data: dataRouter,

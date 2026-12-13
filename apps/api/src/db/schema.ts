@@ -321,6 +321,8 @@ export const workoutLogs = sqliteTable(
     exercises: text('exercises', { mode: 'json' }).$type<LoggedExercise[]>().notNull(),
     durationMin: real('duration_min'),
     notes: text('notes'),
+    // the archived Health Connect session this log matched (0013), else NULL
+    healthSessionId: integer('health_session_id'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .notNull()
       .$defaultFn(() => new Date()),
@@ -332,6 +334,46 @@ export const workoutLogs = sqliteTable(
     index('workout_logs_date_idx').on(t.date),
     // the guided log's retry-safety: re-logging a planned session replaces
     uniqueIndex('workout_logs_plan_session_unique').on(t.planId, t.weekIndex, t.sessionIndex),
+    // the archive lookup: which log (if any) a session was matched to
+    index('workout_logs_health_session_idx').on(t.healthSessionId),
+  ],
+);
+
+// Health Connect sessions archived by the phone (0013, plan §6C). A session
+// from the device is raw measured data: missing values stay NULL rather than
+// becoming 0, and `(source, start_at)` is the idempotency key. `strain` is
+// device-reported (Whoop/Edge 0–21), copied verbatim and never normalized —
+// the Edge export parser is deferred (plan §6C.4).
+export const healthSessions = sqliteTable(
+  'health_sessions',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id').notNull().default(1),
+    source: text('source').notNull(),
+    // session window, epoch milliseconds (UTC instants)
+    startAt: integer('start_at', { mode: 'timestamp_ms' }).notNull(),
+    endAt: integer('end_at', { mode: 'timestamp_ms' }).notNull(),
+    avgHr: real('avg_hr'),
+    maxHr: real('max_hr'),
+    // the device's daily resting HR, as reported
+    restingHr: real('resting_hr'),
+    kcal: real('kcal'),
+    strain: real('strain'),
+    // JSON array of 5 minute counts (HR zones 1..5)
+    zoneMinutes: text('zone_minutes', { mode: 'json' }).$type<number[] | null>(),
+    hrSamplesRef: text('hr_samples_ref'),
+    rawRef: text('raw_ref'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [
+    // replaying a batch refreshes one row instead of appending
+    uniqueIndex('health_sessions_source_start_unique').on(t.source, t.startAt),
+    index('health_sessions_start_at_idx').on(t.startAt),
   ],
 );
 

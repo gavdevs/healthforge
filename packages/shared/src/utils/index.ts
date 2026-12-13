@@ -6,6 +6,7 @@ export * from './bands';
 export * from './carbohydrates';
 export * from './dailyValues';
 export * from './dates';
+export * from './effort';
 export * from './engine';
 export * from './nutrition';
 export * from './quantityParse';
