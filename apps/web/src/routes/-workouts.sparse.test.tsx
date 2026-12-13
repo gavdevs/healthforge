@@ -32,6 +32,7 @@ vi.mock('../lib/trpc', () => ({
       update: { useMutation: () => ({}) },
       delete: { useMutation: () => ({}) },
     },
+    hc: { compare: { useQuery: () => ({ data: [] }) } },
   },
 }));
 
@@ -112,6 +113,8 @@ it('keeps indexed holes, mixed loads, and saved zero reps when replacing a log',
     ],
   );
   fireEvent.click(screen.getByRole('button', { name: /pull day/i }));
+
+  expect(screen.getByRole('heading', { name: 'Effort — felt, estimate, device' })).toBeTruthy();
 
   const reps = setInputs('reps');
   expect(reps.map((input) => input.value)).toEqual(['', '', '19', '16', '0']);

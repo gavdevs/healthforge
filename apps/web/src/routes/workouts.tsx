@@ -29,6 +29,7 @@ import {
   YAxis,
 } from 'recharts';
 
+import { EffortComparison } from '../components/EffortComparison';
 import { trpc } from '../lib/trpc';
 import { useUnitsDisplay } from '../lib/units';
 
@@ -701,6 +702,7 @@ function WorkoutsPage(): React.ReactElement {
   const active = trpc.workouts.active.useQuery(undefined);
   const stats = trpc.workouts.stats.useQuery({ days: 90 });
   const logs = trpc.workouts.logs.useQuery({ limit: 20 });
+  const compare = trpc.hc.compare.useQuery({ days: 28 });
 
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
@@ -1008,6 +1010,9 @@ function WorkoutsPage(): React.ReactElement {
           </li>
         )}
       </ul>
+
+      <h2 className="mt-6 font-display text-base font-semibold">Effort — felt, estimate, device</h2>
+      <EffortComparison rows={compare.data ?? []} />
 
       <EquipmentSection />
     </div>
