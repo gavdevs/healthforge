@@ -76,16 +76,23 @@ function rowToView(row: EquipmentRow): EquipmentView {
  * Every equipment row, picker order (P18): bands by minForceN ascending,
  * then label; non-bands after bands, by label. The spec's example — the
  * "light band (2.5 kg)" lists before the "heavy band (15 kg)".
+ *
+ * A seeded band has no measured force spec yet (a published rating is not a
+ * curve point), so it has no min-force sort key. It orders by its published
+ * rating instead: still "light before heavy" in the picker, without pretending
+ * the label is a force value — the ordering is the only thing the rating is
+ * used for, and no volume is ever computed from it.
  */
 export function listEquipment(db: Db): EquipmentView[] {
   const rows = db.$client.prepare('SELECT * FROM equipment').all() as EquipmentRow[];
+  const sortForce = (item: EquipmentView): number =>
+    item.bandSpec?.minForceN ?? item.ratedLbfMin ?? Number.POSITIVE_INFINITY;
   return rows.map(rowToView).sort(
     (a, b) =>
       // bands first, by the force that starts the rep, then label (spec);
-      // a spec-less band has no min force to sort by — it goes with the rest
+      // a band with neither a spec nor a rating has nothing to sort by
       (a.kind === 'band' ? 0 : 1) - (b.kind === 'band' ? 0 : 1) ||
-      (a.bandSpec?.minForceN ?? Number.POSITIVE_INFINITY) -
-        (b.bandSpec?.minForceN ?? Number.POSITIVE_INFINITY) ||
+      sortForce(a) - sortForce(b) ||
       a.label.localeCompare(b.label),
   );
 }

@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createDb, type Db, migrateDb } from './db/client';
 import { EQUIPMENT_INVENTORY } from './features/equipment/inventory';
+import { listEquipment } from './features/equipment/service';
 import {
   HARAMBE_CARD_COUNT,
   HARAMBE_MOVEMENT_COUNT,
@@ -187,5 +188,21 @@ describe('migration 0012 drift guard', () => {
       expect(row.rest_length_mm).toBeNull();
       expect(row.max_elongation_mm).toBeNull();
     }
+
+    // the picker's order is the band ladder: a spec-less band sorts by its
+    // published rating, so the owner sees Orange → Heavy Green, not A–Z
+    const listed = listEquipment(db);
+    expect(listed.filter((item) => item.kind === 'band').map((item) => item.label)).toEqual([
+      'Orange 38 in band',
+      'Yellow 38 in band',
+      'White 38 in band',
+      'Light Green 38 in band',
+      'Heavy Green 38 in band',
+    ]);
+    expect(listed.filter((item) => item.kind === 'platform').map((item) => item.label)).toEqual([
+      'CyberPlate',
+      'Plate (original, pre-CyberPlate)',
+      'T Plate',
+    ]);
   });
 });

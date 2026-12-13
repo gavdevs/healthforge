@@ -1361,8 +1361,9 @@ function EquipmentSection({ display }: { display: UnitsDisplay }): React.ReactEl
 /**
  * The seeded exercise library (D4/D6): collapsible below Equipment, family
  * filter chips, and rows carrying the movement name, its per-movement setup
- * badge, the fine tags and the equipment tokens. Bodyweight is the honest
- * label for a card that publishes no setup.
+ * badge, the fine tags and the equipment tokens. "No setup" is the honest
+ * label for a card that publishes none — never "bodyweight", which would
+ * claim a fact the vendor does not state.
  */
 function ExerciseLibrarySection(): React.ReactElement {
   const [open, setOpen] = useState(false);
@@ -1427,7 +1428,7 @@ function ExerciseLibrarySection(): React.ReactElement {
                       ? 'Doubled'
                       : exercise.setup === 'singled'
                         ? 'Singled'
-                        : 'Bodyweight'}
+                        : 'No setup'}
                   </span>
                 </div>
                 <p className="mt-0.5 text-[0.65rem] text-ink-soft">
