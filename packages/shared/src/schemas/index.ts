@@ -5,6 +5,7 @@ export * from './device';
 export * from './diary';
 export * from './engine';
 export * from './foods';
+export * from './health';
 export * from './mcp-contract';
 export * from './packs';
 export * from './plans';
