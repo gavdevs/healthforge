@@ -152,34 +152,103 @@ export const UpdateEquipmentSchema = z.object({
 });
 export type UpdateEquipmentInput = z.infer<typeof UpdateEquipmentSchema>;
 
-// ---- the band stack a set may carry (P18) ----
+// ---- the band stack a set may carry (P18 + per-set capture) ----
+
+/** How one band is routed for this set. Closed so comparisons stay exact. */
+export const BandOrientationSchema = z.enum(['longways', 'shortways', 'unknown', 'not_applicable']);
+export type BandOrientation = z.infer<typeof BandOrientationSchema>;
+
+/** What one band is attached to for this set. Closed for exact comparisons. */
+export const BandAttachmentSchema = z.enum([
+  'bar',
+  'handle',
+  'plate',
+  'foot',
+  'door_anchor',
+  'other',
+  'unknown',
+  'not_applicable',
+]);
+export type BandAttachment = z.infer<typeof BandAttachmentSchema>;
 
 /**
- * One band's contribution to a set's stack: which equipment row, and
- * whether the band is doubled (a doubled band pulls as two).
+ * One band's contribution to a set's stack: which equipment row, whether
+ * the band is doubled (a doubled band pulls as two), and this band's own
+ * routing/spacer count. Omitted or null fields mean "not recorded" — never
+ * inferred from another band or set. `doubled` remains the single/doubled
+ * bit everywhere (live P18 rows, backups, force math).
  */
 export const BandStackItemSchema = z.object({
   equipmentId: z.number().int().positive(),
   doubled: z.boolean(),
+  orientation: BandOrientationSchema.nullish(),
+  attachment: BandAttachmentSchema.nullish(),
+  /** spacer count for this band this set — a count only, no geometry */
+  spacers: z.number().int().min(0).max(8).nullish(),
 });
 export type BandStackItem = z.infer<typeof BandStackItemSchema>;
 
 /**
  * The equipment section of one logged set (spec): the band stack and the
  * elongation range the rep sweeps (mm). A set is one kind of load — the
- * log-level refine refuses a set carrying both a weight and a stack.
+ * log-level refine refuses a set carrying both a weight and a stack. A
+ * stack without `romMm` records its setup with no force estimate.
  */
-export const BandStackSchema = z.object({
-  stack: z.array(BandStackItemSchema).min(1).max(8),
-  /** the rep's elongation range, mm (anchor-to-endpoint sweep) */
-  romMm: z.number().finite().positive().max(5_000),
-});
+export const BandStackSchema = z
+  .object({
+    stack: z.array(BandStackItemSchema).min(1).max(8),
+    /** the rep's elongation range, mm — absent/null = setup recorded, no estimate */
+    romMm: z.number().finite().positive().max(5_000).nullish(),
+  })
+  .superRefine((equipment, ctx) => {
+    const seen = new Set<number>();
+    for (const [index, band] of equipment.stack.entries()) {
+      if (seen.has(band.equipmentId)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['stack', index, 'equipmentId'],
+          message:
+            'each band appears once per stack — two of the same band are recorded as doubled: true, not a repeated equipmentId',
+        });
+      }
+      seen.add(band.equipmentId);
+    }
+  });
 export type BandStack = z.infer<typeof BandStackSchema>;
 
 // ---- session logging (the guided log's write path) ----
 
 const ActualRepsSchema = z.number().int().min(0).max(500);
 const SlotIndexSchema = z.number().int().nonnegative();
+
+/** One cadence phase, seconds — independently optional, never derived. */
+const CadencePhaseSchema = z.number().finite().min(0).max(30).nullish();
+
+/**
+ * A set's repetition tempo. Each phase is independently optional; an absent
+ * phase is stored null and never inferred from a plan, another set, or the
+ * session's duration. Not a comparability input.
+ */
+export const CadenceSchema = z
+  .object({
+    downS: CadencePhaseSchema,
+    pauseS: CadencePhaseSchema,
+    upS: CadencePhaseSchema,
+  })
+  .nullish()
+  .transform((cadence) =>
+    cadence == null
+      ? null
+      : {
+          downS: cadence.downS ?? null,
+          pauseS: cadence.pauseS ?? null,
+          upS: cadence.upS ?? null,
+        },
+  )
+  // the key itself stays optional on a draft; the service stores an absent
+  // cadence as null (never an inferred tempo)
+  .optional();
+export type Cadence = z.infer<typeof CadenceSchema>;
 
 export const LoggedSetSchema = z.object({
   /** Zero-based position in the prescription; omitted on legacy/free logs. */
@@ -189,6 +258,10 @@ export const LoggedSetSchema = z.object({
   /** actual weight, kg everywhere (bodyweight-only exercises log 0) */
   kg: z.number().finite().min(0).max(600),
   rpe: z.number().finite().min(1).max(10).nullish(),
+  /** reps in reserve (0 = none left, 10 = ten left), independent of rpe */
+  rir: z.number().finite().min(0).max(10).nullish(),
+  /** repetition tempo, recorded or absent — never derived from rpe/rir */
+  cadence: CadenceSchema,
   /** the band stack — present only on band sets; weight sets omit it */
   equipment: BandStackSchema.nullish(),
   /** computed at log time (P18 snapshot rule) — never a client input: the
@@ -285,6 +358,57 @@ export interface WorkoutLogView {
   notes: string | null;
   /** epoch ms */
   createdAt: number;
+}
+
+// ---- comparable-set readback (per-set capture) ----
+
+/**
+ * The comparison query: exercise identity, literal set index, and the setup
+ * to compare. `equipment: null` means a weight set — never band history.
+ */
+export const ComparableSetsQuerySchema = z
+  .object({
+    exerciseId: z.number().int().positive().nullish(),
+    name: z.string().trim().min(1).max(120).nullish(),
+    setIndex: SlotIndexSchema,
+    equipment: BandStackSchema.nullish(),
+  })
+  .superRefine((query, ctx) => {
+    if (query.exerciseId == null && (query.name == null || query.name.trim() === '')) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'pass exerciseId or name — a comparison needs an exercise identity',
+      });
+    }
+  });
+export type ComparableSetsQuery = z.infer<typeof ComparableSetsQuerySchema>;
+
+/** One exact-setup match, newest first. */
+export interface ComparableSetMatch {
+  date: string;
+  reps: number;
+  rir: number | null;
+  rpe: number | null;
+  logId: number;
+  setIndex: number;
+  equipment: BandStack | null;
+}
+
+/** Explicit none: the most recent same-exercise/same-index candidate's diff. */
+export interface ComparableSetMismatch {
+  message: string;
+  differingFields: string[];
+  candidate: {
+    logId: number;
+    date: string;
+    setIndex: number;
+    equipment: BandStack | null;
+  } | null;
+}
+
+export interface ComparableSetsView {
+  matches: ComparableSetMatch[];
+  none: ComparableSetMismatch | null;
 }
 
 // ---- the current-week view the web renders ----

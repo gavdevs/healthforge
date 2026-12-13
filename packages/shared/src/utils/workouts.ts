@@ -4,7 +4,12 @@
 // here touches the weekly engine: workouts never feed energy math (P3
 // non-goal, spec §9).
 
-import type { WorkoutPlanView, WorkoutSessionView } from '../schemas/workouts';
+import type {
+  BandAttachment,
+  BandOrientation,
+  WorkoutPlanView,
+  WorkoutSessionView,
+} from '../schemas/workouts';
 import { addDays, diffDays } from './dates';
 
 /** The calendar date a planned session lands on. */
@@ -72,6 +77,130 @@ export function bestSetByReps(
 export function completionPct(done: number, planned: number): number | null {
   if (planned <= 0) return null;
   return Math.round((100 * done) / planned);
+}
+
+// ---- comparable-set signature (per-set band capture) ----
+
+/** One band's setup as comparison sees it — null orientation/attachment are
+ * normalised to `unknown` for matching only; the stored value stays null. */
+export interface SetupBandRef {
+  equipmentId: number;
+  doubled: boolean;
+  orientation?: BandOrientation | null | undefined;
+  attachment?: BandAttachment | null | undefined;
+  spacers?: number | null | undefined;
+}
+
+/** A set's equipment section (or its absence, meaning a weight set). */
+export interface SetupEquipmentRef {
+  romMm?: number | null | undefined;
+  stack: ReadonlyArray<SetupBandRef>;
+}
+
+/** The inputs comparability is a function of: exercise identity, set index
+ * and the setup. Reps, RIR, RPE, cadence, notes and date are excluded. */
+export interface ComparableSetRef {
+  exerciseId?: number | null;
+  name?: string | null;
+  setIndex?: number | null;
+  equipment?: SetupEquipmentRef | null;
+}
+
+interface NormalisedBandSetup {
+  equipmentId: number;
+  doubled: boolean;
+  orientation: BandOrientation;
+  attachment: BandAttachment;
+  spacers: number | null;
+}
+
+type NormalisedSetup =
+  | { kind: 'weight'; romMm: null; bands: NormalisedBandSetup[] }
+  | { kind: 'band'; romMm: number | null; bands: NormalisedBandSetup[] };
+
+function normaliseSetup(equipment: SetupEquipmentRef | null | undefined): NormalisedSetup {
+  if (equipment == null) return { kind: 'weight', romMm: null, bands: [] };
+  const bands = [...equipment.stack]
+    // `equipmentId` is unique per stack (the schema refuses repeats), so sorting
+    // by id is total — band order never changes the signature
+    .sort((a, b) => a.equipmentId - b.equipmentId)
+    .map((band) => ({
+      equipmentId: band.equipmentId,
+      doubled: band.doubled,
+      orientation: band.orientation ?? 'unknown',
+      attachment: band.attachment ?? 'unknown',
+      spacers: band.spacers ?? null,
+    }));
+  return { kind: 'band', romMm: equipment.romMm ?? null, bands };
+}
+
+/**
+ * The canonical setup signature: a sorted multiset of each band's
+ * {equipmentId, doubled, orientation, attachment, spacers}, plus `romMm`
+ * (null matching only null). A weight set (no equipment) has its own
+ * signature, so it never matches a band set.
+ */
+export function setupSignature(equipment: SetupEquipmentRef | null | undefined): string {
+  return JSON.stringify(normaliseSetup(equipment));
+}
+
+/** Names of the setup fields two setups disagree on, in a stable order. */
+export function setupDifferences(
+  a: SetupEquipmentRef | null | undefined,
+  b: SetupEquipmentRef | null | undefined,
+): string[] {
+  const left = normaliseSetup(a);
+  const right = normaliseSetup(b);
+  if (left.kind !== right.kind) return ['loadKind'];
+  if (left.kind === 'weight' || right.kind === 'weight') return [];
+  const fields: string[] = [];
+  if (left.romMm !== right.romMm) fields.push('romMm');
+  const rightById = new Map(right.bands.map((band) => [band.equipmentId, band]));
+  if (
+    left.bands.length !== right.bands.length ||
+    left.bands.some((band) => !rightById.has(band.equipmentId))
+  ) {
+    fields.push('stack');
+  }
+  const push = (field: string) => {
+    if (!fields.includes(field)) fields.push(field);
+  };
+  for (const band of left.bands) {
+    const other = rightById.get(band.equipmentId);
+    if (other === undefined) continue;
+    if (band.doubled !== other.doubled) push('doubled');
+    if (band.orientation !== other.orientation) push('orientation');
+    if (band.attachment !== other.attachment) push('attachment');
+    if (band.spacers !== other.spacers) push('spacers');
+  }
+  return fields;
+}
+
+/**
+ * Same exercise identity? When both sides carry an `exerciseId`, the ids
+ * decide (a name is never a fallback). Otherwise the trimmed, case-folded
+ * logged names must match.
+ */
+export function sameExerciseIdentity(
+  a: Pick<ComparableSetRef, 'exerciseId' | 'name'>,
+  b: Pick<ComparableSetRef, 'exerciseId' | 'name'>,
+): boolean {
+  if (a.exerciseId != null && b.exerciseId != null) return a.exerciseId === b.exerciseId;
+  const left = a.name?.trim().toLowerCase() ?? '';
+  const right = b.name?.trim().toLowerCase() ?? '';
+  return left !== '' && left === right;
+}
+
+/**
+ * Two sets are comparable only when exercise identity, the literal set index
+ * and the full setup match. An absent `setIndex` (legacy free log) is never
+ * comparable. Reps, RIR, RPE, cadence, notes and date are not inputs.
+ */
+export function setsComparable(a: ComparableSetRef, b: ComparableSetRef): boolean {
+  if (a.setIndex == null || b.setIndex == null) return false;
+  if (a.setIndex !== b.setIndex) return false;
+  if (!sameExerciseIdentity(a, b)) return false;
+  return setupSignature(a.equipment) === setupSignature(b.equipment);
 }
 
 /**

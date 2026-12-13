@@ -70,6 +70,20 @@ export const TOOL_CONTRACTS: readonly ToolContractRow[] = [
     neverDoes: 'deletes block history',
   },
   {
+    tool: 'log_workout',
+    effectClass: 'write',
+    confirmation: 'confirm',
+    retry: "preview with dry_run: true; replaces the slot's log after confirm: true",
+    neverDoes: 'invents reps, load or a force value',
+  },
+  {
+    tool: 'get_comparable_sets',
+    effectClass: 'read',
+    confirmation: 'none',
+    retry: READ,
+    neverDoes: 'falls back to another setup or set index',
+  },
+  {
     tool: 'get_weekly_summary',
     effectClass: 'read',
     confirmation: 'none',
