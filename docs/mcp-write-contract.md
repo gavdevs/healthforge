@@ -1,6 +1,6 @@
 # MCP write contract
 
-HealthForge exposes 28 Coach tools, plus two when `MEALFORGE_URL` is set.
+HealthForge exposes 30 Coach tools, plus two when `MEALFORGE_URL` is set.
 The tables below match the shared contract rows that supply the tool guidance in
 `initialize`. Tests check both the registered surface and the table's contents.
 `create_custom_food` is a documented alias of `create_food`: same schema and
@@ -32,7 +32,7 @@ service, kept so an existing coach profile keeps working; new callers use
 | push_workout_plan         | write       | dry_run      | preview without writing; propose, then push on an explicit yes. NOT retry-safe: real pushes insert a new row | accepts an unknown exercise ID                   |
 | get_active_workout_plan   | read        | none         | safe to repeat                                                                                               | logs actual sets                                 |
 | complete_workout_plan     | destructive | confirm      | archives the active plan, preserving history; a repeat for the same plan refuses                             | deletes block history                            |
-| log_workout               | write       | confirm      | preview with dry_run: true; replaces the slot's log after confirm: true                                      | invents reps, load or a force value              |
+| log_workout               | write       | confirm      | preview with dry_run: true, then replaces the slot's log                                                    | invents reps, load or a force value              |
 | get_comparable_sets       | read        | none         | safe to repeat                                                                                               | falls back to another setup or set index         |
 | list_exercises            | read        | none         | safe to repeat                                                                                               | invents a movement, setup or equipment token     |
 | get_weekly_summary        | read        | none         | safe to repeat                                                                                               | suggests new targets on insufficient data        |
@@ -42,7 +42,7 @@ service, kept so an existing coach profile keeps working; new callers use
 | log_weight                | write       | none         | retry-safe; same-day entry replaces                                                                          | converts lb to kg or guesses a date              |
 | search_foods              | read        | none         | safe to repeat                                                                                               | logs a search result                             |
 | get_food                  | read        | none         | safe to repeat                                                                                               | invents per-100g values                          |
-| lookup_barcode            | write       | none         | retry-safe; live hits cache, repeats reuse the cache                                                         | guesses a label on a miss or logs a meal         |
+| lookup_barcode            | write       | none         | retry-safe; live hits cache, repeats reuse it                                                                | guesses a label on a miss or logs a meal         |
 | create_custom_food        | write       | none         | retry-safe by clientRef                                                                                      | invents per-100g values or micros                |
 | create_food               | write       | none         | retry-safe by clientRef                                                                                      | invents per-100g values or micros                |
 | update_food               | write       | none         | retry-safe; omitted fields kept                                                                              | rewrites clientRef or drops a stored citation    |
@@ -50,6 +50,8 @@ service, kept so an existing coach profile keeps working; new callers use
 | set_food_favorite         | write       | none         | retry-safe                                                                                                   | changes a food's nutrition                       |
 | get_food_portions         | read        | none         | safe to repeat                                                                                               | invents a portion size                           |
 | log_food                  | write       | none         | NOT retry-safe; repeat double-logs, confirm amount first                                                     | guesses kcal or quantity                         |
+| get_diary_day             | read        | none         | safe to repeat                                                                                               | sums the day without its entries                 |
+| delete_diary_entry        | destructive | confirm      | repeat deletes nothing                                                                                       | deletes a row the user has not seen              |
 | log_water                 | write       | none         | NOT retry-safe; repeat adds a glass, confirm amount first                                                    | guesses an amount or date                        |
 | log_fast                  | write       | none         | start is idempotent; end errors with none open                                                               | invents a fast to end                            |
 

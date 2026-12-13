@@ -73,7 +73,7 @@ export const TOOL_CONTRACTS: readonly ToolContractRow[] = [
     tool: 'log_workout',
     effectClass: 'write',
     confirmation: 'confirm',
-    retry: "preview with dry_run: true; replaces the slot's log after confirm: true",
+    retry: "preview with dry_run: true, then replaces the slot's log",
     neverDoes: 'invents reps, load or a force value',
   },
   {
@@ -143,7 +143,7 @@ export const TOOL_CONTRACTS: readonly ToolContractRow[] = [
     tool: 'lookup_barcode',
     effectClass: 'write',
     confirmation: 'none',
-    retry: 'retry-safe; live hits cache, repeats reuse the cache',
+    retry: 'retry-safe; live hits cache, repeats reuse it',
     neverDoes: 'guesses a label on a miss or logs a meal',
   },
   {
@@ -194,6 +194,20 @@ export const TOOL_CONTRACTS: readonly ToolContractRow[] = [
     confirmation: 'none',
     retry: 'NOT retry-safe; repeat double-logs, confirm amount first',
     neverDoes: 'guesses kcal or quantity',
+  },
+  {
+    tool: 'get_diary_day',
+    effectClass: 'read',
+    confirmation: 'none',
+    retry: READ,
+    neverDoes: 'sums the day without its entries',
+  },
+  {
+    tool: 'delete_diary_entry',
+    effectClass: 'destructive',
+    confirmation: 'confirm',
+    retry: 'repeat deletes nothing',
+    neverDoes: 'deletes a row the user has not seen',
   },
   {
     tool: 'log_water',
