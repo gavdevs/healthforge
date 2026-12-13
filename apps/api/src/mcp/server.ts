@@ -59,6 +59,7 @@ import {
   logFood as diaryLogFood,
   logQuickAdd,
 } from '../features/diary/service';
+import { bandLadder } from '../features/equipment/ladder';
 import { bandForceRead, listEquipment, listEquipmentForce } from '../features/equipment/service';
 import { getExerciseDetail, listExercises } from '../features/exercises/service';
 import type { FoodApi } from '../features/foodapi/types';
@@ -79,7 +80,6 @@ import {
   updateCustomFood,
 } from '../features/foods/service';
 import { defaultMealforgeClient, type MealforgeClient } from '../features/mealforge/client';
-import { bandLadder } from '../features/equipment/ladder';
 import {
   completeNutritionPlan,
   getActiveNutritionPlan,

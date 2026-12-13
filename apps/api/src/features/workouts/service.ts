@@ -60,7 +60,7 @@ import { and, eq } from 'drizzle-orm';
 
 import type { Db } from '../../db/client';
 import { workoutLogs, workoutPlans } from '../../db/schema';
-import { resolveStack, listEquipment } from '../equipment/service';
+import { listEquipment, resolveStack } from '../equipment/service';
 
 interface PlanRow {
   id: number;

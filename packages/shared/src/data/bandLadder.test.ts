@@ -71,7 +71,10 @@ describe('the band ladder matches the capture', () => {
     for (const [index, row] of CAPTURE.entries()) {
       const parts = row.combo.split(' + ');
       const ids = parts.map((part) => bandIdForLabel(part));
-      expect(ids.every((id) => id !== null), `row ${index + 1}: ${row.combo}`).toBe(true);
+      expect(
+        ids.every((id) => id !== null),
+        `row ${index + 1}: ${row.combo}`,
+      ).toBe(true);
       expect(LADDER_RUNGS[index]?.bands).toEqual(ids);
     }
   });

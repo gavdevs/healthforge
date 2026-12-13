@@ -4,8 +4,8 @@ import {
   bandIdForLabel,
   LADDER_RUNGS,
   LADDER_SETUP,
-  ladderSetupLabel,
   type LadderStep,
+  ladderSetupLabel,
   nextLadderStep,
   ownerLadder,
   previousLadderStep,
@@ -32,17 +32,13 @@ describe('owner ladder', () => {
     expect(steps).toHaveLength(31);
     expect(steps[0]?.rung.label).toBe('Orange');
     expect(steps[0]?.rung.lbfSingled).toEqual([5, 10]);
-    expect(steps.at(-1)?.rung.label).toBe(
-      'Heavy Green + Light Green + White + Yellow + Orange',
-    );
+    expect(steps.at(-1)?.rung.label).toBe('Heavy Green + Light Green + White + Yellow + Orange');
     expect(steps.at(-1)?.rung.lbfSingled).toEqual([155, 310]);
     const minima = steps.map((step) => step.rung.lbfSingled[0]);
     expect(minima).toEqual([...minima].sort((a, b) => a - b));
     expect(new Set(minima).size).toBe(minima.length);
     for (const step of steps) {
-      expect(step.rung.bands.some((band) => band === 'black' || band === 'blue-kong')).toBe(
-        false,
-      );
+      expect(step.rung.bands.some((band) => band === 'black' || band === 'blue-kong')).toBe(false);
     }
   });
 
@@ -57,9 +53,7 @@ describe('stepping', () => {
   it('walks up to the top and down to the bottom, null at the ends', () => {
     const steps = ownerSteps();
     const whiteYellow = labelOf(steps, 'White + Yellow');
-    expect(nextLadderStep(steps, whiteYellow.rung.id)?.rung.label).toBe(
-      'White + Yellow + Orange',
-    );
+    expect(nextLadderStep(steps, whiteYellow.rung.id)?.rung.label).toBe('White + Yellow + Orange');
     const top = steps.at(-1);
     if (top === undefined) throw new Error('no top rung');
     expect(nextLadderStep(steps, top.rung.id)).toBeNull();

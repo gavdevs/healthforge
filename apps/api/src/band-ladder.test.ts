@@ -4,12 +4,6 @@
 // push naming an unowned rung is refused, and a free-text plan stores and
 // renders exactly as before this change.
 
-import {
-  createEquipment,
-  deleteEquipment,
-  listEquipment,
-  updateEquipment,
-} from './features/equipment/service';
 import type {
   ActiveWorkoutView,
   BandLadderView,
@@ -29,10 +23,15 @@ import {
 } from '@healthforge/shared/utils';
 import type { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
-
 import { buildApp } from './app';
-import { bandLadder } from './features/equipment/ladder';
 import { createDb, type Db, migrateDb } from './db/client';
+import { bandLadder } from './features/equipment/ladder';
+import {
+  createEquipment,
+  deleteEquipment,
+  listEquipment,
+  updateEquipment,
+} from './features/equipment/service';
 import { logWorkoutSession } from './features/workouts/service';
 
 const MIGRATIONS = new URL('./db/migrations', import.meta.url).pathname;
@@ -166,12 +165,14 @@ describe('the band ladder (API)', () => {
         expect(forceN / NEWTONS_PER_LBF, `${rung.label} at ${fraction}`).toBeLessThanOrEqual(
           rung.lbfSingled[1],
         );
-        expect(doubledN / NEWTONS_PER_LBF, `${rung.label} doubled at ${fraction}`).toBeGreaterThanOrEqual(
-          rung.lbfDoubled[0],
-        );
-        expect(doubledN / NEWTONS_PER_LBF, `${rung.label} doubled at ${fraction}`).toBeLessThanOrEqual(
-          rung.lbfDoubled[1],
-        );
+        expect(
+          doubledN / NEWTONS_PER_LBF,
+          `${rung.label} doubled at ${fraction}`,
+        ).toBeGreaterThanOrEqual(rung.lbfDoubled[0]);
+        expect(
+          doubledN / NEWTONS_PER_LBF,
+          `${rung.label} doubled at ${fraction}`,
+        ).toBeLessThanOrEqual(rung.lbfDoubled[1]);
       }
 
       const forceLbf = stackForceCurve(singledStack, 0.5 * reach) / NEWTONS_PER_LBF;
@@ -231,9 +232,10 @@ describe('the band ladder (API)', () => {
           rung.lbfSingled[1],
         );
       }
-      expect(ahead.min, `${where}: no ${publishedStep} lbf step at the bottom`).toBeGreaterThanOrEqual(
-        here.min + publishedStep - 1e-9,
-      );
+      expect(
+        ahead.min,
+        `${where}: no ${publishedStep} lbf step at the bottom`,
+      ).toBeGreaterThanOrEqual(here.min + publishedStep - 1e-9);
       expect(ahead.max, `${where}: no step at the top`).toBeGreaterThan(here.max);
       checked += 1;
     }
@@ -287,9 +289,9 @@ describe('the band ladder (API)', () => {
 
     // the tRPC surface returns the identical payload
     expect(await trpcQuery<BandLadderView>(app, 'equipment.ladder')).toEqual(view);
-    expect(await trpcQuery<BandLadderView>(app, 'equipment.ladder', { fromStepId: top.id })).toEqual(
-      anchored,
-    );
+    expect(
+      await trpcQuery<BandLadderView>(app, 'equipment.ladder', { fromStepId: top.id }),
+    ).toEqual(anchored);
   });
 
   it('refuses a push naming an unowned rung and keeps free text byte-identical', async () => {
@@ -310,9 +312,7 @@ describe('the band ladder (API)', () => {
     const pushed = await trpcMutate<{ plan: { weeks: unknown } }>(
       app,
       'workouts.push',
-      planWith([
-        { name: 'Band row', sets: 3, repTarget: '10', ladderStepId: whiteYellow.id },
-      ]),
+      planWith([{ name: 'Band row', sets: 3, repTarget: '10', ladderStepId: whiteYellow.id }]),
     );
     expect(pushed.plan.weeks).toMatchObject([
       { sessions: [{ exercises: [{ ladderStepId: whiteYellow.id }] }] },

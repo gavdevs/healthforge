@@ -3,8 +3,9 @@
 // and the P18 band force curve live here so the API, the web, and the tests
 // all use the identical implementation.
 export * from './bandForce';
-export * from './bands';
 export * from './bandLadder';
+export * from './bands';
+export * from './bands';
 export * from './carbohydrates';
 export * from './dailyValues';
 export * from './dates';

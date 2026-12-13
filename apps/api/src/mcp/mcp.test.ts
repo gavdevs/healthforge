@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 
 import {
+  type BandLadderView,
   BRIDGE_TOOL_CONTRACTS,
   CustomFoodInputSchema,
   TOOL_CONTRACTS,
-  type BandLadderView,
 } from '@healthforge/shared/schemas';
 import { addDays, NEWTONS_PER_KG, todayKey } from '@healthforge/shared/utils';
 import type { Hono } from 'hono';

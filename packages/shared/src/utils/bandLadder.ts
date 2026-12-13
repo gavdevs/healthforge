@@ -10,8 +10,8 @@ import { LADDER_RUNGS } from '../data/bandLadder';
 import type { LadderSetup } from '../schemas/workouts';
 import { NEWTONS_PER_LBF } from './bands';
 
-export { LADDER_BANDS, LADDER_RUNGS } from '../data/bandLadder';
 export type { LadderBand, LadderBandId, LadderRung } from '../data/bandLadder';
+export { LADDER_BANDS, LADDER_RUNGS } from '../data/bandLadder';
 
 /** One rung in an owner's ordered ladder. `position` is 1-based. */
 export interface LadderStep {
@@ -71,20 +71,14 @@ export function ownerLadder(ownedBandIds: Iterable<LadderBandId>): LadderStep[] 
 }
 
 /** The successor rung, or null at the top — no wrapping. */
-export function nextLadderStep(
-  steps: readonly LadderStep[],
-  id: number,
-): LadderStep | null {
+export function nextLadderStep(steps: readonly LadderStep[], id: number): LadderStep | null {
   const index = steps.findIndex((step) => step.rung.id === id);
   if (index < 0) return null;
   return steps[index + 1] ?? null;
 }
 
 /** The predecessor rung, or null at the bottom — no wrapping. */
-export function previousLadderStep(
-  steps: readonly LadderStep[],
-  id: number,
-): LadderStep | null {
+export function previousLadderStep(steps: readonly LadderStep[], id: number): LadderStep | null {
   const index = steps.findIndex((step) => step.rung.id === id);
   if (index <= 0) return null;
   return steps[index - 1] ?? null;
@@ -129,8 +123,7 @@ export function rungForForceN(
 ): ForceRung | null {
   const first = steps[0];
   if (first === undefined) return null;
-  const rangeOf = (step: LadderStep) =>
-    doubled ? step.rung.lbfDoubled : step.rung.lbfSingled;
+  const rangeOf = (step: LadderStep) => (doubled ? step.rung.lbfDoubled : step.rung.lbfSingled);
   const lbf = forceN / NEWTONS_PER_LBF;
   if (lbf < rangeOf(first)[0]) return { step: first, position: 'below' };
   let chosen = first;
