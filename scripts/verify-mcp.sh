@@ -8,7 +8,7 @@
 # active enforced → history), get_weekly_summary (with the completeness
 # gate refusing an under-logged week), complete.
 #
-# P5/P9: MEALFORGE_URL unset → 32 base tools; set → 34 with both bridge tools
+# P5/P9: MEALFORGE_URL unset → 34 base tools; set → 36 with both bridge tools
 # (never a partial surface, never photos). When the bridge tools are present both are exercised:
 # import (recipe id 1 — success or an honest no-such-recipe), and the
 # logging refusal for an unmapped recipe.
@@ -99,15 +99,16 @@ assert_json "$INIT" "isinstance(d.get('instructions'), str) and 0 < len(d['instr
 echo "==> tools/list — the v1 surface (+ the config-gated P5 bridge)"
 TOOLS=$(rpc tools/list '{}')
 for tool in get_app_info push_nutrition_plan get_active_nutrition_plan get_nutrition_plans \
-  complete_nutrition_plan push_workout_plan get_active_workout_plan complete_workout_plan \
+  complete_nutrition_plan push_workout_plan get_active_workout_plan get_last_exercise \
+  complete_workout_plan log_workout get_comparable_sets \
   list_exercises get_exercise set_if_then_plan coach_note \
   get_weekly_summary get_day_status get_next_best_action \
   get_weight_trend log_weight search_foods get_food lookup_barcode create_custom_food \
-  create_food update_food list_foods set_food_favorite get_food_portions log_food log_water log_fast; do
+  create_food update_food list_foods set_food_favorite get_food_portions log_food get_diary_day delete_diary_entry log_water log_fast; do
   assert_json "$TOOLS" "any(t['name'] == '$tool' for t in d['tools'])" "tool $tool listed"
 done
 # the P4 fence holds on every surface: no photo tool, ever
-# the P5 fence: exactly 32 base tools, or exactly 34 with BOTH bridge tools —
+# the P5 fence: exactly 34 base tools, or exactly 36 with BOTH bridge tools —
 # never a partial bridge, never photo vocabulary. (P9 added lookup_barcode;
 # per-set capture added log_workout + get_comparable_sets; t_a90b41c1 added
 # list_exercises; add-workout-recall-reads added get_last_exercise; t_9692af91
@@ -115,8 +116,8 @@ done
 # comprehensions only: eval's locals don't reach nested generator scopes.)
 assert_json "$TOOLS" "not any('photo' in t['name'] or 'photo' in t.get('description','').lower() for t in d['tools'])" \
   "the photo fence holds: zero photo tools"
-assert_json "$TOOLS" "(len(d['tools']) == 32 and not any('mealforge' in t['name'] for t in d['tools'])) or (len(d['tools']) == 34 and 'import_mealforge_recipe' in [t['name'] for t in d['tools']] and 'log_mealforge_recipe' in [t['name'] for t in d['tools']])" \
-  "the bridge fence holds: 32 tools without MEALFORGE_URL, 34 with both bridge tools, never a partial surface"
+assert_json "$TOOLS" "(len(d['tools']) == 34 and not any('mealforge' in t['name'] for t in d['tools'])) or (len(d['tools']) == 36 and 'import_mealforge_recipe' in [t['name'] for t in d['tools']] and 'log_mealforge_recipe' in [t['name'] for t in d['tools']])" \
+  "the bridge fence holds: 34 tools without MEALFORGE_URL, 36 with both bridge tools, never a partial surface"
 if command -v python3 >/dev/null 2>&1; then
   BRIDGE=$(echo "$TOOLS" | python3 -c 'import json,sys; d=json.load(sys.stdin)["result"]["tools"]; print("yes" if any(t["name"]=="import_mealforge_recipe" for t in d) else "no")')
 else
@@ -235,6 +236,9 @@ FOOD_ID=$(echo "$CREATED" | python3 -c 'import json,sys; print(json.load(sys.std
 RETRY=$(calltool create_food '{"name":"Mtn Dew Baja Blast, 20 oz bottle","brand":"Taco Bell","per100g":{"kcal":44,"carbsG":12,"sodiumMg":25},"portions":[{"name":"20 oz bottle","grams":567}],"micros":{"caffeine":{"name":"Caffeine","unit":"mg","value":74}},"provenance":"label","sourceUrl":"https://example.invalid/baja-nutrition","clientRef":"verify:baja-blast-20oz"}')
 assert_json "$RETRY" "d['created'] is False and d['id'] == $FOOD_ID and d['per100g']['sodiumMg'] == 25" \
   "the same clientRef retry updates one row and returns the same foodId"
+ALIAS=$(calltool create_custom_food '{"name":"verify alias custom","per100g":{"kcal":50,"carbsG":5},"provenance":"user"}')
+assert_json "$ALIAS" "d['created'] is True and d['name'] == 'verify alias custom' and d['provenance'] == 'user'" \
+  "create_custom_food is the documented create_food alias on the same service"
 DETAIL=$(calltool get_food "{\"id\":$FOOD_ID}")
 assert_json "$DETAIL" "d['sourceUrl'] == 'https://example.invalid/baja-nutrition' and d['provenance'] == 'label' and d['micros']['caffeine']['value'] == 74" \
   "get_food returns the citation, the tier and the retried micro vector"
@@ -268,6 +272,37 @@ assert_json "$QUICK" "d['kcal'] == 500" "quick entry logged (500 kcal)"
 STATUS=$(calltool get_day_status '{}')
 assert_json "$STATUS" "d['totals']['kcal'] >= 500 and isinstance(d['codes'], list)" \
   "day status totals include the quick entry + nudge codes"
+
+echo "==> get_diary_day → delete_diary_entry — read the rows, undo one"
+DELME=$(calltool log_food "{\"mealType\":\"snack\",\"name\":\"verify delete me\",\"kcal\":111}")
+assert_json "$DELME" "d['kcal'] == 111" "a throwaway snack is logged for the delete"
+if command -v python3 >/dev/null 2>&1; then
+  DELME_ID=$(echo "$DELME" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+else
+  DELME_ID=0
+fi
+DAY1=$(calltool get_diary_day "{\"date\":\"$TODAY\"}")
+if command -v python3 >/dev/null 2>&1; then
+  DAY1_COUNT=$(echo "$DAY1" | python3 -c 'import json,sys; print(json.load(sys.stdin)["entryCount"])')
+else
+  DAY1_COUNT=0
+fi
+assert_json "$DAY1" "d['date'] == '$TODAY' and any(e['id'] == $DELME_ID and e['mealType'] == 'snack' and e['kcal'] == 111 for e in d['entries'])" \
+  "get_diary_day returns the day's rows with their ids, meals and macros"
+assert_json "$DAY1" "d['entryCount'] == len(d['entries']) and abs(d['totals']['kcal'] - sum(e['kcal'] for e in d['entries'])) < 1" \
+  "the day's count and totals agree with the rows it returns"
+NO_CONFIRM=$(rpc tools/call "{\"name\":\"delete_diary_entry\",\"arguments\":{\"date\":\"$TODAY\",\"ids\":[$DELME_ID]}}")
+assert_json "$NO_CONFIRM" "d['isError'] is True and 'confirm: true' in d['content'][0]['text']" \
+  "an unconfirmed delete is refused, naming the effect"
+WRONG_DAY=$(rpc tools/call "{\"name\":\"delete_diary_entry\",\"arguments\":{\"date\":\"1999-01-01\",\"ids\":[$DELME_ID],\"confirm\":true}}")
+assert_json "$WRONG_DAY" "d['isError'] is True and 'nothing deleted' in d['content'][0]['text']" \
+  "an id that lives on another date deletes nothing"
+DELETED=$(calltool delete_diary_entry "{\"date\":\"$TODAY\",\"ids\":[$DELME_ID],\"confirm\":true}")
+assert_json "$DELETED" "d['deletedCount'] == 1 and d['deleted'][0]['id'] == $DELME_ID and 'tombstone' in d['note']" \
+  "the confirmed delete removes exactly that row and reports its tombstone"
+DAY2=$(calltool get_diary_day "{\"date\":\"$TODAY\"}")
+assert_json "$DAY2" "not any(e['id'] == $DELME_ID for e in d['entries']) and d['entryCount'] == $DAY1_COUNT - 1" \
+  "the row is gone from the day and the count drops by one"
 
 echo "==> log_water — 500 ml, then an honest double-log (P6)"
 WATER=$(calltool log_water '{"ml":500}')
@@ -353,6 +388,27 @@ assert_json "$(calltool get_active_workout_plan '{}')" "d['plan']['id'] == $WID_
 WORKOUT_B=$(calltool push_workout_plan "$WORKOUT_ARGS")
 assert_json "$WORKOUT_B" "d['archivedPlanId'] == $WID_A and d['plan']['id'] == $WID_A + 1" \
   "second workout push matches the preview (one active)"
+
+echo "==> log_workout → get_last_exercise → get_comparable_sets (per-set capture)"
+LOG_BODY="\"date\":\"$TODAY\",\"planId\":$((WID_A + 1)),\"weekIndex\":0,\"sessionIndex\":0,\"sessionTitle\":\"Full body\",\"exercises\":[{\"exerciseId\":2,\"name\":\"Barbell Back Squat\",\"sets\":[{\"setIndex\":0,\"reps\":5,\"kg\":100},{\"setIndex\":1,\"reps\":5,\"kg\":100},{\"setIndex\":2,\"reps\":4,\"kg\":100}]}]"
+LOG_DRY=$(calltool log_workout "{$LOG_BODY,\"dry_run\":true}")
+assert_json "$LOG_DRY" "d['dryRun'] is True and d['wouldReplace'] is None and len(d['wouldWrite']['exercises'][0]['sets']) == 3" \
+  "the log preview shows all three sets and names no log to replace"
+LOG_W=$(calltool log_workout "{$LOG_BODY}")
+assert_json "$LOG_W" "d['replacedLogId'] is None and len(d['log']['exercises'][0]['sets']) == 3 and d['log']['exercises'][0]['sets'][2]['reps'] == 4" \
+  "the first write to an empty slot stores every set"
+LOG_OCCUPIED=$(rpc tools/call "{\"name\":\"log_workout\",\"arguments\":{$LOG_BODY}}")
+assert_json "$LOG_OCCUPIED" "d['isError'] is True and 'would replace existing log' in d['content'][0]['text']" \
+  "a second write to an occupied slot is refused until confirmed"
+LOG_REPLACE=$(calltool log_workout "{$LOG_BODY,\"confirm\":true}")
+assert_json "$LOG_REPLACE" "d['replacedLogId'] is not None and d['log']['exercises'][0]['sets'][1]['kg'] == 100" \
+  "a confirmed write replaces that slot's log"
+LAST=$(calltool get_last_exercise '{"name":"Barbell Back Squat"}')
+assert_json "$LAST" "d['date'] == '$TODAY' and d['kg'] == 100 and d['reps'] in (4, 5) and d['setIndex'] is not None" \
+  "get_last_exercise recalls today's logged squat set"
+CMP=$(calltool get_comparable_sets '{"exerciseId":2,"setIndex":1}')
+assert_json "$CMP" "len(d['matches']) >= 1 and any(m['reps'] == 5 and m['setIndex'] == 1 and m['date'] == '$TODAY' for m in d['matches'])" \
+  "get_comparable_sets finds the exact setup at that set index"
 
 WORKOUT_REFUSAL=$(rpc tools/call '{"name":"complete_workout_plan","arguments":{"confirm":false}}')
 assert_json "$WORKOUT_REFUSAL" "d['isError'] is True and 'archives the active plan (history preserved)' in d['content'][0]['text']" \

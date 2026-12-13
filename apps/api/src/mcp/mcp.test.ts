@@ -115,6 +115,8 @@ const V1_TOOLS = [
   'set_food_favorite',
   'get_food_portions',
   'log_food',
+  'get_diary_day',
+  'delete_diary_entry',
   'log_water',
   'log_fast',
 ].sort();
@@ -162,7 +164,7 @@ describe('MCP v1 surface', () => {
       clientInfo: { name: 'vitest', version: '0.0.0' },
     })) as { serverInfo: { name: string; version: string }; instructions?: string };
     expect(result.serverInfo.name).toBe('healthforge');
-    expect(result.serverInfo.version).toBe('0.6.0');
+    expect(result.serverInfo.version).toBe('0.7.0');
     expect(result.instructions).toBe(COACH_INSTRUCTIONS);
   });
 
@@ -207,6 +209,7 @@ describe('MCP v1 surface', () => {
       'complete_workout_plan',
       'set_if_then_plan',
       'coach_note',
+      'delete_diary_entry',
     ]);
     for (const tool of result.tools) {
       const { confirm, dry_run } = tool.inputSchema.properties;
@@ -473,6 +476,78 @@ describe('MCP v1 surface', () => {
       'Chicken breast test',
       'Restaurant ramen',
     ]);
+  });
+
+  it('get_diary_day lists rows by id; delete_diary_entry needs confirm, guards the date, and leaves a tombstone', async () => {
+    const food = await createCustomFood(db, {
+      name: 'Duplicate proof oats',
+      brand: null,
+      per100g: { kcal: 389, proteinG: 16.9, carbsG: 66.3, fatG: 6.9 },
+      portions: [],
+    });
+    const keep = await callOk<{ id: number }>(app, 'log_food', {
+      date: TODAY,
+      mealType: 'breakfast',
+      foodId: food.id,
+      grams: 100,
+    });
+    const dupe = await callOk<{ id: number }>(app, 'log_food', {
+      date: TODAY,
+      mealType: 'breakfast',
+      foodId: food.id,
+      grams: 100,
+    });
+
+    const day = await callOk<{
+      entryCount: number;
+      totals: { kcal: number };
+      entries: Array<{ id: number; name: string; kcal: number; provenance: string }>;
+    }>(app, 'get_diary_day', { date: TODAY });
+    expect(day.entries.map((entry) => entry.id)).toEqual([keep.id, dupe.id]);
+    expect(day.entryCount).toBe(2);
+    expect(day.entries[0]?.name).toBe('Duplicate proof oats');
+    expect(day.entries[0]?.kcal).toBeCloseTo(389, 1);
+
+    // no confirm → refused, and nothing is deleted
+    const refused = await callErr(app, 'delete_diary_entry', { date: TODAY, ids: [dupe.id] });
+    expect(refused).toContain('confirm: true');
+    expect(
+      db.$client.prepare('SELECT COUNT(*) AS n FROM diary_entries').get() as { n: number },
+    ).toMatchObject({ n: 2 });
+
+    // an id that is not on that date → nothing deleted, not even the good ones
+    const wrongDay = await callErr(app, 'delete_diary_entry', {
+      date: addDays(TODAY, -1),
+      ids: [dupe.id],
+      confirm: true,
+    });
+    expect(wrongDay).toContain('nothing deleted');
+    expect(
+      db.$client.prepare('SELECT COUNT(*) AS n FROM diary_entries').get() as { n: number },
+    ).toMatchObject({ n: 2 });
+
+    const after = await callOk<{
+      deleted: Array<{ id: number; name: string }>;
+      deletedCount: number;
+      day: { entryCount: number; totals: { kcal: number } };
+    }>(app, 'delete_diary_entry', { date: TODAY, ids: [dupe.id], confirm: true });
+    expect(after.deletedCount).toBe(1);
+    expect(after.deleted.map((row) => row.id)).toEqual([dupe.id]);
+    expect(after.day.entryCount).toBe(1);
+    expect(after.day.totals.kcal).toBeCloseTo(389, 1);
+
+    // the phone learns about it: the delete left a Lightfare tombstone
+    const ref = db.$client.prepare('SELECT client_ref FROM device_deleted_refs').all() as Array<{
+      client_ref: string;
+    }>;
+    expect(ref).toHaveLength(1);
+    const deviceApp = buildApp(db, { syncToken: null });
+    const qs = `?input=${encodeURIComponent(JSON.stringify({ from: TODAY, to: TODAY }))}`;
+    const res = await deviceApp.request(`/trpc/device.days${qs}`);
+    const body = (await res.json()) as {
+      result: { data: { days: Array<{ deleted: string[] }> } };
+    };
+    expect(body.result.data.days[0]?.deleted).toContain(ref[0]?.client_ref);
   });
 
   it('log_water logs 500 ml; a repeat honestly double-logs; the day status carries the total', async () => {

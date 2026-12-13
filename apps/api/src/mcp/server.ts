@@ -32,6 +32,8 @@ import {
   LocalIsoSchema,
   LogMealforgeRecipeSchema,
   LogWorkoutSessionSchema,
+  MEAL_TYPES,
+  type MealType,
   MealTypeSchema,
   MuscleFamilySchema,
   MuscleTagSchema,
@@ -50,7 +52,12 @@ import { z } from 'zod';
 
 import type { Db } from '../db/client';
 import { appendCoachNote, setIfThenPlan } from '../features/coach/service';
-import { logFood as diaryLogFood, logQuickAdd } from '../features/diary/service';
+import {
+  deleteEntry as diaryDeleteEntry,
+  getDay as diaryGetDay,
+  logFood as diaryLogFood,
+  logQuickAdd,
+} from '../features/diary/service';
 import { getExerciseDetail, listExercises } from '../features/exercises/service';
 import type { FoodApi } from '../features/foodapi/types';
 import type { BundledPacks } from '../features/foods/bundled-loader';
@@ -120,17 +127,15 @@ function contractInstructions(rows: readonly ToolContractRow[]): string {
 
 const COACH_INSTRUCTIONS_BASE = `HealthForge coach loop.
 
-DATES: local YYYY-MM-DD; trust server today/nowLocal. Never invent a date.
+DATES: local YYYY-MM-DD; trust today/nowLocal. Never log an unmentioned date.
 
 ${contractInstructions(TOOL_CONTRACTS)}
 
-REFUSALS: never invent kcal or macros; search first. Never edit history without confirmation. No medical advice. Photos: unreachable over MCP.
+REFUSALS: never invent kcal or macros; search first. Writes are per-100g; a label needs sourceUrl. Never edit history without confirmation. No medical advice. Photos: unreachable over MCP.
 
-FOODS: writes are per-100g; label needs sourceUrl.
+BARCODES: cache→pack→FatSecret→OFF. Pack hit: kcal-only quick entry. Miss: custom food or quick entry; never guess.
 
-BARCODES: cache→pack→FatSecret→OFF. Pack hit: kcal-only or skipPack. Miss: custom food or quick entry; never guess.
-
-REVIEW: get_weekly_summary: adherence, weight trend/rate, expenditure, targets, workout completion, water + fasting roll-ups. Insufficient data: ask.`;
+REVIEW: get_weekly_summary returns adherence, trend/rate, targets, workout completion, water + fasting roll-ups. Thin data: ask.`;
 
 const COACH_INSTRUCTIONS_BRIDGE = `${COACH_INSTRUCTIONS_BASE}
 
@@ -210,6 +215,34 @@ function requireCompletionConfirmation(confirm: boolean | undefined, tool: strin
 }
 
 const DryRun = z.boolean().optional().describe('Validate and preview the plan without writing.');
+
+/** One decimal place: enough to judge a diary row, not enough to fake precision. */
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function roundTotals(totals: { kcal: number; proteinG: number; carbsG: number; fatG: number }): {
+  kcal: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+} {
+  return {
+    kcal: round1(totals.kcal),
+    proteinG: round1(totals.proteinG),
+    carbsG: round1(totals.carbsG),
+    fatG: round1(totals.fatG),
+  };
+}
+
+/** Net carbs for one row: the app's own figure when it resolved one, else carbs − fiber. */
+function entryNetCarbs(entry: {
+  carbDetails: { netCarbsG: number | null };
+  carbsG: number;
+  fiberG: number;
+}): number {
+  return entry.carbDetails.netCarbsG ?? Math.max(0, entry.carbsG - entry.fiberG);
+}
 
 const MacroTargetsShape = {
   kcal: z.number().finite().positive().max(20_000),
@@ -308,7 +341,7 @@ export function createMcpServer(
   const mealforge = opts.mealforge !== undefined ? opts.mealforge : defaultMealforgeClient();
   const packs = opts.packs ?? null;
   const server = new McpServer(
-    { name: 'healthforge', version: '0.6.0' },
+    { name: 'healthforge', version: '0.7.0' },
     {
       instructions: coachInstructions({ mealforge: mealforge !== null }),
     },
@@ -1184,6 +1217,123 @@ export function createMcpServer(
             ? { kind: 'grams', grams: args.grams }
             : { kind: 'portion', portionName: args.portionName ?? '' };
         return diaryLogFood(db, { date, mealType, foodId, quantity });
+      }),
+  );
+
+  // ---- diary read + repair: see a day as rows, delete the wrong ones ----
+  // The surface had no way to read entries or undo a log; the tRPC routes did.
+  // Coach repairs its own record with these two instead of asking Gav to delete
+  // rows in the web UI by hand.
+  server.registerTool(
+    'get_diary_day',
+    {
+      title: 'Read a diary day by entry',
+      description:
+        'Every logged entry for one local date with its id, meal, name, portion, kcal/macros, net carbs and provenance, plus the day totals. Read this before deleting anything — the ids it returns are the ones actually in the diary, and get_day_status carries totals only.',
+      inputSchema: { date: DateKeySchema },
+    },
+    (args) =>
+      toolCall(async () => {
+        const day = await diaryGetDay(db, args.date);
+        const entries = MEAL_TYPES.flatMap((meal) =>
+          day.meals[meal].map((entry) => ({
+            id: entry.id,
+            mealType: meal,
+            name: entry.name,
+            brand: entry.brand,
+            provenance: entry.provenance,
+            quantityKind: entry.quantityKind,
+            grams: entry.grams,
+            portionName: entry.portionName,
+            kcal: round1(entry.kcal),
+            proteinG: round1(entry.proteinG),
+            carbsG: round1(entry.carbsG),
+            fatG: round1(entry.fatG),
+            fiberG: round1(entry.fiberG),
+            netCarbsG: round1(entryNetCarbs(entry)),
+            sodiumMg: round1(entry.sodiumMg),
+          })),
+        );
+        return {
+          date: day.date,
+          entryCount: day.entryCount,
+          goalSource: day.goalSource,
+          planName: day.planName,
+          totals: roundTotals(day.totals),
+          netCarbsG: round1(day.carbDetails.netCarbsG ?? 0),
+          entries,
+        };
+      }),
+  );
+
+  server.registerTool(
+    'delete_diary_entry',
+    {
+      title: 'Delete diary entries',
+      description:
+        'Delete one or more diary entries by id, by passing the date they live on. Requires confirm: true after the user has seen the rows. Every id is checked against that date first, so a mistake deletes nothing. Each deleted row leaves a Lightfare tombstone, so a synced phone drops its copy on its next pull. Returns the removed rows and the day totals after.',
+      inputSchema: {
+        date: DateKeySchema,
+        ids: z
+          .array(z.number().int().positive())
+          .min(1)
+          .max(100)
+          .describe('Entry ids exactly as get_diary_day returns them.'),
+        confirm: z.boolean().optional(),
+      },
+    },
+    (args) =>
+      toolCall(async () => {
+        if (args.confirm !== true) {
+          throw new Error(
+            'delete_diary_entry requires confirm: true — it deletes diary rows for good (the phone drops its copy too)',
+          );
+        }
+        const before = await diaryGetDay(db, args.date);
+        const known = new Map(
+          MEAL_TYPES.flatMap((meal) =>
+            before.meals[meal].map((entry) => [entry.id, { meal, entry }] as const),
+          ),
+        );
+        const missing = args.ids.filter((id) => !known.has(id));
+        if (missing.length > 0) {
+          throw new Error(
+            `nothing deleted — ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} not on ${args.date}`,
+          );
+        }
+        const deleted: Array<{
+          id: number;
+          mealType: MealType;
+          name: string;
+          grams: number | null;
+          kcal: number;
+          netCarbsG: number;
+        }> = [];
+        for (const id of args.ids) {
+          const row = known.get(id);
+          if (row === undefined) continue; // unreachable: checked above
+          deleted.push({
+            id,
+            mealType: row.meal,
+            name: row.entry.name,
+            grams: row.entry.grams,
+            kcal: round1(row.entry.kcal),
+            netCarbsG: round1(entryNetCarbs(row.entry)),
+          });
+        }
+        for (const id of args.ids) await diaryDeleteEntry(db, id);
+        const after = await diaryGetDay(db, args.date);
+        return {
+          deleted,
+          deletedCount: deleted.length,
+          day: {
+            date: after.date,
+            entryCount: after.entryCount,
+            totals: roundTotals(after.totals),
+            netCarbsG: round1(after.carbDetails.netCarbsG ?? 0),
+          },
+          note: 'each deleted row left a tombstone, so a synced phone drops its copy on the next pull',
+        };
       }),
   );
 
