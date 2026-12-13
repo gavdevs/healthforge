@@ -5,7 +5,7 @@
 P18 shipped band equipment (owner-typed force specs) and the estimate math:
 `bandForceCurveAt` / `stackForceCurve` / `bandMeanForce` in
 `packages/shared/src/utils/bands.ts`, with a doubled band contributing exactly
-twice. What is missing is a *progression* table: `loadScheme` is prose, so the
+twice. What is missing is a _progression_ table: `loadScheme` is prose, so the
 app cannot say "you are on White + Yellow, next is White + Yellow + Orange".
 
 The vendor's stacking chart is that table. It is captured, not licensed data:
@@ -25,14 +25,25 @@ exactly twice the singled one.
 
 ```ts
 export type LadderBandId =
-  | 'orange' | 'yellow' | 'white' | 'light-green' | 'heavy-green'  // owner kit
-  | 'black' | 'blue-kong';                                          // dataset only
+  | 'orange'
+  | 'yellow'
+  | 'white'
+  | 'light-green'
+  | 'heavy-green' // the owner's kit
+  | 'black' // dataset only — never offered
+  | 'blue-kong'; // dataset only — never offered
+
 export interface LadderRung {
-  id: number;                              // published row position, 1..127
-  label: string;                           // vendor combo, verbatim
-  bands: readonly LadderBandId[];           // heaviest → lightest, as published
-  lbfSingled: readonly [number, number];    // published resistance, lbf
-  lbfDoubled: readonly [number, number];    // exactly 2 × singled
+  /** published row position, 1..127 */
+  id: number;
+  /** the vendor's combo label, verbatim */
+  label: string;
+  /** member band ids, heaviest → lightest, as published */
+  bands: readonly LadderBandId[];
+  /** published resistance range, lbf */
+  lbfSingled: readonly [number, number];
+  /** exactly 2 × singled */
+  lbfDoubled: readonly [number, number];
 }
 ```
 
@@ -138,7 +149,7 @@ is shown as such; no kg conversion is invented for it).
   `unmatchedBands`; the ladder then offers fewer rungs instead of wrong ones.
   Recorded as a fence, not hidden.
 - **Two branches touch band setup.** `factory/per-set-capture` (unmerged) adds
-  per-band `spacers` on a logged set. This change adds spacer *facts and
-  sub-step labels* only, and does not touch `LoggedSetSchema` — when that branch
+  per-band `spacers` on a logged set. This change adds spacer _facts and
+  sub-step labels_ only, and does not touch `LoggedSetSchema` — when that branch
   lands, the logged spacer count and `LADDER_SETUP.spacersPerSet` must agree
   (0–4 in this change vs 0–8 there; merge note, owner's call).
