@@ -1,5 +1,6 @@
 // Shared Zod schemas — the API's tRPC inputs and the web's result shapes both
 // import from here (spec §5 row shapes, FR-1/2/3/4 inputs).
+export * from './coach';
 export * from './data';
 export * from './device';
 export * from './diary';

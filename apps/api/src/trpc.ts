@@ -2,6 +2,7 @@
 // here without a circular-evaluation trap: the trpcInit import below runs
 // before any feature router, and the re-exports resolve through to it.
 
+import { coachRouter } from './features/coach/router';
 import { coverageRouter } from './features/coverage/router';
 import { dataRouter } from './features/data/router';
 import { deviceRouter } from './features/device/router';
@@ -41,6 +42,7 @@ export const appRouter = router({
   workouts: workoutsRouter,
   equipment: equipmentRouter,
   exercises: exercisesRouter,
+  coach: coachRouter,
   coverage: coverageRouter,
   data: dataRouter,
   trackers: trackersRouter,
