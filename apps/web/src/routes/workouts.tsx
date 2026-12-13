@@ -13,7 +13,6 @@ import type {
 } from '@healthforge/shared/schemas';
 import {
   bandSetVolume,
-  forceRangeKgLabel,
   formatNumber,
   kgToLb,
   lbToKg,
@@ -36,13 +35,17 @@ import {
 } from 'recharts';
 
 import { EffortComparison } from '../components/EffortComparison';
+import { HistoryRegion } from '../components/workouts/HistoryRegion';
+import { TodayPanel } from '../components/workouts/TodayPanel';
 import { trpc } from '../lib/trpc';
 import { useUnitsDisplay } from '../lib/units';
 
-// The workout half (FR-10): the active plan's current week as a guided log —
-// set-groups with planned targets and actual reps/weight/RPE inputs, done
-// marks that persist — plus the history charts: volume per muscle group and
-// the per-exercise Epley rep-max series. Completion feeds the weekly summary.
+// The workout half (FR-10): Today (the three doors, the week, the if–then rows,
+// band work) at the top of /workouts, the guided log as the #session region,
+// the History surface as #history, and the how-to library that links each
+// movement to its own card. Equipment moved to its own route (/workouts/equipment).
+// The chart sections below are the per-family tonnage and the per-exercise
+// Epley/band series; completion feeds the weekly summary.
 
 /**
  * One set's editable draft. Each row owns its load kind and, for a band row,
@@ -337,35 +340,6 @@ function previewLabel(set: SetDraft, equipmentList: EquipmentItem[]): string {
   return preview == null
     ? 'estimate unavailable — setup recorded'
     : `≈${Math.round(preview * 100) / 100} J — estimate, from band specs`;
-}
-
-/** Inch labels the vendor uses, the fractions included: 1/8, 1/4, 1/2. */
-const INCH_FRACTIONS: Record<string, string> = {
-  '0.125': '1/8',
-  '0.25': '1/4',
-  '0.5': '1/2',
-};
-
-/** "38 in × 2 in × 1/4 in" in US mode; metric shows mm. */
-function inchesLabel(inches: number, display: UnitsDisplay): string {
-  const mm = formatNumber(inches * 25.4, 1);
-  if (display === 'metric') return `${mm} mm`;
-  return `${INCH_FRACTIONS[String(inches)] ?? formatNumber(inches, 2)} in (${mm} mm)`;
-}
-
-/** The published SINGLED range — a rating everywhere, never "force". */
-function ratingLabel(item: EquipmentItem, display: UnitsDisplay): string | null {
-  if (item.ratedLbfMin == null || item.ratedLbfMax == null) return null;
-  if (display === 'metric') {
-    return `${formatNumber(lbToKg(item.ratedLbfMin), 0)}–${formatNumber(lbToKg(item.ratedLbfMax), 0)} kg published rating`;
-  }
-  return `${formatNumber(item.ratedLbfMin, 0)}–${formatNumber(item.ratedLbfMax, 0)} lbf published rating`;
-}
-
-function workingLoadLabel(lbf: number, display: UnitsDisplay): string {
-  return display === 'metric'
-    ? `${formatNumber(lbToKg(lbf), 0)} kg working load`
-    : `${formatNumber(lbf, 0)} lb working load`;
 }
 
 function SessionForm({
@@ -1010,7 +984,6 @@ function WorkoutsPage(): React.ReactElement {
   const massUnit = display === 'us' ? 'lb' : 'kg';
   const active = trpc.workouts.active.useQuery(undefined);
   const stats = trpc.workouts.stats.useQuery({ days: 90 });
-  const logs = trpc.workouts.logs.useQuery({ limit: 20 });
   const compare = trpc.hc.compare.useQuery({ days: 28 });
 
   // Local engagement instrumentation: an app open once per mount, and the
@@ -1038,6 +1011,16 @@ function WorkoutsPage(): React.ReactElement {
 
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
+
+  /**
+   * A door opens the guided log in place (pages.md decision 2: the session is a
+   * region of this route, not its own page). Door 01 and door 02 open the same
+   * session — the difference is how much of it a person does.
+   */
+  const startSession = (sessionKey: string | null): void => {
+    if (sessionKey !== null) setOpenKey(sessionKey);
+    document.getElementById('session')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   const view = active.data;
   const sessions = view?.sessions ?? [];
@@ -1107,228 +1090,87 @@ function WorkoutsPage(): React.ReactElement {
   const hasBandVolume = bandPoints.some((p) => p.volumeJ !== null);
 
   return (
-    <div className="px-5 pt-6 pb-4">
-      <h1 className="font-display text-xl font-semibold">Workouts</h1>
-      <p className="mt-1 text-xs text-ink-soft">
-        {view?.plan != null
-          ? `${view.plan.name ?? `Block ${view.plan.id}`} · week ${
-              (view.completion.weekIndex ?? 0) + 1
-            } of ${view.plan.weeks.length}${view.completion.pct !== null ? ` · ${view.completion.done}/${view.completion.planned} sessions (${view.completion.pct}%)` : ''}`
-          : 'the plan Coach pushes; the sets you actually do'}
-      </p>
+    <div className="hw">
+      <div className="hw-page stack">
+        {/* Today: the doors first, then the week, the if–then rows and band work. */}
+        <TodayPanel onStart={startSession} />
 
-      {view?.plan != null && (
-        <p className="mt-2 rounded-ui bg-ink-soft/10 p-2 text-xs leading-relaxed text-ink-soft">
-          {prescriptionText(view.plan.rationale, display)}
-        </p>
-      )}
-
-      {/* the current week's sessions */}
-      <div className="mt-4 space-y-3">
-        {active.isLoading && <p className="text-sm text-ink-soft">loading…</p>}
-        {view !== undefined && view.plan === null && (
-          <div className="rounded-ui border border-line bg-card p-6 text-center text-sm text-ink-soft">
-            No active workout plan — Coach pushes the next block after the Sunday review
-            (push_workout_plan over MCP).
+        {/* the guided log — the session region of /workouts (pages.md decision 2) */}
+        <section className="stack" id="session" aria-labelledby="session-region-title">
+          <div className="panel__head">
+            <h2 className="panel__title" id="session-region-title">
+              This week’s sessions
+            </h2>
+            <p className="panel__note">the guided log — every set saves as it is typed</p>
           </div>
-        )}
-        {view !== undefined && view.plan !== null && sessions.length === 0 && (
-          <div className="rounded-ui border border-line bg-card p-6 text-center text-sm text-ink-soft">
-            {view.completion.weekIndex === null
-              ? `This block runs ${view.plan.weeks.length} weeks from ${fmtDate(view.plan.startDate)} — no sessions are due yet.`
-              : 'No sessions scheduled this week.'}
-          </div>
-        )}
-        {view?.plan != null &&
-          sessions.map((s) => {
-            const key = `${s.weekIndex}:${s.sessionIndex}`;
-            return (
-              <SessionCard
-                key={key}
-                session={s}
-                planId={view.plan?.id ?? 0}
-                open={openKey === key}
-                onToggle={() => setOpenKey(openKey === key ? null : key)}
-                onLogged={handleLogged}
-                display={display}
-              />
-            );
-          })}
-      </div>
 
-      {/* history: volume by family (the fine tags' sum) */}
-      <h2 className="mt-6 font-display text-base font-semibold">Volume by family</h2>
-      <p className="mt-0.5 text-[0.65rem] text-ink-soft">
-        tonnage (reps × {massUnit}) over the trailing {stats.data?.window.days ?? 90} days — the
-        six-family roll-up of the fine tags, comparable with older history ·{' '}
-        {stats.data?.logCount ?? 0} sessions logged
-      </p>
-      <div className="mt-2 rounded-ui border border-line bg-card p-2 pt-4">
-        {volume.length === 0 || volume.every((v) => v.volumeKg === 0) ? (
-          <p className="px-3 py-6 text-center text-sm text-ink-soft">
-            No logged sets yet — log a session above and the history starts building.
-          </p>
-        ) : (
-          <div className="h-52 w-full">
-            <ResponsiveContainer>
-              <BarChart data={volume} margin={{ top: 4, right: 8, bottom: 0, left: -8 }}>
-                <CartesianGrid stroke="var(--line)" strokeDasharray="2 4" vertical={false} />
-                <XAxis
-                  dataKey="family"
-                  tick={{ fontSize: 9, fill: 'var(--ink-soft)' }}
-                  interval={0}
-                  angle={-25}
-                  textAnchor="end"
-                  height={44}
-                />
-                <YAxis
-                  tick={{ fontSize: 9, fill: 'var(--ink-soft)' }}
-                  width={44}
-                  tickFormatter={(v: number) => `${Math.round(v / 1000)}k`}
-                />
-                <Tooltip
-                  contentStyle={{
-                    background: 'var(--card)',
-                    border: '1px solid var(--line)',
-                    borderRadius: 'var(--radius-ui)',
-                    fontSize: 12,
-                  }}
-                  labelStyle={{ color: 'var(--ink-soft)' }}
-                  formatter={(value) => [
-                    `${Math.round(Number(value)).toLocaleString()} ${massUnit}`,
-                    'volume',
-                  ]}
-                />
-                <Bar
-                  dataKey={(point: (typeof volume)[number]) => displayKg(point.volumeKg, display)}
-                  name={`volume (${massUnit})`}
-                  fill="var(--pulse)"
-                  radius={[4, 4, 0, 0]}
-                  isAnimationActive={false}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-      </div>
-
-      {/* history: rep-max per exercise */}
-      <h2 className="mt-6 font-display text-base font-semibold">Rep-max history</h2>
-      <p className="mt-0.5 text-[0.65rem] text-ink-soft">
-        best set per session, Epley e1RM = load × (1 + reps/30) — bodyweight-only work shows reps,
-        not an estimate
-      </p>
-      {exerciseNames.length > 0 && (
-        <>
-          <select
-            value={pickedName ?? ''}
-            onChange={(e) => setPicked(e.target.value)}
-            className="mt-2 w-full rounded-ui border border-line bg-card px-3 py-2 text-sm"
-            aria-label="exercise"
-          >
-            {exerciseNames.map((name) => {
-              const weight = repMaxes.find((s) => s.exercise === name);
-              return (
-                <option key={name} value={name}>
-                  {name}
-                  {weight != null
-                    ? weight.bestE1rm !== null
-                      ? ` — best e1RM ${formatNumber(displayKg(weight.bestE1rm, display))} ${massUnit}`
-                      : ' — bodyweight'
-                    : ' — bands'}
-                </option>
-              );
-            })}
-          </select>
-          {series != null && (
-            <div className="mt-2 rounded-ui border border-line bg-card p-2 pt-4">
-              <div className="flex gap-6 px-3">
-                <div>
-                  <div className="text-xl font-semibold tabular-nums">
-                    {series.bestE1rm !== null
-                      ? formatNumber(displayKg(series.bestE1rm, display))
-                      : '—'}
-                    <span className="ml-1 text-xs font-normal text-ink-soft">
-                      {massUnit} best e1RM
-                    </span>
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xl font-semibold tabular-nums">
-                    {series.bestKg !== null ? formatNumber(displayKg(series.bestKg, display)) : '—'}
-                    <span className="ml-1 text-xs font-normal text-ink-soft">
-                      {massUnit} heaviest set
-                    </span>
-                  </div>
-                </div>
-              </div>
-              {hasE1rm ? (
-                <div className="h-44 w-full">
-                  <ResponsiveContainer>
-                    <LineChart
-                      data={chartPoints}
-                      margin={{ top: 4, right: 12, bottom: 0, left: -14 }}
-                    >
-                      <CartesianGrid stroke="var(--line)" strokeDasharray="2 4" vertical={false} />
-                      <XAxis dataKey="date" tick={{ fontSize: 10, fill: 'var(--ink-soft)' }} />
-                      <YAxis
-                        domain={['dataMin - 2', 'dataMax + 2']}
-                        tick={{ fontSize: 10, fill: 'var(--ink-soft)' }}
-                        width={44}
-                      />
-                      <Tooltip
-                        contentStyle={{
-                          background: 'var(--card)',
-                          border: '1px solid var(--line)',
-                          borderRadius: 'var(--radius-ui)',
-                          fontSize: 12,
-                        }}
-                        labelStyle={{ color: 'var(--ink-soft)' }}
-                      />
-                      <Line
-                        name={`e1RM (${massUnit})`}
-                        dataKey="e1rm"
-                        stroke="var(--pulse)"
-                        strokeWidth={2.5}
-                        dot={{ r: 3, fill: 'var(--pulse)' }}
-                        connectNulls={false}
-                        isAnimationActive={false}
-                      />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
-              ) : (
-                <div className="px-3 pb-3">
-                  <p className="text-xs text-ink-soft">
-                    bodyweight exercise — the rep counts, no weight to estimate from:
-                  </p>
-                  <ul className="mt-1 space-y-1">
-                    {chartPoints.map((p) => (
-                      <li key={p.date} className="flex justify-between text-xs tabular-nums">
-                        <span className="text-ink-soft">{p.date}</span>
-                        <span>{p.reps} reps</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
+          {view?.plan != null && (
+            <p className="hint">{prescriptionText(view.plan.rationale, display)}</p>
           )}
 
-          {bandSeries != null && hasBandVolume && (
-            <div className="mt-2 rounded-ui border border-line bg-card p-2 pt-4">
-              <div className="flex items-baseline justify-between gap-2 px-3">
-                <span className="text-sm font-medium">band volume</span>
-                <span className="text-[0.6rem] text-ink-soft">
-                  estimate — from band specs · band sets never enter the weight PRs above
-                </span>
+          {/* the current week's sessions */}
+          <div className="mt-4 space-y-3">
+            {active.isLoading && <p className="text-sm text-ink-soft">loading…</p>}
+            {view !== undefined && view.plan === null && (
+              <div className="rounded-ui border border-line bg-card p-6 text-center text-sm text-ink-soft">
+                No active workout plan — Coach pushes the next block after the Sunday review
+                (push_workout_plan over MCP).
               </div>
-              <div className="h-40 w-full">
+            )}
+            {view !== undefined && view.plan !== null && sessions.length === 0 && (
+              <div className="rounded-ui border border-line bg-card p-6 text-center text-sm text-ink-soft">
+                {view.completion.weekIndex === null
+                  ? `This block runs ${view.plan.weeks.length} weeks from ${fmtDate(view.plan.startDate)} — no sessions are due yet.`
+                  : 'No sessions scheduled this week.'}
+              </div>
+            )}
+            {view?.plan != null &&
+              sessions.map((s) => {
+                const key = `${s.weekIndex}:${s.sessionIndex}`;
+                return (
+                  <SessionCard
+                    key={key}
+                    session={s}
+                    planId={view.plan?.id ?? 0}
+                    open={openKey === key}
+                    onToggle={() => setOpenKey(openKey === key ? null : key)}
+                    onLogged={handleLogged}
+                    display={display}
+                  />
+                );
+              })}
+          </div>
+
+          {/* history: volume by family (the fine tags' sum) */}
+          <h2 className="mt-6 font-display text-base font-semibold">Volume by family</h2>
+          <p className="mt-0.5 text-[0.65rem] text-ink-soft">
+            tonnage (reps × {massUnit}) over the trailing {stats.data?.window.days ?? 90} days — the
+            six-family roll-up of the fine tags, comparable with older history ·{' '}
+            {stats.data?.logCount ?? 0} sessions logged
+          </p>
+          <div className="mt-2 rounded-ui border border-line bg-card p-2 pt-4">
+            {volume.length === 0 || volume.every((v) => v.volumeKg === 0) ? (
+              <p className="px-3 py-6 text-center text-sm text-ink-soft">
+                No logged sets yet — log a session above and the history starts building.
+              </p>
+            ) : (
+              <div className="h-52 w-full">
                 <ResponsiveContainer>
-                  <LineChart data={bandPoints} margin={{ top: 4, right: 12, bottom: 0, left: -14 }}>
+                  <BarChart data={volume} margin={{ top: 4, right: 8, bottom: 0, left: -8 }}>
                     <CartesianGrid stroke="var(--line)" strokeDasharray="2 4" vertical={false} />
-                    <XAxis dataKey="date" tick={{ fontSize: 10, fill: 'var(--ink-soft)' }} />
-                    <YAxis tick={{ fontSize: 10, fill: 'var(--ink-soft)' }} width={44} />
+                    <XAxis
+                      dataKey="family"
+                      tick={{ fontSize: 9, fill: 'var(--ink-soft)' }}
+                      interval={0}
+                      angle={-25}
+                      textAnchor="end"
+                      height={44}
+                    />
+                    <YAxis
+                      tick={{ fontSize: 9, fill: 'var(--ink-soft)' }}
+                      width={44}
+                      tickFormatter={(v: number) => `${Math.round(v / 1000)}k`}
+                    />
                     <Tooltip
                       contentStyle={{
                         background: 'var(--card)',
@@ -1337,61 +1179,200 @@ function WorkoutsPage(): React.ReactElement {
                         fontSize: 12,
                       }}
                       labelStyle={{ color: 'var(--ink-soft)' }}
+                      formatter={(value) => [
+                        `${Math.round(Number(value)).toLocaleString()} ${massUnit}`,
+                        'volume',
+                      ]}
                     />
-                    <Line
-                      name="volume (J)"
-                      dataKey="volumeJ"
-                      stroke="var(--pulse)"
-                      strokeWidth={2.5}
-                      dot={{ r: 3, fill: 'var(--pulse)' }}
-                      connectNulls={false}
+                    <Bar
+                      dataKey={(point: (typeof volume)[number]) =>
+                        displayKg(point.volumeKg, display)
+                      }
+                      name={`volume (${massUnit})`}
+                      fill="var(--pulse)"
+                      radius={[4, 4, 0, 0]}
                       isAnimationActive={false}
                     />
-                  </LineChart>
+                  </BarChart>
                 </ResponsiveContainer>
               </div>
-            </div>
+            )}
+          </div>
+
+          {/* history: rep-max per exercise */}
+          <h2 className="mt-6 font-display text-base font-semibold">Rep-max history</h2>
+          <p className="mt-0.5 text-[0.65rem] text-ink-soft">
+            best set per session, Epley e1RM = load × (1 + reps/30) — bodyweight-only work shows
+            reps, not an estimate
+          </p>
+          {exerciseNames.length > 0 && (
+            <>
+              <select
+                value={pickedName ?? ''}
+                onChange={(e) => setPicked(e.target.value)}
+                className="mt-2 w-full rounded-ui border border-line bg-card px-3 py-2 text-sm"
+                aria-label="exercise"
+              >
+                {exerciseNames.map((name) => {
+                  const weight = repMaxes.find((s) => s.exercise === name);
+                  return (
+                    <option key={name} value={name}>
+                      {name}
+                      {weight != null
+                        ? weight.bestE1rm !== null
+                          ? ` — best e1RM ${formatNumber(displayKg(weight.bestE1rm, display))} ${massUnit}`
+                          : ' — bodyweight'
+                        : ' — bands'}
+                    </option>
+                  );
+                })}
+              </select>
+              {series != null && (
+                <div className="mt-2 rounded-ui border border-line bg-card p-2 pt-4">
+                  <div className="flex gap-6 px-3">
+                    <div>
+                      <div className="text-xl font-semibold tabular-nums">
+                        {series.bestE1rm !== null
+                          ? formatNumber(displayKg(series.bestE1rm, display))
+                          : '—'}
+                        <span className="ml-1 text-xs font-normal text-ink-soft">
+                          {massUnit} best e1RM
+                        </span>
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-xl font-semibold tabular-nums">
+                        {series.bestKg !== null
+                          ? formatNumber(displayKg(series.bestKg, display))
+                          : '—'}
+                        <span className="ml-1 text-xs font-normal text-ink-soft">
+                          {massUnit} heaviest set
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  {hasE1rm ? (
+                    <div className="h-44 w-full">
+                      <ResponsiveContainer>
+                        <LineChart
+                          data={chartPoints}
+                          margin={{ top: 4, right: 12, bottom: 0, left: -14 }}
+                        >
+                          <CartesianGrid
+                            stroke="var(--line)"
+                            strokeDasharray="2 4"
+                            vertical={false}
+                          />
+                          <XAxis dataKey="date" tick={{ fontSize: 10, fill: 'var(--ink-soft)' }} />
+                          <YAxis
+                            domain={['dataMin - 2', 'dataMax + 2']}
+                            tick={{ fontSize: 10, fill: 'var(--ink-soft)' }}
+                            width={44}
+                          />
+                          <Tooltip
+                            contentStyle={{
+                              background: 'var(--card)',
+                              border: '1px solid var(--line)',
+                              borderRadius: 'var(--radius-ui)',
+                              fontSize: 12,
+                            }}
+                            labelStyle={{ color: 'var(--ink-soft)' }}
+                          />
+                          <Line
+                            name={`e1RM (${massUnit})`}
+                            dataKey="e1rm"
+                            stroke="var(--pulse)"
+                            strokeWidth={2.5}
+                            dot={{ r: 3, fill: 'var(--pulse)' }}
+                            connectNulls={false}
+                            isAnimationActive={false}
+                          />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
+                  ) : (
+                    <div className="px-3 pb-3">
+                      <p className="text-xs text-ink-soft">
+                        bodyweight exercise — the rep counts, no weight to estimate from:
+                      </p>
+                      <ul className="mt-1 space-y-1">
+                        {chartPoints.map((p) => (
+                          <li key={p.date} className="flex justify-between text-xs tabular-nums">
+                            <span className="text-ink-soft">{p.date}</span>
+                            <span>{p.reps} reps</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {bandSeries != null && hasBandVolume && (
+                <div className="mt-2 rounded-ui border border-line bg-card p-2 pt-4">
+                  <div className="flex items-baseline justify-between gap-2 px-3">
+                    <span className="text-sm font-medium">band volume</span>
+                    <span className="text-[0.6rem] text-ink-soft">
+                      estimate — from band specs · band sets never enter the weight PRs above
+                    </span>
+                  </div>
+                  <div className="h-40 w-full">
+                    <ResponsiveContainer>
+                      <LineChart
+                        data={bandPoints}
+                        margin={{ top: 4, right: 12, bottom: 0, left: -14 }}
+                      >
+                        <CartesianGrid
+                          stroke="var(--line)"
+                          strokeDasharray="2 4"
+                          vertical={false}
+                        />
+                        <XAxis dataKey="date" tick={{ fontSize: 10, fill: 'var(--ink-soft)' }} />
+                        <YAxis tick={{ fontSize: 10, fill: 'var(--ink-soft)' }} width={44} />
+                        <Tooltip
+                          contentStyle={{
+                            background: 'var(--card)',
+                            border: '1px solid var(--line)',
+                            borderRadius: 'var(--radius-ui)',
+                            fontSize: 12,
+                          }}
+                          labelStyle={{ color: 'var(--ink-soft)' }}
+                        />
+                        <Line
+                          name="volume (J)"
+                          dataKey="volumeJ"
+                          stroke="var(--pulse)"
+                          strokeWidth={2.5}
+                          dot={{ r: 3, fill: 'var(--pulse)' }}
+                          connectNulls={false}
+                          isAnimationActive={false}
+                        />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              )}
+              {bandSeries != null && !hasBandVolume && (
+                <p className="mt-1 text-xs text-ink-soft">
+                  band sets logged, but the force basis is missing — add the band's spec to the
+                  equipment list and volume starts charting (old sets stay uncomputed)
+                </p>
+              )}
+            </>
           )}
-          {bandSeries != null && !hasBandVolume && (
-            <p className="mt-1 text-xs text-ink-soft">
-              band sets logged, but the force basis is missing — add the band's spec to the
-              equipment list and volume starts charting (old sets stay uncomputed)
-            </p>
-          )}
-        </>
-      )}
+        </section>
 
-      {/* recent sessions */}
-      <h2 className="mt-6 font-display text-base font-semibold">Recent sessions</h2>
-      <ul className="mt-2 space-y-1.5">
-        {(logs.data ?? []).map((log) => (
-          <li key={log.id} className="rounded-ui bg-ink-soft/10 p-2 text-xs">
-            <div className="flex items-baseline justify-between gap-2">
-              <span>
-                <span className="font-medium">{log.sessionTitle}</span>
-                <span className="text-ink-soft"> · {fmtDate(log.date)}</span>
-              </span>
-              <span className="shrink-0 text-ink-soft">
-                {log.exercises.length} exercises
-                {log.durationMin != null ? ` · ${Math.round(log.durationMin)} min` : ''}
-              </span>
-            </div>
-            <p className="mt-1 text-ink-soft">{actualsSummary(log.exercises, display)}</p>
-          </li>
-        ))}
-        {(logs.data ?? []).length === 0 && (
-          <li className="rounded-ui bg-ink-soft/10 p-3 text-center text-xs text-ink-soft">
-            nothing logged yet
-          </li>
-        )}
-      </ul>
+        {/* the receipts — the History region of /workouts (pages.md decision 1) */}
+        <HistoryRegion />
 
-      <h2 className="mt-6 font-display text-base font-semibold">Effort — felt, estimate, device</h2>
-      <EffortComparison rows={compare.data ?? []} />
+        <h2 className="mt-6 font-display text-base font-semibold">
+          Effort — felt, estimate, device
+        </h2>
+        <EffortComparison rows={compare.data ?? []} />
 
-      <EquipmentSection display={display} />
-      <ExerciseLibrarySection />
-      <EngagementDebugPanel />
+        <ExerciseLibrarySection />
+        <EngagementDebugPanel />
+      </div>
     </div>
   );
 }
@@ -1498,304 +1479,6 @@ function EngagementDebugPanel(): React.ReactElement {
         )}
       </ul>
     </details>
-  );
-}
-
-/**
- * The owner's equipment list (P18): bands with their published dimensions and
- * SINGLED rating, the three platforms with load/routing/handling, and an
- * honest "no force spec yet" posture on every seeded band (a rating is not a
- * curve point). Edits only ever touch a band's measured spec.
- */
-function EquipmentSection({ display }: { display: UnitsDisplay }): React.ReactElement {
-  const utils = trpc.useUtils();
-  const equipmentQuery = trpc.equipment.list.useQuery();
-  const createMutation = trpc.equipment.create.useMutation({
-    onSuccess: () => {
-      void utils.equipment.list.invalidate();
-      void utils.workouts.active.invalidate();
-    },
-  });
-  const updateMutation = trpc.equipment.update.useMutation({
-    onSuccess: () => {
-      void utils.equipment.list.invalidate();
-      void utils.workouts.active.invalidate();
-    },
-  });
-  const deleteMutation = trpc.equipment.delete.useMutation({
-    onSuccess: () => void utils.equipment.list.invalidate(),
-  });
-
-  // editing an existing band's spec (round-2 F3): the correction path the
-  // snapshot rule assumes — logged volumes are untouched, future sets use the
-  // corrected numbers. null = the "add a band" form, not an edit.
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [label, setLabel] = useState('');
-  const [minKg, setMinKg] = useState('');
-  const [maxKg, setMaxKg] = useState('');
-  const [restMm, setRestMm] = useState('');
-  const [maxMm, setMaxMm] = useState('');
-
-  const items = equipmentQuery.data ?? [];
-  const specFilled =
-    minKg.trim() !== '' &&
-    maxKg.trim() !== '' &&
-    restMm.trim() !== '' &&
-    maxMm.trim() !== '' &&
-    Number(maxMm) > Number(restMm) &&
-    Number(maxKg) >= Number(minKg);
-
-  const submit = (): void => {
-    if (label.trim() === '' || !specFilled) return;
-    const bandSpec = {
-      minForceN: Number(minKg) * NEWTONS_PER_KG,
-      maxForceN: Number(maxKg) * NEWTONS_PER_KG,
-      restLengthMm: Number(restMm),
-      maxElongationMm: Number(maxMm),
-    };
-    if (editingId !== null) {
-      // the correction path the snapshot rule assumes: logged volumes stay,
-      // future sets use the corrected numbers
-      updateMutation.mutate({ id: editingId, bandSpec });
-    } else {
-      createMutation.mutate({ label: label.trim(), kind: 'band', bandSpec });
-    }
-    setEditingId(null);
-    setLabel('');
-    setMinKg('');
-    setMaxKg('');
-    setRestMm('');
-    setMaxMm('');
-  };
-
-  /** Load a band's spec into the form; a spec-less seeded band starts blank. */
-  const startEdit = (item: EquipmentItem): void => {
-    if (item.kind !== 'band') return;
-    const spec = item.bandSpec;
-    setEditingId(item.id);
-    setLabel(item.label);
-    setMinKg(spec ? String(Math.round((spec.minForceN / NEWTONS_PER_KG) * 10) / 10) : '');
-    setMaxKg(spec ? String(Math.round((spec.maxForceN / NEWTONS_PER_KG) * 10) / 10) : '');
-    setRestMm(spec ? String(spec.restLengthMm) : '');
-    setMaxMm(spec ? String(spec.maxElongationMm) : '');
-  };
-
-  return (
-    <>
-      <h2 className="mt-6 font-display text-base font-semibold">Equipment</h2>
-      <p className="mt-0.5 text-[0.65rem] text-ink-soft">
-        your bands and plates · dimensions and the published rating are the vendor's labels — never
-        a force curve · bands sort by the force that starts the rep
-      </p>
-      <ul className="mt-2 space-y-1.5">
-        {items.map((item) => {
-          const rating = ratingLabel(item, display);
-          return (
-            <li key={item.id} className="rounded-ui bg-ink-soft/10 p-2 text-xs">
-              <div className="flex items-start justify-between gap-2">
-                <span>
-                  <span className="font-medium">{item.label}</span>
-                  {item.kind === 'band' && (
-                    <>
-                      {item.lengthIn != null &&
-                        item.widthIn != null &&
-                        item.thicknessIn != null && (
-                          <span className="text-ink-soft">
-                            {' '}
-                            · {inchesLabel(item.lengthIn, display)} ×{' '}
-                            {inchesLabel(item.widthIn, display)} ×{' '}
-                            {inchesLabel(item.thicknessIn, display)}
-                          </span>
-                        )}
-                      {rating !== null && <span className="text-ink-soft"> · {rating}</span>}
-                      {item.bandSpec != null ? (
-                        <span className="text-ink-soft">
-                          {' '}
-                          · {forceRangeKgLabel(item.bandSpec)} · rest {item.bandSpec.restLengthMm}{' '}
-                          mm · max {item.bandSpec.maxElongationMm} mm
-                        </span>
-                      ) : (
-                        <span className="mt-0.5 block text-[0.6rem] text-ink-soft">
-                          no force spec yet — band volume stays unavailable until you enter one
-                        </span>
-                      )}
-                      {item.notes != null && (
-                        <span className="mt-0.5 block text-[0.6rem] text-ink-soft">
-                          {item.notes}
-                        </span>
-                      )}
-                    </>
-                  )}
-                  {item.kind === 'platform' && (
-                    <>
-                      {item.workingLoadLbf != null && (
-                        <span className="text-ink-soft">
-                          {' '}
-                          · {workingLoadLabel(item.workingLoadLbf, display)}
-                        </span>
-                      )}
-                      {item.routing != null && (
-                        <span className="mt-0.5 block text-[0.6rem] text-ink-soft">
-                          {item.routing}
-                        </span>
-                      )}
-                      {item.handling != null && (
-                        <span className="mt-0.5 block text-[0.6rem] text-ink-soft">
-                          {item.handling}
-                        </span>
-                      )}
-                    </>
-                  )}
-                </span>
-                <span className="flex shrink-0 items-center gap-1.5">
-                  {item.kind === 'band' && (
-                    <button
-                      type="button"
-                      onClick={() => startEdit(item)}
-                      className="rounded-ui border border-line px-2 py-0.5 text-[0.65rem] text-ink-soft"
-                    >
-                      {editingId === item.id
-                        ? 'editing'
-                        : item.bandSpec == null
-                          ? 'enter spec'
-                          : 'edit'}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      // deleting a band logged sets reference basis-blanks their
-                      // future re-derivation — make that an explicit choice
-                      if (
-                        window.confirm(
-                          `remove ${item.label}? logged band sets keep their stored volume, but re-deriving them later will find no basis`,
-                        )
-                      ) {
-                        deleteMutation.mutate({ id: item.id });
-                      }
-                    }}
-                    className="rounded-ui border border-line px-2 py-0.5 text-[0.65rem] text-ink-soft"
-                  >
-                    remove
-                  </button>
-                </span>
-              </div>
-            </li>
-          );
-        })}
-        {items.length === 0 && (
-          <li className="rounded-ui bg-ink-soft/10 p-3 text-center text-xs text-ink-soft">
-            no equipment yet — a band needs its printed kg range and lengths
-          </li>
-        )}
-      </ul>
-
-      <div className="mt-2 rounded-ui border border-line bg-card p-3">
-        <p className="text-[0.65rem] font-medium">
-          {editingId !== null
-            ? 'edit this band — logged volumes keep their snapshots'
-            : 'add a band'}
-        </p>
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-          <input
-            type="text"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            placeholder="label"
-            className="min-w-28 flex-1 rounded-ui border border-line bg-card px-2 py-1"
-          />
-          <label className="flex items-center gap-1">
-            <span className="text-[0.6rem] text-ink-soft">min kg</span>
-            <input
-              type="number"
-              inputMode="decimal"
-              step="any"
-              min={0}
-              value={minKg}
-              onChange={(e) => setMinKg(e.target.value)}
-              className="w-16 rounded-ui border border-line bg-card px-2 py-1 text-right font-quant"
-            />
-          </label>
-          <label className="flex items-center gap-1">
-            <span className="text-[0.6rem] text-ink-soft">max kg</span>
-            <input
-              type="number"
-              inputMode="decimal"
-              step="any"
-              min={0}
-              value={maxKg}
-              onChange={(e) => setMaxKg(e.target.value)}
-              className="w-16 rounded-ui border border-line bg-card px-2 py-1 text-right font-quant"
-            />
-          </label>
-        </div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-          <label className="flex items-center gap-1">
-            <span className="text-[0.6rem] text-ink-soft">rest mm</span>
-            <input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              value={restMm}
-              onChange={(e) => setRestMm(e.target.value)}
-              className="w-20 rounded-ui border border-line bg-card px-2 py-1 text-right font-quant"
-            />
-          </label>
-          <label className="flex items-center gap-1">
-            <span className="text-[0.6rem] text-ink-soft">max mm</span>
-            <input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              value={maxMm}
-              onChange={(e) => setMaxMm(e.target.value)}
-              className="w-20 rounded-ui border border-line bg-card px-2 py-1 text-right font-quant"
-            />
-          </label>
-          <button
-            type="button"
-            disabled={
-              label.trim() === '' ||
-              !specFilled ||
-              createMutation.isPending ||
-              updateMutation.isPending
-            }
-            onClick={submit}
-            className="rounded-ui bg-pulse px-3 py-1.5 font-medium text-white disabled:opacity-40"
-          >
-            {editingId !== null ? 'save correction' : 'add'}
-          </button>
-          {editingId !== null && (
-            <button
-              type="button"
-              onClick={() => {
-                setEditingId(null);
-                setLabel('');
-                setMinKg('');
-                setMaxKg('');
-                setRestMm('');
-                setMaxMm('');
-              }}
-              className="rounded-ui border border-line px-3 py-1.5 text-xs text-ink-soft"
-            >
-              cancel
-            </button>
-          )}
-        </div>
-        {createMutation.isError && (
-          <p className="mt-1 text-[0.65rem] text-rose">{createMutation.error.message}</p>
-        )}
-        {updateMutation.isError && (
-          <p className="mt-1 text-[0.65rem] text-rose">{updateMutation.error.message}</p>
-        )}
-        {label.trim() !== '' && !specFilled && (
-          <p className="mt-1 text-[0.6rem] text-ink-soft">
-            fill min/max kg and rest/max mm (max above rest) — a band without its printed numbers
-            can't chart
-          </p>
-        )}
-      </div>
-    </>
   );
 }
 

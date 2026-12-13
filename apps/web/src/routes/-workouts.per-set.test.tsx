@@ -54,6 +54,8 @@ vi.mock('../lib/trpc', () => ({
       active: { useQuery: () => ({ data: h.active() }) },
       stats: { useQuery: () => ({}) },
       logs: { useQuery: () => ({ data: [] }) },
+      lastExercise: { useQuery: () => ({ data: null }) },
+      exerciseHistory: { useQuery: () => ({ data: undefined }) },
       log: { useMutation: () => ({ mutate: h.save }) },
     },
     equipment: {

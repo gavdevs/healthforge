@@ -2,6 +2,7 @@ import { createRootRoute, Link, Outlet, useRouterState } from '@tanstack/react-r
 
 import { NAV_PAGES, type NavPath } from '../lib/nav';
 import '../target-line.css';
+import '../helios-workouts.css';
 
 export const Route = createRootRoute({
   component: RootLayout,
@@ -105,6 +106,11 @@ function RootLayout(): React.ReactElement {
   const dashboard = useRouterState({
     select: ({ matches }) => matches.some((match) => match.routeId === '/diary'),
   });
+  // The Helios workout surfaces are drawn at 1440 with two columns; every other
+  // page keeps the phone-first 2xl column. The bottom nav stays centred at 2xl.
+  const wideShell = useRouterState({
+    select: ({ location }) => location.pathname.startsWith('/workouts'),
+  });
   const navigation = (
     <nav
       aria-label="Main"
@@ -135,7 +141,15 @@ function RootLayout(): React.ReactElement {
   );
 
   return (
-    <div className={dashboard ? 'target-line-shell' : 'mx-auto flex min-h-dvh max-w-2xl flex-col'}>
+    <div
+      className={
+        dashboard
+          ? 'target-line-shell'
+          : wideShell
+            ? 'flex min-h-dvh w-full flex-col'
+            : 'mx-auto flex min-h-dvh max-w-2xl flex-col'
+      }
+    >
       {dashboard && (
         <header className="target-mast">
           <div className="target-mast-inner">
