@@ -80,10 +80,11 @@ output.
 ## Equipment inventory
 
 Migration 0012 seeds the owner's five 38 in bands (Black and Blue Kong are not
-his) and the three platforms he owns. Bands carry the published dimensions and
-the **published singled rating**; the force-spec columns (`min_force_n`,
-`max_force_n`, `rest_length_mm`, `max_elongation_mm`) stay `NULL` on every
-seeded band.
+his) and three platform rows: the two plates he owns (the original
+pre-CyberPlate Plate and the T Plate) plus the CyberPlate the store sells
+today. Bands carry the published dimensions and the **published singled
+rating**; the force-spec columns (`min_force_n`, `max_force_n`,
+`rest_length_mm`, `max_elongation_mm`) stay `NULL` on every seeded band.
 
 | Label                  | L × W × T (in) | Layers | Rated lbf (singled) |
 | ---------------------- | -------------- | -----: | ------------------: |
