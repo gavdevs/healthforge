@@ -12,6 +12,9 @@ import { Route } from './workouts';
 const h = vi.hoisted(() => ({
   active: vi.fn<() => ActiveWorkoutView>(),
   record: vi.fn(),
+  recordOnSuccess: [] as (() => void)[],
+  rollupInvalidate: vi.fn(),
+  recentInvalidate: vi.fn(),
   weeks: [
     {
       weekStart: '2026-08-10',
@@ -40,7 +43,10 @@ const h = vi.hoisted(() => ({
 vi.mock('../lib/trpc', () => ({
   trpc: {
     useUtils: () => ({
-      engagement: { rollup: { invalidate: vi.fn() }, recent: { invalidate: vi.fn() } },
+      engagement: {
+        rollup: { invalidate: h.rollupInvalidate },
+        recent: { invalidate: h.recentInvalidate },
+      },
     }),
     settings: { getUnitsDisplay: { useQuery: () => ({ data: 'metric' }) } },
     workouts: {
@@ -56,7 +62,12 @@ vi.mock('../lib/trpc', () => ({
       delete: { useMutation: () => ({}) },
     },
     engagement: {
-      record: { useMutation: () => ({ mutate: h.record }) },
+      record: {
+        useMutation: (opts?: { onSuccess?: () => void }) => {
+          if (opts?.onSuccess) h.recordOnSuccess.push(opts.onSuccess);
+          return { mutate: h.record };
+        },
+      },
       rollup: {
         useQuery: () => ({
           data: {
@@ -73,6 +84,7 @@ vi.mock('../lib/trpc', () => ({
 const WorkoutsPage = Route.options.component as () => React.ReactElement;
 
 beforeEach(() => {
+  h.recordOnSuccess.length = 0;
   h.active.mockReturnValue({
     today: '2026-08-13',
     completion: { weekIndex: null, planned: 0, done: 0, pct: null },
@@ -108,4 +120,13 @@ it('records a door choice from the one-set button', () => {
     door: 'one_set',
     at: expect.any(Number),
   });
+});
+
+it('refreshes the panel once a logged event is recorded', () => {
+  // WorkoutsPage creates its own record mutation before the panel renders, so
+  // its onSuccess is first. The second belongs to the panel's door buttons.
+  expect(h.recordOnSuccess).toHaveLength(2);
+  h.recordOnSuccess[0]?.();
+  expect(h.rollupInvalidate).toHaveBeenCalledOnce();
+  expect(h.recentInvalidate).toHaveBeenCalledOnce();
 });

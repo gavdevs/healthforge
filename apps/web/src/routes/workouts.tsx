@@ -722,8 +722,16 @@ function WorkoutsPage(): React.ReactElement {
 
   // Local engagement instrumentation: an app open once per mount, and the
   // set/finish events derived from what the logger already saved. No external
-  // call is made; the mutation writes the household's own SQLite file.
-  const engagement = trpc.engagement.record.useMutation();
+  // call is made; the mutation writes the household's own SQLite file. Every
+  // recorded event refreshes the debug panel, so it shows what the page just
+  // wrote instead of waiting for a reload.
+  const utils = trpc.useUtils();
+  const engagement = trpc.engagement.record.useMutation({
+    onSuccess: () => {
+      void utils.engagement.rollup.invalidate();
+      void utils.engagement.recent.invalidate();
+    },
+  });
   const openedAt = useRef(Date.now());
   const appOpenSent = useRef(false);
   const firstSetDays = useRef(new Set<string>());
