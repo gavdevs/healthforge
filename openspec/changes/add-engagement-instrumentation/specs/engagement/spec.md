@@ -104,18 +104,79 @@ weeks. The export SHALL read the same service the dashboard uses.
 The web `/workouts` logger SHALL emit `app_open` once per mount, `set_logged` for every saved set
 (with `secondsToFirstSet` on the first set only and the day's planned/completed counts) and
 `session_finished` once the day's planned sets are all logged. It SHALL NOT emit
-`session_abandoned`. `/workouts` SHALL show a local debug panel with the current rollup and a manual
-`door_chosen` control for testing.
+`session_abandoned`. `/workouts` SHALL show a local debug panel with the current rollup and the
+newest events; the doors are the only surface that records `door_chosen`.
 
 #### Scenario: the last planned set finishes the session
 
 - **WHEN** the final planned set of the day is saved
 - **THEN** one `session_finished` event is recorded for that day, not one per set
 
-#### Scenario: the debug panel names a door
+#### Scenario: a door names itself
 
-- **WHEN** the panel's "one set" control is pressed
+- **WHEN** the One set door is pressed
 - **THEN** a `door_chosen` event with `door: one_set` is recorded and the rollup refetches
+
+### Requirement: A door press records the door it offered
+
+Pressing a door on `/workouts` SHALL emit exactly one `engagement.record` event with
+`{ device: 'web', at: <epoch ms>, kind: 'door_chosen', door }`, where `door` is the option the
+press offered: `one_set` for door 01, `planned` for door 02, `plan_plus_finisher` for door 03. The
+press SHALL emit no other kind, and on success the rollup and recent reads SHALL be invalidated.
+
+#### Scenario: one press, one event
+
+- **WHEN** the Planned session door is pressed
+- **THEN** exactly one `door_chosen` event with `door: planned` is recorded
+
+#### Scenario: the readout refetches
+
+- **WHEN** the door event is recorded successfully
+- **THEN** `engagement.rollup` and `engagement.recent` are invalidated
+
+### Requirement: Door 03 exists only when the plan carries a finisher
+
+A planned exercise SHALL carry an optional `role` of `main` or `finisher`; absent means main.
+`/workouts` SHALL offer door 03 (plan + finisher) only when the session has an exercise with
+`role: finisher` or a name matching `/finisher/i`. Door 03's estimate SHALL include the finisher's
+own sets, and a session with no finisher SHALL show only doors 01 and 02.
+
+#### Scenario: a role ends the guesswork
+
+- **WHEN** the plan marks one exercise `role: finisher`
+- **THEN** door 03 is offered after doors 01 and 02, with door 01 the only primary
+
+#### Scenario: no finisher, no door
+
+- **WHEN** no planned exercise carries `role: finisher` or a matching name
+- **THEN** only doors 01 and 02 are offered
+
+### Requirement: Each door prefills the guided log for its own scope
+
+Opening a session from door 01 SHALL prefill only the first planned exercise's first set row. Door
+02 SHALL prefill every main exercise's rows and leave finisher rows blank; door 03 SHALL prefill
+every row, the finisher's included. A saved row SHALL always show its stored actuals. Opening a
+session card without a door SHALL prefill every row as before, and a blank row SHALL NOT be saved.
+
+#### Scenario: one set, one prefill
+
+- **WHEN** the One set door opens a session
+- **THEN** only the first set row carries the target's reps and RPE
+
+#### Scenario: a stored set is never rewritten
+
+- **WHEN** a row already has stored actuals
+- **THEN** the form shows those actuals instead of a target
+
+### Requirement: The engagement debug panel is read-only
+
+The `/workouts` debug panel SHALL show the weekly rollup and the newest events but SHALL NOT offer
+a control that records `door_chosen`. It SHALL state that the doors above record the choice.
+
+#### Scenario: no manual door control
+
+- **WHEN** the debug panel is expanded
+- **THEN** it lists the rollup and events and has no button that records a door
 
 ### Requirement: The phone posts the same events
 

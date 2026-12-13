@@ -25,6 +25,11 @@ export const PlannedExerciseSchema = z.object({
   rpeTarget: z.number().finite().min(1).max(10).nullish(),
   /** progression notes in Coach's own words (FR-10) */
   notes: z.string().trim().max(1_000).nullish(),
+  /**
+   * the plan's own statement that this movement is the session's finisher —
+   * absent means main. A plan that never says so gets no finisher work.
+   */
+  role: z.enum(['main', 'finisher']).nullish(),
 });
 export type PlannedExercise = z.infer<typeof PlannedExerciseSchema>;
 

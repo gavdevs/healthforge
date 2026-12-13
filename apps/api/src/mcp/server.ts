@@ -494,6 +494,7 @@ export function createMcpServer(
                           loadScheme: z.string().trim().min(1).max(200).optional(),
                           rpeTarget: z.number().finite().min(1).max(10).optional(),
                           notes: z.string().trim().max(1_000).optional(),
+                          role: z.enum(['main', 'finisher']).optional(),
                         }),
                       )
                       .min(1)

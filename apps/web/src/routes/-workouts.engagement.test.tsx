@@ -1,21 +1,22 @@
 // @vitest-environment jsdom
 
-// The /workouts debug panel is the only door_chosen surface until the doors UI
-// lands: the acceptance week renders its numbers, and pressing a door button
-// records that door through the local mutation.
+// The /workouts doors are the surface that names a door: one press records
+// exactly one door_chosen through the local mutation, opens the guided log for
+// that session, refetches the rollup, and prefills the form to the door's own
+// scope. The debug panel stays a read-only readout of those events.
 
-import type { ActiveWorkoutView } from '@healthforge/shared/schemas';
+import type { ActiveWorkoutView, WorkoutSessionView } from '@healthforge/shared/schemas';
 import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { localToday } from '../lib/dates';
 import { renderWithRouter } from '../lib/testRouter';
 import { Route } from './workouts';
 
 const h = vi.hoisted(() => ({
   active: vi.fn<() => ActiveWorkoutView>(),
   record: vi.fn(),
-  recordOnSuccess: [] as (() => void)[],
-  rollupInvalidate: vi.fn(),
-  recentInvalidate: vi.fn(),
+  invalidateRollup: vi.fn(),
+  invalidateRecent: vi.fn(),
   weeks: [
     {
       weekStart: '2026-08-10',
@@ -45,9 +46,15 @@ vi.mock('../lib/trpc', () => ({
   trpc: {
     useUtils: () => ({
       engagement: {
-        rollup: { invalidate: h.rollupInvalidate },
-        recent: { invalidate: h.recentInvalidate },
+        rollup: { invalidate: h.invalidateRollup },
+        recent: { invalidate: h.invalidateRecent },
       },
+      workouts: {
+        active: { invalidate: vi.fn() },
+        stats: { invalidate: vi.fn() },
+        logs: { invalidate: vi.fn() },
+      },
+      weekly: { summary: { invalidate: vi.fn() } },
     }),
     settings: { getUnitsDisplay: { useQuery: () => ({ data: 'metric' }) } },
     workouts: {
@@ -58,6 +65,7 @@ vi.mock('../lib/trpc', () => ({
       exerciseHistory: { useQuery: () => ({ data: undefined }) },
       log: { useMutation: () => ({ mutate: vi.fn() }) },
     },
+    exercises: { list: { useQuery: () => ({ data: [] }) } },
     equipment: {
       list: { useQuery: () => ({ data: [] }) },
       create: { useMutation: () => ({}) },
@@ -66,10 +74,12 @@ vi.mock('../lib/trpc', () => ({
     },
     engagement: {
       record: {
-        useMutation: (opts?: { onSuccess?: () => void }) => {
-          if (opts?.onSuccess) h.recordOnSuccess.push(opts.onSuccess);
-          return { mutate: h.record };
-        },
+        useMutation: (options?: { onSuccess?: () => void }) => ({
+          mutate: (input: unknown) => {
+            h.record(input);
+            options?.onSuccess?.();
+          },
+        }),
       },
       rollup: {
         useQuery: () => ({
@@ -81,20 +91,55 @@ vi.mock('../lib/trpc', () => ({
       },
       recent: { useQuery: () => ({ data: h.recent }) },
     },
-    exercises: { list: { useQuery: () => ({ data: [] }) } },
     hc: { compare: { useQuery: () => ({ data: [] }) } },
   },
 }));
 
+function upperA(): WorkoutSessionView {
+  return {
+    weekIndex: 0,
+    sessionIndex: 0,
+    date: localToday(),
+    title: 'Upper A',
+    exercises: [
+      { name: 'Z Press', sets: 2, repTarget: '8-10', rpeTarget: 7 },
+      { name: 'Band Row', sets: 2, repTarget: '12', rpeTarget: 8 },
+      { name: 'Face Pull', sets: 1, repTarget: '20', rpeTarget: 9, role: 'finisher' },
+    ],
+    done: false,
+    isToday: true,
+    due: true,
+    log: null,
+  };
+}
+
 const WorkoutsPage = Route.options.component as () => React.ReactElement;
 
+// jsdom has no layout; a door press scrolls to the #session region.
+Element.prototype.scrollIntoView = vi.fn();
+
 beforeEach(() => {
-  h.recordOnSuccess.length = 0;
+  const session = upperA();
   h.active.mockReturnValue({
-    today: '2026-08-13',
-    completion: { weekIndex: null, planned: 0, done: 0, pct: null },
-    sessions: [],
-    plan: null,
+    today: localToday(),
+    completion: { weekIndex: 0, planned: 1, done: 0, pct: 0 },
+    sessions: [session],
+    plan: {
+      id: 2,
+      name: 'Base 02',
+      status: 'active',
+      startDate: localToday(),
+      weeks: [
+        {
+          label: 'week 1',
+          sessions: [{ title: session.title, dayOffset: 0, exercises: session.exercises }],
+        },
+      ],
+      rationale: 'hold the block',
+      pushedBy: 'coach',
+      createdAt: 0,
+      completedAt: null,
+    },
   });
   renderWithRouter(<WorkoutsPage />);
 });
@@ -104,6 +149,28 @@ afterEach(() => {
   vi.resetAllMocks();
   localStorage.clear();
 });
+
+const DOORS = [
+  { label: /^One set:/, door: 'one_set' },
+  { label: /^Planned session:/, door: 'planned' },
+  { label: /^Plan \+ finisher:/, door: 'plan_plus_finisher' },
+] as const;
+
+function doorCalls(): unknown[] {
+  return h.record.mock.calls
+    .map(([event]) => event)
+    .filter(
+      (event) =>
+        event !== null &&
+        typeof event === 'object' &&
+        'kind' in event &&
+        event.kind === 'door_chosen',
+    );
+}
+
+function repValues(): string[] {
+  return screen.getAllByLabelText<HTMLInputElement>('reps').map((input) => input.value);
+}
 
 it('renders the acceptance week in the local rollup', () => {
   const row = screen.getByText('2026-08-10').closest('tr');
@@ -117,21 +184,45 @@ it('renders the acceptance week in the local rollup', () => {
   expect(cells[7]?.textContent).toBe('13');
 });
 
-it('records a door choice from the one-set button', () => {
-  fireEvent.click(screen.getByRole('button', { name: 'one set' }));
-  expect(h.record).toHaveBeenLastCalledWith({
-    device: 'web',
-    kind: 'door_chosen',
-    door: 'one_set',
-    at: expect.any(Number),
-  });
+it('offers all three doors when the plan carries a finisher', () => {
+  expect(screen.getByRole('button', { name: /^One set:/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Planned session:/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Plan \+ finisher:/ })).toBeTruthy();
 });
 
-it('refreshes the panel once a logged event is recorded', () => {
-  // WorkoutsPage creates its own record mutation before the panel renders, so
-  // its onSuccess is first. The second belongs to the panel's door buttons.
-  expect(h.recordOnSuccess).toHaveLength(2);
-  h.recordOnSuccess[0]?.();
-  expect(h.rollupInvalidate).toHaveBeenCalledOnce();
-  expect(h.recentInvalidate).toHaveBeenCalledOnce();
+it.each(DOORS)(
+  'door $door records exactly one door_chosen and opens the log',
+  ({ label, door }) => {
+    const before = h.record.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: label }));
+
+    const calls = h.record.mock.calls.slice(before).map(([event]) => event);
+    expect(calls).toEqual([{ device: 'web', at: expect.any(Number), kind: 'door_chosen', door }]);
+    expect(doorCalls()).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /log this session/ })).toBeTruthy();
+    expect(h.invalidateRollup).toHaveBeenCalled();
+    expect(h.invalidateRecent).toHaveBeenCalled();
+  },
+);
+
+it('door 01 prefills only the first set row', () => {
+  fireEvent.click(screen.getByRole('button', { name: /^One set:/ }));
+  expect(repValues()).toEqual(['8', '', '', '', '']);
+});
+
+it('door 02 prefills the main rows and leaves the finisher blank', () => {
+  fireEvent.click(screen.getByRole('button', { name: /^Planned session:/ }));
+  expect(repValues()).toEqual(['8', '8', '12', '12', '']);
+});
+
+it('door 03 prefills the finisher row too', () => {
+  fireEvent.click(screen.getByRole('button', { name: /^Plan \+ finisher:/ }));
+  expect(repValues()).toEqual(['8', '8', '12', '12', '20']);
+});
+
+it('keeps the debug panel read-only: it has no manual door controls', () => {
+  expect(screen.queryByRole('button', { name: 'one set' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'planned' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'plan + finisher' })).toBeNull();
+  expect(screen.getByText(/read-only — the doors above record the choice/)).toBeTruthy();
 });

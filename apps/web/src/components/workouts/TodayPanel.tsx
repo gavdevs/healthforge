@@ -11,6 +11,7 @@ import {
   lapseNotice,
   longDateLabel,
   planLine,
+  type TodayDoor,
   todaysSession,
   totalSets,
   weekCells,
@@ -35,7 +36,7 @@ const WEEK_STATE_LABEL: Record<string, string> = {
 export function TodayPanel({
   onStart,
 }: {
-  onStart: (sessionKey: string | null) => void;
+  onStart: (door: TodayDoor) => void;
 }): React.ReactElement {
   const today = localToday();
   const active = trpc.workouts.active.useQuery(undefined);
@@ -112,7 +113,7 @@ export function TodayPanel({
                   key={door.n}
                   type="button"
                   className={door.primary ? 'door door--first' : 'door'}
-                  onClick={() => onStart(door.sessionKey)}
+                  onClick={() => onStart(door)}
                   aria-label={`${door.title}: ${door.note} About ${door.minutes} minutes.`}
                 >
                   <span className="door__n">{door.n}</span>

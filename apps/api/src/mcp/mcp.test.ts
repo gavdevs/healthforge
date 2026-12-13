@@ -1431,6 +1431,35 @@ describe('MCP plan approval', () => {
     },
   );
 
+  it('keeps an authored finisher role through dry_run and the real push', async () => {
+    const withRole = {
+      startDate: TODAY,
+      weeks: [
+        {
+          sessions: [
+            {
+              title: 'Upper A',
+              dayOffset: 0,
+              exercises: [{ name: 'Face Pull', sets: 2, repTarget: '20', role: 'finisher' }],
+            },
+          ],
+        },
+      ],
+      rationale: 'the plan names its own finisher',
+    };
+    const preview = await callOk<{
+      incomingSummary: { sessions: Array<{ exercises: unknown[] }> };
+    }>(app, 'push_workout_plan', { ...withRole, dry_run: true });
+    expect(preview.incomingSummary.sessions[0]?.exercises[0]).toMatchObject({
+      role: 'finisher',
+    });
+
+    const pushed = await callOk<{
+      plan: { weeks: Array<{ sessions: Array<{ exercises: Array<{ role?: string }> }> }> };
+    }>(app, 'push_workout_plan', withRole);
+    expect(pushed.plan.weeks[0]?.sessions[0]?.exercises[0]?.role).toBe('finisher');
+  });
+
   it.each([
     [
       'push_nutrition_plan',

@@ -147,9 +147,42 @@ it('a block that carries no finisher does not advertise a third door', () => {
   const doors = buildDoors({ session: session(), last: null, onRestDay: false });
   expect(doors.map((door) => door.kind)).toEqual(['one-set', 'session']);
   expect(hasFinisher(session())).toBe(false);
+});
+
+it('a plan-authored finisher adds door 03 last, with door 01 the only primary', () => {
+  const withFinisher = session({
+    exercises: [
+      { name: 'Z Press', sets: 3, repTarget: '12' },
+      { name: 'Band Row', sets: 3, repTarget: '12' },
+      { name: 'Face Pull', sets: 2, repTarget: '20', role: 'finisher' },
+    ],
+  });
+  const doors = buildDoors({ session: withFinisher, last: null, onRestDay: false });
+  expect(doors.map((door) => door.n)).toEqual(['01', '02', '03']);
+  expect(doors.map((door) => door.kind)).toEqual(['one-set', 'session', 'finisher']);
+  expect(doors[0]?.primary).toBe(true);
+  expect(doors.filter((door) => door.primary)).toHaveLength(1);
+  // 02 is the main work; 03 adds the finisher's own minute estimate
+  expect(doors[1]?.minutes).toBe(17); // 6 sets × 2.4 + 2 exercises × 1.5
+  expect(doors[2]?.minutes).toBe(23); // the main estimate + 2 sets × 2.4 + 1 exercise × 1.5
+  expect(totalSets(withFinisher)).toBe(8);
+  expect(estimatedMinutes(withFinisher)).toBe(24);
+  expect(hasFinisher(withFinisher)).toBe(true);
+});
+
+it('recognises a finisher by its name when the older plan carries no role', () => {
   expect(
     hasFinisher(session({ exercises: [{ name: 'Face Pull finisher', sets: 2, repTarget: '20' }] })),
   ).toBe(true);
+  expect(
+    buildDoors({
+      session: session({
+        exercises: [{ name: 'Face Pull finisher', sets: 2, repTarget: '20' }],
+      }),
+      last: null,
+      onRestDay: false,
+    }).map((door) => door.kind),
+  ).toEqual(['one-set', 'session', 'finisher']);
 });
 
 it('a rest day offers one set and nothing else, with no plan attached', () => {

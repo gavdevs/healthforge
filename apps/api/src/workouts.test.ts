@@ -232,6 +232,38 @@ describe('P3 workout surface (tRPC)', () => {
     });
   });
 
+  it('a plan exercise role survives the push and the active view', async () => {
+    await trpcMutate(app, 'workouts.push', {
+      name: 'Finisher block',
+      startDate: MONDAY,
+      weeks: [
+        {
+          sessions: [
+            {
+              title: 'Upper A',
+              dayOffset: 0,
+              exercises: [
+                { name: 'Z Press', sets: 3, repTarget: '12' },
+                { name: 'Face Pull', sets: 2, repTarget: '20', role: 'finisher' },
+              ],
+            },
+          ],
+        },
+      ],
+      rationale: 'the plan names its own finisher',
+    });
+    const active = await trpcQuery<{
+      sessions: Array<{
+        exercises: Array<{ name: string; role: 'main' | 'finisher' | null | undefined }>;
+      }>;
+    }>(app, 'workouts.active');
+    expect(active.sessions[0]?.exercises[1]).toMatchObject({
+      name: 'Face Pull',
+      role: 'finisher',
+    });
+    expect(active.sessions[0]?.exercises[0]?.role).toBeUndefined();
+  });
+
   it('returns other plan weeks on request without changing current-week completion', async () => {
     const push = BLOCK.weeks[0]!.sessions[0]!;
     const { plan } = await trpcMutate<{ plan: { id: number } }>(app, 'workouts.push', {

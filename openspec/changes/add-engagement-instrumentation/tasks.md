@@ -64,6 +64,25 @@ data, no deployment. Node 22: `PATH="/usr/sbin:/usr/bin:$PATH"`.
       post null and say so — never 0.
 - [x] 5.3 Kotlin unit test for the elapsed-seconds helper (first set only, null when unset).
 
+## 6. The doors name the door (this card)
+
+- [x] 6.1 `/workouts` door presses are the `door_chosen` surface: one event per press with the
+      offered door (`one_set` / `planned` / `plan_plus_finisher`), rollup + recent invalidated on
+      success, no other kind emitted.
+- [x] 6.2 `draftsFor(session, door)` prefills per door: door 01 first set row only, door 02 main
+      rows, door 03 every row including the finisher; saved actuals always win; a card opened
+      without a door keeps today's prefill.
+- [x] 6.3 `PlannedExerciseSchema` gains optional `role: 'main' | 'finisher'`; the MCP
+      `push_workout_plan` shape keeps it through dry_run and the real push; `hasFinisher` reads
+      role or the `/finisher/i` name fallback; `buildDoors` offers door 03 only when the plan says
+      so, with the finisher's own minutes counted.
+- [x] 6.4 The debug panel is read-only: the rollup and the newest events, no manual door buttons.
+- [x] 6.5 Tests: three-door order/primary and two-door no-finisher in `workoutToday.test.ts`; the
+      jsdom doors record once, open the log, invalidate the rollup and prefill per door; the API
+      push keeps `role` into `workouts.active`; the MCP dry_run and real push keep it.
+- [x] 6.6 Spec delta: door-press, door-03, prefill and read-only-panel requirements added; the
+      logger requirement's panel sentence and scenario describe the real doors.
+
 ## Gates
 
 - `PATH="/usr/sbin:/usr/bin:$PATH"`, `NX_DAEMON=false`

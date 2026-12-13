@@ -291,7 +291,7 @@ it('offers one set and nothing else on a rest day', () => {
   expect(equipment).toHaveLength(0);
 });
 
-it('hands the door’s session key back when a door is chosen', () => {
+it('hands the chosen door back when a door is pressed', () => {
   h.active.mockReturnValue(view());
   h.logs.mockReturnValue([]);
   h.library.mockReturnValue([]);
@@ -301,5 +301,7 @@ it('hands the door’s session key back when a door is chosen', () => {
   renderWithRouter(<TodayPanel onStart={onStart} />);
   fireEvent.click(screen.getAllByRole('button', { name: /about \d+ minutes/i })[0] as HTMLElement);
 
-  expect(onStart).toHaveBeenCalledWith('1:0');
+  expect(onStart).toHaveBeenCalledWith(
+    expect.objectContaining({ kind: 'one-set', sessionKey: '1:0' }),
+  );
 });

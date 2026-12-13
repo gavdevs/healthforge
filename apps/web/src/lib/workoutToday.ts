@@ -10,6 +10,7 @@
 import type {
   ActiveWorkoutView,
   LastPerformanceView,
+  PlannedExercise,
   WorkoutLogView,
   WorkoutSessionView,
 } from '@healthforge/shared/schemas';
@@ -130,14 +131,17 @@ export function totalSets(session: WorkoutSessionView): number {
   return session.exercises.reduce((sum, exercise) => sum + exercise.sets, 0);
 }
 
+function estimateMinutes(exercises: readonly PlannedExercise[]): number {
+  const sets = exercises.reduce((sum, exercise) => sum + exercise.sets, 0);
+  return Math.round(sets * 2.4 + exercises.length * 1.5);
+}
+
 /**
  * A planned session's honest duration: we store sets and exercises, not a
  * clock, so the number is an estimate and every surface that prints it says so.
  */
 export function estimatedMinutes(session: WorkoutSessionView): number {
-  const sets = totalSets(session);
-  const exercises = session.exercises.length;
-  return Math.round(sets * 2.4 + exercises * 1.5);
+  return estimateMinutes(session.exercises);
 }
 
 /** The session planned for `today`, when the active block has one. */
@@ -249,10 +253,12 @@ export function buildDoors(args: {
   const first = session.exercises[0] as WorkoutSessionView['exercises'][number] | undefined;
   const firstTarget =
     first !== undefined ? `${first.name} · ${first.repTarget}` : 'the first movement';
-  const sets = totalSets(session);
+  const main = session.exercises.filter((exercise) => !isFinisherExercise(exercise));
+  const finisher = session.exercises.filter(isFinisherExercise);
+  const mainSets = main.reduce((sum, exercise) => sum + exercise.sets, 0);
   const sessionKey = `${session.weekIndex}:${session.sessionIndex}`;
 
-  return [
+  const doors: TodayDoor[] = [
     {
       n: '01',
       kind: 'one-set',
@@ -268,20 +274,38 @@ export function buildDoors(args: {
       n: '02',
       kind: 'session',
       title: 'Planned session',
-      note: `${session.title} · ${session.exercises.length} exercises · ${sets} sets. Door 1 is the same session, stopped early.`,
+      note: `${session.title} · ${main.length} exercises · ${mainSets} sets. Door 1 is the same session, stopped early.`,
       cta: 'Start session →',
-      minutes: estimatedMinutes(session),
+      minutes: estimateMinutes(main),
       primary: false,
       sessionKey,
     },
   ];
+  if (finisher.length > 0) {
+    const finisherSets = finisher.reduce((sum, exercise) => sum + exercise.sets, 0);
+    doors.push({
+      n: '03',
+      kind: 'finisher',
+      title: 'Plan + finisher',
+      note: `${session.title}, then ${finisher.map((exercise) => exercise.name).join(' + ')} · ${finisherSets} sets. The finisher is added at the end.`,
+      cta: 'Start plan + finisher →',
+      // the plan's own estimate plus the finisher's own work
+      minutes: estimateMinutes(main) + estimateMinutes(finisher),
+      primary: false,
+      sessionKey,
+    });
+  }
+  return doors;
 }
 
-/** Whether the block carries a finisher for this session — it carries none today. */
+/** The plan's own finisher statement, with a name fallback for older plans. */
+export function isFinisherExercise(exercise: Pick<PlannedExercise, 'name' | 'role'>): boolean {
+  return exercise.role === 'finisher' || /finisher/i.test(exercise.name);
+}
+
+/** Whether the block carries a finisher for this session. */
 export function hasFinisher(session: WorkoutSessionView): boolean {
-  // No finisher is modelled on the plan yet: adding one is a follow-up card, so
-  // the third door stays out rather than advertising work that does not exist.
-  return session.exercises.some((exercise) => /finisher/i.test(exercise.name));
+  return session.exercises.some(isFinisherExercise);
 }
 
 /** Monday-to-Sunday cells for the week containing `today`. */

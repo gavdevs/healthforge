@@ -8,6 +8,7 @@ import type {
   LoggedExercise,
   LoggedSet,
   PlannedExercise,
+  SessionDoor,
   UnitsDisplay,
   WorkoutSessionView,
 } from '@healthforge/shared/schemas';
@@ -39,6 +40,7 @@ import { HistoryRegion } from '../components/workouts/HistoryRegion';
 import { TodayPanel } from '../components/workouts/TodayPanel';
 import { trpc } from '../lib/trpc';
 import { useUnitsDisplay } from '../lib/units';
+import { type DoorKind, isFinisherExercise, type TodayDoor } from '../lib/workoutToday';
 
 // The workout half (FR-10): Today (the three doors, the week, the if–then rows,
 // band work) at the top of /workouts, the guided log as the #session region,
@@ -90,6 +92,19 @@ function firstNumber(text: string): string {
 
 function fmtDate(key: string): string {
   return key.slice(5).replace('-', '/');
+}
+
+/** The engagement door value the pressed door offered. */
+function sessionDoorFor(kind: DoorKind): SessionDoor {
+  switch (kind) {
+    case 'one-set':
+    case 'rest-set':
+      return 'one_set';
+    case 'session':
+      return 'planned';
+    case 'finisher':
+      return 'plan_plus_finisher';
+  }
 }
 
 const prescriptionLoad =
@@ -185,21 +200,31 @@ function matchSets(count: number, logged: LoggedSet[]): (LoggedSet | undefined)[
   return matched;
 }
 
-function draftsFor(session: WorkoutSessionView): ExerciseDraft[] {
+/**
+ * The form's starting values. A door prefill only ever touches a row with no
+ * stored actual: a saved row always shows what was performed. Without a door
+ * the prefill is the card's own — every row when the session is unlogged.
+ */
+function draftsFor(session: WorkoutSessionView, door: SessionDoor | null = null): ExerciseDraft[] {
   const matched = matchExercises(session);
   return session.exercises.map((target, i) => {
     const logged = matched[i];
     const actuals = matchSets(target.sets, logged?.sets ?? []);
-    const sets: SetDraft[] = actuals.map((actual) => {
+    const prefill = (setIndex: number): boolean => {
+      if (door === null) return session.log === null;
+      if (door === 'one_set') return i === 0 && setIndex === 0;
+      if (door === 'planned') return !isFinisherExercise(target);
+      return true;
+    };
+    const sets: SetDraft[] = actuals.map((actual, setIndex) => {
       const equipment = actual?.equipment ?? null;
       return {
         actual,
-        reps: actual
-          ? String(actual.reps)
-          : session.log === null
-            ? firstNumber(target.repTarget)
-            : '',
-        rpe: String(actual?.rpe ?? (session.log === null ? (target.rpeTarget ?? '') : '')),
+        reps: actual ? String(actual.reps) : prefill(setIndex) ? firstNumber(target.repTarget) : '',
+        rpe: String(
+          actual?.rpe ??
+            (actual === undefined && prefill(setIndex) ? (target.rpeTarget ?? '') : ''),
+        ),
         rir: actual?.rir != null ? String(actual.rir) : '',
         cadenceDown: actual?.cadence?.downS != null ? String(actual.cadence.downS) : '',
         cadencePause: actual?.cadence?.pauseS != null ? String(actual.cadence.pauseS) : '',
@@ -346,12 +371,15 @@ function SessionForm({
   session,
   planId,
   display,
+  door,
   onSaved,
   onLogged,
 }: {
   session: WorkoutSessionView;
   planId: number;
   display: UnitsDisplay;
+  /** the door the owner pressed, or null when the card was opened directly */
+  door: SessionDoor | null;
   onSaved: () => void;
   onLogged: (date: string, completedSets: number, wasLogged: boolean, wasDone: boolean) => void;
 }): React.ReactElement {
@@ -373,7 +401,7 @@ function SessionForm({
       );
     },
   });
-  const [drafts, setDrafts] = useState<ExerciseDraft[]>(() => draftsFor(session));
+  const [drafts, setDrafts] = useState<ExerciseDraft[]>(() => draftsFor(session, door));
   const [duration, setDuration] = useState(
     session.log?.durationMin != null ? String(session.log.durationMin) : '',
   );
@@ -911,6 +939,7 @@ function SessionCard({
   session,
   planId,
   open,
+  door,
   onToggle,
   onLogged,
   display,
@@ -918,6 +947,8 @@ function SessionCard({
   session: WorkoutSessionView;
   planId: number;
   open: boolean;
+  /** the door that opened this session, null when the card itself did */
+  door: SessionDoor | null;
   onToggle: () => void;
   onLogged: (date: string, completedSets: number, wasLogged: boolean, wasDone: boolean) => void;
   display: UnitsDisplay;
@@ -963,10 +994,13 @@ function SessionCard({
       )}
 
       {open && (
+        // a door press starts a fresh draft set even when the form is open
         <SessionForm
+          key={door ?? 'manual'}
           session={session}
           planId={planId}
           display={display}
+          door={door}
           onSaved={onToggle}
           onLogged={onLogged}
         />
@@ -998,6 +1032,14 @@ function WorkoutsPage(): React.ReactElement {
       void utils.engagement.recent.invalidate();
     },
   });
+  // A door press is the one door_chosen source: one event per press, and the
+  // debug panel's two reads refetch what it added.
+  const doorRecord = trpc.engagement.record.useMutation({
+    onSuccess: () => {
+      void utils.engagement.rollup.invalidate();
+      void utils.engagement.recent.invalidate();
+    },
+  });
   const openedAt = useRef(Date.now());
   const appOpenSent = useRef(false);
   const firstSetDays = useRef(new Set<string>());
@@ -1010,16 +1052,34 @@ function WorkoutsPage(): React.ReactElement {
   }, [engagement]);
 
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const [doorChoice, setDoorChoice] = useState<{ key: string; door: SessionDoor } | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
 
   /**
    * A door opens the guided log in place (pages.md decision 2: the session is a
-   * region of this route, not its own page). Door 01 and door 02 open the same
-   * session — the difference is how much of it a person does.
+   * region of this route, not its own page). The press records the door it
+   * offered, and the form it opens prefills to that door's own scope. Door 01
+   * and door 02 open the same session — the difference is how much of it a
+   * person does.
    */
-  const startSession = (sessionKey: string | null): void => {
-    if (sessionKey !== null) setOpenKey(sessionKey);
+  const startSession = (door: TodayDoor): void => {
+    const chosen = sessionDoorFor(door.kind);
+    doorRecord.mutate({ device: 'web', at: Date.now(), kind: 'door_chosen', door: chosen });
+    if (door.sessionKey !== null) {
+      setOpenKey(door.sessionKey);
+      setDoorChoice({ key: door.sessionKey, door: chosen });
+    }
     document.getElementById('session')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  /** A card opened by hand has no door to prefill from. */
+  const toggleSession = (key: string): void => {
+    if (openKey === key) {
+      setOpenKey(null);
+      return;
+    }
+    setOpenKey(key);
+    setDoorChoice(null);
   };
 
   const view = active.data;
@@ -1133,7 +1193,8 @@ function WorkoutsPage(): React.ReactElement {
                     session={s}
                     planId={view.plan?.id ?? 0}
                     open={openKey === key}
-                    onToggle={() => setOpenKey(openKey === key ? null : key)}
+                    door={doorChoice?.key === key ? doorChoice.door : null}
+                    onToggle={() => toggleSession(key)}
                     onLogged={handleLogged}
                     display={display}
                   />
@@ -1379,24 +1440,12 @@ function WorkoutsPage(): React.ReactElement {
 
 /**
  * Local engagement debug panel (instrumentation only, no redesign): the
- * 8-week rollup, the newest events and three manual door buttons. It is the
- * only surface that emits door_chosen until the doors UI lands.
+ * 8-week rollup and the newest events. Read-only — the doors above are the
+ * surface that records a door choice.
  */
 function EngagementDebugPanel(): React.ReactElement {
-  const utils = trpc.useUtils();
-  const record = trpc.engagement.record.useMutation({
-    onSuccess: () => {
-      void utils.engagement.rollup.invalidate();
-      void utils.engagement.recent.invalidate();
-    },
-  });
   const rollup = trpc.engagement.rollup.useQuery({ weeks: 8 });
   const recent = trpc.engagement.recent.useQuery({ limit: 20 });
-  const doors = [
-    ['one set', 'one_set'],
-    ['planned', 'planned'],
-    ['plan + finisher', 'plan_plus_finisher'],
-  ] as const;
   const weeks = rollup.data?.weeks ?? [];
 
   return (
@@ -1406,8 +1455,9 @@ function EngagementDebugPanel(): React.ReactElement {
       </summary>
 
       <p className="mt-2 text-[0.65rem] text-ink-soft">
-        weeks start Monday · starts count days with a logged set · ratio is the day&apos;s recorded
-        sets completed over planned · abandonment is one set with no finish that day
+        read-only — the doors above record the choice · weeks start Monday · starts count days with
+        a logged set · ratio is the day&apos;s recorded sets completed over planned · abandonment is
+        one set with no finish that day
       </p>
 
       <table className="mt-2 w-full text-right tabular-nums">
@@ -1448,21 +1498,6 @@ function EngagementDebugPanel(): React.ReactElement {
           )}
         </tbody>
       </table>
-
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {doors.map(([label, door]) => (
-          <button
-            key={door}
-            type="button"
-            onClick={() =>
-              record.mutate({ device: 'web', at: Date.now(), kind: 'door_chosen', door })
-            }
-            className="rounded-ui border border-line px-2 py-1 text-[0.65rem] text-ink-soft"
-          >
-            {label}
-          </button>
-        ))}
-      </div>
 
       <ul className="mt-2 space-y-1">
         {(recent.data ?? []).map((event) => (
