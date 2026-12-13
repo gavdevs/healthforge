@@ -1,6 +1,9 @@
 import type {
+  BandAttachment,
+  BandOrientation,
   BandSpec,
   BandStack,
+  BandStackItem,
   LoggedExercise,
   LoggedSet,
   PlannedExercise,
@@ -37,16 +40,23 @@ import { useUnitsDisplay } from '../lib/units';
 // marks that persist — plus the history charts: volume per muscle group and
 // the per-exercise Epley rep-max series. Completion feeds the weekly summary.
 
-/** A selected band in the stack picker: id + doubled flag. */
-interface BandPick {
-  equipmentId: number;
-  doubled: boolean;
-}
-
+/**
+ * One set's editable draft. Each row owns its load kind and, for a band row,
+ * its own stack/ROM — nothing is shared at the exercise level, so changing
+ * one row can never rewrite another row's saved setup.
+ */
 interface SetDraft {
   reps: string;
   loadEdit?: { value: string; display: UnitsDisplay };
   rpe: string;
+  rir: string;
+  cadenceDown: string;
+  cadencePause: string;
+  cadenceUp: string;
+  loadKind: 'weight' | 'bands';
+  stack: BandStackItem[];
+  /** the rep's elongation range, mm — optional (setup-only sets have none) */
+  rom: string;
   actual: LoggedSet | undefined;
 }
 
@@ -55,16 +65,10 @@ interface ExerciseDraft {
   target: PlannedExercise;
   sets: SetDraft[];
   logged: LoggedExercise | undefined;
-  savedEquipment: BandStack | null | undefined;
-  /** P18 band mode: the exercise logs band sets instead of weights */
-  bands: boolean;
-  stack: BandPick[];
-  /** the rep's elongation range, mm — remembered per exercise */
-  rom: string;
 }
 
-/** localStorage key for the per-exercise ROM default (owner-local only). */
-function romKey(name: string): string {
+/** localStorage key for the remembered ROM *prefill* of a fresh row. */
+function romPrefKey(name: string): string {
   return `healthforge:rom:${name.toLowerCase()}`;
 }
 
@@ -179,29 +183,29 @@ function draftsFor(session: WorkoutSessionView): ExerciseDraft[] {
   return session.exercises.map((target, i) => {
     const logged = matched[i];
     const actuals = matchSets(target.sets, logged?.sets ?? []);
-    const sets = actuals.map((actual) => ({
-      actual,
-      reps: actual
-        ? String(actual.reps)
-        : session.log === null
-          ? firstNumber(target.repTarget)
-          : '',
-      rpe: String(actual?.rpe ?? (session.log === null ? (target.rpeTarget ?? '') : '')),
-    }));
-    const savedEquipment = actuals.find((set) => set?.equipment != null)?.equipment;
-    return {
-      name: target.name,
-      target,
-      sets,
-      logged,
-      savedEquipment,
-      bands: savedEquipment != null,
-      stack: savedEquipment?.stack ?? [],
-      rom:
-        savedEquipment != null
-          ? String(savedEquipment.romMm)
-          : (localStorage.getItem(romKey(target.name)) ?? String(DEFAULT_ROM_MM)),
-    };
+    const sets: SetDraft[] = actuals.map((actual) => {
+      const equipment = actual?.equipment ?? null;
+      return {
+        actual,
+        reps: actual
+          ? String(actual.reps)
+          : session.log === null
+            ? firstNumber(target.repTarget)
+            : '',
+        rpe: String(actual?.rpe ?? (session.log === null ? (target.rpeTarget ?? '') : '')),
+        rir: actual?.rir != null ? String(actual.rir) : '',
+        cadenceDown: actual?.cadence?.downS != null ? String(actual.cadence.downS) : '',
+        cadencePause: actual?.cadence?.pauseS != null ? String(actual.cadence.pauseS) : '',
+        cadenceUp: actual?.cadence?.upS != null ? String(actual.cadence.upS) : '',
+        // each row's own stored load kind — never an exercise-wide mode
+        loadKind: equipment == null ? 'weight' : 'bands',
+        stack: equipment?.stack.map((band) => ({ ...band })) ?? [],
+        // a saved setup keeps its own ROM (even "none"); the remembered
+        // default only prefills a row switched to bands
+        rom: equipment?.romMm != null ? String(equipment.romMm) : '',
+      };
+    });
+    return { name: target.name, target, sets, logged };
   });
 }
 
@@ -224,27 +228,11 @@ function setLoadValue(set: SetDraft, display: UnitsDisplay): string {
   return String(display === 'us' ? Math.round(kgToLb(kg) * 100) / 100 : kg);
 }
 
-function draftEquipment(d: ExerciseDraft): BandStack | null {
-  if (!d.bands || d.stack.length === 0) return null;
-  const romMm = parseNum(d.rom);
-  return romMm !== null && romMm > 0 ? { romMm, stack: d.stack } : null;
-}
-
-function keepsSetEquipment(d: ExerciseDraft): boolean {
-  const saved = d.savedEquipment;
-  return saved == null
-    ? !d.bands
-    : d.bands &&
-        saved.romMm === parseNum(d.rom) &&
-        saved.stack.length === d.stack.length &&
-        saved.stack.every(
-          (item, i) =>
-            d.stack[i]?.equipmentId === item.equipmentId && d.stack[i]?.doubled === item.doubled,
-        );
-}
-
-function setUsesBands(d: ExerciseDraft, s: SetDraft): boolean {
-  return d.bands && (!s.actual || s.actual.equipment != null || !keepsSetEquipment(d));
+/** This row's payload stack — a setup without ROM still records the bands. */
+function draftStack(set: SetDraft): BandStack | null {
+  if (set.loadKind !== 'bands' || set.stack.length === 0) return null;
+  const romMm = parseNum(set.rom);
+  return { romMm: romMm !== null && romMm > 0 ? romMm : null, stack: set.stack };
 }
 
 function enteredReps(s: SetDraft, bands: boolean): number | null {
@@ -260,10 +248,49 @@ type EquipmentItem = {
   bandSpec?: BandSpec | null;
 };
 
+const ORIENTATION_LABEL: Record<BandOrientation, string> = {
+  longways: 'longways',
+  shortways: 'shortways',
+  unknown: 'unknown',
+  not_applicable: 'not applicable',
+};
+
+const ATTACHMENT_LABEL: Record<BandAttachment, string> = {
+  bar: 'bar',
+  handle: 'handle',
+  plate: 'plate',
+  foot: 'foot',
+  door_anchor: 'door anchor',
+  other: 'other',
+  unknown: 'unknown',
+  not_applicable: 'not applicable',
+};
+
+/** The collapsed one-line setup summary for a row. */
+function bandSetupSummary(
+  stack: ReadonlyArray<BandStackItem>,
+  equipmentList: EquipmentItem[],
+): string {
+  if (stack.length === 0) return 'no bands selected';
+  return stack
+    .map((band) => {
+      const label =
+        equipmentList.find((item) => item.id === band.equipmentId)?.label ??
+        `band ${band.equipmentId}`;
+      const parts = [`${label} ${band.doubled ? 'doubled' : 'single'}`];
+      if (band.orientation != null) parts.push(ORIENTATION_LABEL[band.orientation]);
+      if (band.attachment != null) parts.push(ATTACHMENT_LABEL[band.attachment]);
+      if (band.spacers != null)
+        parts.push(`${band.spacers} spacer${band.spacers === 1 ? '' : 's'}`);
+      return parts.join(' · ');
+    })
+    .join(' + ');
+}
+
 /**
  * One set's live volume preview — an estimate from the band specs, the
- * identical math the service applies at log time. Called per set row so
- * the number shown is that row's, not the session's largest (review F8).
+ * identical math the service applies at log time. Returns null unless ROM
+ * exists and every selected band resolves: a partial stack would undercount.
  */
 function setPreviewJ(
   equipment: BandStack | null | undefined,
@@ -271,26 +298,29 @@ function setPreviewJ(
   reps: number,
 ): number | null {
   if (equipment == null || reps <= 0) return null;
+  const romMm = equipment.romMm;
+  if (romMm == null || romMm <= 0) return null;
   const byId = new Map(
     equipmentList
-      .filter((b) => b.kind === 'band')
-      .map((b) => [b.id, b.bandSpec as BandSpec | null] as const),
+      .filter((band) => band.kind === 'band')
+      .map((band) => [band.id, band.bandSpec as BandSpec | null] as const),
   );
-  const stack = equipment.stack
-    .map((pick) => {
-      const spec = byId.get(pick.equipmentId);
-      return spec == null ? null : { band: spec, doubled: pick.doubled };
-    })
-    .filter((s): s is { band: BandSpec; doubled: boolean } => s !== null);
+  const stack: Array<{ band: BandSpec; doubled: boolean }> = [];
+  for (const pick of equipment.stack) {
+    const spec = byId.get(pick.equipmentId);
+    if (spec == null) return null;
+    stack.push({ band: spec, doubled: pick.doubled });
+  }
   if (stack.length === 0) return null;
-  return bandSetVolume(stack, equipment.romMm, reps);
+  return bandSetVolume(stack, romMm, reps);
 }
 
-function previewLabel(d: ExerciseDraft, s: SetDraft, equipmentList: EquipmentItem[]): string {
-  const equipment = s.actual && keepsSetEquipment(d) ? s.actual.equipment : draftEquipment(d);
-  const preview = setPreviewJ(equipment, equipmentList, parseNum(s.reps) ?? 0);
+function previewLabel(set: SetDraft, equipmentList: EquipmentItem[]): string {
+  if (set.loadKind !== 'bands') return '—';
+  if (set.stack.length === 0) return 'no bands selected';
+  const preview = setPreviewJ(draftStack(set), equipmentList, parseNum(set.reps) ?? 0);
   return preview == null
-    ? '—'
+    ? 'estimate unavailable — setup recorded'
     : `≈${Math.round(preview * 100) / 100} J — estimate, from band specs`;
 }
 
@@ -323,36 +353,51 @@ function SessionForm({
   const equipmentQuery = trpc.equipment.list.useQuery();
   const equipmentList = equipmentQuery.data ?? [];
 
-  const filled = drafts.some(
-    (d) =>
-      (!d.bands || draftEquipment(d) !== null) &&
-      d.sets.some((s) => enteredReps(s, setUsesBands(d, s)) !== null),
+  const [openSetup, setOpenSetup] = useState<Record<string, boolean>>({});
+
+  const filled = drafts.some((d) =>
+    d.sets.some(
+      (s) =>
+        (s.loadKind !== 'bands' || s.stack.length > 0) &&
+        enteredReps(s, s.loadKind === 'bands') !== null,
+    ),
   );
+
+  const cadenceOf = (s: SetDraft): NonNullable<LoggedSet['cadence']> | null => {
+    const downS = parseNum(s.cadenceDown);
+    const pauseS = parseNum(s.cadencePause);
+    const upS = parseNum(s.cadenceUp);
+    if (downS === null && pauseS === null && upS === null) return null;
+    return { downS, pauseS, upS };
+  };
 
   const save = (): void => {
     const exercises = drafts.flatMap((d, exerciseIndex) => {
-      const equipment = draftEquipment(d);
-      // A band draft without a stack and ROM must not become a weight log.
-      if (d.bands && equipment === null) return [];
-      const keepEquipment = keepsSetEquipment(d);
+      let rememberedRom: number | null = null;
       const sets = d.sets.flatMap((s, setIndex) => {
-        // A phone reps-only edit can add an unloaded set to a band exercise.
-        // Preserve each row's own load unless the exercise band controls changed.
-        const setEquipment = keepEquipment && s.actual ? s.actual.equipment : equipment;
-        const reps = enteredReps(s, setEquipment != null);
+        const equipment = s.loadKind === 'bands' ? draftStack(s) : null;
+        // A band row without a picked band must not become a weight log.
+        if (s.loadKind === 'bands' && equipment === null) return [];
+        const reps = enteredReps(s, equipment != null);
         if (reps === null) return [];
+        const rir = parseNum(s.rir);
+        const cadence = cadenceOf(s);
+        if (equipment?.romMm != null) rememberedRom = equipment.romMm;
         return [
           {
             setIndex,
             reps: Math.round(reps),
-            kg: setEquipment != null ? 0 : (setLoadKg(s) ?? 0),
+            kg: equipment != null ? 0 : (setLoadKg(s) ?? 0),
             rpe: parseNum(s.rpe),
-            ...(setEquipment != null ? { equipment: setEquipment } : {}),
+            ...(rir !== null ? { rir } : {}),
+            ...(cadence !== null ? { cadence } : {}),
+            ...(equipment != null ? { equipment } : {}),
           },
         ];
       });
       if (sets.length === 0) return [];
-      if (equipment !== null) localStorage.setItem(romKey(d.name), String(equipment.romMm));
+      // The remembered ROM is only a prefill for a future fresh row.
+      if (rememberedRom !== null) localStorage.setItem(romPrefKey(d.name), String(rememberedRom));
       return [
         {
           exerciseIndex,
@@ -383,42 +428,66 @@ function SessionForm({
     );
   };
 
-  const updateDraft = (
-    ei: number,
-    patch: Partial<Pick<ExerciseDraft, 'bands' | 'stack' | 'rom'>>,
-  ): void => {
-    setDrafts((prev) => prev.map((d, i) => (i === ei ? { ...d, ...patch } : d)));
-  };
-
-  const toggleBand = (ei: number, equipmentId: number): void => {
-    setDrafts((prev) =>
-      prev.map((d, i) => {
-        if (i !== ei) return d;
-        const has = d.stack.some((b) => b.equipmentId === equipmentId);
-        return {
-          ...d,
-          stack: has
-            ? d.stack.filter((b) => b.equipmentId !== equipmentId)
-            : [...d.stack, { equipmentId, doubled: false }],
-        };
-      }),
-    );
-  };
-
-  const toggleDoubled = (ei: number, equipmentId: number): void => {
+  const patchSet = (ei: number, si: number, fn: (s: SetDraft) => SetDraft): void => {
     setDrafts((prev) =>
       prev.map((d, i) =>
-        i === ei
-          ? {
-              ...d,
-              stack: d.stack.map((b) =>
-                b.equipmentId === equipmentId ? { ...b, doubled: !b.doubled } : b,
-              ),
-            }
-          : d,
+        i === ei ? { ...d, sets: d.sets.map((s, j) => (j === si ? fn(s) : s)) } : d,
       ),
     );
   };
+
+  const updateBand = (
+    ei: number,
+    si: number,
+    equipmentId: number,
+    patch: Partial<BandStackItem>,
+  ): void => {
+    patchSet(ei, si, (s) => ({
+      ...s,
+      stack: s.stack.map((band) =>
+        band.equipmentId === equipmentId ? { ...band, ...patch } : band,
+      ),
+    }));
+  };
+
+  const toggleBand = (ei: number, si: number, equipmentId: number): void => {
+    patchSet(ei, si, (s) => {
+      const picked = s.stack.some((band) => band.equipmentId === equipmentId);
+      return {
+        ...s,
+        stack: picked
+          ? s.stack.filter((band) => band.equipmentId !== equipmentId)
+          : [...s.stack, { equipmentId, doubled: false }],
+      };
+    });
+  };
+
+  /** Copy the previous row's setup into this row's editable draft only. */
+  const copyPreviousSetup = (ei: number, si: number): void => {
+    patchSet(ei, si, (s) => {
+      const previous = drafts[ei]?.sets[si - 1];
+      if (previous === undefined) return s;
+      return {
+        ...s,
+        loadKind: previous.loadKind,
+        stack: previous.stack.map((band) => ({ ...band })),
+        rom: previous.rom,
+      };
+    });
+  };
+
+  const setLoadKind = (ei: number, si: number, loadKind: SetDraft['loadKind']): void => {
+    patchSet(ei, si, (s) => ({
+      ...s,
+      loadKind,
+      rom:
+        loadKind === 'bands' && s.rom.trim() === ''
+          ? (localStorage.getItem(romPrefKey(drafts[ei]?.name ?? '')) ?? String(DEFAULT_ROM_MM))
+          : s.rom,
+    }));
+  };
+
+  const setupOpen = (ei: number, si: number) => openSetup[`${ei}:${si}`] === true;
 
   return (
     <div className="mt-2 space-y-3 border-t border-line/60 pt-3">
@@ -434,131 +503,310 @@ function SessionForm({
               {prescriptionText(d.target.notes, display)}
             </p>
           )}
-          <label className="mt-1.5 flex items-center gap-1.5 text-[0.65rem] text-ink-soft">
-            <input
-              type="checkbox"
-              checked={d.bands}
-              onChange={(e) => updateDraft(ei, { bands: e.target.checked })}
-            />
-            log with bands
-          </label>
-          {d.bands && (
-            <div className="mt-1.5 rounded-ui border border-line bg-card p-2">
-              {equipmentList.length === 0 && (
-                <p className="text-[0.65rem] text-ink-soft">
-                  no equipment yet — add bands in the equipment list below the charts
-                </p>
-              )}
-              {equipmentList
-                .filter((b) => b.kind === 'band' && b.bandSpec != null)
-                .map((b) => {
-                  const spec = b.bandSpec;
-                  if (spec == null) return null; // narrowed: the filter guarantees it
-                  const picked = d.stack.find((s) => s.equipmentId === b.id);
-                  return (
-                    <div key={b.id} className="flex items-center justify-between gap-2 py-0.5">
-                      <label className="flex items-center gap-1.5 text-xs">
-                        <input
-                          type="checkbox"
-                          checked={picked !== undefined}
-                          onChange={() => toggleBand(ei, b.id)}
-                        />
-                        <span>
-                          {b.label}{' '}
-                          <span className="text-[0.6rem] text-ink-soft">
-                            ({bandRange(spec, display)})
-                          </span>
-                        </span>
-                      </label>
-                      {picked !== undefined && (
-                        <label className="flex items-center gap-1 text-[0.65rem] text-ink-soft">
-                          <input
-                            type="checkbox"
-                            checked={picked.doubled}
-                            onChange={() => toggleDoubled(ei, b.id)}
-                          />
-                          doubled
-                        </label>
-                      )}
-                    </div>
-                  );
-                })}
-              <label className="mt-1 flex items-center gap-1.5 text-[0.65rem] text-ink-soft">
-                rom mm
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={5000}
-                  value={d.rom}
-                  onChange={(e) => updateDraft(ei, { rom: e.target.value })}
-                  className="w-20 rounded-ui border border-line bg-card px-2 py-1 text-right font-quant"
-                />
-              </label>
-              {d.stack.length > 0 && (parseNum(d.rom) ?? 0) <= 0 && (
-                <p className="mt-1 text-[0.6rem] text-rose">
-                  rom missing — volume needs the sweep range, nothing is guessed
-                </p>
-              )}
-            </div>
-          )}
           <div className="mt-2 space-y-1.5">
             {d.sets.map((s, si) => (
               // set rows are positional by design (Set 1…Set N, never
               // reordered) and their draft values mutate while typing — a
               // value-derived key would remount the focused input
-              // biome-ignore lint/suspicious/noArrayIndexKey: positional set-group rows never reorder; a value-derived key would remount the focused input mid-typing
-              <div key={`${d.name}:${si}`} className="flex items-center gap-2 text-xs">
-                <span className="w-9 shrink-0 text-ink-soft">set {si + 1}</span>
-                <label className="flex flex-1 items-center gap-1">
-                  <span className="text-[0.6rem] text-ink-soft">reps</span>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={500}
-                    value={s.reps}
-                    onChange={(e) => updateSet(ei, si, { reps: e.target.value })}
-                    className="w-full rounded-ui border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
-                  />
-                </label>
-                {/* Band rows don't take a free-weight load. */}
-                {!setUsesBands(d, s) ? (
+              <div
+                // biome-ignore lint/suspicious/noArrayIndexKey: positional set-group rows never reorder; a value-derived key would remount the focused input mid-typing
+                key={`${d.name}:${si}`}
+                className="rounded-ui border border-line/60 p-1.5 text-xs"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="w-9 shrink-0 text-ink-soft">set {si + 1}</span>
+                  <button
+                    type="button"
+                    aria-label={`set ${si + 1} setup`}
+                    aria-expanded={setupOpen(ei, si)}
+                    onClick={() =>
+                      setOpenSetup((prev) => ({
+                        ...prev,
+                        [`${ei}:${si}`]: !setupOpen(ei, si),
+                      }))
+                    }
+                    className="min-w-0 flex-1 truncate text-left text-[0.6rem] text-ink-soft"
+                  >
+                    {s.loadKind === 'bands' ? bandSetupSummary(s.stack, equipmentList) : 'weight'}
+                  </button>
                   <label className="flex flex-1 items-center gap-1">
-                    <span className="text-[0.6rem] text-ink-soft">
-                      {display === 'us' ? 'lb' : 'kg'}
+                    <span className="text-[0.6rem] text-ink-soft">reps</span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={500}
+                      value={s.reps}
+                      onChange={(e) => updateSet(ei, si, { reps: e.target.value })}
+                      className="w-full rounded-ui border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
+                    />
+                  </label>
+                  {s.loadKind === 'weight' ? (
+                    <label className="flex flex-1 items-center gap-1">
+                      <span className="text-[0.6rem] text-ink-soft">
+                        {display === 'us' ? 'lb' : 'kg'}
+                      </span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        max={display === 'us' ? kgToLb(600) : 600}
+                        step="any"
+                        value={setLoadValue(s, display)}
+                        onChange={(e) =>
+                          updateSet(ei, si, { loadEdit: { value: e.target.value, display } })
+                        }
+                        className="w-full rounded-ui border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
+                      />
+                    </label>
+                  ) : (
+                    <span className="flex flex-1 items-center gap-1 text-[0.6rem] text-ink-soft">
+                      {previewLabel(s, equipmentList)}
                     </span>
+                  )}
+                  <label className="flex w-16 shrink-0 items-center gap-1">
+                    <span className="text-[0.6rem] text-ink-soft">rir</span>
                     <input
                       type="number"
                       inputMode="decimal"
                       min={0}
-                      max={display === 'us' ? kgToLb(600) : 600}
+                      max={10}
                       step="any"
-                      value={setLoadValue(s, display)}
-                      onChange={(e) =>
-                        updateSet(ei, si, { loadEdit: { value: e.target.value, display } })
-                      }
+                      value={s.rir}
+                      onChange={(e) => updateSet(ei, si, { rir: e.target.value })}
                       className="w-full rounded-ui border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
                     />
                   </label>
-                ) : (
-                  <span className="flex flex-1 items-center gap-1 text-[0.6rem] text-ink-soft">
-                    {previewLabel(d, s, equipmentList)}
-                  </span>
+                  <label className="flex w-20 shrink-0 items-center gap-1">
+                    <span className="text-[0.6rem] text-ink-soft">rpe</span>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={1}
+                      max={10}
+                      step="any"
+                      value={s.rpe}
+                      onChange={(e) => updateSet(ei, si, { rpe: e.target.value })}
+                      className="w-full rounded-ui border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
+                    />
+                  </label>
+                </div>
+                {/* a saved row's own stored setup, rendered read-only */}
+                {s.actual?.equipment != null && (
+                  <p className="mt-0.5 pl-9 text-[0.55rem] text-ink-soft">
+                    saved setup: {bandSetupSummary(s.actual.equipment.stack, equipmentList)}
+                  </p>
                 )}
-                <label className="flex w-20 shrink-0 items-center gap-1">
-                  <span className="text-[0.6rem] text-ink-soft">rpe</span>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    min={1}
-                    max={10}
-                    step="any"
-                    value={s.rpe}
-                    onChange={(e) => updateSet(ei, si, { rpe: e.target.value })}
-                    className="w-full rounded-ui border border-line bg-card px-2 py-1 text-right font-quant focus:border-pulse focus:outline-none"
-                  />
-                </label>
+                {setupOpen(ei, si) && (
+                  <div className="mt-1.5 space-y-1.5 rounded-ui bg-card p-2">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[0.65rem] text-ink-soft">
+                      <label className="flex items-center gap-1">
+                        load
+                        <select
+                          aria-label={`set ${si + 1} load kind`}
+                          value={s.loadKind}
+                          onChange={(e) =>
+                            setLoadKind(ei, si, e.target.value as SetDraft['loadKind'])
+                          }
+                          className="rounded-ui border border-line bg-card px-1.5 py-0.5"
+                        >
+                          <option value="weight">weight</option>
+                          <option value="bands">bands</option>
+                        </select>
+                      </label>
+                      {si > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => copyPreviousSetup(ei, si)}
+                          className="rounded-ui border border-line px-2 py-0.5"
+                        >
+                          copy previous set&apos;s setup
+                        </button>
+                      )}
+                    </div>
+
+                    {s.loadKind === 'bands' && (
+                      <>
+                        {equipmentList.length === 0 && (
+                          <p className="text-[0.65rem] text-ink-soft">
+                            no equipment yet — add bands in the equipment list below the charts
+                          </p>
+                        )}
+                        <div className="space-y-1">
+                          {equipmentList
+                            .filter((band) => band.kind === 'band' && band.bandSpec != null)
+                            .map((band) => {
+                              const spec = band.bandSpec;
+                              if (spec == null) return null; // narrowed by the filter
+                              const picked = s.stack.find((item) => item.equipmentId === band.id);
+                              return (
+                                <div key={band.id} className="py-0.5">
+                                  <label className="flex items-center gap-1.5 text-xs">
+                                    <input
+                                      type="checkbox"
+                                      checked={picked !== undefined}
+                                      onChange={() => toggleBand(ei, si, band.id)}
+                                    />
+                                    <span>
+                                      {band.label}{' '}
+                                      <span className="text-[0.6rem] text-ink-soft">
+                                        ({bandRange(spec, display)})
+                                      </span>
+                                    </span>
+                                  </label>
+                                  {picked !== undefined && (
+                                    <div className="mt-1 flex flex-wrap items-center gap-1.5 pl-5 text-[0.65rem] text-ink-soft">
+                                      <label className="flex items-center gap-1">
+                                        <input
+                                          type="checkbox"
+                                          aria-label={`band ${band.label} doubled`}
+                                          checked={picked.doubled}
+                                          onChange={() =>
+                                            updateBand(ei, si, band.id, {
+                                              doubled: !picked.doubled,
+                                            })
+                                          }
+                                        />
+                                        doubled
+                                      </label>
+                                      <label className="flex items-center gap-1">
+                                        orientation
+                                        <select
+                                          aria-label={`band ${band.label} orientation`}
+                                          value={picked.orientation ?? ''}
+                                          onChange={(e) =>
+                                            updateBand(ei, si, band.id, {
+                                              orientation:
+                                                e.target.value === ''
+                                                  ? undefined
+                                                  : (e.target.value as BandOrientation),
+                                            })
+                                          }
+                                          className="rounded-ui border border-line bg-card px-1 py-0.5"
+                                        >
+                                          <option value="">not recorded</option>
+                                          {Object.entries(ORIENTATION_LABEL).map(
+                                            ([value, label]) => (
+                                              <option key={value} value={value}>
+                                                {label}
+                                              </option>
+                                            ),
+                                          )}
+                                        </select>
+                                      </label>
+                                      <label className="flex items-center gap-1">
+                                        attachment
+                                        <select
+                                          aria-label={`band ${band.label} attachment`}
+                                          value={picked.attachment ?? ''}
+                                          onChange={(e) =>
+                                            updateBand(ei, si, band.id, {
+                                              attachment:
+                                                e.target.value === ''
+                                                  ? undefined
+                                                  : (e.target.value as BandAttachment),
+                                            })
+                                          }
+                                          className="rounded-ui border border-line bg-card px-1 py-0.5"
+                                        >
+                                          <option value="">not recorded</option>
+                                          {Object.entries(ATTACHMENT_LABEL).map(
+                                            ([value, label]) => (
+                                              <option key={value} value={value}>
+                                                {label}
+                                              </option>
+                                            ),
+                                          )}
+                                        </select>
+                                      </label>
+                                      <label className="flex items-center gap-1">
+                                        spacers
+                                        <input
+                                          type="number"
+                                          inputMode="numeric"
+                                          min={0}
+                                          max={8}
+                                          aria-label={`band ${band.label} spacers`}
+                                          value={picked.spacers ?? ''}
+                                          onChange={(e) =>
+                                            updateBand(ei, si, band.id, {
+                                              spacers:
+                                                e.target.value === ''
+                                                  ? undefined
+                                                  : Number(e.target.value),
+                                            })
+                                          }
+                                          className="w-12 rounded-ui border border-line bg-card px-1 py-0.5 text-right font-quant"
+                                        />
+                                      </label>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                        </div>
+                        <label className="flex items-center gap-1.5 text-[0.65rem] text-ink-soft">
+                          rom mm
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={5000}
+                            aria-label={`set ${si + 1} rom mm`}
+                            value={s.rom}
+                            onChange={(e) => updateSet(ei, si, { rom: e.target.value })}
+                            className="w-20 rounded-ui border border-line bg-card px-2 py-1 text-right font-quant"
+                          />
+                        </label>
+                        {s.stack.length > 0 && (parseNum(s.rom) ?? 0) <= 0 && (
+                          <p className="text-[0.6rem] text-rose">
+                            rom missing — volume needs the sweep range, nothing is guessed
+                          </p>
+                        )}
+                      </>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-1.5 text-[0.65rem] text-ink-soft">
+                      cadence s
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        max={30}
+                        step="any"
+                        aria-label={`set ${si + 1} down s`}
+                        placeholder="down"
+                        value={s.cadenceDown}
+                        onChange={(e) => updateSet(ei, si, { cadenceDown: e.target.value })}
+                        className="w-14 rounded-ui border border-line bg-card px-1 py-0.5 text-right font-quant"
+                      />
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        max={30}
+                        step="any"
+                        aria-label={`set ${si + 1} pause s`}
+                        placeholder="pause"
+                        value={s.cadencePause}
+                        onChange={(e) => updateSet(ei, si, { cadencePause: e.target.value })}
+                        className="w-14 rounded-ui border border-line bg-card px-1 py-0.5 text-right font-quant"
+                      />
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        max={30}
+                        step="any"
+                        aria-label={`set ${si + 1} up s`}
+                        placeholder="up"
+                        value={s.cadenceUp}
+                        onChange={(e) => updateSet(ei, si, { cadenceUp: e.target.value })}
+                        className="w-14 rounded-ui border border-line bg-card px-1 py-0.5 text-right font-quant"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
           </div>
