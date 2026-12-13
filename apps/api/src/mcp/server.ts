@@ -20,9 +20,11 @@ import type {
 } from '@healthforge/shared/schemas';
 import {
   BRIDGE_TOOL_CONTRACTS,
+  CoachNoteSchema,
   CustomFoodInputSchema,
   DateKeySchema,
   FastProtocolSchema,
+  GetExerciseSchema,
   LocalIsoSchema,
   LogMealforgeRecipeSchema,
   MealTypeSchema,
@@ -30,18 +32,21 @@ import {
   MuscleTagSchema,
   PushNutritionPlanSchema,
   PushWorkoutPlanSchema,
+  SetIfThenPlanSchema,
   SetupSchema,
   TOOL_CONTRACTS,
   type ToolContractRow,
   UpdateCustomFoodSchema,
+  WeekdaySchema,
 } from '@healthforge/shared/schemas';
 import { addDays, dailyTargetsFor, planSessionDate, todayKey } from '@healthforge/shared/utils';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
 import type { Db } from '../db/client';
+import { appendCoachNote, setIfThenPlan } from '../features/coach/service';
 import { logFood as diaryLogFood, logQuickAdd } from '../features/diary/service';
-import { listExercises } from '../features/exercises/service';
+import { getExerciseDetail, listExercises } from '../features/exercises/service';
 import type { FoodApi } from '../features/foodapi/types';
 import type { BundledPacks } from '../features/foods/bundled-loader';
 import { BARCODE_RE } from '../features/foods/fts';
@@ -103,23 +108,23 @@ function contractInstructions(rows: readonly ToolContractRow[]): string {
   return [...groups].map(([guidance, tools]) => `${tools.join(', ')}: ${guidance}.`).join(' ');
 }
 
-const COACH_INSTRUCTIONS_BASE = `HealthForge coach loop — you decide.
+const COACH_INSTRUCTIONS_BASE = `HealthForge coach loop.
 
 DATES: local YYYY-MM-DD; trust server today/nowLocal, not your clock. Never log an unmentioned date.
 
 ${contractInstructions(TOOL_CONTRACTS)}
 
-REFUSALS: never invent kcal or macros; search first, ask if missing. Never edit history without explicit confirmation. No medical advice; refer to a professional. Photos are unreachable over MCP.
+REFUSALS: never invent kcal or macros; search first, ask if missing. Never edit history without explicit confirmation. No medical advice; refer out. Photos are unreachable over MCP.
 
-FOODS: food library writes are per-100g; label needs sourceUrl.
+FOODS: library writes are per-100g; a label needs sourceUrl.
 
-BARCODES: cache→pack→FatSecret→OFF. Pack hit: kcal-only quick entry or skipPack. Miss: offer a custom food or quick entry; never guess.
+BARCODES: cache→pack→FatSecret→OFF. Pack hit is kcal-only: quick entry or skipPack. Miss: custom food or quick entry, never a guess.
 
-REVIEW: get_weekly_summary returns adherence, weight trend/rate, expenditure, targets, workout completion, water + fasting roll-ups. Insufficient data: ask, don't push a number.`;
+REVIEW: get_weekly_summary returns adherence, weight trend/rate, expenditure, targets, workout completion, water + fasting roll-ups. Insufficient data: ask, don't push.`;
 
 const COACH_INSTRUCTIONS_BRIDGE = `${COACH_INSTRUCTIONS_BASE}
 
-RECIPES: map ingredients in web Recipes; never guess a mapping. ${contractInstructions(BRIDGE_TOOL_CONTRACTS)}`;
+RECIPES: map ingredients in web Recipes; never guess. ${contractInstructions(BRIDGE_TOOL_CONTRACTS)}`;
 
 export function coachInstructions(opts: { mealforge: boolean }): string {
   return opts.mealforge ? COACH_INSTRUCTIONS_BRIDGE : COACH_INSTRUCTIONS_BASE;
@@ -169,6 +174,22 @@ const CompletePlanShape = {
     .optional()
     .describe('Must be true: completing archives the selected active plan and preserves history.'),
 };
+
+// The coach's two guarded writes share one fence: omission or false is an
+// effect-specific error naming what the write would do, and nothing is written.
+const ConfirmShape = {
+  confirm: z.boolean().optional().describe('Must be true: the owner agreed to this write in chat.'),
+};
+
+function requireWriteConfirmation(
+  confirm: boolean | undefined,
+  tool: string,
+  effect: string,
+): void {
+  if (confirm !== true) {
+    throw new Error(`${tool} requires confirm: true — ${effect}`);
+  }
+}
 
 function requireCompletionConfirmation(confirm: boolean | undefined, tool: string): void {
   if (confirm !== true) {
@@ -508,6 +529,84 @@ export function createMcpServer(
           })),
         };
       }),
+  );
+
+  // ---- the coach's guide read and its two guarded writes (card t_9692af91) ----
+  server.registerTool(
+    'get_exercise',
+    {
+      title: 'Get one exercise with its how-to and last performance',
+      description:
+        "One library row, in full: the movement's per-movement setup authority (singled, doubled, or null), its fine muscle tags with their families and its equipment tokens, the authored how-to (numbered steps in our own words, then 2–4 short cues), the demo link (demoUrl plus demoSource, and demoMedia telling you whether the owner's media pack holds the clip), and the last logged performance with its sets verbatim. Pass exactly one of exerciseId or name (the name is matched case-insensitively). A field the row does not carry comes back null and is named in guide.gaps — say what is missing rather than inventing instructions, a demo link or a set. lastPerformance null means the movement has never been logged.",
+      inputSchema: {
+        exerciseId: z.number().int().positive().optional(),
+        name: z.string().trim().min(1).max(120).optional(),
+      },
+    },
+    (args) => toolCall(() => getExerciseDetail(db, GetExerciseSchema.parse(args))),
+  );
+
+  server.registerTool(
+    'set_if_then_plan',
+    {
+      title: 'Set the weekly if-then plan',
+      description:
+        'The adherence ritual: one row per training day — "if Tuesday after work → Push session". `days` writes or replaces those days (a re-set replaces the day; it never stacks a second intention on it) and `clear` removes them, in one call. Pass at least one of them. Requires confirm: true after the owner agrees. Returns the whole week Monday-first plus the rows this call replaced and cleared, which is exactly what to write back to undo it. It never touches a logged session, its sets, or the workout plan.',
+      inputSchema: {
+        days: z
+          .array(
+            z.object({
+              day: WeekdaySchema,
+              cue: z.string().trim().min(1).max(200),
+              action: z.string().trim().min(1).max(200),
+            }),
+          )
+          .min(1)
+          .max(7)
+          .optional(),
+        clear: z.array(WeekdaySchema).min(1).max(7).optional(),
+        confirm: ConfirmShape.confirm,
+      },
+    },
+    (args) => {
+      requireWriteConfirmation(
+        args.confirm,
+        'set_if_then_plan',
+        'setting the weekly if-then plan replaces the named training days',
+      );
+      const input = SetIfThenPlanSchema.parse({ days: args.days, clear: args.clear });
+      return toolCall(() => setIfThenPlan(db, input));
+    },
+  );
+
+  server.registerTool(
+    'coach_note',
+    {
+      title: 'Leave a note on a session',
+      description:
+        "Append a note about a logged session, one movement inside it, or a day with no session. name the session with workoutLogId — the note then borrows that log's date and title — or pass a date for a free-standing note (omit both and it lands on the server's today). Notes are append-only: this never edits a logged set, and a repeated call adds a second note rather than changing the first. Requires confirm: true after the owner agrees. It returns the stored note.",
+      inputSchema: {
+        date: DateKeySchema.optional(),
+        workoutLogId: z.number().int().positive().optional(),
+        exerciseName: z.string().trim().min(1).max(120).optional(),
+        note: z.string().trim().min(1).max(2_000),
+        confirm: ConfirmShape.confirm,
+      },
+    },
+    (args) => {
+      requireWriteConfirmation(
+        args.confirm,
+        'coach_note',
+        'a note is appended beside the logged set',
+      );
+      const input = CoachNoteSchema.parse({
+        date: args.date,
+        workoutLogId: args.workoutLogId,
+        exerciseName: args.exerciseName,
+        note: args.note,
+      });
+      return toolCall(() => appendCoachNote(db, input));
+    },
   );
 
   // ---- the review surface (FR-9) ----
