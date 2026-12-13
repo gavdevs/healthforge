@@ -50,6 +50,7 @@ internal class WorkoutScreen(
     initialDisplay: UnitsDisplay?,
 ) : NativeScreen<Unit>(activity) {
     private val drafts = WorkoutDrafts(lightContext.dataStore, origin, key)
+    private val engagement = EngagementTracker(client)
     private var session by mutableStateOf(initial)
     private var saved by mutableStateOf(initial.savedReps())
     private var draft by mutableStateOf<WorkoutDraft?>(null)
@@ -61,6 +62,7 @@ internal class WorkoutScreen(
     private var confirmed by mutableStateOf(false)
 
     override fun willShow() {
+        scope.launch { engagement.appOpen() }
         if (draft == null && !busy) runOperation("Could not read workout draft") {
             loadDraft()
             if (display == null) refreshUnits()
@@ -131,6 +133,10 @@ internal class WorkoutScreen(
             val log = client.saveWorkoutReps(key, pending)
             show(session.copy(done = true, log = log))
             persist(WorkoutDraft(log.date))
+            engagement.setLogged(
+                setsPlanned = session.exercises.sumOf { it.sets },
+                setsCompleted = log.exercises.sumOf { it.sets.size },
+            )
             confirmed = true
         }
     }

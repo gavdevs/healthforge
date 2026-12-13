@@ -193,6 +193,38 @@ class HealthForgeClient(baseUrl: String) : AutoCloseable {
             put("repsEdits", json.encodeToJsonElement(ListSerializer(RepsEdit.serializer()), draft.edits))
         }))
 
+    /**
+     * Local engagement instrumentation (engagement delta). One POST, never
+     * retried; failures are swallowed because an instrumentation failure must
+     * never break the logging it observes. `door` is only ever sent with
+     * `door_chosen`; absent seconds stays absent rather than becoming 0.
+     */
+    suspend fun recordEngagement(
+        device: String = "lp3",
+        kind: String,
+        at: Long,
+        door: String? = null,
+        secondsToFirstSet: Long? = null,
+        setsPlanned: Int? = null,
+        setsCompleted: Int? = null,
+    ): Boolean = runCatching {
+        mutate("engagement.record", buildJsonObject {
+            put("device", device)
+            put("at", at)
+            put("kind", kind)
+            if (door != null) put("door", door)
+            when {
+                secondsToFirstSet != null -> put("secondsToFirstSet", secondsToFirstSet)
+                // an unmeasured set posts null explicitly (never 0); other
+                // kinds simply do not carry the field
+                kind == "set_logged" -> put("secondsToFirstSet", JsonNull)
+            }
+            if (setsPlanned != null) put("setsPlanned", setsPlanned)
+            if (setsCompleted != null) put("setsCompleted", setsCompleted)
+        })
+        true
+    }.getOrDefault(false)
+
     // ---- transport ----
 
     private suspend fun query(procedure: String, input: JsonObject? = null): JsonElement {

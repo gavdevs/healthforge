@@ -95,6 +95,21 @@ export function buildApp(db: Db, opts: BuildAppOptions = {}): Hono {
     });
   }
 
+  // `GET /trpc/engagement.rollup?weeks=8` — a chat agent's curl export reads
+  // the same procedure the dashboard does. tRPC's GET convention parks the
+  // input in `?input=`, so when a bare `weeks` arrives without it, rewrite the
+  // request (never the response) to the encoded form. `?input=` and a bare
+  // path are left untouched; the latter still defaults to 8 weeks.
+  app.use('/trpc/*', async (c, next) => {
+    const weeks = c.req.query('weeks');
+    if (c.req.method === 'GET' && c.req.query('input') === undefined && weeks !== undefined) {
+      const url = new URL(c.req.url);
+      url.searchParams.set('input', JSON.stringify({ weeks: Number(weeks) }));
+      c.req.raw = new Request(url, c.req.raw);
+    }
+    await next();
+  });
+
   // Mount tRPC
   app.use(
     '/trpc/*',

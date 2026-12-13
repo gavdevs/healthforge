@@ -329,7 +329,7 @@ internal class Workspace(
     val url: String,
     internal val client: HealthForgeClient,
     cache: ReadCache,
-    scope: kotlinx.coroutines.CoroutineScope,
+    private val scope: kotlinx.coroutines.CoroutineScope,
     val editText: EditNativeText,
     val editWeight: (WeightDraft, (Double) -> Unit) -> Unit,
     private val openFoodAction: (FoodHit) -> Unit,
@@ -341,10 +341,12 @@ internal class Workspace(
     val search = FoodSearchStore(client, scope, cache)
     val section = MutableStateFlow(MainSection.Today)
     val query = MutableStateFlow("")
+    private val engagement = EngagementTracker(client)
 
     fun show() {
         store.resume()
         refresh()
+        scope.launch { engagement.appOpen() }
     }
     fun hide() = store.stop()
     fun refresh(clearNotice: Boolean = false) = store.refresh(clearNotice)

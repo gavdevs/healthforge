@@ -124,10 +124,10 @@ describe('domain migrations', () => {
     const applied = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
       c: number;
     };
-    expect(applied.c).toBe(15);
+    expect(applied.c).toBe(16);
 
     // the backfill generation marker (0010)
-    expect(db.$client.pragma('user_version', { simple: true })).toBe(12);
+    expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
 
     // every column the ordered push relies on, on the three tables it writes
     const columns = (table: string): string[] =>
@@ -427,9 +427,9 @@ describe('domain migrations', () => {
 
       // the boot path of a real upgrade: same DB, the shipped folder
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(15);
+      expect(appliedCount(db)).toBe(16);
       expect(tableNames(db)).toContain('equipment');
-      expect(db.$client.pragma('user_version', { simple: true })).toBe(12);
+      expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
@@ -554,8 +554,8 @@ describe('domain migrations', () => {
       // 0010 then makes that history addressable: the three rows that had no
       // ref gain one, and the hand-set ref above is left exactly as it was
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(15);
-      expect(db.$client.pragma('user_version', { simple: true })).toBe(12);
+      expect(appliedCount(db)).toBe(16);
+      expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
       const after = db.$client
         .prepare('SELECT id, client_ref FROM diary_entries ORDER BY id')
         .all() as Array<{ id: number; client_ref: string | null }>;
@@ -612,8 +612,8 @@ describe('domain migrations', () => {
 
       // the boot path: same database, the shipped folder
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(15);
-      expect(db.$client.pragma('user_version', { simple: true })).toBe(12);
+      expect(appliedCount(db)).toBe(16);
+      expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
 
       const rowsAfter = db.$client
         .prepare('SELECT id, created_at, client_ref FROM diary_entries ORDER BY id')
@@ -705,7 +705,8 @@ describe('domain migrations', () => {
     // the second run writes nothing at all
     applySqlFile(db, '0010_backfill_client_refs.sql');
     expect(refs()).toEqual(once);
-    // …and the statement never moved the generation marker backwards
+    // …and replaying this old statement alone re-applies its own marker (10);
+    // the migrator, not this hand-run backfill, owns the current version (14)
     expect(db.$client.pragma('user_version', { simple: true })).toBe(10);
   });
 
@@ -833,8 +834,8 @@ describe('domain migrations', () => {
 
       // the boot path: same database, the shipped folder
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(15);
-      expect(db.$client.pragma('user_version', { simple: true })).toBe(12);
+      expect(appliedCount(db)).toBe(16);
+      expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
 
       const collapsed = db.$client
         .prepare(
@@ -969,8 +970,8 @@ describe('domain migrations', () => {
 
       // the boot path: same database, the shipped folder
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(15); // 0000–0013 + 0015
-      expect(db.$client.pragma('user_version', { simple: true })).toBe(12);
+      expect(appliedCount(db)).toBe(16); // 0000–0013 + 0014 + 0015
+      expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
       expect(tableNames(db)).toContain('health_sessions');
 
       const columns = (table: string): string[] =>
@@ -1038,9 +1039,9 @@ describe('domain migrations', () => {
       expect(before).toHaveLength(65);
 
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(15);
-      // 0015 adds no generation marker of its own
-      expect(db.$client.pragma('user_version', { simple: true })).toBe(12);
+      expect(appliedCount(db)).toBe(16);
+      // 0015 adds no generation marker of its own — 0014 is the latest mover
+      expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
       expect(tableNames(db)).toContain('if_then_plans');
       expect(tableNames(db)).toContain('coach_notes');
 
@@ -1097,14 +1098,14 @@ describe('domain migrations', () => {
   it('a second migrateDb applies nothing new once the shipped folder is recorded', () => {
     const db = createDb(':memory:');
     migrateDb(db, MIGRATIONS);
-    expect(appliedCount(db)).toBe(15);
+    expect(appliedCount(db)).toBe(16);
     const countSessions = () =>
       (db.$client.prepare('SELECT COUNT(*) AS c FROM health_sessions').get() as { c: number }).c;
     expect(countSessions()).toBe(0);
 
     migrateDb(db, MIGRATIONS);
-    expect(appliedCount(db)).toBe(15);
+    expect(appliedCount(db)).toBe(16);
     expect(countSessions()).toBe(0);
-    expect(db.$client.pragma('user_version', { simple: true })).toBe(12);
+    expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
   });
 });

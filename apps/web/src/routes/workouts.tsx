@@ -22,7 +22,7 @@ import {
   NEWTONS_PER_KG,
 } from '@healthforge/shared/utils';
 import { createFileRoute } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -373,20 +373,30 @@ function SessionForm({
   planId,
   display,
   onSaved,
+  onLogged,
 }: {
   session: WorkoutSessionView;
   planId: number;
   display: UnitsDisplay;
   onSaved: () => void;
+  onLogged: (date: string, completedSets: number, wasLogged: boolean, wasDone: boolean) => void;
 }): React.ReactElement {
   const utils = trpc.useUtils();
   const log = trpc.workouts.log.useMutation({
-    onSuccess: () => {
+    onSuccess: (savedLog) => {
       void utils.workouts.active.invalidate();
       void utils.workouts.stats.invalidate();
       void utils.workouts.logs.invalidate();
       void utils.weekly.summary.invalidate();
       onSaved();
+      // the day's own record: what the server stored after this save, and
+      // whether the day was already logged/finished before it
+      onLogged(
+        savedLog.date,
+        savedLog.exercises.reduce((total, exercise) => total + exercise.sets.length, 0),
+        session.log !== null,
+        session.done,
+      );
     },
   });
   const [drafts, setDrafts] = useState<ExerciseDraft[]>(() => draftsFor(session));
@@ -928,12 +938,14 @@ function SessionCard({
   planId,
   open,
   onToggle,
+  onLogged,
   display,
 }: {
   session: WorkoutSessionView;
   planId: number;
   open: boolean;
   onToggle: () => void;
+  onLogged: (date: string, completedSets: number, wasLogged: boolean, wasDone: boolean) => void;
   display: UnitsDisplay;
 }): React.ReactElement {
   return (
@@ -977,7 +989,13 @@ function SessionCard({
       )}
 
       {open && (
-        <SessionForm session={session} planId={planId} display={display} onSaved={onToggle} />
+        <SessionForm
+          session={session}
+          planId={planId}
+          display={display}
+          onSaved={onToggle}
+          onLogged={onLogged}
+        />
       )}
     </div>
   );
@@ -995,11 +1013,75 @@ function WorkoutsPage(): React.ReactElement {
   const logs = trpc.workouts.logs.useQuery({ limit: 20 });
   const compare = trpc.hc.compare.useQuery({ days: 28 });
 
+  // Local engagement instrumentation: an app open once per mount, and the
+  // set/finish events derived from what the logger already saved. No external
+  // call is made; the mutation writes the household's own SQLite file. Every
+  // recorded event refreshes the debug panel, so it shows what the page just
+  // wrote instead of waiting for a reload.
+  const utils = trpc.useUtils();
+  const engagement = trpc.engagement.record.useMutation({
+    onSuccess: () => {
+      void utils.engagement.rollup.invalidate();
+      void utils.engagement.recent.invalidate();
+    },
+  });
+  const openedAt = useRef(Date.now());
+  const appOpenSent = useRef(false);
+  const firstSetDays = useRef(new Set<string>());
+  const finishedDays = useRef(new Set<string>());
+
+  useEffect(() => {
+    if (appOpenSent.current) return;
+    appOpenSent.current = true;
+    engagement.mutate({ device: 'web', at: Date.now(), kind: 'app_open' });
+  }, [engagement]);
+
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
 
   const view = active.data;
   const sessions = view?.sessions ?? [];
+  const handleLogged = (
+    date: string,
+    completedSets: number,
+    wasLogged: boolean,
+    wasDone: boolean,
+  ): void => {
+    // the day's planned sets come from the active view, never inferred from
+    // another day or device
+    const planned = sessions
+      .filter((session) => (session.log?.date ?? session.date) === date)
+      .reduce(
+        (total, session) =>
+          total + session.exercises.reduce((sets, exercise) => sets + exercise.sets, 0),
+        0,
+      );
+    const now = Date.now();
+    const firstSet = !wasLogged && !firstSetDays.current.has(date);
+    if (!firstSetDays.current.has(date)) firstSetDays.current.add(date);
+    const seconds = firstSet ? Math.round((now - openedAt.current) / 1000) : null;
+    engagement.mutate({
+      device: 'web',
+      at: now,
+      kind: 'set_logged',
+      ...(seconds !== null ? { secondsToFirstSet: Math.min(86_400, Math.max(0, seconds)) } : {}),
+      ...(planned > 0 ? { setsPlanned: planned } : {}),
+      setsCompleted: completedSets,
+      variantSuggested: false,
+    });
+    if (planned > 0 && completedSets >= planned && !wasDone && !finishedDays.current.has(date)) {
+      finishedDays.current.add(date);
+      engagement.mutate({
+        device: 'web',
+        at: now,
+        kind: 'session_finished',
+        setsPlanned: planned,
+        setsCompleted: completedSets,
+        variantSuggested: false,
+      });
+    }
+  };
+
   const volume = stats.data?.volumeByFamily ?? [];
   const repMaxes = stats.data?.repMaxes ?? [];
   const bandVolume = stats.data?.bandVolume ?? [];
@@ -1067,6 +1149,7 @@ function WorkoutsPage(): React.ReactElement {
                 planId={view.plan?.id ?? 0}
                 open={openKey === key}
                 onToggle={() => setOpenKey(openKey === key ? null : key)}
+                onLogged={handleLogged}
                 display={display}
               />
             );
@@ -1308,7 +1391,113 @@ function WorkoutsPage(): React.ReactElement {
 
       <EquipmentSection display={display} />
       <ExerciseLibrarySection />
+      <EngagementDebugPanel />
     </div>
+  );
+}
+
+/**
+ * Local engagement debug panel (instrumentation only, no redesign): the
+ * 8-week rollup, the newest events and three manual door buttons. It is the
+ * only surface that emits door_chosen until the doors UI lands.
+ */
+function EngagementDebugPanel(): React.ReactElement {
+  const utils = trpc.useUtils();
+  const record = trpc.engagement.record.useMutation({
+    onSuccess: () => {
+      void utils.engagement.rollup.invalidate();
+      void utils.engagement.recent.invalidate();
+    },
+  });
+  const rollup = trpc.engagement.rollup.useQuery({ weeks: 8 });
+  const recent = trpc.engagement.recent.useQuery({ limit: 20 });
+  const doors = [
+    ['one set', 'one_set'],
+    ['planned', 'planned'],
+    ['plan + finisher', 'plan_plus_finisher'],
+  ] as const;
+  const weeks = rollup.data?.weeks ?? [];
+
+  return (
+    <details className="mt-6 rounded-ui border border-line bg-card p-3 text-xs">
+      <summary className="cursor-pointer font-medium text-ink-soft">
+        engagement (local debug) — instrumentation only, nothing leaves this machine
+      </summary>
+
+      <p className="mt-2 text-[0.65rem] text-ink-soft">
+        weeks start Monday · starts count days with a logged set · ratio is the day&apos;s recorded
+        sets completed over planned · abandonment is one set with no finish that day
+      </p>
+
+      <table className="mt-2 w-full text-right tabular-nums">
+        <thead className="text-[0.6rem] text-ink-soft">
+          <tr>
+            <th className="text-left font-normal">week</th>
+            <th className="font-normal">opens</th>
+            <th className="font-normal">doors</th>
+            <th className="font-normal">starts</th>
+            <th className="font-normal">median s</th>
+            <th className="font-normal">ratio</th>
+            <th className="font-normal">abandoned</th>
+            <th className="font-normal">events</th>
+          </tr>
+        </thead>
+        <tbody>
+          {weeks.map((week) => (
+            <tr key={week.weekStart}>
+              <td className="text-left">{week.weekStart}</td>
+              <td>{week.appOpens}</td>
+              <td>
+                {week.doorCounts.one_set}/{week.doorCounts.planned}/
+                {week.doorCounts.plan_plus_finisher}
+              </td>
+              <td>{week.sessionStarts}</td>
+              <td>{week.medianSecondsToFirstSet ?? '—'}</td>
+              <td>{week.completionRatio === null ? '—' : week.completionRatio.toFixed(4)}</td>
+              <td>{week.abandonedAfterSetOne}</td>
+              <td>{week.events}</td>
+            </tr>
+          ))}
+          {weeks.length === 0 && (
+            <tr>
+              <td colSpan={8} className="py-2 text-center text-ink-soft">
+                no events yet
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {doors.map(([label, door]) => (
+          <button
+            key={door}
+            type="button"
+            onClick={() =>
+              record.mutate({ device: 'web', at: Date.now(), kind: 'door_chosen', door })
+            }
+            className="rounded-ui border border-line px-2 py-1 text-[0.65rem] text-ink-soft"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <ul className="mt-2 space-y-1">
+        {(recent.data ?? []).map((event) => (
+          <li key={event.id} className="text-[0.65rem] text-ink-soft">
+            {event.kind}
+            {event.door != null ? ` · ${event.door}` : ''}
+            {event.secondsToFirstSet != null ? ` · ${event.secondsToFirstSet} s to first set` : ''}
+            {event.setsPlanned != null ? ` · ${event.setsCompleted ?? 0}/${event.setsPlanned}` : ''}
+            {` · ${event.device} · ${new Date(event.at).toLocaleString()}`}
+          </li>
+        ))}
+        {(recent.data ?? []).length === 0 && (
+          <li className="text-[0.65rem] text-ink-soft">no events recorded</li>
+        )}
+      </ul>
+    </details>
   );
 }
 

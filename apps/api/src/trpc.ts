@@ -7,6 +7,7 @@ import { coverageRouter } from './features/coverage/router';
 import { dataRouter } from './features/data/router';
 import { deviceRouter } from './features/device/router';
 import { diaryRouter } from './features/diary/router';
+import { engagementRouter } from './features/engagement/router';
 import { equipmentRouter } from './features/equipment/router';
 import { exercisesRouter } from './features/exercises/router';
 import { foodsRouter } from './features/foods/router';
@@ -50,6 +51,8 @@ export const appRouter = router({
   data: dataRouter,
   trackers: trackersRouter,
   weekly: weeklyRouter,
+  // local engagement instrumentation — the four doors and their weekly rollup
+  engagement: engagementRouter,
   // Lightfare device sync — the only additive HTTP surface (contract v1)
   device: deviceRouter,
   // forge:feature-routers — the feature generator registers feature routers above this line

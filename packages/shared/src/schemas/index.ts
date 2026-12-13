@@ -4,6 +4,7 @@ export * from './coach';
 export * from './data';
 export * from './device';
 export * from './diary';
+export * from './engagement';
 export * from './engine';
 export * from './foods';
 export * from './health';

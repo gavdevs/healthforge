@@ -1138,7 +1138,7 @@ describe('backfilled history: a user_version 9 database, upgraded and pulled', (
 
     // the boot path of a real install: same database, the shipped folder
     migrateDb(db, MIGRATIONS);
-    expect(db.$client.pragma('user_version', { simple: true })).toBe(12);
+    expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
     app = buildApp(db, { foodApi: offlineFoodApi(), syncToken: null, profile: '' });
   });
 
