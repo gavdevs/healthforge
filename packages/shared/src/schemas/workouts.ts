@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import type { FineMuscleTag, MuscleFamily } from '../utils/muscleTaxonomy';
+import { FINE_MUSCLE_TAGS, MUSCLE_FAMILIES } from '../utils/muscleTaxonomy';
 import { DateKeySchema } from './foods';
 
 // Workout plan lifecycle (FR-10, spec §2.7/§5/§6): Coach pushes a structured
@@ -73,10 +75,26 @@ export interface WorkoutPlanView {
   completedAt: number | null;
 }
 
+// ---- the muscle vocabulary (fine tags, families, per-movement setup) ----
+
+/** A canonical fine muscle tag, mirroring the shared taxonomy. */
+export const MuscleTagSchema = z.enum(FINE_MUSCLE_TAGS);
+/** A roll-up family, mirroring the shared taxonomy. */
+export const MuscleFamilySchema = z.enum(MUSCLE_FAMILIES);
+/** The card's per-movement band setup — authority, never derived. */
+export const SetupSchema = z.enum(['singled', 'doubled']);
+export type Setup = z.infer<typeof SetupSchema>;
+
 // ---- equipment (P18): bands are data, modelled with an honest estimate ----
 
 /** Equipment kinds; `band` is the only one that carries a force spec. */
-export const EquipmentKindSchema = z.enum(['band', 'free_weight', 'machine', 'bodyweight']);
+export const EquipmentKindSchema = z.enum([
+  'band',
+  'free_weight',
+  'machine',
+  'bodyweight',
+  'platform',
+]);
 export type EquipmentKind = z.infer<typeof EquipmentKindSchema>;
 
 /**
@@ -117,12 +135,46 @@ export const EquipmentSchema = z.object({
   kind: EquipmentKindSchema,
   /** present only for bands — the force spec is the estimate basis */
   bandSpec: BandSpecSchema.nullish(),
+  /** published dimensions, inches — bands only; the plates publish none */
+  lengthIn: z.number().finite().positive().nullable(),
+  widthIn: z.number().finite().positive().nullable(),
+  thicknessIn: z.number().finite().positive().nullable(),
+  /** the published singled rating, lbf — a rating, never a curve point */
+  ratedLbfMin: z.number().finite().positive().nullable(),
+  ratedLbfMax: z.number().finite().positive().nullable(),
+  /** platforms: the published working load, lb */
+  workingLoadLbf: z.number().finite().positive().nullable(),
+  /** platforms: how the band routes through the hardware */
+  routing: z.string().nullable(),
+  /** platforms: the handling and safety notes */
+  handling: z.string().nullable(),
+  /** free-text notes carried by a seeded row (band layer/rating/ceiling) */
+  notes: z.string().nullable(),
   /** epoch ms */
   createdAt: z.number(),
   /** epoch ms */
   updatedAt: z.number(),
 });
 export type EquipmentView = z.infer<typeof EquipmentSchema>;
+
+// ---- the seeded exercise library (fine tags carry their families) ----
+
+/** A library row as the web and MCP surfaces consume it. */
+export interface ExerciseView {
+  id: number;
+  name: string;
+  setup: Setup | null;
+  muscleGroups: FineMuscleTag[];
+  families: MuscleFamily[];
+  equipment: string[];
+}
+
+export const ListExercisesInputSchema = z.object({
+  /** a fine tag (exact) or a family (membership) */
+  muscleGroup: z.union([MuscleTagSchema, MuscleFamilySchema]).optional(),
+  setup: SetupSchema.optional(),
+});
+export type ListExercisesInput = z.infer<typeof ListExercisesInputSchema>;
 
 export const CreateEquipmentSchema = z
   .object({
@@ -344,7 +396,20 @@ export interface WorkoutsSummaryBlock {
 
 export interface VolumeByMuscleGroup {
   group: string;
-  /** Σ (reps × kg) over the window — counts for every listed muscle group */
+  /**
+   * The tag's family. `'other'` marks a logged exercise that did not resolve
+   * to a library row — kept visible rather than silently dropped, and outside
+   * the six-family roll-up.
+   */
+  family: MuscleFamily | 'other';
+  /** Σ (reps × kg × weight) over the window — counts for every listed tag */
+  volumeKg: number;
+  setCount: number;
+}
+
+export interface VolumeByFamily {
+  family: MuscleFamily;
+  /** the sum of the family's fine buckets, by construction */
   volumeKg: number;
   setCount: number;
 }
@@ -388,8 +453,10 @@ export interface BandVolumeSeries {
 export interface WorkoutStatsView {
   window: { start: string; end: string; days: number };
   logCount: number;
-  /** descending by volume — the biggest movers first */
+  /** descending by volume — the biggest fine tags first */
   volumeByMuscleGroup: VolumeByMuscleGroup[];
+  /** the six-family roll-up of the fine table, descending by volume */
+  volumeByFamily: VolumeByFamily[];
   /** descending by total tonnage — the select defaults to the first */
   repMaxes: RepMaxSeries[];
   /** band sets' own volume series per exercise — never in the weight math */
