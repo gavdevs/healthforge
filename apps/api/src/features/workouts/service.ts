@@ -32,6 +32,7 @@ import {
 } from '@healthforge/shared/schemas';
 import {
   addDays,
+  bandIdForLabel,
   bandMeanForce,
   bandSetVolume,
   bestSetByEpley,
@@ -39,7 +40,11 @@ import {
   epley1RM,
   familyOfTag,
   flattenWeek,
+  LADDER_BANDS,
+  LADDER_RUNGS,
+  type LadderBandId,
   type MuscleFamily,
+  ownerLadder,
   planWeekIndex,
   rollUpFamilies,
   sameExerciseIdentity,
@@ -55,7 +60,7 @@ import { and, eq } from 'drizzle-orm';
 
 import type { Db } from '../../db/client';
 import { workoutLogs, workoutPlans } from '../../db/schema';
-import { resolveStack } from '../equipment/service';
+import { resolveStack, listEquipment } from '../equipment/service';
 
 interface PlanRow {
   id: number;
@@ -200,6 +205,58 @@ export function assertExerciseIds(db: Db, input: PushWorkoutPlanInput): void {
 }
 
 /**
+ * A plan's rung ids must be steps of the owner's ladder — the "Black and
+ * Blue Kong are never offered" fence enforced on the write path, not only in
+ * a picker. A plan with no ladderStepId skips this entirely, so free-text
+ * plans take the existing path unchanged.
+ */
+function assertLadderStepIds(db: Db, input: PushWorkoutPlanInput): void {
+  const requested = new Set<number>();
+  for (const week of input.weeks) {
+    for (const session of week.sessions) {
+      for (const exercise of session.exercises) {
+        if (exercise.ladderStepId !== null && exercise.ladderStepId !== undefined) {
+          requested.add(exercise.ladderStepId);
+        }
+      }
+    }
+  }
+  if (requested.size === 0) return;
+
+  const owned = new Set<LadderBandId>();
+  for (const item of listEquipment(db)) {
+    if (item.kind !== 'band') continue;
+    const id = bandIdForLabel(item.label);
+    if (id !== null) owned.add(id);
+  }
+  const steps = ownerLadder(owned);
+  const onLadder = new Set(steps.map((step) => step.rung.id));
+  const refused = [...requested].filter((id) => !onLadder.has(id));
+  if (refused.length === 0) return;
+
+  const detail = refused.map((id) => {
+    const rung = LADDER_RUNGS.find((candidate) => candidate.id === id);
+    if (rung === undefined) return `step ${id} does not exist`;
+    const unowned = rung.bands
+      .filter((band) => !owned.has(band))
+      .map((band) => LADDER_BANDS.find((candidate) => candidate.id === band)?.label ?? band);
+    return unowned.length > 0
+      ? `step ${id} (${rung.label}) needs ${unowned.join(', ')}`
+      : `step ${id} (${rung.label}) is not on the owner ladder`;
+  });
+  throw new TRPCError({
+    code: 'BAD_REQUEST',
+    message: `ladderStepId not on the owner ladder: ${detail.join('; ')} — that rung needs bands the owner does not own`,
+  });
+}
+
+/** Every plan reference the write path can resolve: exercises and ladder rungs. */
+export function assertPlanReferences(db: Db, input: PushWorkoutPlanInput): void {
+  assertExerciseIds(db, input);
+  assertLadderStepIds(db, input);
+}
+
+/**
  * Push a workout block (FR-10). Archives the currently-active plan (preserved
  * in history) and inserts the new one, in one better-sqlite3 transaction —
  * the partial unique index is the hard one-active guarantee.
@@ -209,7 +266,7 @@ export function pushWorkoutPlan(
   input: PushWorkoutPlanInput,
   pushedBy: WorkoutPushSource,
 ): { plan: WorkoutPlanView; archived: WorkoutPlanView | null } {
-  assertExerciseIds(db, input);
+  assertPlanReferences(db, input);
   const prior = getActiveWorkoutPlan(db);
 
   const now = new Date();

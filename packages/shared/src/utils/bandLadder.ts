@@ -34,13 +34,18 @@ export interface LadderStackBand {
 }
 
 /**
- * Recognise a band's published colour from its equipment label: lowercase,
- * non-letters stripped, a trailing "band"/"bands" dropped, the published
- * aliases applied. Returns null for anything else — an unrecognised label is
- * reported, never guessed at.
+ * Recognise a band's published colour from its equipment label: a trailing
+ * size ("38 in", "38in", "38 inch") dropped, lowercase, non-letters stripped,
+ * a trailing "band"/"bands" dropped, the published aliases applied. Returns
+ * null for anything else — an unrecognised label is reported, never guessed at.
+ *
+ * The size phrase is dropped first because the seeded rows carry it
+ * ("Orange 38 in band"); stripping only letters would leave "orangein", which
+ * is not a colour.
  */
 export function bandIdForLabel(label: string): LadderBandId | null {
-  let key = label.toLowerCase().replace(/[^a-z]/g, '');
+  const withoutSize = label.replace(/\d+(?:\.\d+)?\s*(?:in|inch|inches)\b\.?/gi, ' ');
+  let key = withoutSize.toLowerCase().replace(/[^a-z]/g, '');
   if (key.endsWith('bands')) key = key.slice(0, -'bands'.length);
   else if (key.endsWith('band')) key = key.slice(0, -'band'.length);
   if (key === 'heavygreen') return 'heavy-green';

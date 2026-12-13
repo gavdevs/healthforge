@@ -15,9 +15,15 @@ import {
 import { z } from 'zod';
 
 import { publicProcedure, router } from '../../trpcInit';
+import { bandLadder } from './ladder';
 import * as equipment from './service';
 
 const DeleteInput = z.object({ id: z.number().int().positive() });
+
+const LadderInput = z.object({
+  /** anchor the current rung explicitly instead of the newest logged band set */
+  fromStepId: z.number().int().min(1).max(127).optional(),
+});
 
 export const equipmentRouter = router({
   /** every row, picker order: bands by minForceN then label, then the rest */
@@ -33,6 +39,11 @@ export const equipmentRouter = router({
   bandForce: publicProcedure
     .input(BandForceQuerySchema)
     .query(({ ctx, input }) => equipment.bandForceRead(ctx.db, input)),
+
+  /** the owner's band ladder: rungs, current/next, setup facts (read-only) */
+  ladder: publicProcedure
+    .input(LadderInput.optional())
+    .query(({ ctx, input }) => bandLadder(ctx.db, input?.fromStepId)),
 
   create: publicProcedure
     .input(CreateEquipmentSchema)

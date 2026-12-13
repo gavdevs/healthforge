@@ -121,6 +121,10 @@ describe('label matching', () => {
   it.each([
     ['Orange', 'orange'],
     ['orange band', 'orange'],
+    ['Orange 38 in band', 'orange'],
+    ['Heavy Green 38 in band', 'heavy-green'],
+    ['Light Green 38in band', 'light-green'],
+    ['White 38 inch band', 'white'],
     ['Light Green', 'light-green'],
     ['heavygreen', 'heavy-green'],
     ['Blue Kong', 'blue-kong'],
