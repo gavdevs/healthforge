@@ -38,7 +38,7 @@ Consequences, all enforced by construction rather than by trust:
 ## The tools Chef and Coach use
 
 All tool names below are the real MCP surface; `scripts/verify-mcp.sh` exercises
-them live (25 tools without the mealforge bridge, 27 with it).
+them live (27 tools without the mealforge bridge, 29 with it).
 
 ### `search_foods` — the single nutrition surface for names
 

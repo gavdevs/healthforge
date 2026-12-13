@@ -224,7 +224,12 @@ describe('P3 workout surface (tRPC)', () => {
     expect(after.sessions.every((s) => s.done && s.log !== null)).toBe(true);
     // the fulfilling log is attached — every captured set round-trips
     expect(after.sessions[0]?.log?.exercises[0]?.sets).toHaveLength(4);
-    expect(after.sessions[0]?.log?.exercises[0]?.sets[2]).toEqual({ reps: 10, kg: 60, rpe: 8.5 });
+    expect(after.sessions[0]?.log?.exercises[0]?.sets[2]).toEqual({
+      reps: 10,
+      kg: 60,
+      rpe: 8.5,
+      cadence: null,
+    });
   });
 
   it('returns other plan weeks on request without changing current-week completion', async () => {
@@ -314,15 +319,15 @@ describe('P3 workout surface (tRPC)', () => {
         name: 'Overhead Press',
         exerciseId: 4,
         sets: [
-          { setIndex: 0, reps: 19, kg: 0 },
-          { setIndex: 2, reps: 16, kg: 0 },
+          { setIndex: 0, reps: 19, kg: 0, cadence: null },
+          { setIndex: 2, reps: 16, kg: 0, cadence: null },
         ],
       },
       {
         exerciseIndex: 2,
         name: 'Dumbbell Lateral Raise',
         exerciseId: 11,
-        sets: [{ setIndex: 0, reps: 7, kg: 0 }],
+        sets: [{ setIndex: 0, reps: 7, kg: 0, cadence: null }],
       },
     ]);
 
@@ -352,8 +357,8 @@ describe('P3 workout surface (tRPC)', () => {
     expect(retry).toEqual(foreign);
     expect(retry).toMatchObject({ id: first.id, date: MONDAY, createdAt: first.createdAt });
     expect(retry.exercises[0]?.sets).toEqual([
-      { setIndex: 0, reps: 19, kg: 0 },
-      { setIndex: 2, reps: 16, kg: 0 },
+      { setIndex: 0, reps: 19, kg: 0, cadence: null },
+      { setIndex: 2, reps: 16, kg: 0, cadence: null },
     ]);
 
     await expectTrpcError(
@@ -426,22 +431,22 @@ describe('P3 workout surface (tRPC)', () => {
         {
           ...saved.exercises[1],
           sets: [
-            { setIndex: 0, reps: 7, kg: 60, rpe: 7 },
-            { setIndex: 1, reps: 19, kg: 62, rpe: 8 },
-            { setIndex: 2, reps: 9, kg: 64 },
-            { reps: 5, kg: 50 },
+            { setIndex: 0, reps: 7, kg: 60, rpe: 7, cadence: null },
+            { setIndex: 1, reps: 19, kg: 62, rpe: 8, cadence: null },
+            { setIndex: 2, reps: 9, kg: 64, cadence: null },
+            { reps: 5, kg: 50, cadence: null },
           ],
         },
         {
           ...saved.exercises[0],
           exerciseIndex: 1,
-          sets: [{ setIndex: 0, reps: 16, kg: 40, rpe: 6 }],
+          sets: [{ setIndex: 0, reps: 16, kg: 40, rpe: 6, cadence: null }],
         },
         {
           exerciseIndex: 2,
           name: bench.name,
           exerciseId: bench.exerciseId,
-          sets: [{ setIndex: 3, reps: 11, kg: 0 }],
+          sets: [{ setIndex: 3, reps: 11, kg: 0, cadence: null }],
         },
         saved.exercises[2],
         saved.exercises[3],

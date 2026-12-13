@@ -7,6 +7,9 @@
 
 import type {
   ActiveWorkoutView,
+  BandStack,
+  ComparableSetsQuery,
+  ComparableSetsView,
   LoggedExercise,
   LoggedSet,
   LogWorkoutRepsInput,
@@ -30,7 +33,10 @@ import {
   epley1RM,
   flattenWeek,
   planWeekIndex,
+  sameExerciseIdentity,
   sessionKey,
+  setsComparable,
+  setupDifferences,
   todayKey,
   tonnage,
   weekCompletion,
@@ -325,27 +331,51 @@ export function activeWorkoutView(
  * set so the UI can say what is missing.
  */
 function snapshotSet(db: Db, set: LoggedSet): LoggedSet {
+  // An absent cadence is stored null — never inferred from a plan, a
+  // neighbour, or the session's duration.
+  const withCadence: LoggedSet = { ...set, cadence: set.cadence ?? null };
   // Snapshot fields are server-owned; weight sets never carry them.
-  if (set.equipment == null) {
-    const { meanForceN: _meanForceN, volumeJ: _volumeJ, ...stripped } = set;
+  if (withCadence.equipment == null) {
+    const { meanForceN: _meanForceN, volumeJ: _volumeJ, ...stripped } = withCadence;
     return stripped;
   }
-  const { bands, missingIds, unknownIds } = resolveStack(db, set.equipment.stack);
-  const { romMm } = set.equipment;
+  const romMm = withCadence.equipment.romMm;
+  // Setup recorded without a trustworthy sweep: the full stack and any
+  // categorical fields persist, the estimate stays null (never 0).
+  if (romMm == null) {
+    return { ...withCadence, meanForceN: null, volumeJ: null };
+  }
+  const { bands, missingIds, unknownIds } = resolveStack(db, withCadence.equipment.stack);
   if (missingIds.length > 0 || unknownIds.length > 0 || bands.length === 0) {
-    return { ...set, meanForceN: null, volumeJ: null };
+    return { ...withCadence, meanForceN: null, volumeJ: null };
   }
   return {
-    ...set,
+    ...withCadence,
     meanForceN: bandMeanForce(bands, romMm),
-    volumeJ: bandSetVolume(bands, romMm, set.reps),
+    volumeJ: bandSetVolume(bands, romMm, withCadence.reps),
   };
 }
 
-/** The part of a set the snapshot is a function of: the stack (which bands,
- * doubled or not), the sweep range, and the rep count. True = the incoming
- * set is the same measurement as the stored one, so its snapshot carries
- * over unchanged. */
+/** Every stored per-band field, order-independent, with null distinguished
+ * from an explicit `unknown` (normalisation is for comparability only). */
+function equipmentBasisKey(equipment: BandStack): string {
+  return [...equipment.stack]
+    .map((band) =>
+      JSON.stringify([
+        band.equipmentId,
+        band.doubled,
+        band.orientation ?? null,
+        band.attachment ?? null,
+        band.spacers ?? null,
+      ]),
+    )
+    .sort()
+    .join('|');
+}
+
+/** The part of a set the snapshot is a function of: every per-band field, the
+ * sweep range (null included), and the rep count. True = the incoming set is
+ * the same measurement as the stored one, so its snapshot carries over. */
 function sameSnapshotBasis(
   stored: LoggedSet | undefined,
   incoming: LoggedSet,
@@ -355,13 +385,8 @@ function sameSnapshotBasis(
   return (
     stored.reps === incoming.reps &&
     stored.kg === incoming.kg &&
-    stored.equipment.romMm === incoming.equipment.romMm &&
-    stored.equipment.stack.length === incoming.equipment.stack.length &&
-    stored.equipment.stack.every(
-      (item, i) =>
-        incoming.equipment?.stack[i]?.equipmentId === item.equipmentId &&
-        incoming.equipment?.stack[i]?.doubled === item.doubled,
-    )
+    (stored.equipment.romMm ?? null) === (incoming.equipment.romMm ?? null) &&
+    equipmentBasisKey(stored.equipment) === equipmentBasisKey(incoming.equipment)
   );
 }
 
@@ -496,14 +521,21 @@ function snapshotReplacement(
               ? undefined
               : priorSets.get(setIndex);
         return sameSnapshotBasis(stored, set)
-          ? { ...set, meanForceN: stored.meanForceN, volumeJ: stored.volumeJ }
+          ? {
+              ...set,
+              // an omitted cadence stores null, like a first write
+              cadence: set.cadence ?? null,
+              meanForceN: stored.meanForceN,
+              volumeJ: stored.volumeJ,
+            }
           : snapshotSet(db, set);
       }),
     };
   });
 }
 
-function requirePlannedSession(
+/** The planned session a log targets — throws when the slot does not exist. */
+export function requirePlannedSession(
   db: Db,
   planId: number,
   weekIndex: number,
@@ -531,6 +563,17 @@ function findSessionLog(db: Db, planId: number, weekIndex: number, sessionIndex:
     'created_at DESC',
     1,
   )[0];
+}
+
+/** The log occupying a planned slot, if any — the MCP preview/confirm check. */
+export function findSessionLogView(
+  db: Db,
+  planId: number,
+  weekIndex: number,
+  sessionIndex: number,
+): WorkoutLogView | null {
+  const row = findSessionLog(db, planId, weekIndex, sessionIndex);
+  return row === undefined ? null : rowToLog(row);
 }
 
 /** Compare and merge against the latest row while holding SQLite's write lock. */
@@ -586,11 +629,15 @@ export function logWorkoutReps(db: Db, input: LogWorkoutRepsInput): WorkoutLogVi
             });
           }
           const updated: LoggedSet =
-            stored === undefined ? { kg: 0, reps, setIndex } : { ...stored, reps, setIndex };
+            stored === undefined
+              ? { kg: 0, reps, setIndex, cadence: null }
+              : { ...stored, reps, setIndex };
           // Mean force is the stored work-per-distance basis for this set.
           // A reps correction changes total work, not the historical band spec.
-          if (updated.equipment != null && updated.meanForceN != null) {
-            updated.volumeJ = updated.meanForceN * (updated.equipment.romMm / 1000) * reps;
+          // A setup-only set (no ROM) keeps its null estimate.
+          const romMm = updated.equipment?.romMm;
+          if (updated.equipment != null && updated.meanForceN != null && romMm != null) {
+            updated.volumeJ = updated.meanForceN * (romMm / 1000) * reps;
           }
           sets.set(setIndex, updated);
           exerciseChanged = true;
@@ -699,6 +746,79 @@ export function logWorkoutSession(db: Db, input: LogWorkoutSessionInput): Workou
 /** Recent logs, newest first — the history list under the charts. */
 export function recentWorkoutLogs(db: Db, limit: number): WorkoutLogView[] {
   return logRows(db, '1=1', [], 'date DESC, created_at DESC', limit).map(rowToLog);
+}
+
+/**
+ * Exact-setup history for one exercise and literal set index (the comparable
+ * rule). Returns only matches, newest first; when none exist, names the setup
+ * difference(s) against the most recent same-exercise/same-index attempt —
+ * never a looser fallback, another index, or exercise-wide history.
+ */
+export function comparableSets(db: Db, query: ComparableSetsQuery, limit = 10): ComparableSetsView {
+  const requested = {
+    exerciseId: query.exerciseId ?? null,
+    name: query.name ?? null,
+    setIndex: query.setIndex,
+    equipment: query.equipment ?? null,
+  };
+  const rows = logRows(db, '1=1', [], 'date DESC, created_at DESC', 2_000);
+  const matches: ComparableSetsView['matches'] = [];
+  let candidate: NonNullable<ComparableSetsView['none']>['candidate'] = null;
+  let differingFields: string[] = [];
+
+  for (const row of rows) {
+    const log = rowToLog(row);
+    for (const exercise of log.exercises) {
+      for (const set of exercise.sets) {
+        if (set.setIndex == null) continue;
+        if (set.setIndex !== query.setIndex) continue;
+        const ref = {
+          exerciseId: exercise.exerciseId ?? null,
+          name: exercise.name,
+          setIndex: set.setIndex,
+          equipment: set.equipment ?? null,
+        };
+        if (!sameExerciseIdentity(ref, requested)) continue;
+        if (setsComparable(ref, requested)) {
+          if (matches.length >= limit) continue;
+          matches.push({
+            date: log.date,
+            reps: set.reps,
+            rir: set.rir ?? null,
+            rpe: set.rpe ?? null,
+            logId: log.id,
+            setIndex: set.setIndex,
+            equipment: set.equipment ?? null,
+          });
+        } else if (candidate === null) {
+          candidate = {
+            logId: log.id,
+            date: log.date,
+            setIndex: set.setIndex,
+            equipment: set.equipment ?? null,
+          };
+          differingFields = setupDifferences(ref.equipment, requested.equipment);
+        }
+      }
+    }
+  }
+
+  if (matches.length > 0) return { matches, none: null };
+
+  const message =
+    candidate === null
+      ? `no logged set for this exercise at setIndex ${query.setIndex} — nothing to compare yet`
+      : `no comparable set — the most recent same-index log (${candidate.date}, log ${candidate.logId}) differs on: ${
+          differingFields.length > 0 ? differingFields.join(', ') : 'setup'
+        }`;
+  return {
+    matches: [],
+    none: {
+      message,
+      differingFields,
+      candidate,
+    },
+  };
 }
 
 // ---- the stats assembly (volume per muscle group, e1RM per exercise) ----
