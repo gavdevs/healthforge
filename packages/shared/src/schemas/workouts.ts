@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import type { LadderBandId } from '../data/bandLadder';
 import type { FineMuscleTag, MuscleFamily } from '../utils/muscleTaxonomy';
 import { FINE_MUSCLE_TAGS, MUSCLE_FAMILIES } from '../utils/muscleTaxonomy';
 import { DateKeySchema } from './foods';
@@ -30,6 +31,8 @@ export const PlannedExerciseSchema = z.object({
    * absent means main. A plan that never says so gets no finisher work.
    */
   role: z.enum(['main', 'finisher']).nullish(),
+  /** optional rung of the owner's band ladder (1..127); prose stays free */
+  ladderStepId: z.number().int().min(1).max(127).nullish(),
 });
 export type PlannedExercise = z.infer<typeof PlannedExerciseSchema>;
 
@@ -408,6 +411,20 @@ export interface EquipmentUsageView {
   sets: number;
 }
 
+// ---- the ladder's setup sub-steps (spacers and ropes, no force delta) ----
+
+/**
+ * The setup inputs a rung may carry: 0–4 spacers (each shortens one loop by
+ * 1/2 in) and a rope of 5, 6, 12 1/2 or 29 in knot-to-tail. They are
+ * recorded and labelled with the vendor's direction of effect only; they
+ * never create ladder rows or a force number.
+ */
+export const LadderSetupSchema = z.object({
+  spacers: z.number().int().min(0).max(4).optional(),
+  ropeIn: z.union([z.literal(5), z.literal(6), z.literal(12.5), z.literal(29)]).optional(),
+});
+export type LadderSetup = z.infer<typeof LadderSetupSchema>;
+
 // ---- session logging (the guided log's write path) ----
 
 const ActualRepsSchema = z.number().int().min(0).max(500);
@@ -643,6 +660,43 @@ export interface ActiveWorkoutView {
   completion: WorkoutCompletionView;
   /** The current week's sessions by default, or all plan weeks if requested. */
   sessions: WorkoutSessionView[];
+}
+
+// ---- the band ladder view (P19): one service, web + MCP surfaces ----
+
+/** One rung of the owner's ladder with the published manufacturer's rating. */
+export interface LadderStepView {
+  /** published row position, 1..127 */
+  id: number;
+  label: string;
+  /** member bands, heaviest → lightest */
+  bands: LadderBandId[];
+  /** published resistance, lbf — the manufacturer's rating, not a spec */
+  lbfSingled: [number, number];
+  lbfDoubled: [number, number];
+  /** the rung of the newest logged band set */
+  current: boolean;
+}
+
+export interface LadderSubStepsView {
+  spacerShortensLoopIn: number;
+  spacersPerSet: number;
+  ropeLengthsIn: number[];
+  spacerEffect: string;
+  ropeEffect: string;
+}
+
+export interface BandLadderView {
+  /** the owner's rungs, ordered by published minimum (strictly increasing) */
+  steps: LadderStepView[];
+  current: LadderStepView | null;
+  next: LadderStepView | null;
+  previous: LadderStepView | null;
+  subSteps: LadderSubStepsView;
+  /** published rungs excluded because a member band is not owned */
+  excludedRungs: number;
+  /** equipment band labels that match no published colour */
+  unmatchedBands: string[];
 }
 
 // ---- the weekly summary's workout block ----

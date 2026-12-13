@@ -4,6 +4,7 @@
 // all use the identical implementation.
 export * from './bandForce';
 export * from './bands';
+export * from './bandLadder';
 export * from './carbohydrates';
 export * from './dailyValues';
 export * from './dates';
