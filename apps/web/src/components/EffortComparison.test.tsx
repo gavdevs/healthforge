@@ -146,6 +146,18 @@ describe('EffortComparison', () => {
     expect(cellTexts(6)).toEqual(['11/18', '7.5', '70', '44', '11.0', '+0.5']);
   });
 
+  it('labels every cell for the stacked phone layout', () => {
+    render(<EffortComparison rows={FULL_FIXTURE} />);
+    const expected = ['Session', 'Felt', 'Strength', 'HR', 'Strain', 'Δ'];
+    for (const row of screen.getAllByRole('row').slice(1)) {
+      expect(
+        within(row)
+          .getAllByRole('cell')
+          .map((cell) => cell.dataset.label),
+      ).toEqual(expected);
+    }
+  });
+
   it('renders a zero Δ as 0.0, never a dash', () => {
     render(<EffortComparison rows={FULL_FIXTURE} />);
     expect(cellTexts(2)[5]).toBe('0.0');

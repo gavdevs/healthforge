@@ -10,6 +10,8 @@ import {
   YAxis,
 } from 'recharts';
 
+import './effort-comparison.css';
+
 // The effort comparison (plan §6D.2/§6D.3, design decisions 4 and 7):
 // felt, our strength estimate, HR load and device strain stay in separate
 // columns — no combined score. A missing input is a dash, never a zero, and
@@ -110,11 +112,11 @@ export function EffortComparison({ rows }: { rows: readonly ComparisonRow[] }): 
       ) : (
         <>
           <div className="overflow-x-auto">
-            <table className="w-full text-xs" aria-label="Effort comparison">
+            <table className="effort-table w-full text-xs" aria-label="Effort comparison">
               <thead>
                 <tr className="border-b border-line text-left text-ink-soft">
                   {COLUMNS.map((label) => (
-                    <th key={label} scope="col" className="whitespace-nowrap px-3 py-2 font-medium">
+                    <th key={label} scope="col" className="px-3 py-2 font-medium">
                       {label}
                     </th>
                   ))}
@@ -123,20 +125,22 @@ export function EffortComparison({ rows }: { rows: readonly ComparisonRow[] }): 
               <tbody>
                 {rows.map((row) => (
                   <tr key={row.sessionId} className="border-b border-line last:border-0">
-                    <td className="whitespace-nowrap px-3 py-1.5 tabular-nums">
+                    <td className="whitespace-nowrap px-3 py-1.5 tabular-nums" data-label="Session">
                       {fmtDate(row.date)}
                     </td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">{feltCell(row.felt)}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">
+                    <td className="px-3 py-1.5 text-right tabular-nums" data-label="Felt">
+                      {feltCell(row.felt)}
+                    </td>
+                    <td className="px-3 py-1.5 text-right tabular-nums" data-label="Strength">
                       {strengthCell(row.measuredStrength)}
                     </td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">
+                    <td className="px-3 py-1.5 text-right tabular-nums" data-label="HR">
                       {hrCell(row.measuredHr)}
                     </td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">
+                    <td className="px-3 py-1.5 text-right tabular-nums" data-label="Strain">
                       {strainCell(row.deviceStrain)}
                     </td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">
+                    <td className="px-3 py-1.5 text-right tabular-nums" data-label="Δ">
                       {deltaCell(row.felt, row.measuredStrength)}
                     </td>
                   </tr>
