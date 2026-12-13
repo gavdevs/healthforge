@@ -6,7 +6,7 @@
 
 The MCP endpoint SHALL expose the v1 coach surface — nutrition plan lifecycle, workout plan
 lifecycle, weekly review, nudges, weight and food logging, search, app info, and per-set
-workout logging with comparable-set readback (18 tools, pinned by test). Every tool SHALL wrap
+workout logging with comparable-set readback (the exposed tool surface is pinned by test). Every tool SHALL wrap
 the same service functions the tRPC routes call, and failures SHALL return `isError` text
 results.
 
@@ -100,3 +100,28 @@ history.
   White + Yellow both doubled and only set 1 (White single) exists that day
 - **THEN** it reports no comparable set and names the setup difference, rather
   than returning the set-1 attempt
+
+### Requirement: a comparable read can exclude one log
+
+The comparison query SHALL accept an optional `excludeLogId` and, when it is
+given, SHALL leave that log out of both the matches and the mismatch candidate.
+Omitted, every stored log competes, newest first.
+
+#### Scenario: the just-written set is not history
+
+- **WHEN** the excluded log holds the only stored set at that exercise, set
+  index and setup, asked for with a different setup
+- **THEN** the read returns no matches and reports nothing to compare, without
+  naming the excluded log as the candidate
+
+### Requirement: log_workout answers with its own comparable history
+
+`log_workout` SHALL return, beside the stored log, the comparable history for
+each set it wrote, computed with that log already excluded, so a client never
+reads the set it just logged as history.
+
+#### Scenario: logging a repeat set
+
+- **WHEN** an identical set exists seven days back and today's set is logged
+- **THEN** the write's comparable entry lists the seven-day-old set and not the
+  one just written

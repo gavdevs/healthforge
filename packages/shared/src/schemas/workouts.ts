@@ -557,6 +557,9 @@ export interface WorkoutLogView {
 /**
  * The comparison query: exercise identity, literal set index, and the setup
  * to compare. `equipment: null` means a weight set — never band history.
+ * `excludeLogId` drops one stored log from the answer (matches *and* the
+ * mismatch candidate): the writer passes the log it just created, because
+ * today's own set is not history. Omitted/null reads every log.
  */
 export const ComparableSetsQuerySchema = z
   .object({
@@ -564,6 +567,7 @@ export const ComparableSetsQuerySchema = z
     name: z.string().trim().min(1).max(120).nullish(),
     setIndex: SlotIndexSchema,
     equipment: BandStackSchema.nullish(),
+    excludeLogId: z.number().int().positive().nullish(),
   })
   .superRefine((query, ctx) => {
     if (query.exerciseId == null && (query.name == null || query.name.trim() === '')) {

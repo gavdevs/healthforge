@@ -762,21 +762,84 @@ export function recentWorkoutLogs(db: Db, limit: number): WorkoutLogView[] {
  * rule). Returns only matches, newest first; when none exist, names the setup
  * difference(s) against the most recent same-exercise/same-index attempt —
  * never a looser fallback, another index, or exercise-wide history.
+ *
+ * `excludeLogId` drops one log from both the matches and the mismatch
+ * candidate. Coach's question after `log_workout` is "how does this compare to
+ * past work?", and the set just written is not history: the writer passes its
+ * own id (see `comparableSetsForLog`).
  */
 export function comparableSets(db: Db, query: ComparableSetsQuery, limit = 10): ComparableSetsView {
+  return comparableFromLogs(historyLogs(db), query, limit);
+}
+
+/**
+ * The comparable readback for the sets a log just wrote — one scan, one entry
+ * per stored set, every one of them already excluding `log.id` so today's own
+ * set can never masquerade as history. Empty when the log carries no set with
+ * a literal index (nothing comparable can be asked about it).
+ */
+export function comparableSetsForLog(
+  db: Db,
+  log: WorkoutLogView,
+  limit = 3,
+): ComparableSetsForLogEntry[] {
+  const history = historyLogs(db, log.id);
+  const entries: ComparableSetsForLogEntry[] = [];
+  for (const exercise of log.exercises) {
+    for (const set of exercise.sets) {
+      if (set.setIndex == null) continue;
+      const query = {
+        exerciseId: exercise.exerciseId ?? null,
+        name: exercise.name,
+        setIndex: set.setIndex,
+        equipment: set.equipment ?? null,
+      };
+      entries.push({
+        exerciseName: exercise.name,
+        setIndex: set.setIndex,
+        reps: set.reps,
+        comparable: comparableFromLogs(history, query, limit),
+      });
+    }
+  }
+  return entries;
+}
+
+/** One stored set of a written log plus its own history (itself excluded). */
+export interface ComparableSetsForLogEntry {
+  exerciseName: string;
+  setIndex: number;
+  reps: number;
+  comparable: ComparableSetsView;
+}
+
+/** Every stored log, newest first, optionally skipping one id — parsed once. */
+function historyLogs(db: Db, excludeLogId?: number): WorkoutLogView[] {
+  const rows =
+    excludeLogId === undefined
+      ? logRows(db, '1=1', [], 'date DESC, created_at DESC', 2_000)
+      : logRows(db, 'id != ?', [excludeLogId], 'date DESC, created_at DESC', 2_000);
+  return rows.map(rowToLog);
+}
+
+function comparableFromLogs(
+  logs: WorkoutLogView[],
+  query: ComparableSetsQuery,
+  limit: number,
+): ComparableSetsView {
   const requested = {
     exerciseId: query.exerciseId ?? null,
     name: query.name ?? null,
     setIndex: query.setIndex,
     equipment: query.equipment ?? null,
   };
-  const rows = logRows(db, '1=1', [], 'date DESC, created_at DESC', 2_000);
   const matches: ComparableSetsView['matches'] = [];
   let candidate: NonNullable<ComparableSetsView['none']>['candidate'] = null;
   let differingFields: string[] = [];
 
-  for (const row of rows) {
-    const log = rowToLog(row);
+  for (const log of logs) {
+    // the excluded log is not history — not a match and not a candidate
+    if (query.excludeLogId != null && log.id === query.excludeLogId) continue;
     for (const exercise of log.exercises) {
       for (const set of exercise.sets) {
         if (set.setIndex == null) continue;

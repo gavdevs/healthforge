@@ -95,6 +95,7 @@ import {
   activeWorkoutView,
   assertExerciseIds,
   comparableSets,
+  comparableSetsForLog,
   completeWorkoutPlan,
   findSessionLogView,
   getActiveWorkoutPlan,
@@ -326,6 +327,12 @@ const ComparableSetsShape = {
   name: z.string().trim().min(1).max(120).optional(),
   setIndex: z.number().int().nonnegative(),
   equipment: BandStackShape.optional(),
+  excludeLogId: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe('Drop this log from the answer — pass the logId log_workout just returned.'),
 };
 
 export interface CreateMcpServerOptions {
@@ -651,7 +658,7 @@ export function createMcpServer(
     {
       title: 'Log a workout session',
       description:
-        "Write actual sets through the same service the web logger uses: a date, an optional plan triple (planId/weekIndex/sessionIndex), a session title, and exercises whose sets carry reps, kg (0 for band sets), optional rpe/rir, an optional cadence tempo ({downS, pauseS, upS} in seconds — each phase independently optional, an absent phase stores null), and an optional per-set band stack. With the triple it replaces that slot's log; without it the session is unplanned and appends. A preview with dry_run: true returns the sets and which existing log would be replaced, writing nothing. An occupied slot needs confirm: true; a first write does not. A stack plus a nonzero kg is refused.",
+        "Write actual sets through the same service the web logger uses: a date, an optional plan triple (planId/weekIndex/sessionIndex), a session title, and exercises whose sets carry reps, kg (0 for band sets), optional rpe/rir, an optional cadence tempo ({downS, pauseS, upS} in seconds — each phase independently optional, an absent phase stores null), and an optional per-set band stack. With the triple it replaces that slot's log; without it the session is unplanned and appends. A preview with dry_run: true returns the sets and which existing log would be replaced, writing nothing. An occupied slot needs confirm: true; a first write does not. A stack plus a nonzero kg is refused. The write returns the stored log plus `comparable`: exact-setup history for each set it wrote, with this log already excluded — read it instead of asking for history that includes today's own set.",
       inputSchema: LogWorkoutShape,
     },
     (args) =>
@@ -704,7 +711,13 @@ export function createMcpServer(
           );
         }
         const log = logWorkoutSession(db, input);
-        return { log, replacedLogId: existing?.id ?? null };
+        // the write answers its own comparison question: history for each set
+        // it just stored, with its own log id excluded (today is not history)
+        return {
+          log,
+          replacedLogId: existing?.id ?? null,
+          comparable: comparableSetsForLog(db, log),
+        };
       }),
   );
 
@@ -713,7 +726,7 @@ export function createMcpServer(
     {
       title: 'Read exact-setup comparable sets',
       description:
-        'Read-only history for one exercise and one literal set index: returns only sets whose full recorded setup matches (band multiset, doubled, orientation, attachment, spacers, ROM), newest first, with date, reps, RIR/RPE, log id, set index, and equipment. When none match it names the differing setup field(s) of the most recent same-index attempt — never a looser setup, another index, or exercise-wide history.',
+        "Read-only history for one exercise and one literal set index: returns only sets whose full recorded setup matches (band multiset, doubled, orientation, attachment, spacers, ROM), newest first, with date, reps, RIR/RPE, log id, set index, and equipment. Pass excludeLogId with the log_workout log id you just wrote — today's own set is not history. When none match it names the differing setup field(s) of the most recent same-index attempt — never a looser setup, another index, or exercise-wide history.",
       inputSchema: ComparableSetsShape,
     },
     (args) =>
@@ -725,6 +738,7 @@ export function createMcpServer(
             name: args.name ?? null,
             setIndex: args.setIndex,
             equipment: args.equipment ?? null,
+            excludeLogId: args.excludeLogId ?? null,
           }),
         ),
       ),

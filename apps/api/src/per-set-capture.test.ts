@@ -189,6 +189,74 @@ describe('per-set band capture (tRPC + service)', () => {
     ]);
   });
 
+  it('excludes the log just written from its own comparable history', async () => {
+    // a cold DB with two logs of the same set-2 setup: one 7 days back, one
+    // today. Today's own set is not history — the writer names its own log.
+    const setup = { ...set2Equipment(), romMm: 250 };
+    const olderDate = addDays(TODAY, -7);
+    const older = logWorkoutSession(
+      db,
+      floorPressLog(olderDate, [{ setIndex: 1, reps: 17, kg: 0, equipment: setup }]),
+    );
+    const newer = logWorkoutSession(
+      db,
+      floorPressLog(TODAY, [
+        { setIndex: 0, reps: 20, kg: 0, equipment: set1Equipment() },
+        { setIndex: 1, reps: 16, kg: 0, equipment: setup },
+      ]),
+    );
+
+    // documented behaviour without the exclusion: every stored log answers,
+    // newest first, so the set just written is the first "match"
+    const both = await trpcQuery<ComparableSetsView>(app, 'workouts.comparable', {
+      name: 'Floor Press',
+      setIndex: 1,
+      equipment: setup,
+    });
+    expect(both.matches.map((match) => match.logId)).toEqual([newer.id, older.id]);
+    expect(both.matches[0]?.date).toBe(TODAY);
+    expect(both.matches[1]?.date).toBe(olderDate);
+
+    // with excludeLogId the same read is history only
+    const history = await trpcQuery<ComparableSetsView>(app, 'workouts.comparable', {
+      name: 'Floor Press',
+      setIndex: 1,
+      equipment: setup,
+      excludeLogId: newer.id,
+    });
+    expect(history.none).toBeNull();
+    expect(history.matches).toEqual([
+      {
+        date: olderDate,
+        reps: 17,
+        rir: null,
+        rpe: null,
+        logId: older.id,
+        setIndex: 1,
+        equipment: setup,
+      },
+    ]);
+
+    // the excluded log is not even a mismatch candidate: set index 0 exists
+    // only in today's log, so a different setup asked for it names nothing
+    const otherSetup = { ...set2Equipment(), romMm: 300 };
+    const withoutExclusion = await trpcQuery<ComparableSetsView>(app, 'workouts.comparable', {
+      name: 'Floor Press',
+      setIndex: 0,
+      equipment: otherSetup,
+    });
+    expect(withoutExclusion.none?.candidate?.logId).toBe(newer.id);
+    const excludingCandidate = await trpcQuery<ComparableSetsView>(app, 'workouts.comparable', {
+      name: 'Floor Press',
+      setIndex: 0,
+      equipment: otherSetup,
+      excludeLogId: newer.id,
+    });
+    expect(excludingCandidate.matches).toEqual([]);
+    expect(excludingCandidate.none?.candidate).toBeNull();
+    expect(excludingCandidate.none?.message).toContain('nothing to compare');
+  });
+
   it('reads old P18/v1 payloads unchanged and keeps their estimate', async () => {
     // a live P18 row: the item carries only {equipmentId,doubled}, ROM is
     // present, and the snapshot was computed at log time

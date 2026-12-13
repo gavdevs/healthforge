@@ -2255,6 +2255,61 @@ describe('per-set workout capture (MCP)', () => {
     expect(refused).toContain('one kind of load');
   });
 
+  it('log_workout answers with history that already excludes its own log', async () => {
+    const earlier = await callOk<{ log: { id: number } }>(app, 'log_workout', {
+      date: '2026-11-30',
+      sessionTitle: 'Earlier floor press',
+      exercises: floorPress([{ ...set2(), setIndex: 1, reps: 17 }]),
+    });
+
+    const written = await callOk<{
+      log: { id: number };
+      comparable: Array<{
+        exerciseName: string;
+        setIndex: number;
+        reps: number;
+        comparable: {
+          matches: Array<{ logId: number; date: string; reps: number }>;
+          none: unknown;
+        };
+      }>;
+    }>(app, 'log_workout', {
+      date: '2026-12-07',
+      sessionTitle: 'Today floor press',
+      exercises: floorPress([{ ...set2(), setIndex: 1, reps: 16 }]),
+    });
+
+    // the write's own readback: no self-match, the earlier set is the answer
+    const entry = written.comparable.find((row) => row.setIndex === 1);
+    expect(entry?.exerciseName).toBe('Floor Press');
+    expect(entry?.reps).toBe(16);
+    expect(entry?.comparable.none).toBeNull();
+    expect(entry?.comparable.matches).toMatchObject([
+      { logId: earlier.log.id, date: '2026-11-30', reps: 17 },
+    ]);
+
+    // through the read tool: without excludeLogId today's own set leads
+    const both = await callOk<{ matches: Array<{ logId: number }> }>(app, 'get_comparable_sets', {
+      name: 'Floor Press',
+      setIndex: 1,
+      equipment: set2().equipment,
+    });
+    expect(both.matches.map((match) => match.logId)).toEqual([written.log.id, earlier.log.id]);
+
+    // ... and with it, history only
+    const history = await callOk<{ matches: Array<{ logId: number; date: string }> }>(
+      app,
+      'get_comparable_sets',
+      {
+        name: 'Floor Press',
+        setIndex: 1,
+        equipment: set2().equipment,
+        excludeLogId: written.log.id,
+      },
+    );
+    expect(history.matches).toMatchObject([{ logId: earlier.log.id, date: '2026-11-30' }]);
+  });
+
   it('get_comparable_sets returns exact setups only, never set 1 or another index', async () => {
     // today's set 1 exists; set 2 has not been logged yet
     await callOk(app, 'log_workout', {
