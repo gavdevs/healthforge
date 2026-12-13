@@ -9,6 +9,9 @@ import {
   planSessionDate,
   planWeekIndex,
   sessionKey,
+  setsComparable,
+  setupDifferences,
+  setupSignature,
   tonnage,
   weekCompletion,
 } from './workouts';
@@ -198,5 +201,141 @@ describe('completion math', () => {
   it('weekCompletion counts only due sessions: the 2-of-4 → 50% hand-check', () => {
     const sessions = flattenWeek(plan, 0, '2026-11-13', new Set([sessionKey(7, 0, 0)]), new Map());
     expect(weekCompletion(sessions)).toEqual({ planned: 2, done: 1, pct: 50 });
+  });
+});
+
+describe('per-set setup signature (comparable sets)', () => {
+  const white = { equipmentId: 1, doubled: false };
+  const yellow = { equipmentId: 2, doubled: true };
+  const floorPress = (
+    setIndex: number,
+    stack: Array<Record<string, unknown>>,
+    romMm?: number | null,
+  ) => ({
+    exerciseId: 42,
+    name: 'Floor Press',
+    setIndex,
+    equipment: { romMm: romMm ?? null, stack },
+  });
+
+  it('is equal for any band ordering', () => {
+    const a = floorPress(1, [white, yellow]);
+    const b = floorPress(1, [yellow, white]);
+    expect(setupSignature(a.equipment)).toBe(setupSignature(b.equipment));
+    expect(setsComparable(a, b)).toBe(true);
+  });
+
+  it('distinguishes doubled from single', () => {
+    const single = floorPress(1, [white]);
+    const doubled = floorPress(1, [{ ...white, doubled: true }]);
+    expect(setsComparable(single, doubled)).toBe(false);
+    expect(setupDifferences(single.equipment, doubled.equipment)).toContain('doubled');
+  });
+
+  it('distinguishes orientation, attachment, spacers and ROM', () => {
+    const base = floorPress(
+      1,
+      [{ ...white, orientation: 'longways', attachment: 'bar', spacers: 0 }],
+      300,
+    );
+    const cases = [
+      [
+        'orientation',
+        floorPress(1, [{ ...white, orientation: 'shortways', attachment: 'bar', spacers: 0 }], 300),
+      ],
+      [
+        'attachment',
+        floorPress(
+          1,
+          [{ ...white, orientation: 'longways', attachment: 'handle', spacers: 0 }],
+          300,
+        ),
+      ],
+      [
+        'spacers',
+        floorPress(1, [{ ...white, orientation: 'longways', attachment: 'bar', spacers: 2 }], 300),
+      ],
+      [
+        'romMm',
+        floorPress(1, [{ ...white, orientation: 'longways', attachment: 'bar', spacers: 0 }], 350),
+      ],
+    ] as const;
+    for (const [field, other] of cases) {
+      expect(setsComparable(base, other)).toBe(false);
+      expect(setupDifferences(base.equipment, other.equipment)).toContain(field);
+    }
+  });
+
+  it('never matches a weight set against a band set', () => {
+    const weight = { exerciseId: 42, name: 'Floor Press', setIndex: 0, equipment: null };
+    const band = floorPress(0, [white]);
+    expect(setsComparable(weight, band)).toBe(false);
+    expect(setupDifferences(weight.equipment, band.equipment)).toEqual(['loadKind']);
+    expect(setsComparable(weight, { ...weight })).toBe(true);
+  });
+
+  it('matches legacy {equipmentId,doubled}-only items with each other, not an explicit orientation', () => {
+    const legacyA = floorPress(1, [{ equipmentId: 1, doubled: false, orientation: null }]);
+    const legacyB = floorPress(1, [{ equipmentId: 1, doubled: false }]);
+    expect(setsComparable(legacyA, legacyB)).toBe(true);
+
+    const routed = floorPress(1, [{ equipmentId: 1, doubled: false, orientation: 'longways' }]);
+    expect(setsComparable(legacyA, routed)).toBe(false);
+
+    // null orientation normalises to `unknown` for matching only
+    const unknown = floorPress(1, [{ equipmentId: 1, doubled: false, orientation: 'unknown' }]);
+    expect(setsComparable(legacyA, unknown)).toBe(true);
+  });
+
+  it('never compares an absent setIndex, a different index, or exercise', () => {
+    const withIndex = floorPress(1, [white]);
+    expect(setsComparable({ ...withIndex, setIndex: undefined }, withIndex)).toBe(false);
+    expect(setsComparable(withIndex, floorPress(2, [white]))).toBe(false);
+    expect(setsComparable(withIndex, { ...withIndex, exerciseId: 7, name: 'Floor Press' })).toBe(
+      false,
+    );
+  });
+
+  it('falls back to the trimmed case-folded name only when an id is missing', () => {
+    const a = { name: '  floor PRESS ', setIndex: 1, equipment: { romMm: null, stack: [white] } };
+    const b = { name: 'Floor Press', setIndex: 1, equipment: { romMm: null, stack: [white] } };
+    expect(setsComparable(a, b)).toBe(true);
+    // a name is never a fallback when the ids both exist and differ
+    expect(
+      setsComparable(
+        {
+          exerciseId: 1,
+          name: 'Floor Press',
+          setIndex: 1,
+          equipment: { romMm: null, stack: [white] },
+        },
+        {
+          exerciseId: 2,
+          name: 'Floor Press',
+          setIndex: 1,
+          equipment: { romMm: null, stack: [white] },
+        },
+      ),
+    ).toBe(false);
+  });
+
+  it('ignores reps, RIR, RPE, cadence and date', () => {
+    const a = {
+      ...floorPress(1, [white]),
+      reps: 20,
+      rir: 2,
+      rpe: 8,
+      cadence: { downS: 3, pauseS: null, upS: 1 },
+      date: '2026-12-01',
+    };
+    const b = {
+      ...floorPress(1, [white]),
+      reps: 17,
+      rir: null,
+      rpe: null,
+      cadence: null,
+      date: '2026-12-08',
+    };
+    expect(setsComparable(a, b)).toBe(true);
   });
 });

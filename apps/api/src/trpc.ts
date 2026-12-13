@@ -7,6 +7,7 @@ import { dataRouter } from './features/data/router';
 import { deviceRouter } from './features/device/router';
 import { diaryRouter } from './features/diary/router';
 import { equipmentRouter } from './features/equipment/router';
+import { exercisesRouter } from './features/exercises/router';
 import { foodsRouter } from './features/foods/router';
 import { plansRouter } from './features/plans/router';
 import { progressRouter } from './features/progress/router';
@@ -39,6 +40,7 @@ export const appRouter = router({
   recipes: recipesRouter,
   workouts: workoutsRouter,
   equipment: equipmentRouter,
+  exercises: exercisesRouter,
   coverage: coverageRouter,
   data: dataRouter,
   trackers: trackersRouter,

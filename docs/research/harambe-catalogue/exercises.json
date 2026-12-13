@@ -1,0 +1,1604 @@
+[
+ {
+  "id": "back-squat",
+  "name": "Back Squat",
+  "base_movement": "Back Squat",
+  "setup": "doubled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "back",
+   "glutes",
+   "quads",
+   "hamstrings"
+  ],
+  "muscles_detail": "Legs (Quadriceps, Hamstrings), Back (Spinal Erectors, Glutes)",
+  "in_gorilla_gains": true,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/0032dd763edf4073b009f612a65a2306/0032dd763edf4073b009f612a65a2306.HD-1080p-3.3Mbps-103109032.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-back-squat-v2.jpg?v=1795876243",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Back",
+   "Glutes",
+   "Quads",
+   "Hamstrings"
+  ],
+  "muscle_families": [
+   "back",
+   "legs"
+  ]
+ },
+ {
+  "id": "band-pull-aparts",
+  "name": "Band Pull-Aparts",
+  "base_movement": "Band Pull-Aparts",
+  "setup": "singled",
+  "equipment": [
+   "handles",
+   "platform"
+  ],
+  "muscle_groups": [
+   "rear-delts",
+   "back"
+  ],
+  "muscles_detail": "Rear Delts, Upper Back (Rhomboids, Trapezius)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/d06b888bfdb947fab6308577dc10a0c8/d06b888bfdb947fab6308577dc10a0c8.HD-1080p-2.5Mbps-102467427.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-yt-xgvguokp990.jpg?v=1795466116",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Rear Delts",
+   "Back"
+  ],
+  "muscle_families": [
+   "back",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "banded-kneeling-crunches",
+  "name": "Banded Kneeling Crunches",
+  "base_movement": "Banded Kneeling Crunches",
+  "setup": "doubled",
+  "equipment": [
+   "door-anchor"
+  ],
+  "muscle_groups": [
+   "core"
+  ],
+  "muscles_detail": "Rectus Abdominis",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/a6fbf0a66258440f97be98954dfc5d2e/a6fbf0a66258440f97be98954dfc5d2e.HD-1080p-2.5Mbps-102463614.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-banded-kneeling-crunches.jpg?v=1795464418",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Core"
+  ],
+  "muscle_families": [
+   "core"
+  ]
+ },
+ {
+  "id": "behind-the-back-curls",
+  "name": "Behind-the-Back Curls",
+  "base_movement": "Behind-the-Back Curls",
+  "setup": "doubled",
+  "equipment": [
+   "handles",
+   "platform"
+  ],
+  "muscle_groups": [
+   "biceps",
+   "forearms"
+  ],
+  "muscles_detail": "Biceps Brachii, Brachialis, Brachioradialis",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/6f33e77a36314d658dfff9889d389d43/6f33e77a36314d658dfff9889d389d43.HD-1080p-2.5Mbps-103105515.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-behind-the-back-curls.jpg?v=1795873420",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Biceps",
+   "Forearms"
+  ],
+  "muscle_families": [
+   "arms"
+  ]
+ },
+ {
+  "id": "bench-press",
+  "name": "Bench Press",
+  "base_movement": "Bench Press",
+  "setup": "doubled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "chest",
+   "front-delts",
+   "triceps"
+  ],
+  "muscles_detail": "Chest (Pectorals), Triceps Brachii, Shoulders (Anterior Deltoids)",
+  "in_gorilla_gains": true,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/48085e2b2f0b492dbc3f3dcc2c434d64/48085e2b2f0b492dbc3f3dcc2c434d64.HD-1080p-2.5Mbps-102463660.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-bench-press.jpg?v=1795464424",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Chest",
+   "Front Delts",
+   "Triceps"
+  ],
+  "muscle_families": [
+   "arms",
+   "chest",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "bent-over-row",
+  "name": "Bent Over Row",
+  "base_movement": "Bent Over Row",
+  "setup": "doubled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "rear-delts",
+   "biceps",
+   "back"
+  ],
+  "muscles_detail": "Back (Latissimus Dorsi), Biceps, Rear Delts",
+  "in_gorilla_gains": true,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/2e204c84ec1d4defb52771cda4208cfc/2e204c84ec1d4defb52771cda4208cfc.HD-1080p-2.5Mbps-102463753.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-bent-over-rows.jpg?v=1795464431",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Rear Delts",
+   "Biceps",
+   "Back"
+  ],
+  "muscle_families": [
+   "arms",
+   "back",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "bent-over-row",
+  "name": "Bent Over Row",
+  "base_movement": "Bent Over Row",
+  "setup": "doubled",
+  "equipment": [
+   "arm-bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "rear-delts",
+   "biceps",
+   "back"
+  ],
+  "muscles_detail": "Back (Latissimus Dorsi), Biceps, Rear Delts",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/cdafa67fb18742c0b41e87ff743ee463/cdafa67fb18742c0b41e87ff743ee463.HD-1080p-2.5Mbps-104527536.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-bent-over-rows-arm-bar-v2.jpg?v=1796828163",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Rear Delts",
+   "Biceps",
+   "Back"
+  ],
+  "muscle_families": [
+   "arms",
+   "back",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "bicep-ferro-curls",
+  "name": "Bicep (Ferro) Curls",
+  "base_movement": "Bicep (Ferro) Curls",
+  "setup": "singled",
+  "equipment": [
+   "bar",
+   "arm-bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "front-delts",
+   "biceps",
+   "forearms"
+  ],
+  "muscles_detail": "Biceps Brachii, Brachialis, Brachioradialis, Shoulders (Anterior Deltoids)",
+  "in_gorilla_gains": true,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/e11a5178e8e14e7193d1846f99140140/e11a5178e8e14e7193d1846f99140140.HD-1080p-2.5Mbps-103101906.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-ferro-curls-v2.jpg?v=1795870668",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Front Delts",
+   "Biceps",
+   "Forearms"
+  ],
+  "muscle_families": [
+   "arms",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "calf-raises",
+  "name": "Calf Raises",
+  "base_movement": "Calf Raises",
+  "setup": "doubled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "calves"
+  ],
+  "muscles_detail": "Calves (Gastrocnemius, Soleus)",
+  "in_gorilla_gains": true,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/a6c7077bd08549339a38edef92ee1591/a6c7077bd08549339a38edef92ee1591.HD-1080p-2.5Mbps-102463828.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-calf-raises.jpg?v=1795464437",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Calves"
+  ],
+  "muscle_families": [
+   "legs"
+  ]
+ },
+ {
+  "id": "calf-raises",
+  "name": "Calf Raises",
+  "base_movement": "Calf Raises",
+  "setup": "doubled",
+  "equipment": [
+   "handles",
+   "platform"
+  ],
+  "muscle_groups": [
+   "calves"
+  ],
+  "muscles_detail": "Calves (Gastrocnemius, Soleus)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/6a8e2446de4045c083d42302d89c4263/6a8e2446de4045c083d42302d89c4263.HD-720p-1.6Mbps-102466133.mp4",
+  "thumb_url": null,
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Calves"
+  ],
+  "muscle_families": [
+   "legs"
+  ]
+ },
+ {
+  "id": "chest-flies",
+  "name": "Chest Flies",
+  "base_movement": "Chest Flies",
+  "setup": "doubled",
+  "equipment": [
+   "handles",
+   "platform"
+  ],
+  "muscle_groups": [
+   "chest",
+   "front-delts"
+  ],
+  "muscles_detail": "Chest (Pectorals), Shoulders (Anterior Deltoids)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/b2d0a62c45324eaeb21b3f221db96c4a/b2d0a62c45324eaeb21b3f221db96c4a.HD-1080p-2.5Mbps-102463860.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-chest-flies.jpg?v=1795464444",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Chest",
+   "Front Delts"
+  ],
+  "muscle_families": [
+   "chest",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "close-grip-bench-press",
+  "name": "Close Grip Bench Press",
+  "base_movement": "Close Grip Bench Press",
+  "setup": "doubled",
+  "equipment": [
+   "arm-bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "chest",
+   "front-delts",
+   "triceps"
+  ],
+  "muscles_detail": "Triceps, Chest (Pectorals), Shoulders (Anterior Deltoids)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/0df81c7eb4504e988009bfbfb35e2c4a/0df81c7eb4504e988009bfbfb35e2c4a.HD-1080p-2.5Mbps-102463916.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-close-grip-bench-press.jpg?v=1795464450",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Chest",
+   "Front Delts",
+   "Triceps"
+  ],
+  "muscle_families": [
+   "arms",
+   "chest",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "copenhagen-adductor",
+  "name": "Copenhagen Adductor",
+  "base_movement": "Copenhagen Adductor",
+  "setup": null,
+  "equipment": [
+   "bodyweight"
+  ],
+  "muscle_groups": [
+   "core"
+  ],
+  "muscles_detail": "Inner Thighs (Adductors), Core (Obliques)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/8eb5bb3b101b40b4a11f0b792048460b/8eb5bb3b101b40b4a11f0b792048460b.HD-1080p-2.5Mbps-102463957.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-copenhagen-adductor.jpg?v=1795464457",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Core"
+  ],
+  "muscle_families": [
+   "core"
+  ]
+ },
+ {
+  "id": "curtsey-lunge",
+  "name": "Curtsey Lunge",
+  "base_movement": "Curtsey Lunge",
+  "setup": "singled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "glutes",
+   "quads",
+   "hamstrings"
+  ],
+  "muscles_detail": "Glutes/Hamstrings, Adductors, Quadriceps",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/07bff0c5f7e64a4d977c7cc314e91b22/07bff0c5f7e64a4d977c7cc314e91b22.HD-1080p-2.5Mbps-103101795.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-curtsey-lunge-bar-v2.jpg?v=1795870544",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Glutes",
+   "Quads",
+   "Hamstrings"
+  ],
+  "muscle_families": [
+   "legs"
+  ]
+ },
+ {
+  "id": "deadlift",
+  "name": "Deadlift",
+  "base_movement": "Deadlift",
+  "setup": "doubled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "back",
+   "glutes",
+   "hamstrings"
+  ],
+  "muscles_detail": "Legs (Hamstrings, Glutes), Back (Spinal Erectors)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/617f1bfb2c7d428e9d13f9b383f7ccf2/617f1bfb2c7d428e9d13f9b383f7ccf2.HD-1080p-2.5Mbps-103101838.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-deadlift-v2.jpg?v=1795870590",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Back",
+   "Glutes",
+   "Hamstrings"
+  ],
+  "muscle_families": [
+   "back",
+   "legs"
+  ]
+ },
+ {
+  "id": "drag-curl",
+  "name": "Drag Curl",
+  "base_movement": "Drag Curl",
+  "setup": "singled",
+  "equipment": [
+   "arm-bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "biceps",
+   "forearms"
+  ],
+  "muscles_detail": "Biceps Brachii, Brachialis, Brachioradialis, Forearms",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/f0f7df6a337c4235a12cd57f5fe5abcf/f0f7df6a337c4235a12cd57f5fe5abcf.HD-1080p-2.5Mbps-103751599.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-drag-curl-v2.jpg?v=1796304568",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Biceps",
+   "Forearms"
+  ],
+  "muscle_families": [
+   "arms"
+  ]
+ },
+ {
+  "id": "face-pulls",
+  "name": "Face Pulls",
+  "base_movement": "Face Pulls",
+  "setup": "singled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "rear-delts",
+   "back"
+  ],
+  "muscles_detail": "Rear Delts, Upper Back (Rhomboids, Trapezius)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/df00093531e74a93abdc65162b423ae7/df00093531e74a93abdc65162b423ae7.HD-1080p-2.5Mbps-102464096.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-face-pulls.jpg?v=1795464470",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Rear Delts",
+   "Back"
+  ],
+  "muscle_families": [
+   "back",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "front-raises",
+  "name": "Front Raises",
+  "base_movement": "Front Raises",
+  "setup": "singled",
+  "equipment": [
+   "bar",
+   "arm-bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "front-delts",
+   "side-delts"
+  ],
+  "muscles_detail": "Shoulders (Anterior Deltoids), Lateral Deltoids",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/b7e5618732e249a1ab1ddb168f916709/b7e5618732e249a1ab1ddb168f916709.HD-1080p-2.5Mbps-103751650.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-front-raises-arm-bar-v2.jpg?v=1796304603",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Front Delts",
+   "Side Delts"
+  ],
+  "muscle_families": [
+   "shoulders"
+  ]
+ },
+ {
+  "id": "front-raises",
+  "name": "Front Raises",
+  "base_movement": "Front Raises",
+  "setup": "singled",
+  "equipment": [
+   "handles",
+   "platform"
+  ],
+  "muscle_groups": [
+   "front-delts",
+   "side-delts"
+  ],
+  "muscles_detail": "Shoulders (Anterior Deltoids), Lateral Deltoids",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/576535aba0964be297b65abf36860494/576535aba0964be297b65abf36860494.HD-1080p-2.5Mbps-104527607.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-front-raises-handles-v2.jpg?v=1796828169",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Front Delts",
+   "Side Delts"
+  ],
+  "muscle_families": [
+   "shoulders"
+  ]
+ },
+ {
+  "id": "front-squat",
+  "name": "Front Squat",
+  "base_movement": "Front Squat",
+  "setup": "singled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "core",
+   "quads"
+  ],
+  "muscles_detail": "Legs (Quadriceps), Core (Abdominals, Obliques)",
+  "in_gorilla_gains": true,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/da5b9d029d294308a11357fdc20d866c/da5b9d029d294308a11357fdc20d866c.HD-1080p-2.5Mbps-103101956.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-front-squat-v2.jpg?v=1795870714",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Core",
+   "Quads"
+  ],
+  "muscle_families": [
+   "core",
+   "legs"
+  ]
+ },
+ {
+  "id": "good-morning",
+  "name": "Good Morning",
+  "base_movement": "Good Morning",
+  "setup": "singled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "back",
+   "glutes",
+   "hamstrings"
+  ],
+  "muscles_detail": "Glutes, Hamstrings, Back (Spinal Erectors)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/1be564e0dd204703bd8cc42e47047693/1be564e0dd204703bd8cc42e47047693.HD-720p-1.6Mbps-102466674.mp4",
+  "thumb_url": null,
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Back",
+   "Glutes",
+   "Hamstrings"
+  ],
+  "muscle_families": [
+   "back",
+   "legs"
+  ]
+ },
+ {
+  "id": "landmine-rows",
+  "name": "Landmine Rows",
+  "base_movement": "Landmine Rows",
+  "setup": "doubled",
+  "equipment": [
+   "handles",
+   "platform"
+  ],
+  "muscle_groups": [
+   "rear-delts",
+   "biceps",
+   "back"
+  ],
+  "muscles_detail": "Back (Latissimus Dorsi), Biceps, Rear Delts",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/9d5c544f3ce94e0a84ed4a77f2294148/9d5c544f3ce94e0a84ed4a77f2294148.HD-720p-1.6Mbps-102466483.mp4",
+  "thumb_url": null,
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Rear Delts",
+   "Biceps",
+   "Back"
+  ],
+  "muscle_families": [
+   "arms",
+   "back",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "lateral-raises",
+  "name": "Lateral Raises",
+  "base_movement": "Lateral Raises",
+  "setup": "singled",
+  "equipment": [
+   "handles",
+   "platform"
+  ],
+  "muscle_groups": [
+   "side-delts",
+   "back"
+  ],
+  "muscles_detail": "Shoulders (Lateral Deltoids), Trapezius",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/49108174ed3c496eabb5c1da7c149769/49108174ed3c496eabb5c1da7c149769.HD-1080p-3.3Mbps-103108307.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-lateral-raises-v2.jpg?v=1795875413",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Side Delts",
+   "Back"
+  ],
+  "muscle_families": [
+   "back",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "lunges",
+  "name": "Lunges",
+  "base_movement": "Lunges",
+  "setup": "singled",
+  "equipment": [
+   "handles",
+   "platform"
+  ],
+  "muscle_groups": [
+   "core",
+   "glutes",
+   "quads"
+  ],
+  "muscles_detail": "Legs (Quadriceps, Glutes), Core (Abdominals)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/d12d02c9ddaa4101a181bfcfef91d35a/d12d02c9ddaa4101a181bfcfef91d35a.HD-720p-1.6Mbps-102466592.mp4",
+  "thumb_url": null,
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Core",
+   "Glutes",
+   "Quads"
+  ],
+  "muscle_families": [
+   "core",
+   "legs"
+  ]
+ },
+ {
+  "id": "lying-overhead-tricep-extension",
+  "name": "Lying Overhead Tricep Extension",
+  "base_movement": "Lying Overhead Tricep Extension",
+  "setup": "doubled",
+  "equipment": [
+   "arm-bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "front-delts",
+   "triceps"
+  ],
+  "muscles_detail": "Triceps, Shoulders (Anterior Deltoids)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/a3742a3df1a74b6393944f3966996c92/a3742a3df1a74b6393944f3966996c92.HD-1080p-2.5Mbps-102464275.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-lying-overhead-tricep-extension.jpg?v=1795464496",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Front Delts",
+   "Triceps"
+  ],
+  "muscle_families": [
+   "arms",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "narrow-angled-front-squat",
+  "name": "Narrow Angled Front Squat",
+  "base_movement": "Narrow Angled Front Squat",
+  "setup": "singled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "core",
+   "glutes",
+   "quads"
+  ],
+  "muscles_detail": "Legs (Quadriceps, Glutes), Core",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/a5de1a316c5145dc90bfb3426db4326c/a5de1a316c5145dc90bfb3426db4326c.HD-1080p-2.5Mbps-102464340.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-narrow-angled-front-squat.jpg?v=1795464503",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Core",
+   "Glutes",
+   "Quads"
+  ],
+  "muscle_families": [
+   "core",
+   "legs"
+  ]
+ },
+ {
+  "id": "one-arm-arnold-curls",
+  "name": "One-Arm (Arnold) Curls",
+  "base_movement": "One-Arm (Arnold) Curls",
+  "setup": "doubled",
+  "equipment": [
+   "handles",
+   "platform"
+  ],
+  "muscle_groups": [
+   "biceps",
+   "forearms"
+  ],
+  "muscles_detail": "Biceps Brachii, Brachialis, Brachioradialis",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/1af2eec8c0e34f08aba5862ba5a6a7fc/1af2eec8c0e34f08aba5862ba5a6a7fc.HD-1080p-2.5Mbps-103751555.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-arnold-curls-v2.jpg?v=1796304527",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Biceps",
+   "Forearms"
+  ],
+  "muscle_families": [
+   "arms"
+  ]
+ },
+ {
+  "id": "one-arm-face-pulls",
+  "name": "One-Arm Face Pulls",
+  "base_movement": "One-Arm Face Pulls",
+  "setup": "singled",
+  "equipment": [
+   "handles",
+   "door-anchor"
+  ],
+  "muscle_groups": [
+   "rear-delts",
+   "biceps",
+   "back"
+  ],
+  "muscles_detail": "Rear Delts, Rhomboids, Trapezius (Mid/Lower), Rotator Cuff, Biceps (Secondary)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/f75b2cf0a7c44062819eb2030b9a6c75/f75b2cf0a7c44062819eb2030b9a6c75.HD-1080p-2.5Mbps-102464378.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-one-arm-face-pulls.jpg?v=1795464509",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Rear Delts",
+   "Biceps",
+   "Back"
+  ],
+  "muscle_families": [
+   "arms",
+   "back",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "one-arm-overhead-tricep-extension",
+  "name": "One-Arm Overhead Tricep Extension",
+  "base_movement": "One-Arm Overhead Tricep Extension",
+  "setup": "singled",
+  "equipment": [
+   "handles",
+   "platform"
+  ],
+  "muscle_groups": [
+   "front-delts",
+   "triceps"
+  ],
+  "muscles_detail": "Triceps, Shoulders (Anterior Deltoids)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/31149659ad9b46da978544948b5d67d2/31149659ad9b46da978544948b5d67d2.HD-1080p-2.5Mbps-104527664.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-one-arm-overhead-tricep-extension.jpg?v=1796828177",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Front Delts",
+   "Triceps"
+  ],
+  "muscle_families": [
+   "arms",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "one-arm-pulldowns",
+  "name": "One-Arm Pulldowns",
+  "base_movement": "One-Arm Pulldowns",
+  "setup": "doubled",
+  "equipment": [
+   "handles",
+   "door-anchor"
+  ],
+  "muscle_groups": [
+   "biceps",
+   "back"
+  ],
+  "muscles_detail": "Back (Latissimus Dorsi), Biceps",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/ad73ce7cbc0a42528455f39972cfe83c/ad73ce7cbc0a42528455f39972cfe83c.HD-1080p-2.5Mbps-102464410.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-one-arm-pull-down.jpg?v=1795464516",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Biceps",
+   "Back"
+  ],
+  "muscle_families": [
+   "arms",
+   "back"
+  ]
+ },
+ {
+  "id": "one-leg-calf-raises",
+  "name": "One-Leg Calf Raises",
+  "base_movement": "One-Leg Calf Raises",
+  "setup": "doubled",
+  "equipment": [
+   "handles",
+   "platform"
+  ],
+  "muscle_groups": [
+   "calves"
+  ],
+  "muscles_detail": "Calves (Gastrocnemius, Soleus)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/4183fc1daf90438f825fcb1eccfb05ca/4183fc1daf90438f825fcb1eccfb05ca.HD-1080p-2.5Mbps-102464434.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-one-leg-calf-raises.jpg?v=1795464522",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Calves"
+  ],
+  "muscle_families": [
+   "legs"
+  ]
+ },
+ {
+  "id": "one-leg-romanian-deadlifts",
+  "name": "One-Leg Romanian Deadlifts",
+  "base_movement": "One-Leg Romanian Deadlifts",
+  "setup": "doubled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "glutes",
+   "hamstrings"
+  ],
+  "muscles_detail": "Glutes, Hamstrings, Adductors",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/1f5aac5996dc4db7847cd11f2365a2a7/1f5aac5996dc4db7847cd11f2365a2a7.HD-1080p-2.5Mbps-102464504.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-one-leg-romanian-deadlift.jpg?v=1795464529",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Glutes",
+   "Hamstrings"
+  ],
+  "muscle_families": [
+   "legs"
+  ]
+ },
+ {
+  "id": "overhead-seated-tricep-extensions",
+  "name": "Overhead Seated Tricep Extensions",
+  "base_movement": "Overhead Seated Tricep Extensions",
+  "setup": "singled",
+  "equipment": [
+   "arm-bar",
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "front-delts",
+   "triceps"
+  ],
+  "muscles_detail": "Triceps, Shoulders (Anterior Deltoids)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/8b1c3ccb1d47427a8128f1ef553bfb1a/8b1c3ccb1d47427a8128f1ef553bfb1a.HD-1080p-2.5Mbps-102464968.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-seated-overhead-tricep-extension.jpg?v=1795464575",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Front Delts",
+   "Triceps"
+  ],
+  "muscle_families": [
+   "arms",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "pendlay-row",
+  "name": "Pendlay Row",
+  "base_movement": "Pendlay Row",
+  "setup": "doubled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "rear-delts",
+   "biceps",
+   "back"
+  ],
+  "muscles_detail": "Back (Latissimus Dorsi, Rhomboids, Trapezius), Biceps, Rear Delts",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/277b9ee6e9d14dcfa5f92b74d1094266/277b9ee6e9d14dcfa5f92b74d1094266.HD-1080p-2.5Mbps-102464591.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-pendlay-row.jpg?v=1795464542",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Rear Delts",
+   "Biceps",
+   "Back"
+  ],
+  "muscle_families": [
+   "arms",
+   "back",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "pistol-squats",
+  "name": "Pistol Squats",
+  "base_movement": "Pistol Squats",
+  "setup": "singled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "core",
+   "glutes",
+   "quads",
+   "hamstrings"
+  ],
+  "muscles_detail": "Legs (Quadriceps, Glutes, Hamstrings), Core (Abdominals)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/b147cc1fef5445429e35c2fa117d819b/b147cc1fef5445429e35c2fa117d819b.HD-1080p-2.5Mbps-102464661.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-pistol-squats.jpg?v=1795464548",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Core",
+   "Glutes",
+   "Quads",
+   "Hamstrings"
+  ],
+  "muscle_families": [
+   "core",
+   "legs"
+  ]
+ },
+ {
+  "id": "push-ups",
+  "name": "Push-ups",
+  "base_movement": "Push-ups",
+  "setup": null,
+  "equipment": [
+   "bodyweight"
+  ],
+  "muscle_groups": [
+   "chest",
+   "front-delts",
+   "triceps"
+  ],
+  "muscles_detail": "Chest (Pectorals), Triceps, Shoulders (Anterior Deltoids)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/60b0c9abb94c436bb5d185b79f46082e/60b0c9abb94c436bb5d185b79f46082e.HD-1080p-2.5Mbps-102464765.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-push-ups.jpg?v=1795464555",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Chest",
+   "Front Delts",
+   "Triceps"
+  ],
+  "muscle_families": [
+   "arms",
+   "chest",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "rear-delt-flies",
+  "name": "Rear Delt Flies",
+  "base_movement": "Rear Delt Flies",
+  "setup": "singled",
+  "equipment": [
+   "handles",
+   "platform"
+  ],
+  "muscle_groups": [
+   "rear-delts",
+   "back"
+  ],
+  "muscles_detail": "Rear Delts, Upper Back (Rhomboids, Trapezius)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/07e719b644a142b4b95acef2c68ad480/07e719b644a142b4b95acef2c68ad480.HD-1080p-2.5Mbps-102464856.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-rear-delt-flies.jpg?v=1795464561",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Rear Delts",
+   "Back"
+  ],
+  "muscle_families": [
+   "back",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "reverse-curls",
+  "name": "Reverse Curls",
+  "base_movement": "Reverse Curls",
+  "setup": "singled",
+  "equipment": [
+   "arm-bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "biceps",
+   "forearms"
+  ],
+  "muscles_detail": "Brachioradialis, Biceps Brachii, Forearm Extensors",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/da175a2c93c14abfac2b53372b48ac1f/da175a2c93c14abfac2b53372b48ac1f.HD-1080p-2.5Mbps-103751726.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-reverse-curls-v2.jpg?v=1796304644",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Biceps",
+   "Forearms"
+  ],
+  "muscle_families": [
+   "arms"
+  ]
+ },
+ {
+  "id": "romanian-deadlift-rdl",
+  "name": "Romanian Deadlift (RDL)",
+  "base_movement": "Romanian Deadlift (RDL)",
+  "setup": "doubled",
+  "equipment": [
+   "handles",
+   "platform"
+  ],
+  "muscle_groups": [
+   "back",
+   "glutes",
+   "hamstrings"
+  ],
+  "muscles_detail": "Posterior Chain (Hamstrings, Glutes), Back (Spinal Erectors)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/617f1bfb2c7d428e9d13f9b383f7ccf2/617f1bfb2c7d428e9d13f9b383f7ccf2.HD-1080p-2.5Mbps-103101838.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-deadlift-v2.jpg?v=1795870590",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Back",
+   "Glutes",
+   "Hamstrings"
+  ],
+  "muscle_families": [
+   "back",
+   "legs"
+  ]
+ },
+ {
+  "id": "romanian-deadlift-rdl",
+  "name": "Romanian Deadlift (RDL)",
+  "base_movement": "Romanian Deadlift (RDL)",
+  "setup": "doubled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "back",
+   "glutes",
+   "hamstrings"
+  ],
+  "muscles_detail": "Posterior Chain (Hamstrings, Glutes), Back (Spinal Erectors)",
+  "in_gorilla_gains": true,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/617f1bfb2c7d428e9d13f9b383f7ccf2/617f1bfb2c7d428e9d13f9b383f7ccf2.HD-1080p-2.5Mbps-103101838.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-deadlift-v2.jpg?v=1795870590",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Back",
+   "Glutes",
+   "Hamstrings"
+  ],
+  "muscle_families": [
+   "back",
+   "legs"
+  ]
+ },
+ {
+  "id": "seated-shoulder-press",
+  "name": "Seated Shoulder Press",
+  "base_movement": "Seated Shoulder Press",
+  "setup": "singled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "front-delts",
+   "triceps"
+  ],
+  "muscles_detail": "Shoulders (Anterior Deltoids), Triceps",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/5f2c525a1bf04f90bdcc264f71454286/5f2c525a1bf04f90bdcc264f71454286.HD-1080p-2.5Mbps-103751814.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-seated-shoulder-press-v2.jpg?v=1796304679",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Front Delts",
+   "Triceps"
+  ],
+  "muscle_families": [
+   "arms",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "shrugs",
+  "name": "Shrugs",
+  "base_movement": "Shrugs",
+  "setup": "doubled",
+  "equipment": [
+   "handles",
+   "platform"
+  ],
+  "muscle_groups": [
+   "side-delts",
+   "back"
+  ],
+  "muscles_detail": "Trapezius, Shoulders (Lateral Deltoids)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/9053f97afa2244afa7a79b7d60b37afe/9053f97afa2244afa7a79b7d60b37afe.HD-1080p-2.5Mbps-104527714.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-shrugs-handles-v2.jpg?v=1796828182",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Side Delts",
+   "Back"
+  ],
+  "muscle_families": [
+   "back",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "shrugs",
+  "name": "Shrugs",
+  "base_movement": "Shrugs",
+  "setup": "doubled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "side-delts",
+   "back"
+  ],
+  "muscles_detail": "Trapezius, Shoulders (Lateral Deltoids)",
+  "in_gorilla_gains": true,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/80602a5ca3fd4ddcb534f35a6158a14a/80602a5ca3fd4ddcb534f35a6158a14a.HD-1080p-2.5Mbps-103751922.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-shrugs-v2.jpg?v=1796304720",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Side Delts",
+   "Back"
+  ],
+  "muscle_families": [
+   "back",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "somersault-squats",
+  "name": "Somersault Squats",
+  "base_movement": "Somersault Squats",
+  "setup": "singled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "quads"
+  ],
+  "muscles_detail": "Legs (Quadriceps)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/06f7ba9c5a5643b28fa5c2fb48d248c1/06f7ba9c5a5643b28fa5c2fb48d248c1.HD-1080p-2.5Mbps-102465137.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-somersault-squats.jpg?v=1795464594",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Quads"
+  ],
+  "muscle_families": [
+   "legs"
+  ]
+ },
+ {
+  "id": "split-squats",
+  "name": "Split Squats",
+  "base_movement": "Split Squats",
+  "setup": "singled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "core",
+   "glutes",
+   "quads"
+  ],
+  "muscles_detail": "Legs (Quadriceps, Glutes), Core",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/caf83c90938f4898a3cd32f31cd8f858/caf83c90938f4898a3cd32f31cd8f858.HD-1080p-3.3Mbps-103108239.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-split-squats-katherine-cover.jpg?v=1795876289",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Core",
+   "Glutes",
+   "Quads"
+  ],
+  "muscle_families": [
+   "core",
+   "legs"
+  ]
+ },
+ {
+  "id": "standing-band-adduction",
+  "name": "Standing Band Adduction",
+  "base_movement": "Standing Band Adduction",
+  "setup": "singled",
+  "equipment": [
+   "door-anchor"
+  ],
+  "muscle_groups": [
+   "adductors"
+  ],
+  "muscles_detail": "Legs (Adductors)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/777f5ebb5f254fffa9980cdbcc2ae4ff/777f5ebb5f254fffa9980cdbcc2ae4ff.HD-1080p-2.5Mbps-102466726.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-yt-qk9i1aldj1o.jpg?v=1795466020",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [],
+  "muscle_families": [
+   "legs"
+  ],
+  "muscle_groups_derived": true,
+  "muscle_groups_note": "vendor tag list empty; derived from the vendor's own muscle text"
+ },
+ {
+  "id": "standing-shoulder-press",
+  "name": "Standing Shoulder Press",
+  "base_movement": "Standing Shoulder Press",
+  "setup": "singled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "front-delts",
+   "triceps",
+   "core"
+  ],
+  "muscles_detail": "Shoulders (Anterior Deltoids), Triceps, Core (Abdominals)",
+  "in_gorilla_gains": true,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/55f2ee9f4dc84c8cb6622a6510152255/55f2ee9f4dc84c8cb6622a6510152255.HD-1080p-2.5Mbps-103752032.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-standing-shoulder-press-v2.jpg?v=1796304760",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Front Delts",
+   "Triceps",
+   "Core"
+  ],
+  "muscle_families": [
+   "arms",
+   "core",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "suitcase-shrugs",
+  "name": "Suitcase Shrugs",
+  "base_movement": "Suitcase Shrugs",
+  "setup": "doubled",
+  "equipment": [
+   "handles",
+   "platform"
+  ],
+  "muscle_groups": [
+   "forearms",
+   "back",
+   "core"
+  ],
+  "muscles_detail": "Trapezius (Back), Forearms (Grip), Core (Obliques)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/3202c386a4ec4ff595fe0948234bb783/3202c386a4ec4ff595fe0948234bb783.HD-1080p-2.5Mbps-103752104.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-suitcase-shrugs-v2.jpg?v=1796304800",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Forearms",
+   "Back",
+   "Core"
+  ],
+  "muscle_families": [
+   "arms",
+   "back",
+   "core"
+  ]
+ },
+ {
+  "id": "trap-deadlifts",
+  "name": "Trap Deadlifts",
+  "base_movement": "Trap Deadlifts",
+  "setup": "doubled",
+  "equipment": [
+   "handles",
+   "platform"
+  ],
+  "muscle_groups": [
+   "back",
+   "glutes",
+   "quads",
+   "hamstrings"
+  ],
+  "muscles_detail": "Legs (Quadriceps, Hamstrings), Posterior Chain (Glutes, Spinal Erectors), Back (Trapezius)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/4b15bc3998d346f89632f7d619cc64e5/4b15bc3998d346f89632f7d619cc64e5.HD-1080p-2.5Mbps-104527764.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-trap-deadlifts-v2.jpg?v=1796828189",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Back",
+   "Glutes",
+   "Quads",
+   "Hamstrings"
+  ],
+  "muscle_families": [
+   "back",
+   "legs"
+  ]
+ },
+ {
+  "id": "tricep-extensions",
+  "name": "Tricep Extensions",
+  "base_movement": "Tricep Extensions",
+  "setup": "doubled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "front-delts",
+   "triceps"
+  ],
+  "muscles_detail": "Triceps, Shoulders (Anterior Deltoids)",
+  "in_gorilla_gains": true,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/d5f6ebed316c4ea3aefffdf23d1c25a5/d5f6ebed316c4ea3aefffdf23d1c25a5.HD-1080p-2.5Mbps-102466266.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-yt-3bew3bz2r0e.jpg?v=1795465944",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Front Delts",
+   "Triceps"
+  ],
+  "muscle_families": [
+   "arms",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "tricep-extensions",
+  "name": "Tricep Extensions",
+  "base_movement": "Tricep Extensions",
+  "setup": "doubled",
+  "equipment": [
+   "arm-bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "front-delts",
+   "triceps"
+  ],
+  "muscles_detail": "Triceps, Shoulders (Anterior Deltoids)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/43d3b327404c4b69babf557020a17ba0/43d3b327404c4b69babf557020a17ba0.HD-1080p-3.3Mbps-104527828.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-tricep-extensions-arm-bar.jpg?v=1796828196",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Front Delts",
+   "Triceps"
+  ],
+  "muscle_families": [
+   "arms",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "tricep-extensions",
+  "name": "Tricep Extensions",
+  "base_movement": "Tricep Extensions",
+  "setup": "doubled",
+  "equipment": [
+   "handles",
+   "platform"
+  ],
+  "muscle_groups": [
+   "front-delts",
+   "triceps"
+  ],
+  "muscles_detail": "Triceps, Shoulders (Anterior Deltoids)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/7b002ab13f4d401a8065883497c4294f/7b002ab13f4d401a8065883497c4294f.HD-1080p-2.5Mbps-104527894.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-tricep-extensions-handles.jpg?v=1796828203",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Front Delts",
+   "Triceps"
+  ],
+  "muscle_families": [
+   "arms",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "tricep-pushdowns",
+  "name": "Tricep Pushdowns",
+  "base_movement": "Tricep Pushdowns",
+  "setup": "doubled",
+  "equipment": [
+   "handles",
+   "door-anchor"
+  ],
+  "muscle_groups": [
+   "triceps"
+  ],
+  "muscles_detail": "Triceps Brachii, Anconeus",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/6e2c43ae927243a09d42d5054a419da3/6e2c43ae927243a09d42d5054a419da3.HD-1080p-2.5Mbps-102467040.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-yt-tiktok-tricep.jpg?v=1795466064",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Triceps"
+  ],
+  "muscle_families": [
+   "arms"
+  ]
+ },
+ {
+  "id": "upright-row",
+  "name": "Upright Row",
+  "base_movement": "Upright Row",
+  "setup": "singled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "front-delts",
+   "back"
+  ],
+  "muscles_detail": "Shoulders (Anterior Deltoids), Trapezius",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/ec61025b3ec24988a92e0362ef28eaf7/ec61025b3ec24988a92e0362ef28eaf7.HD-1080p-2.5Mbps-103761092.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-upright-row-v2.jpg?v=1796309017",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Front Delts",
+   "Back"
+  ],
+  "muscle_families": [
+   "back",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "wide-grip-curls",
+  "name": "Wide Grip Curls",
+  "base_movement": "Wide Grip Curls",
+  "setup": "singled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "biceps",
+   "forearms"
+  ],
+  "muscles_detail": "Brachialis, Brachioradialis, Biceps Brachii",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/00d7e024782e45bbad2684b5d7717744/00d7e024782e45bbad2684b5d7717744.HD-1080p-2.5Mbps-102466157.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-yt-1mkwxzpxptk.jpg?v=1795465924",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Biceps",
+   "Forearms"
+  ],
+  "muscle_families": [
+   "arms"
+  ]
+ },
+ {
+  "id": "yates-row",
+  "name": "Yates Row",
+  "base_movement": "Yates Row",
+  "setup": "doubled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "rear-delts",
+   "biceps",
+   "back"
+  ],
+  "muscles_detail": "Back (Latissimus Dorsi, Rhomboids, Trapezius), Biceps, Rear Delts",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/ca233ce319d54e348563846b440b1b8b/ca233ce319d54e348563846b440b1b8b.HD-1080p-2.5Mbps-102465300.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-yates-row.jpg?v=1795464614",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Rear Delts",
+   "Biceps",
+   "Back"
+  ],
+  "muscle_families": [
+   "arms",
+   "back",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "z-press",
+  "name": "Z Press",
+  "base_movement": "Z Press",
+  "setup": "singled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "front-delts",
+   "side-delts",
+   "triceps",
+   "core"
+  ],
+  "muscles_detail": "Shoulders (Anterior Deltoids, Lateral Deltoids), Triceps, Core",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/c1e45d874d18445ea26f3a61f50f3d1c/c1e45d874d18445ea26f3a61f50f3d1c.HD-1080p-2.5Mbps-102465337.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-z-press.jpg?v=1795464620",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Front Delts",
+   "Side Delts",
+   "Triceps",
+   "Core"
+  ],
+  "muscle_families": [
+   "arms",
+   "core",
+   "shoulders"
+  ]
+ },
+ {
+  "id": "zercher-squat",
+  "name": "Zercher Squat",
+  "base_movement": "Zercher Squat",
+  "setup": "singled",
+  "equipment": [
+   "bar",
+   "platform"
+  ],
+  "muscle_groups": [
+   "core",
+   "glutes",
+   "quads"
+  ],
+  "muscles_detail": "Legs (Quadriceps, Glutes), Core (Abdominals)",
+  "in_gorilla_gains": false,
+  "video_url": "https://cdn.shopify.com/videos/c/vp/d4cb36937b304939809b32b447df72df/d4cb36937b304939809b32b447df72df.HD-1080p-2.5Mbps-102465372.mp4",
+  "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-zercher-squat.jpg?v=1795464627",
+  "source": "pages/exercises card attributes",
+  "muscle_groups_vendor": [
+   "Core",
+   "Glutes",
+   "Quads"
+  ],
+  "muscle_families": [
+   "core",
+   "legs"
+  ]
+ }
+]

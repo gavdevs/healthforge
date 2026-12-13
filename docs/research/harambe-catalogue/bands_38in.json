@@ -1,0 +1,135 @@
+[
+ {
+  "id": "orange",
+  "label": "Orange",
+  "length_in": 38.0,
+  "width_in": 0.25,
+  "thickness_in": 0.125,
+  "layers": 12,
+  "lbf_singled": [
+   5,
+   10
+  ],
+  "lbf_doubled": [
+   10,
+   20
+  ],
+  "price_usd": 19.0,
+  "product_url": "https://harambesystem.com/products/38-orange-band",
+  "source": "products/38-orange-band body_html (manufacturer spec bullets)"
+ },
+ {
+  "id": "yellow",
+  "label": "Yellow",
+  "length_in": 38.0,
+  "width_in": 0.25,
+  "thickness_in": 0.25,
+  "layers": 25,
+  "lbf_singled": [
+   10,
+   20
+  ],
+  "lbf_doubled": [
+   20,
+   40
+  ],
+  "price_usd": 27.0,
+  "product_url": "https://harambesystem.com/products/38-yellow-band",
+  "source": "products/38-yellow-band body_html (manufacturer spec bullets)"
+ },
+ {
+  "id": "white",
+  "label": "White",
+  "length_in": 38.0,
+  "width_in": 0.5,
+  "thickness_in": 0.25,
+  "layers": 25,
+  "lbf_singled": [
+   20,
+   40
+  ],
+  "lbf_doubled": [
+   40,
+   80
+  ],
+  "price_usd": 35.0,
+  "product_url": "https://harambesystem.com/products/38-white-band",
+  "source": "products/38-white-band body_html (manufacturer spec bullets)"
+ },
+ {
+  "id": "light-green",
+  "label": "Light Green",
+  "length_in": 38.0,
+  "width_in": 1.0,
+  "thickness_in": 0.25,
+  "layers": 25,
+  "lbf_singled": [
+   40,
+   80
+  ],
+  "lbf_doubled": [
+   80,
+   160
+  ],
+  "price_usd": 45.0,
+  "product_url": "https://harambesystem.com/products/38-light-green-band",
+  "source": "products/38-light-green-band body_html (manufacturer spec bullets)"
+ },
+ {
+  "id": "heavy-green",
+  "label": "Heavy Green",
+  "length_in": 38.0,
+  "width_in": 2.0,
+  "thickness_in": 0.25,
+  "layers": 25,
+  "lbf_singled": [
+   80,
+   160
+  ],
+  "lbf_doubled": [
+   160,
+   320
+  ],
+  "price_usd": 62.0,
+  "product_url": "https://harambesystem.com/products/38-heavy-green-band",
+  "source": "products/38-heavy-green-band body_html (manufacturer spec bullets)"
+ },
+ {
+  "id": "black",
+  "label": "Black",
+  "length_in": 38.0,
+  "width_in": 2.5,
+  "thickness_in": 0.25,
+  "layers": 25,
+  "lbf_singled": [
+   100,
+   200
+  ],
+  "lbf_doubled": [
+   200,
+   400
+  ],
+  "price_usd": 79.0,
+  "product_url": "https://harambesystem.com/products/38-black-band",
+  "source": "products/38-black-band body_html (manufacturer spec bullets)"
+ },
+ {
+  "id": "blue-kong",
+  "label": "Blue Kong",
+  "length_in": 38.0,
+  "width_in": 4.0,
+  "thickness_in": 0.25,
+  "layers": 25,
+  "lbf_singled": [
+   160,
+   320
+  ],
+  "lbf_doubled": [
+   320,
+   640
+  ],
+  "price_usd": 119.0,
+  "product_url": "https://harambesystem.com/products/blue-kong-38",
+  "source": "products/blue-kong-38 body_html (manufacturer spec bullets)"
+ }
+]

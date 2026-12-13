@@ -7,6 +7,9 @@
 
 import type {
   ActiveWorkoutView,
+  BandStack,
+  ComparableSetsQuery,
+  ComparableSetsView,
   LoggedExercise,
   LoggedSet,
   LogWorkoutRepsInput,
@@ -28,9 +31,15 @@ import {
   bestSetByEpley,
   bestSetByReps,
   epley1RM,
+  familyOfTag,
   flattenWeek,
+  type MuscleFamily,
   planWeekIndex,
+  rollUpFamilies,
+  sameExerciseIdentity,
   sessionKey,
+  setsComparable,
+  setupDifferences,
   todayKey,
   tonnage,
   weekCompletion,
@@ -325,27 +334,51 @@ export function activeWorkoutView(
  * set so the UI can say what is missing.
  */
 function snapshotSet(db: Db, set: LoggedSet): LoggedSet {
+  // An absent cadence is stored null — never inferred from a plan, a
+  // neighbour, or the session's duration.
+  const withCadence: LoggedSet = { ...set, cadence: set.cadence ?? null };
   // Snapshot fields are server-owned; weight sets never carry them.
-  if (set.equipment == null) {
-    const { meanForceN: _meanForceN, volumeJ: _volumeJ, ...stripped } = set;
+  if (withCadence.equipment == null) {
+    const { meanForceN: _meanForceN, volumeJ: _volumeJ, ...stripped } = withCadence;
     return stripped;
   }
-  const { bands, missingIds, unknownIds } = resolveStack(db, set.equipment.stack);
-  const { romMm } = set.equipment;
+  const romMm = withCadence.equipment.romMm;
+  // Setup recorded without a trustworthy sweep: the full stack and any
+  // categorical fields persist, the estimate stays null (never 0).
+  if (romMm == null) {
+    return { ...withCadence, meanForceN: null, volumeJ: null };
+  }
+  const { bands, missingIds, unknownIds } = resolveStack(db, withCadence.equipment.stack);
   if (missingIds.length > 0 || unknownIds.length > 0 || bands.length === 0) {
-    return { ...set, meanForceN: null, volumeJ: null };
+    return { ...withCadence, meanForceN: null, volumeJ: null };
   }
   return {
-    ...set,
+    ...withCadence,
     meanForceN: bandMeanForce(bands, romMm),
-    volumeJ: bandSetVolume(bands, romMm, set.reps),
+    volumeJ: bandSetVolume(bands, romMm, withCadence.reps),
   };
 }
 
-/** The part of a set the snapshot is a function of: the stack (which bands,
- * doubled or not), the sweep range, and the rep count. True = the incoming
- * set is the same measurement as the stored one, so its snapshot carries
- * over unchanged. */
+/** Every stored per-band field, order-independent, with null distinguished
+ * from an explicit `unknown` (normalisation is for comparability only). */
+function equipmentBasisKey(equipment: BandStack): string {
+  return [...equipment.stack]
+    .map((band) =>
+      JSON.stringify([
+        band.equipmentId,
+        band.doubled,
+        band.orientation ?? null,
+        band.attachment ?? null,
+        band.spacers ?? null,
+      ]),
+    )
+    .sort()
+    .join('|');
+}
+
+/** The part of a set the snapshot is a function of: every per-band field, the
+ * sweep range (null included), and the rep count. True = the incoming set is
+ * the same measurement as the stored one, so its snapshot carries over. */
 function sameSnapshotBasis(
   stored: LoggedSet | undefined,
   incoming: LoggedSet,
@@ -355,13 +388,8 @@ function sameSnapshotBasis(
   return (
     stored.reps === incoming.reps &&
     stored.kg === incoming.kg &&
-    stored.equipment.romMm === incoming.equipment.romMm &&
-    stored.equipment.stack.length === incoming.equipment.stack.length &&
-    stored.equipment.stack.every(
-      (item, i) =>
-        incoming.equipment?.stack[i]?.equipmentId === item.equipmentId &&
-        incoming.equipment?.stack[i]?.doubled === item.doubled,
-    )
+    (stored.equipment.romMm ?? null) === (incoming.equipment.romMm ?? null) &&
+    equipmentBasisKey(stored.equipment) === equipmentBasisKey(incoming.equipment)
   );
 }
 
@@ -496,14 +524,21 @@ function snapshotReplacement(
               ? undefined
               : priorSets.get(setIndex);
         return sameSnapshotBasis(stored, set)
-          ? { ...set, meanForceN: stored.meanForceN, volumeJ: stored.volumeJ }
+          ? {
+              ...set,
+              // an omitted cadence stores null, like a first write
+              cadence: set.cadence ?? null,
+              meanForceN: stored.meanForceN,
+              volumeJ: stored.volumeJ,
+            }
           : snapshotSet(db, set);
       }),
     };
   });
 }
 
-function requirePlannedSession(
+/** The planned session a log targets — throws when the slot does not exist. */
+export function requirePlannedSession(
   db: Db,
   planId: number,
   weekIndex: number,
@@ -531,6 +566,17 @@ function findSessionLog(db: Db, planId: number, weekIndex: number, sessionIndex:
     'created_at DESC',
     1,
   )[0];
+}
+
+/** The log occupying a planned slot, if any — the MCP preview/confirm check. */
+export function findSessionLogView(
+  db: Db,
+  planId: number,
+  weekIndex: number,
+  sessionIndex: number,
+): WorkoutLogView | null {
+  const row = findSessionLog(db, planId, weekIndex, sessionIndex);
+  return row === undefined ? null : rowToLog(row);
 }
 
 /** Compare and merge against the latest row while holding SQLite's write lock. */
@@ -586,11 +632,15 @@ export function logWorkoutReps(db: Db, input: LogWorkoutRepsInput): WorkoutLogVi
             });
           }
           const updated: LoggedSet =
-            stored === undefined ? { kg: 0, reps, setIndex } : { ...stored, reps, setIndex };
+            stored === undefined
+              ? { kg: 0, reps, setIndex, cadence: null }
+              : { ...stored, reps, setIndex };
           // Mean force is the stored work-per-distance basis for this set.
           // A reps correction changes total work, not the historical band spec.
-          if (updated.equipment != null && updated.meanForceN != null) {
-            updated.volumeJ = updated.meanForceN * (updated.equipment.romMm / 1000) * reps;
+          // A setup-only set (no ROM) keeps its null estimate.
+          const romMm = updated.equipment?.romMm;
+          if (updated.equipment != null && updated.meanForceN != null && romMm != null) {
+            updated.volumeJ = updated.meanForceN * (romMm / 1000) * reps;
           }
           sets.set(setIndex, updated);
           exerciseChanged = true;
@@ -701,12 +751,86 @@ export function recentWorkoutLogs(db: Db, limit: number): WorkoutLogView[] {
   return logRows(db, '1=1', [], 'date DESC, created_at DESC', limit).map(rowToLog);
 }
 
+/**
+ * Exact-setup history for one exercise and literal set index (the comparable
+ * rule). Returns only matches, newest first; when none exist, names the setup
+ * difference(s) against the most recent same-exercise/same-index attempt —
+ * never a looser fallback, another index, or exercise-wide history.
+ */
+export function comparableSets(db: Db, query: ComparableSetsQuery, limit = 10): ComparableSetsView {
+  const requested = {
+    exerciseId: query.exerciseId ?? null,
+    name: query.name ?? null,
+    setIndex: query.setIndex,
+    equipment: query.equipment ?? null,
+  };
+  const rows = logRows(db, '1=1', [], 'date DESC, created_at DESC', 2_000);
+  const matches: ComparableSetsView['matches'] = [];
+  let candidate: NonNullable<ComparableSetsView['none']>['candidate'] = null;
+  let differingFields: string[] = [];
+
+  for (const row of rows) {
+    const log = rowToLog(row);
+    for (const exercise of log.exercises) {
+      for (const set of exercise.sets) {
+        if (set.setIndex == null) continue;
+        if (set.setIndex !== query.setIndex) continue;
+        const ref = {
+          exerciseId: exercise.exerciseId ?? null,
+          name: exercise.name,
+          setIndex: set.setIndex,
+          equipment: set.equipment ?? null,
+        };
+        if (!sameExerciseIdentity(ref, requested)) continue;
+        if (setsComparable(ref, requested)) {
+          if (matches.length >= limit) continue;
+          matches.push({
+            date: log.date,
+            reps: set.reps,
+            rir: set.rir ?? null,
+            rpe: set.rpe ?? null,
+            logId: log.id,
+            setIndex: set.setIndex,
+            equipment: set.equipment ?? null,
+          });
+        } else if (candidate === null) {
+          candidate = {
+            logId: log.id,
+            date: log.date,
+            setIndex: set.setIndex,
+            equipment: set.equipment ?? null,
+          };
+          differingFields = setupDifferences(ref.equipment, requested.equipment);
+        }
+      }
+    }
+  }
+
+  if (matches.length > 0) return { matches, none: null };
+
+  const message =
+    candidate === null
+      ? `no logged set for this exercise at setIndex ${query.setIndex} — nothing to compare yet`
+      : `no comparable set — the most recent same-index log (${candidate.date}, log ${candidate.logId}) differs on: ${
+          differingFields.length > 0 ? differingFields.join(', ') : 'setup'
+        }`;
+  return {
+    matches: [],
+    none: {
+      message,
+      differingFields,
+      candidate,
+    },
+  };
+}
+
 // ---- the stats assembly (volume per muscle group, e1RM per exercise) ----
 
 interface ExerciseRow {
   id: number;
   name: string;
   muscle_groups: unknown;
+  muscle_group_shares: unknown;
 }
 
 function exerciseIndex(db: Db): {
@@ -714,7 +838,7 @@ function exerciseIndex(db: Db): {
   byName: Map<string, ExerciseRow>;
 } {
   const rows = db.$client
-    .prepare('SELECT id, name, muscle_groups FROM exercises')
+    .prepare('SELECT id, name, muscle_groups, muscle_group_shares FROM exercises')
     .all() as ExerciseRow[];
   const byId = new Map<number, ExerciseRow>();
   const byName = new Map<string, ExerciseRow>();
@@ -725,21 +849,43 @@ function exerciseIndex(db: Db): {
   return { byId, byName };
 }
 
+interface WeightedMuscleTag {
+  tag: string;
+  /** the share this tag counts for; 1 unless a coarse legacy tag was collapsed */
+  weight: number;
+}
+
+function weightedTags(row: ExerciseRow): WeightedMuscleTag[] {
+  const context = `exercise ${row.id}`;
+  const tags = parseJson<string[]>(row.muscle_groups, [], context);
+  const shares = parseJson<number[] | null>(row.muscle_group_shares, null, context);
+  if (shares === null) return tags.map((tag) => ({ tag, weight: 1 }));
+  if (shares.length !== tags.length) {
+    throw new Error(
+      `${context}: muscle_group_shares has ${shares.length} weights for ${tags.length} tags`,
+    );
+  }
+  return tags.map((tag, index) => {
+    const weight = shares[index];
+    if (weight === undefined) {
+      throw new Error(`${context}: muscle_group_shares is missing index ${index}`);
+    }
+    return { tag, weight };
+  });
+}
+
 function muscleGroupsOf(
   exercise: { name: string; exerciseId?: number | null | undefined },
   index: { byId: Map<number, ExerciseRow>; byName: Map<string, ExerciseRow> },
-): string[] {
+): WeightedMuscleTag[] {
   if (exercise.exerciseId !== null && exercise.exerciseId !== undefined) {
     const row = index.byId.get(exercise.exerciseId);
-    if (row !== undefined) {
-      return parseJson<string[]>(row.muscle_groups, [], `exercise ${row.id}`);
-    }
+    if (row !== undefined) return weightedTags(row);
   }
   const named = index.byName.get(exercise.name.toLowerCase());
-  if (named !== undefined) {
-    return parseJson<string[]>(named.muscle_groups, [], `exercise ${named.id}`);
-  }
-  return ['other'];
+  if (named !== undefined) return weightedTags(named);
+  // a free log that matches no library row stays visible, not silently dropped
+  return [{ tag: 'other', weight: 1 }];
 }
 
 /**
@@ -764,7 +910,10 @@ export function workoutStats(db: Db, days: number, today: string = todayKey()): 
   );
 
   const index = exerciseIndex(db);
-  const volume = new Map<string, { volumeKg: number; setCount: number }>();
+  const volume = new Map<
+    string,
+    { family: 'other' | MuscleFamily; volumeKg: number; setCount: number }
+  >();
   const repMaxes = new Map<
     string,
     {
@@ -784,11 +933,14 @@ export function workoutStats(db: Db, days: number, today: string = todayKey()): 
       const weightSets = exercise.sets.filter((s) => s.equipment == null);
       const bandSets = exercise.sets.filter((s) => s.equipment != null);
       const exerciseTonnage = tonnage(weightSets);
-      for (const group of groups) {
-        const bucket = volume.get(group) ?? { volumeKg: 0, setCount: 0 };
-        bucket.volumeKg += exerciseTonnage;
-        bucket.setCount += weightSets.length;
-        volume.set(group, bucket);
+      for (const { tag, weight } of groups) {
+        // a coarse legacy tag was migrated to even shares: 1/3 per delt head
+        // keeps this family total identical to the pre-migration number
+        const family = tag === 'other' ? 'other' : familyOfTag(tag);
+        const bucket = volume.get(tag) ?? { family, volumeKg: 0, setCount: 0 };
+        bucket.volumeKg += exerciseTonnage * weight;
+        bucket.setCount += weightSets.length * weight;
+        volume.set(tag, bucket);
       }
 
       // resolve the display name: the library's spelling when it matched
@@ -844,8 +996,18 @@ export function workoutStats(db: Db, days: number, today: string = todayKey()): 
   }
 
   const volumeByMuscleGroup = [...volume.entries()]
-    .map(([group, v]) => ({ group, volumeKg: v.volumeKg, setCount: v.setCount }))
-    .sort((a, b) => b.volumeKg - a.volumeKg);
+    .map(([group, v]) => ({
+      group,
+      family: v.family,
+      volumeKg: v.volumeKg,
+      setCount: v.setCount,
+    }))
+    .sort((a, b) => b.volumeKg - a.volumeKg || a.group.localeCompare(b.group));
+  // the family table is the fine table's own sum — one definition, no second
+  // hand-rolled loop. The unmatched `other` bucket stays outside the six.
+  const volumeByFamily = rollUpFamilies(
+    volumeByMuscleGroup.filter((row) => row.family !== 'other'),
+  );
 
   const series = [...repMaxes.entries()]
     .map(([exercise, s]) => ({
@@ -868,6 +1030,7 @@ export function workoutStats(db: Db, days: number, today: string = todayKey()): 
     window: { start, end, days },
     logCount: rows.length,
     volumeByMuscleGroup,
+    volumeByFamily,
     repMaxes: series,
     bandVolume: bandVolumeSeries,
   };

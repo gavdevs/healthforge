@@ -5,13 +5,14 @@ import {
   CustomFoodInputSchema,
   TOOL_CONTRACTS,
 } from '@healthforge/shared/schemas';
-import { addDays, todayKey } from '@healthforge/shared/utils';
+import { addDays, NEWTONS_PER_KG, todayKey } from '@healthforge/shared/utils';
 import type { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../app';
 import { createDb, type Db, migrateDb } from '../db/client';
 import { getDay, logQuickAdd } from '../features/diary/service';
+import { createEquipment } from '../features/equipment/service';
 import type { ApiFoodDraft, FoodApi } from '../features/foodapi/types';
 import {
   createCustomFood,
@@ -22,6 +23,7 @@ import {
   updateCustomFood,
 } from '../features/foods/service';
 import { logWeight } from '../features/weight/service';
+import { pushWorkoutPlan } from '../features/workouts/service';
 import { COACH_INSTRUCTIONS } from './server';
 
 const MCP_HEADERS = {
@@ -89,6 +91,9 @@ const V1_TOOLS = [
   'push_workout_plan',
   'get_active_workout_plan',
   'complete_workout_plan',
+  'log_workout',
+  'get_comparable_sets',
+  'list_exercises',
   'get_weekly_summary',
   'get_day_status',
   'get_next_best_action',
@@ -190,9 +195,11 @@ describe('MCP v1 surface', () => {
     expect(names).toEqual(TOOL_CONTRACTS.map((row) => row.tool).sort());
     for (const tool of result.tools) {
       const { confirm, dry_run } = tool.inputSchema.properties;
-      const approval = tool.name.startsWith('complete_');
+      // log_workout is the one writer that both previews and confirms a replace
+      const approval = tool.name.startsWith('complete_') || tool.name === 'log_workout';
+      const preview = tool.name.startsWith('push_') || tool.name === 'log_workout';
       expect(confirm !== undefined).toBe(approval);
-      expect(dry_run !== undefined).toBe(tool.name.startsWith('push_'));
+      expect(dry_run !== undefined).toBe(preview);
     }
   });
 
@@ -671,6 +678,39 @@ describe('MCP v1 surface', () => {
 
     const repeat = await callErr(app, 'complete_nutrition_plan', { confirm: true });
     expect(repeat).toContain('no active plan');
+  });
+
+  it('list_exercises exposes the seeded library with per-movement setup and filters', async () => {
+    const all = await callOk<{
+      count: number;
+      exercises: Array<{
+        name: string;
+        setup: string | null;
+        muscleGroups: string[];
+        families: string[];
+        equipment: string[];
+      }>;
+    }>(app, 'list_exercises', {});
+    expect(all.count).toBe(65); // 14 starter rows + the 51 Harambe movements
+
+    const bench = all.exercises.find((exercise) => exercise.name === 'Bench Press');
+    expect(bench).toMatchObject({
+      setup: 'doubled',
+      muscleGroups: ['chest', 'front-delts', 'triceps'],
+      families: ['chest', 'shoulders', 'arms'],
+      equipment: ['bar', 'platform'],
+    });
+    // the two no-setup cards stay null — never derived
+    expect(all.exercises.find((exercise) => exercise.name === 'Push-ups')?.setup).toBeNull();
+
+    const legsSingled = await callOk<{
+      count: number;
+      exercises: Array<{ name: string; setup: string | null; families: string[] }>;
+    }>(app, 'list_exercises', { muscleGroup: 'legs', setup: 'singled' });
+    expect(legsSingled.count).toBeGreaterThan(0);
+    expect(legsSingled.exercises.every((e) => e.families.includes('legs'))).toBe(true);
+    expect(legsSingled.exercises.every((e) => e.setup === 'singled')).toBe(true);
+    expect(legsSingled.exercises.some((e) => e.name === 'Front Squat')).toBe(true);
   });
 
   it('the workout block rides the same rails: push → one active → dated sessions → complete', async () => {
@@ -1529,5 +1569,307 @@ describe('lookup_barcode (P9)', () => {
     expect(payload.found).toBe(false);
     expect(payload.attempts?.map((a) => a.source)).toEqual(['off']);
     expect(stub.calls).toEqual(['off:0009999999999']);
+  });
+});
+
+describe('per-set workout capture (MCP)', () => {
+  let db: Db;
+  let app: Hono;
+  let white: { id: number };
+  let yellow: { id: number };
+  let plan: { id: number };
+
+  const bandStack = (bands: Array<Record<string, unknown>>) => ({ stack: bands });
+
+  const set1 = () => ({
+    setIndex: 0,
+    reps: 20,
+    kg: 0,
+    equipment: bandStack([{ equipmentId: white.id, doubled: false }]),
+  });
+  const set2 = () => ({
+    setIndex: 1,
+    reps: 17,
+    kg: 0,
+    equipment: bandStack([
+      {
+        equipmentId: white.id,
+        doubled: true,
+        orientation: 'longways',
+        attachment: 'door_anchor',
+        spacers: 2,
+      },
+      {
+        equipmentId: yellow.id,
+        doubled: true,
+        orientation: 'longways',
+        attachment: 'door_anchor',
+        spacers: 2,
+      },
+    ]),
+  });
+
+  const floorPress = (sets: unknown[]) => [{ name: 'Floor Press', exerciseIndex: 0, sets }];
+
+  beforeEach(async () => {
+    db = createDb(':memory:');
+    migrateDb(db, new URL('../db/migrations', import.meta.url).pathname);
+    app = buildApp(db);
+
+    white = createEquipment(db, {
+      label: 'White',
+      kind: 'band',
+      bandSpec: {
+        minForceN: 2.5 * NEWTONS_PER_KG,
+        maxForceN: 8 * NEWTONS_PER_KG,
+        restLengthMm: 1_200,
+        maxElongationMm: 3_010,
+      },
+    });
+    yellow = createEquipment(db, {
+      label: 'Yellow',
+      kind: 'band',
+      bandSpec: {
+        minForceN: 4 * NEWTONS_PER_KG,
+        maxForceN: 12 * NEWTONS_PER_KG,
+        restLengthMm: 1_200,
+        maxElongationMm: 3_010,
+      },
+    });
+    plan = pushWorkoutPlan(
+      db,
+      {
+        name: 'Floor press block',
+        startDate: '2026-12-07',
+        weeks: [
+          {
+            sessions: [
+              {
+                title: 'Floor Press day',
+                dayOffset: 0,
+                exercises: [{ name: 'Floor Press', sets: 2, repTarget: '15-20' }],
+              },
+            ],
+          },
+        ],
+        rationale: 'synthetic per-set MCP fixture',
+      },
+      'coach',
+    ).plan;
+  });
+
+  const logCount = () =>
+    (db.$client.prepare('SELECT COUNT(*) AS c FROM workout_logs').get() as { c: number }).c;
+
+  it('dry_run previews a first write, writes nothing, and needs no confirmation', async () => {
+    const payload = await callOk<{
+      dryRun: boolean;
+      wouldReplace: unknown;
+      wouldWrite: { exercises: Array<{ sets: unknown[] }> };
+    }>(app, 'log_workout', {
+      date: '2026-12-07',
+      planId: plan.id,
+      weekIndex: 0,
+      sessionIndex: 0,
+      sessionTitle: 'Floor Press day',
+      exercises: floorPress([set1(), set2()]),
+      dry_run: true,
+    });
+
+    expect(payload.dryRun).toBe(true);
+    expect(payload.wouldReplace).toBeNull();
+    expect(payload.wouldWrite.exercises[0]?.sets).toHaveLength(2);
+    expect(logCount()).toBe(0);
+
+    const written = await callOk<{
+      log: { exercises: Array<{ sets: Array<Record<string, unknown>> }> };
+    }>(app, 'log_workout', {
+      date: '2026-12-07',
+      planId: plan.id,
+      weekIndex: 0,
+      sessionIndex: 0,
+      sessionTitle: 'Floor Press day',
+      exercises: floorPress([set1(), set2()]),
+    });
+    expect(logCount()).toBe(1);
+    const stored = written.log.exercises[0]?.sets ?? [];
+    expect(stored[0]).toMatchObject({
+      setIndex: 0,
+      reps: 20,
+      kg: 0,
+      meanForceN: null,
+      volumeJ: null,
+    });
+    expect(stored[1]).toMatchObject({
+      setIndex: 1,
+      reps: 17,
+      kg: 0,
+      meanForceN: null,
+      volumeJ: null,
+    });
+    expect(stored[1]?.equipment).toEqual({
+      stack: [
+        {
+          equipmentId: white.id,
+          doubled: true,
+          orientation: 'longways',
+          attachment: 'door_anchor',
+          spacers: 2,
+        },
+        {
+          equipmentId: yellow.id,
+          doubled: true,
+          orientation: 'longways',
+          attachment: 'door_anchor',
+          spacers: 2,
+        },
+      ],
+    });
+    expect(stored[0]?.cadence).toBeNull();
+  });
+
+  it('refuses a blind replace naming the existing log, then replaces with confirm: true', async () => {
+    const first = await callOk<{ log: { id: number } }>(app, 'log_workout', {
+      date: '2026-12-07',
+      planId: plan.id,
+      weekIndex: 0,
+      sessionIndex: 0,
+      sessionTitle: 'Floor Press day',
+      exercises: floorPress([set1(), set2()]),
+    });
+
+    const preview = await callOk<{ wouldReplace: { logId: number } | null }>(app, 'log_workout', {
+      date: '2026-12-07',
+      planId: plan.id,
+      weekIndex: 0,
+      sessionIndex: 0,
+      sessionTitle: 'Floor Press day',
+      exercises: floorPress([set1()]),
+      dry_run: true,
+    });
+    expect(preview.wouldReplace?.logId).toBe(first.log.id);
+
+    const refused = await callErr(app, 'log_workout', {
+      date: '2026-12-07',
+      planId: plan.id,
+      weekIndex: 0,
+      sessionIndex: 0,
+      sessionTitle: 'Floor Press day',
+      exercises: floorPress([set1()]),
+    });
+    expect(refused).toContain(`log ${first.log.id}`);
+
+    const storedRow = db.$client
+      .prepare('SELECT exercises FROM workout_logs WHERE id = ?')
+      .get(first.log.id) as { exercises: string };
+    const storedExercises = JSON.parse(storedRow.exercises) as Array<{ sets: unknown[] }>;
+    expect(storedExercises[0]?.sets).toHaveLength(2);
+
+    const replaced = await callOk<{
+      replacedLogId: number;
+      log: { exercises: Array<{ sets: unknown[] }> };
+    }>(app, 'log_workout', {
+      date: '2026-12-07',
+      planId: plan.id,
+      weekIndex: 0,
+      sessionIndex: 0,
+      sessionTitle: 'Floor Press day',
+      exercises: floorPress([set1()]),
+      confirm: true,
+    });
+    expect(replaced.replacedLogId).toBe(first.log.id);
+    expect(replaced.log.exercises[0]?.sets).toHaveLength(1);
+    expect(logCount()).toBe(1);
+  });
+
+  it('logs an unplanned session and refuses a stack plus nonzero kg', async () => {
+    const unplanned = await callOk<{ log: { planId: number | null } }>(app, 'log_workout', {
+      date: '2026-12-06',
+      sessionTitle: 'Unplanned floor press',
+      exercises: floorPress([set1()]),
+    });
+    expect(unplanned.log.planId).toBeNull();
+
+    const refused = await callErr(app, 'log_workout', {
+      date: '2026-12-06',
+      sessionTitle: 'Bad set',
+      exercises: floorPress([
+        {
+          reps: 10,
+          kg: 20,
+          equipment: bandStack([{ equipmentId: white.id, doubled: false }]),
+        },
+      ]),
+    });
+    expect(refused).toContain('one kind of load');
+  });
+
+  it('get_comparable_sets returns exact setups only, never set 1 or another index', async () => {
+    // today's set 1 exists; set 2 has not been logged yet
+    await callOk(app, 'log_workout', {
+      date: '2026-12-07',
+      planId: plan.id,
+      weekIndex: 0,
+      sessionIndex: 0,
+      sessionTitle: 'Floor Press day',
+      exercises: floorPress([set1()]),
+    });
+
+    const mismatch = await callOk<{
+      matches: unknown[];
+      none: { differingFields: string[]; message: string; candidate: { date: string } | null };
+    }>(app, 'get_comparable_sets', {
+      name: 'Floor Press',
+      setIndex: 1,
+      equipment: set2().equipment,
+    });
+    expect(mismatch.matches).toEqual([]);
+    expect(mismatch.none.candidate).toBeNull();
+    expect(mismatch.none.message).toContain('nothing to compare');
+
+    // a earlier identical set 2 is the one match
+    const earlier = await callOk<{ log: { id: number } }>(app, 'log_workout', {
+      date: '2026-11-30',
+      sessionTitle: 'Earlier floor press',
+      exercises: floorPress([{ ...set2(), setIndex: 1 }]),
+    });
+
+    const matched = await callOk<{
+      matches: Array<{ date: string; logId: number; reps: number; setIndex: number }>;
+      none: unknown;
+    }>(app, 'get_comparable_sets', {
+      name: 'Floor Press',
+      setIndex: 1,
+      equipment: set2().equipment,
+    });
+    expect(matched.none).toBeNull();
+    expect(matched.matches).toHaveLength(1);
+    expect(matched.matches[0]).toMatchObject({
+      date: '2026-11-30',
+      logId: earlier.log.id,
+      reps: 17,
+      setIndex: 1,
+    });
+
+    // set 2 today cannot match set 1's White-single setup
+    const wrongSetup = await callOk<{
+      matches: unknown[];
+      none: { differingFields: string[]; candidate: { date: string } | null };
+    }>(app, 'get_comparable_sets', {
+      name: 'Floor Press',
+      setIndex: 1,
+      equipment: bandStack([{ equipmentId: white.id, doubled: false }]),
+    });
+    expect(wrongSetup.matches).toEqual([]);
+    expect(wrongSetup.none.candidate?.date).toBe('2026-11-30');
+    expect(wrongSetup.none.differingFields).toEqual(expect.arrayContaining(['stack', 'doubled']));
+
+    // ... and setIndex 0 is never used as a fallback for a setIndex 1 read
+    const indexOneOnly = await callOk<{ matches: unknown[] }>(app, 'get_comparable_sets', {
+      name: 'Floor Press',
+      setIndex: 1,
+      equipment: set1().equipment,
+    });
+    expect(indexOneOnly.matches).toEqual([]);
   });
 });

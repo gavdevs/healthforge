@@ -32,6 +32,7 @@ vi.mock('../lib/trpc', () => ({
       update: { useMutation: () => ({}) },
       delete: { useMutation: () => ({}) },
     },
+    exercises: { list: { useQuery: () => ({ data: [] }) } },
   },
 }));
 
@@ -226,8 +227,11 @@ it.each(['us', 'metric'] as const)('renders and saves set loads in %s', (display
   ).toBeTruthy();
   expect(screen.getByText(`tonnage (reps × ${unit})`, { exact: false })).toBeTruthy();
   expect(screen.queryByRole('spinbutton', { name: imperial ? 'kg' : 'lb' })).toBeNull();
-  const [savedLoad, phoneLoad] = setInputs(unit);
+  // per-set load kinds: set 3 is the saved band row, and the unlogged set 2
+  // is its own empty weight row — the weight inputs are sets 1, 2 and 4
+  const [savedLoad, emptyLoad, phoneLoad] = setInputs(unit);
   expect(savedLoad?.value).toBe(imperial ? '55.12' : '25');
+  expect(emptyLoad?.value).toBe('');
   expect(phoneLoad?.value).toBe('0');
   if (phoneLoad === undefined) throw new Error('Missing load input for phone-logged set');
   fireEvent.change(phoneLoad, { target: { value: imperial ? '45' : '20.5' } });

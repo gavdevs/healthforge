@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import type { FineMuscleTag, MuscleFamily } from '../utils/muscleTaxonomy';
+import { FINE_MUSCLE_TAGS, MUSCLE_FAMILIES } from '../utils/muscleTaxonomy';
 import { DateKeySchema } from './foods';
 
 // Workout plan lifecycle (FR-10, spec §2.7/§5/§6): Coach pushes a structured
@@ -73,10 +75,26 @@ export interface WorkoutPlanView {
   completedAt: number | null;
 }
 
+// ---- the muscle vocabulary (fine tags, families, per-movement setup) ----
+
+/** A canonical fine muscle tag, mirroring the shared taxonomy. */
+export const MuscleTagSchema = z.enum(FINE_MUSCLE_TAGS);
+/** A roll-up family, mirroring the shared taxonomy. */
+export const MuscleFamilySchema = z.enum(MUSCLE_FAMILIES);
+/** The card's per-movement band setup — authority, never derived. */
+export const SetupSchema = z.enum(['singled', 'doubled']);
+export type Setup = z.infer<typeof SetupSchema>;
+
 // ---- equipment (P18): bands are data, modelled with an honest estimate ----
 
 /** Equipment kinds; `band` is the only one that carries a force spec. */
-export const EquipmentKindSchema = z.enum(['band', 'free_weight', 'machine', 'bodyweight']);
+export const EquipmentKindSchema = z.enum([
+  'band',
+  'free_weight',
+  'machine',
+  'bodyweight',
+  'platform',
+]);
 export type EquipmentKind = z.infer<typeof EquipmentKindSchema>;
 
 /**
@@ -117,12 +135,46 @@ export const EquipmentSchema = z.object({
   kind: EquipmentKindSchema,
   /** present only for bands — the force spec is the estimate basis */
   bandSpec: BandSpecSchema.nullish(),
+  /** published dimensions, inches — bands only; the plates publish none */
+  lengthIn: z.number().finite().positive().nullable(),
+  widthIn: z.number().finite().positive().nullable(),
+  thicknessIn: z.number().finite().positive().nullable(),
+  /** the published singled rating, lbf — a rating, never a curve point */
+  ratedLbfMin: z.number().finite().positive().nullable(),
+  ratedLbfMax: z.number().finite().positive().nullable(),
+  /** platforms: the published working load, lb */
+  workingLoadLbf: z.number().finite().positive().nullable(),
+  /** platforms: how the band routes through the hardware */
+  routing: z.string().nullable(),
+  /** platforms: the handling and safety notes */
+  handling: z.string().nullable(),
+  /** free-text notes carried by a seeded row (band layer/rating/ceiling) */
+  notes: z.string().nullable(),
   /** epoch ms */
   createdAt: z.number(),
   /** epoch ms */
   updatedAt: z.number(),
 });
 export type EquipmentView = z.infer<typeof EquipmentSchema>;
+
+// ---- the seeded exercise library (fine tags carry their families) ----
+
+/** A library row as the web and MCP surfaces consume it. */
+export interface ExerciseView {
+  id: number;
+  name: string;
+  setup: Setup | null;
+  muscleGroups: FineMuscleTag[];
+  families: MuscleFamily[];
+  equipment: string[];
+}
+
+export const ListExercisesInputSchema = z.object({
+  /** a fine tag (exact) or a family (membership) */
+  muscleGroup: z.union([MuscleTagSchema, MuscleFamilySchema]).optional(),
+  setup: SetupSchema.optional(),
+});
+export type ListExercisesInput = z.infer<typeof ListExercisesInputSchema>;
 
 export const CreateEquipmentSchema = z
   .object({
@@ -152,34 +204,103 @@ export const UpdateEquipmentSchema = z.object({
 });
 export type UpdateEquipmentInput = z.infer<typeof UpdateEquipmentSchema>;
 
-// ---- the band stack a set may carry (P18) ----
+// ---- the band stack a set may carry (P18 + per-set capture) ----
+
+/** How one band is routed for this set. Closed so comparisons stay exact. */
+export const BandOrientationSchema = z.enum(['longways', 'shortways', 'unknown', 'not_applicable']);
+export type BandOrientation = z.infer<typeof BandOrientationSchema>;
+
+/** What one band is attached to for this set. Closed for exact comparisons. */
+export const BandAttachmentSchema = z.enum([
+  'bar',
+  'handle',
+  'plate',
+  'foot',
+  'door_anchor',
+  'other',
+  'unknown',
+  'not_applicable',
+]);
+export type BandAttachment = z.infer<typeof BandAttachmentSchema>;
 
 /**
- * One band's contribution to a set's stack: which equipment row, and
- * whether the band is doubled (a doubled band pulls as two).
+ * One band's contribution to a set's stack: which equipment row, whether
+ * the band is doubled (a doubled band pulls as two), and this band's own
+ * routing/spacer count. Omitted or null fields mean "not recorded" — never
+ * inferred from another band or set. `doubled` remains the single/doubled
+ * bit everywhere (live P18 rows, backups, force math).
  */
 export const BandStackItemSchema = z.object({
   equipmentId: z.number().int().positive(),
   doubled: z.boolean(),
+  orientation: BandOrientationSchema.nullish(),
+  attachment: BandAttachmentSchema.nullish(),
+  /** spacer count for this band this set — a count only, no geometry */
+  spacers: z.number().int().min(0).max(8).nullish(),
 });
 export type BandStackItem = z.infer<typeof BandStackItemSchema>;
 
 /**
  * The equipment section of one logged set (spec): the band stack and the
  * elongation range the rep sweeps (mm). A set is one kind of load — the
- * log-level refine refuses a set carrying both a weight and a stack.
+ * log-level refine refuses a set carrying both a weight and a stack. A
+ * stack without `romMm` records its setup with no force estimate.
  */
-export const BandStackSchema = z.object({
-  stack: z.array(BandStackItemSchema).min(1).max(8),
-  /** the rep's elongation range, mm (anchor-to-endpoint sweep) */
-  romMm: z.number().finite().positive().max(5_000),
-});
+export const BandStackSchema = z
+  .object({
+    stack: z.array(BandStackItemSchema).min(1).max(8),
+    /** the rep's elongation range, mm — absent/null = setup recorded, no estimate */
+    romMm: z.number().finite().positive().max(5_000).nullish(),
+  })
+  .superRefine((equipment, ctx) => {
+    const seen = new Set<number>();
+    for (const [index, band] of equipment.stack.entries()) {
+      if (seen.has(band.equipmentId)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['stack', index, 'equipmentId'],
+          message:
+            'each band appears once per stack — two of the same band are recorded as doubled: true, not a repeated equipmentId',
+        });
+      }
+      seen.add(band.equipmentId);
+    }
+  });
 export type BandStack = z.infer<typeof BandStackSchema>;
 
 // ---- session logging (the guided log's write path) ----
 
 const ActualRepsSchema = z.number().int().min(0).max(500);
 const SlotIndexSchema = z.number().int().nonnegative();
+
+/** One cadence phase, seconds — independently optional, never derived. */
+const CadencePhaseSchema = z.number().finite().min(0).max(30).nullish();
+
+/**
+ * A set's repetition tempo. Each phase is independently optional; an absent
+ * phase is stored null and never inferred from a plan, another set, or the
+ * session's duration. Not a comparability input.
+ */
+export const CadenceSchema = z
+  .object({
+    downS: CadencePhaseSchema,
+    pauseS: CadencePhaseSchema,
+    upS: CadencePhaseSchema,
+  })
+  .nullish()
+  .transform((cadence) =>
+    cadence == null
+      ? null
+      : {
+          downS: cadence.downS ?? null,
+          pauseS: cadence.pauseS ?? null,
+          upS: cadence.upS ?? null,
+        },
+  )
+  // the key itself stays optional on a draft; the service stores an absent
+  // cadence as null (never an inferred tempo)
+  .optional();
+export type Cadence = z.infer<typeof CadenceSchema>;
 
 export const LoggedSetSchema = z.object({
   /** Zero-based position in the prescription; omitted on legacy/free logs. */
@@ -189,6 +310,10 @@ export const LoggedSetSchema = z.object({
   /** actual weight, kg everywhere (bodyweight-only exercises log 0) */
   kg: z.number().finite().min(0).max(600),
   rpe: z.number().finite().min(1).max(10).nullish(),
+  /** reps in reserve (0 = none left, 10 = ten left), independent of rpe */
+  rir: z.number().finite().min(0).max(10).nullish(),
+  /** repetition tempo, recorded or absent — never derived from rpe/rir */
+  cadence: CadenceSchema,
   /** the band stack — present only on band sets; weight sets omit it */
   equipment: BandStackSchema.nullish(),
   /** computed at log time (P18 snapshot rule) — never a client input: the
@@ -287,6 +412,57 @@ export interface WorkoutLogView {
   createdAt: number;
 }
 
+// ---- comparable-set readback (per-set capture) ----
+
+/**
+ * The comparison query: exercise identity, literal set index, and the setup
+ * to compare. `equipment: null` means a weight set — never band history.
+ */
+export const ComparableSetsQuerySchema = z
+  .object({
+    exerciseId: z.number().int().positive().nullish(),
+    name: z.string().trim().min(1).max(120).nullish(),
+    setIndex: SlotIndexSchema,
+    equipment: BandStackSchema.nullish(),
+  })
+  .superRefine((query, ctx) => {
+    if (query.exerciseId == null && (query.name == null || query.name.trim() === '')) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'pass exerciseId or name — a comparison needs an exercise identity',
+      });
+    }
+  });
+export type ComparableSetsQuery = z.infer<typeof ComparableSetsQuerySchema>;
+
+/** One exact-setup match, newest first. */
+export interface ComparableSetMatch {
+  date: string;
+  reps: number;
+  rir: number | null;
+  rpe: number | null;
+  logId: number;
+  setIndex: number;
+  equipment: BandStack | null;
+}
+
+/** Explicit none: the most recent same-exercise/same-index candidate's diff. */
+export interface ComparableSetMismatch {
+  message: string;
+  differingFields: string[];
+  candidate: {
+    logId: number;
+    date: string;
+    setIndex: number;
+    equipment: BandStack | null;
+  } | null;
+}
+
+export interface ComparableSetsView {
+  matches: ComparableSetMatch[];
+  none: ComparableSetMismatch | null;
+}
+
 // ---- the current-week view the web renders ----
 
 /** One planned session, dated and done-flagged. */
@@ -344,7 +520,20 @@ export interface WorkoutsSummaryBlock {
 
 export interface VolumeByMuscleGroup {
   group: string;
-  /** Σ (reps × kg) over the window — counts for every listed muscle group */
+  /**
+   * The tag's family. `'other'` marks a logged exercise that did not resolve
+   * to a library row — kept visible rather than silently dropped, and outside
+   * the six-family roll-up.
+   */
+  family: MuscleFamily | 'other';
+  /** Σ (reps × kg × weight) over the window — counts for every listed tag */
+  volumeKg: number;
+  setCount: number;
+}
+
+export interface VolumeByFamily {
+  family: MuscleFamily;
+  /** the sum of the family's fine buckets, by construction */
   volumeKg: number;
   setCount: number;
 }
@@ -388,8 +577,10 @@ export interface BandVolumeSeries {
 export interface WorkoutStatsView {
   window: { start: string; end: string; days: number };
   logCount: number;
-  /** descending by volume — the biggest movers first */
+  /** descending by volume — the biggest fine tags first */
   volumeByMuscleGroup: VolumeByMuscleGroup[];
+  /** the six-family roll-up of the fine table, descending by volume */
+  volumeByFamily: VolumeByFamily[];
   /** descending by total tonnage — the select defaults to the first */
   repMaxes: RepMaxSeries[];
   /** band sets' own volume series per exercise — never in the weight math */

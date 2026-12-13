@@ -7,6 +7,7 @@ export * from './carbohydrates';
 export * from './dailyValues';
 export * from './dates';
 export * from './engine';
+export * from './muscleTaxonomy';
 export * from './nutrition';
 export * from './quantityParse';
 export * from './trendWeight';

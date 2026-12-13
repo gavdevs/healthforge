@@ -122,8 +122,11 @@ describe('P18 band equipment (tRPC)', () => {
     });
 
     const list = await trpcQuery<Array<{ id: number; label: string }>>(app, 'equipment.list');
-    // the spec's scenario: the light band lists before the heavy one
-    expect(list.map((e) => e.id)).toEqual([light.id, heavy.id, rack.id]);
+    // the spec's scenario: the light band lists before the heavy one. The
+    // seeded inventory rows are present too, so compare the rows this test
+    // created (spec'd bands first, then non-bands).
+    const created = list.filter((entry) => [light.id, heavy.id, rack.id].includes(entry.id));
+    expect(created.map((e) => e.id)).toEqual([light.id, heavy.id, rack.id]);
     expect(list[0]?.label).toBe('light band');
 
     // update, snapshot-safe by design (log-time values never recomputed)
@@ -344,7 +347,13 @@ describe('P18 band equipment (tRPC)', () => {
     });
 
     const stats = await trpcQuery<{
-      volumeByMuscleGroup: Array<{ group: string; volumeKg: number; setCount: number }>;
+      volumeByMuscleGroup: Array<{
+        group: string;
+        family: string;
+        volumeKg: number;
+        setCount: number;
+      }>;
+      volumeByFamily: Array<{ family: string; volumeKg: number; setCount: number }>;
       repMaxes: Array<{
         exercise: string;
         bestE1rm: number | null;
@@ -361,6 +370,8 @@ describe('P18 band equipment (tRPC)', () => {
     const chest = stats.volumeByMuscleGroup.find((v) => v.group === 'chest');
     expect(chest?.volumeKg).toBe(600);
     expect(chest?.setCount).toBe(1);
+    expect(chest?.family).toBe('chest');
+    expect(stats.volumeByFamily.find((v) => v.family === 'chest')?.volumeKg).toBe(600);
 
     // no band exercise in the PR series at all
     expect(stats.repMaxes.find((s) => s.exercise === 'Band Pushdown')).toBeUndefined();

@@ -19,15 +19,22 @@ import type {
   WeightLogInput,
 } from '@healthforge/shared/schemas';
 import {
+  BandAttachmentSchema,
+  BandOrientationSchema,
   BRIDGE_TOOL_CONTRACTS,
+  ComparableSetsQuerySchema,
   CustomFoodInputSchema,
   DateKeySchema,
   FastProtocolSchema,
   LocalIsoSchema,
   LogMealforgeRecipeSchema,
+  LogWorkoutSessionSchema,
   MealTypeSchema,
+  MuscleFamilySchema,
+  MuscleTagSchema,
   PushNutritionPlanSchema,
   PushWorkoutPlanSchema,
+  SetupSchema,
   TOOL_CONTRACTS,
   type ToolContractRow,
   UpdateCustomFoodSchema,
@@ -38,6 +45,7 @@ import { z } from 'zod';
 
 import type { Db } from '../db/client';
 import { logFood as diaryLogFood, logQuickAdd } from '../features/diary/service';
+import { listExercises } from '../features/exercises/service';
 import type { FoodApi } from '../features/foodapi/types';
 import type { BundledPacks } from '../features/foods/bundled-loader';
 import { BARCODE_RE } from '../features/foods/fts';
@@ -71,9 +79,13 @@ import { logWeight, weightSeries } from '../features/weight/service';
 import {
   activeWorkoutView,
   assertExerciseIds,
+  comparableSets,
   completeWorkoutPlan,
+  findSessionLogView,
   getActiveWorkoutPlan,
+  logWorkoutSession,
   pushWorkoutPlan,
+  requirePlannedSession,
 } from '../features/workouts/service';
 
 function appUrl(): string {
@@ -101,17 +113,17 @@ function contractInstructions(rows: readonly ToolContractRow[]): string {
 
 const COACH_INSTRUCTIONS_BASE = `HealthForge coach loop — you decide.
 
-DATES: local YYYY-MM-DD; trust server today/nowLocal, not your clock. Never log an unmentioned date.
+DATES: local YYYY-MM-DD; trust server today/nowLocal. Never log an unmentioned date.
 
 ${contractInstructions(TOOL_CONTRACTS)}
 
-REFUSALS: never invent kcal or macros; search first, ask if missing. Never edit history without explicit confirmation. No medical advice; refer to a professional. Photos are unreachable over MCP.
+REFUSALS: never invent kcal or macros; search first, ask. Never edit history without confirmation. No medical advice; refer out. Photos: unreachable over MCP.
 
-FOODS: food library writes are per-100g; label needs sourceUrl.
+FOODS: library writes are per-100g; label needs sourceUrl.
 
-BARCODES: cache→pack→FatSecret→OFF. Pack hit: kcal-only quick entry or skipPack. Miss: offer a custom food or quick entry; never guess.
+BARCODES: cache→pack→FatSecret→OFF. Pack hit: kcal-only quick entry or skipPack. Miss: custom food or quick entry; never guess.
 
-REVIEW: get_weekly_summary returns adherence, weight trend/rate, expenditure, targets, workout completion, water + fasting roll-ups. Insufficient data: ask, don't push a number.`;
+REVIEW: get_weekly_summary returns adherence, weight trend/rate, expenditure, targets, workout completion, water + fasting roll-ups. Insufficient data: ask.`;
 
 const COACH_INSTRUCTIONS_BRIDGE = `${COACH_INSTRUCTIONS_BASE}
 
@@ -184,6 +196,75 @@ const MacroTargetsShape = {
 };
 
 const Kgs = z.number().finite().positive().min(20).max(400);
+
+// The workout-log payload shapes: plain Zod for the MCP JSON schema, then a
+// re-parse through LogWorkoutSessionSchema (the shared load-kind fence and
+// duplicate-band refusal) before the one service write path runs.
+const BandStackItemShape = z.object({
+  equipmentId: z.number().int().positive(),
+  doubled: z.boolean().describe('false = single band, true = band doubled over'),
+  orientation: BandOrientationSchema.optional(),
+  attachment: BandAttachmentSchema.optional(),
+  spacers: z.number().int().min(0).max(8).optional(),
+});
+
+const BandStackShape = z.object({
+  stack: z.array(BandStackItemShape).min(1).max(8),
+  romMm: z
+    .number()
+    .finite()
+    .positive()
+    .max(5_000)
+    .optional()
+    .describe('rep sweep in mm — omit to record the setup without a force estimate'),
+});
+
+const LoggedSetShape = z.object({
+  setIndex: z.number().int().nonnegative().optional(),
+  reps: z.number().int().min(0).max(500),
+  kg: z
+    .number()
+    .finite()
+    .min(0)
+    .max(600)
+    .describe('kg; a band set logs 0 (a stack plus a nonzero kg is refused)'),
+  rpe: z.number().finite().min(1).max(10).optional(),
+  rir: z.number().finite().min(0).max(10).optional(),
+  equipment: BandStackShape.optional(),
+});
+
+const LoggedExerciseShape = z.object({
+  exerciseIndex: z.number().int().nonnegative().optional(),
+  name: z.string().trim().min(1).max(120),
+  exerciseId: z.number().int().positive().optional(),
+  sets: z.array(LoggedSetShape).min(1).max(30),
+});
+
+const LogWorkoutShape = {
+  date: DateKeySchema,
+  planId: z.number().int().positive().optional(),
+  weekIndex: z.number().int().min(0).max(11).optional(),
+  sessionIndex: z.number().int().min(0).max(9).optional(),
+  sessionTitle: z.string().trim().min(1).max(120),
+  exercises: z.array(LoggedExerciseShape).min(1).max(20),
+  durationMin: z.number().finite().positive().max(600).optional(),
+  notes: z.string().max(2_000).optional(),
+  dry_run: z
+    .boolean()
+    .optional()
+    .describe('Preview the exact sets and the existing log a real write would replace.'),
+  confirm: z
+    .boolean()
+    .optional()
+    .describe('Must be true to replace a log already occupying the plan slot.'),
+};
+
+const ComparableSetsShape = {
+  exerciseId: z.number().int().positive().optional(),
+  name: z.string().trim().min(1).max(120).optional(),
+  setIndex: z.number().int().nonnegative(),
+  equipment: BandStackShape.optional(),
+};
 
 export interface CreateMcpServerOptions {
   /**
@@ -473,6 +554,121 @@ export function createMcpServer(
       toolCall(() => {
         requireCompletionConfirmation(args.confirm, 'complete_workout_plan');
         return completeWorkoutPlan(db, args.id);
+      }),
+  );
+
+  // ---- per-set actuals + exact-setup readback (per-set capture) ----
+  server.registerTool(
+    'log_workout',
+    {
+      title: 'Log a workout session',
+      description:
+        "Write actual sets through the same service the web logger uses: a date, an optional plan triple (planId/weekIndex/sessionIndex), a session title, and exercises whose sets carry reps, kg (0 for band sets), optional rpe/rir, and an optional per-set band stack. With the triple it replaces that slot's log; without it the session is unplanned and appends. A preview with dry_run: true returns the sets and which existing log would be replaced, writing nothing. An occupied slot needs confirm: true; a first write does not. A stack plus a nonzero kg is refused.",
+      inputSchema: LogWorkoutShape,
+    },
+    (args) =>
+      toolCall(() => {
+        const input = LogWorkoutSessionSchema.parse({
+          date: args.date,
+          planId: args.planId ?? null,
+          weekIndex: args.weekIndex ?? null,
+          sessionIndex: args.sessionIndex ?? null,
+          sessionTitle: args.sessionTitle,
+          exercises: args.exercises,
+          durationMin: args.durationMin ?? null,
+          notes: args.notes ?? null,
+        });
+        const slot =
+          input.planId != null && input.weekIndex != null && input.sessionIndex != null
+            ? {
+                planId: input.planId,
+                weekIndex: input.weekIndex,
+                sessionIndex: input.sessionIndex,
+              }
+            : null;
+        if (slot !== null) {
+          // the preview validates the slot too — no phantom previews
+          requirePlannedSession(db, slot.planId, slot.weekIndex, slot.sessionIndex);
+        }
+        const existing =
+          slot === null
+            ? null
+            : findSessionLogView(db, slot.planId, slot.weekIndex, slot.sessionIndex);
+        const wouldWrite = {
+          date: input.date,
+          plan: slot,
+          sessionTitle: input.sessionTitle,
+          exercises: input.exercises,
+        };
+        if (args.dry_run === true) {
+          return {
+            dryRun: true,
+            wouldWrite,
+            wouldReplace:
+              existing === null
+                ? null
+                : { logId: existing.id, date: existing.date, sessionTitle: existing.sessionTitle },
+          };
+        }
+        if (existing !== null && args.confirm !== true) {
+          throw new Error(
+            `log_workout would replace existing log ${existing.id} (${existing.date}, "${existing.sessionTitle}") — pass confirm: true after the owner agrees, or dry_run: true to preview`,
+          );
+        }
+        const log = logWorkoutSession(db, input);
+        return { log, replacedLogId: existing?.id ?? null };
+      }),
+  );
+
+  server.registerTool(
+    'get_comparable_sets',
+    {
+      title: 'Read exact-setup comparable sets',
+      description:
+        'Read-only history for one exercise and one literal set index: returns only sets whose full recorded setup matches (band multiset, doubled, orientation, attachment, spacers, ROM), newest first, with date, reps, RIR/RPE, log id, set index, and equipment. When none match it names the differing setup field(s) of the most recent same-index attempt — never a looser setup, another index, or exercise-wide history.',
+      inputSchema: ComparableSetsShape,
+    },
+    (args) =>
+      toolCall(() =>
+        comparableSets(
+          db,
+          ComparableSetsQuerySchema.parse({
+            exerciseId: args.exerciseId ?? null,
+            name: args.name ?? null,
+            setIndex: args.setIndex,
+            equipment: args.equipment ?? null,
+          }),
+        ),
+      ),
+  );
+
+  server.registerTool(
+    'list_exercises',
+    {
+      title: 'List the exercise library',
+      description:
+        'The seeded exercise library: each movement name with its per-movement setup (singled, doubled, or null for the two no-setup bodyweight movements), its fine muscle tags and their families, and its equipment tokens. Filter by a fine tag or family and by setup; name-ordered. This is the library — it does not log, edit or invent a movement.',
+      inputSchema: {
+        muscleGroup: z.union([MuscleTagSchema, MuscleFamilySchema]).optional(),
+        setup: SetupSchema.optional(),
+      },
+    },
+    (args) =>
+      toolCall(() => {
+        const rows = listExercises(db, {
+          ...(args.muscleGroup !== undefined ? { muscleGroup: args.muscleGroup } : {}),
+          ...(args.setup !== undefined ? { setup: args.setup } : {}),
+        });
+        return {
+          count: rows.length,
+          exercises: rows.map((exercise) => ({
+            name: exercise.name,
+            setup: exercise.setup,
+            muscleGroups: exercise.muscleGroups,
+            families: exercise.families,
+            equipment: exercise.equipment,
+          })),
+        };
       }),
   );
 
@@ -912,7 +1108,7 @@ export function createMcpServer(
 
   // ---- the mealforge bridge (FR-11) — registered only when MEALFORGE_URL
   // is configured; unset, the entire bridge is hidden and the surface stays
-  // exactly the 18-tool base. Neither tool can touch photos, plans, or the
+  // exactly the 27-tool base. Neither tool can touch photos, plans, or the
   // engine — mapping is a human-in-the-loop web job by design (§8).
   if (mealforge !== null) {
     server.registerTool(
