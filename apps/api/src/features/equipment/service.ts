@@ -25,6 +25,15 @@ interface EquipmentRow {
   max_force_n: number | null;
   rest_length_mm: number | null;
   max_elongation_mm: number | null;
+  length_in: number | null;
+  width_in: number | null;
+  thickness_in: number | null;
+  rated_lbf_min: number | null;
+  rated_lbf_max: number | null;
+  working_load_lbf: number | null;
+  routing: string | null;
+  handling: string | null;
+  notes: string | null;
   created_at: number | Date;
   updated_at: number | Date;
 }
@@ -49,6 +58,15 @@ function rowToView(row: EquipmentRow): EquipmentView {
     bandSpec: hasSpec
       ? { minForceN: min, maxForceN: max, restLengthMm: rest, maxElongationMm: reach }
       : null,
+    lengthIn: row.length_in,
+    widthIn: row.width_in,
+    thicknessIn: row.thickness_in,
+    ratedLbfMin: row.rated_lbf_min,
+    ratedLbfMax: row.rated_lbf_max,
+    workingLoadLbf: row.working_load_lbf,
+    routing: row.routing,
+    handling: row.handling,
+    notes: row.notes,
     createdAt: asMs(row.created_at),
     updatedAt: asMs(row.updated_at),
   };
