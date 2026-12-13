@@ -32,6 +32,15 @@ vi.mock('../lib/trpc', () => ({
       update: { useMutation: () => ({}) },
       delete: { useMutation: () => ({}) },
     },
+    engagement: {
+      record: { useMutation: () => ({ mutate: vi.fn() }) },
+      rollup: {
+        useQuery: () => ({
+          data: { weeks: [], totals: { events: 0, sessionStarts: 0, abandonedAfterSetOne: 0 } },
+        }),
+      },
+      recent: { useQuery: () => ({ data: [] }) },
+    },
   },
 }));
 

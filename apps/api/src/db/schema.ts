@@ -594,3 +594,33 @@ export const deviceDeletedRefs = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.profileId, t.clientRef] })],
 );
+
+// Local engagement instrumentation (migration 0014): one row per observed
+// client event. `at` is the client's own epoch-ms clock (a plain integer, not
+// a server timestamp — it is the event's time, not its arrival), and the
+// unique key makes a replayed POST idempotent. `device` is a short label;
+// nothing here identifies a person.
+export const engagementEvents = sqliteTable(
+  'engagement_events',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    device: text('device').notNull(),
+    at: integer('at').notNull(),
+    // SessionEventKind (shared/schemas/engagement.ts)
+    kind: text('kind').notNull(),
+    // SessionDoor, only on a door_chosen event
+    door: text('door'),
+    // NULL when the surface could not read a clock — never 0 as a stand-in
+    secondsToFirstSet: integer('seconds_to_first_set'),
+    setsPlanned: integer('sets_planned'),
+    setsCompleted: integer('sets_completed'),
+    variantSuggested: integer('variant_suggested', { mode: 'boolean' }).notNull().default(false),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex('engagement_events_device_at_kind').on(t.device, t.at, t.kind),
+    index('engagement_events_at').on(t.at),
+  ],
+);
