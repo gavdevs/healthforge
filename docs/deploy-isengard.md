@@ -134,7 +134,7 @@ CI → `compose pull && up -d`.
    fail, with the rate-limit message. Ship a real data.gov key for daily use.
 3. **`MEALFORGE_URL` is container-to-container over `dockernet`** —
    `http://mealforge:3000`, not the public `https://meals.loosewire.dev`.
-   Set → the MCP surface is 27 tools (both bridge tools); unset → 25, never a partial surface.
+   Set → the MCP surface is 30 tools (both bridge tools); unset → 28, never a partial surface.
 4. **USDA DNS on this box** (`api.nal.usda.gov` historically not resolving via
    the host resolver) is already handled in the client by its DNS-over-HTTPS
    fallback — no host DNS change is needed for the deployment, and none was

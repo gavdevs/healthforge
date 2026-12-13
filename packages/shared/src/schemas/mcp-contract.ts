@@ -84,6 +84,13 @@ export const TOOL_CONTRACTS: readonly ToolContractRow[] = [
     neverDoes: 'falls back to another setup or set index',
   },
   {
+    tool: 'list_exercises',
+    effectClass: 'read',
+    confirmation: 'none',
+    retry: READ,
+    neverDoes: 'invents a movement, setup or equipment token',
+  },
+  {
     tool: 'get_weekly_summary',
     effectClass: 'read',
     confirmation: 'none',

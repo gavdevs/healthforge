@@ -25,6 +25,15 @@ interface EquipmentRow {
   max_force_n: number | null;
   rest_length_mm: number | null;
   max_elongation_mm: number | null;
+  length_in: number | null;
+  width_in: number | null;
+  thickness_in: number | null;
+  rated_lbf_min: number | null;
+  rated_lbf_max: number | null;
+  working_load_lbf: number | null;
+  routing: string | null;
+  handling: string | null;
+  notes: string | null;
   created_at: number | Date;
   updated_at: number | Date;
 }
@@ -49,27 +58,49 @@ function rowToView(row: EquipmentRow): EquipmentView {
     bandSpec: hasSpec
       ? { minForceN: min, maxForceN: max, restLengthMm: rest, maxElongationMm: reach }
       : null,
+    lengthIn: row.length_in,
+    widthIn: row.width_in,
+    thicknessIn: row.thickness_in,
+    ratedLbfMin: row.rated_lbf_min,
+    ratedLbfMax: row.rated_lbf_max,
+    workingLoadLbf: row.working_load_lbf,
+    routing: row.routing,
+    handling: row.handling,
+    notes: row.notes,
     createdAt: asMs(row.created_at),
     updatedAt: asMs(row.updated_at),
   };
 }
 
 /**
- * Every equipment row, picker order (P18): bands by minForceN ascending,
- * then label; non-bands after bands, by label. The spec's example — the
- * "light band (2.5 kg)" lists before the "heavy band (15 kg)".
+ * Every equipment row, picker order (P18): measured bands by minForceN
+ * ascending, then label; non-bands after bands, by label. The spec's example —
+ * the "light band (2.5 kg)" lists before the "heavy band (15 kg)".
+ *
+ * A seeded band has no measured force spec yet, and a published rating is not
+ * a force value, so it never sorts against a measured one: it comes after the
+ * measured bands, in its own published ladder order (Orange → Heavy Green).
+ * The rating is a sort key there and nothing else — no volume is ever computed
+ * from it.
  */
 export function listEquipment(db: Db): EquipmentView[] {
   const rows = db.$client.prepare('SELECT * FROM equipment').all() as EquipmentRow[];
-  return rows.map(rowToView).sort(
-    (a, b) =>
-      // bands first, by the force that starts the rep, then label (spec);
-      // a spec-less band has no min force to sort by — it goes with the rest
-      (a.kind === 'band' ? 0 : 1) - (b.kind === 'band' ? 0 : 1) ||
-      (a.bandSpec?.minForceN ?? Number.POSITIVE_INFINITY) -
-        (b.bandSpec?.minForceN ?? Number.POSITIVE_INFINITY) ||
-      a.label.localeCompare(b.label),
-  );
+  return rows.map(rowToView).sort((a, b) => {
+    const aBand = a.kind === 'band';
+    const bBand = b.kind === 'band';
+    if (aBand !== bBand) return aBand ? -1 : 1;
+    if (aBand && bBand) {
+      const aMeasured = a.bandSpec != null;
+      const bMeasured = b.bandSpec != null;
+      // measured first; then the ladder of the still-unmeasured ones
+      if (aMeasured !== bMeasured) return aMeasured ? -1 : 1;
+      const key = aMeasured
+        ? ((a.bandSpec?.minForceN ?? 0) as number) - (b.bandSpec?.minForceN ?? 0)
+        : (a.ratedLbfMin ?? Number.POSITIVE_INFINITY) - (b.ratedLbfMin ?? Number.POSITIVE_INFINITY);
+      if (key !== 0) return key;
+    }
+    return a.label.localeCompare(b.label);
+  });
 }
 
 export function createEquipment(db: Db, input: CreateEquipmentInput): EquipmentView {

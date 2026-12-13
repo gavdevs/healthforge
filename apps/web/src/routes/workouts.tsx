@@ -4,6 +4,7 @@ import type {
   BandSpec,
   BandStack,
   BandStackItem,
+  EquipmentView,
   LoggedExercise,
   LoggedSet,
   PlannedExercise,
@@ -16,6 +17,8 @@ import {
   formatNumber,
   kgToLb,
   lbToKg,
+  MUSCLE_FAMILIES,
+  type MuscleFamily,
   NEWTONS_PER_KG,
 } from '@healthforge/shared/utils';
 import { createFileRoute } from '@tanstack/react-router';
@@ -241,12 +244,7 @@ function enteredReps(s: SetDraft, bands: boolean): number | null {
   return reps === 0 && !bands && s.actual?.reps !== 0 ? null : reps;
 }
 
-type EquipmentItem = {
-  id: number;
-  label: string;
-  kind: 'band' | 'free_weight' | 'machine' | 'bodyweight';
-  bandSpec?: BandSpec | null;
-};
+type EquipmentItem = EquipmentView;
 
 const ORIENTATION_LABEL: Record<BandOrientation, string> = {
   longways: 'longways',
@@ -315,13 +313,58 @@ function setPreviewJ(
   return bandSetVolume(stack, romMm, reps);
 }
 
+/**
+ * The honest basis check: a selected band with no force spec is not zero
+ * joules, it is missing data. The server stores `volumeJ: null` for it.
+ */
+function stackHasMissingSpec(
+  stack: ReadonlyArray<BandStackItem>,
+  equipmentList: EquipmentItem[],
+): boolean {
+  const byId = new Map(equipmentList.map((item) => [item.id, item]));
+  return stack.some((pick) => {
+    const item = byId.get(pick.equipmentId);
+    return item === undefined || item.kind !== 'band' || item.bandSpec == null;
+  });
+}
+
 function previewLabel(set: SetDraft, equipmentList: EquipmentItem[]): string {
   if (set.loadKind !== 'bands') return '—';
   if (set.stack.length === 0) return 'no bands selected';
+  if (stackHasMissingSpec(set.stack, equipmentList)) return 'force spec missing';
   const preview = setPreviewJ(draftStack(set), equipmentList, parseNum(set.reps) ?? 0);
   return preview == null
     ? 'estimate unavailable — setup recorded'
     : `≈${Math.round(preview * 100) / 100} J — estimate, from band specs`;
+}
+
+/** Inch labels the vendor uses, the fractions included: 1/8, 1/4, 1/2. */
+const INCH_FRACTIONS: Record<string, string> = {
+  '0.125': '1/8',
+  '0.25': '1/4',
+  '0.5': '1/2',
+};
+
+/** "38 in × 2 in × 1/4 in" in US mode; metric shows mm. */
+function inchesLabel(inches: number, display: UnitsDisplay): string {
+  const mm = formatNumber(inches * 25.4, 1);
+  if (display === 'metric') return `${mm} mm`;
+  return `${INCH_FRACTIONS[String(inches)] ?? formatNumber(inches, 2)} in (${mm} mm)`;
+}
+
+/** The published SINGLED range — a rating everywhere, never "force". */
+function ratingLabel(item: EquipmentItem, display: UnitsDisplay): string | null {
+  if (item.ratedLbfMin == null || item.ratedLbfMax == null) return null;
+  if (display === 'metric') {
+    return `${formatNumber(lbToKg(item.ratedLbfMin), 0)}–${formatNumber(lbToKg(item.ratedLbfMax), 0)} kg published rating`;
+  }
+  return `${formatNumber(item.ratedLbfMin, 0)}–${formatNumber(item.ratedLbfMax, 0)} lbf published rating`;
+}
+
+function workingLoadLabel(lbf: number, display: UnitsDisplay): string {
+  return display === 'metric'
+    ? `${formatNumber(lbToKg(lbf), 0)} kg working load`
+    : `${formatNumber(lbf, 0)} lb working load`;
 }
 
 function SessionForm({
@@ -955,7 +998,7 @@ function WorkoutsPage(): React.ReactElement {
 
   const view = active.data;
   const sessions = view?.sessions ?? [];
-  const volume = stats.data?.volumeByMuscleGroup ?? [];
+  const volume = stats.data?.volumeByFamily ?? [];
   const repMaxes = stats.data?.repMaxes ?? [];
   const bandVolume = stats.data?.bandVolume ?? [];
   // the picker lists weight-PR exercises and band-only exercises alike
@@ -1028,11 +1071,12 @@ function WorkoutsPage(): React.ReactElement {
           })}
       </div>
 
-      {/* history: volume per muscle group */}
-      <h2 className="mt-6 font-display text-base font-semibold">Volume by muscle group</h2>
+      {/* history: volume by family (the fine tags' sum) */}
+      <h2 className="mt-6 font-display text-base font-semibold">Volume by family</h2>
       <p className="mt-0.5 text-[0.65rem] text-ink-soft">
-        tonnage (reps × {massUnit}) over the trailing {stats.data?.window.days ?? 90} days — a set
-        counts for every group its exercise lists · {stats.data?.logCount ?? 0} sessions logged
+        tonnage (reps × {massUnit}) over the trailing {stats.data?.window.days ?? 90} days — the
+        six-family roll-up of the fine tags, comparable with older history ·{' '}
+        {stats.data?.logCount ?? 0} sessions logged
       </p>
       <div className="mt-2 rounded-ui border border-line bg-card p-2 pt-4">
         {volume.length === 0 || volume.every((v) => v.volumeKg === 0) ? (
@@ -1045,7 +1089,7 @@ function WorkoutsPage(): React.ReactElement {
               <BarChart data={volume} margin={{ top: 4, right: 8, bottom: 0, left: -8 }}>
                 <CartesianGrid stroke="var(--line)" strokeDasharray="2 4" vertical={false} />
                 <XAxis
-                  dataKey="group"
+                  dataKey="family"
                   tick={{ fontSize: 9, fill: 'var(--ink-soft)' }}
                   interval={0}
                   angle={-25}
@@ -1257,18 +1301,19 @@ function WorkoutsPage(): React.ReactElement {
         )}
       </ul>
 
-      <EquipmentSection />
+      <EquipmentSection display={display} />
+      <ExerciseLibrarySection />
     </div>
   );
 }
 
 /**
- * The owner's equipment list (P18): user-authored rows, bands first with
- * their force ranges, an honest "estimate" posture everywhere. The add/edit
- * inputs take the numbers off the band's printed labeling or a luggage
- * scale — no settings gate, no bundled catalog.
+ * The owner's equipment list (P18): bands with their published dimensions and
+ * SINGLED rating, the three platforms with load/routing/handling, and an
+ * honest "no force spec yet" posture on every seeded band (a rating is not a
+ * curve point). Edits only ever touch a band's measured spec.
  */
-function EquipmentSection(): React.ReactElement {
+function EquipmentSection({ display }: { display: UnitsDisplay }): React.ReactElement {
   const utils = trpc.useUtils();
   const equipmentQuery = trpc.equipment.list.useQuery();
   const createMutation = trpc.equipment.create.useMutation({
@@ -1329,71 +1374,121 @@ function EquipmentSection(): React.ReactElement {
     setMaxMm('');
   };
 
-  /** Load a band's spec into the form for correction (round-2 F3). */
+  /** Load a band's spec into the form; a spec-less seeded band starts blank. */
   const startEdit = (item: EquipmentItem): void => {
+    if (item.kind !== 'band') return;
     const spec = item.bandSpec;
-    if (spec == null) return;
     setEditingId(item.id);
     setLabel(item.label);
-    setMinKg(String(Math.round((spec.minForceN / NEWTONS_PER_KG) * 10) / 10));
-    setMaxKg(String(Math.round((spec.maxForceN / NEWTONS_PER_KG) * 10) / 10));
-    setRestMm(String(spec.restLengthMm));
-    setMaxMm(String(spec.maxElongationMm));
+    setMinKg(spec ? String(Math.round((spec.minForceN / NEWTONS_PER_KG) * 10) / 10) : '');
+    setMaxKg(spec ? String(Math.round((spec.maxForceN / NEWTONS_PER_KG) * 10) / 10) : '');
+    setRestMm(spec ? String(spec.restLengthMm) : '');
+    setMaxMm(spec ? String(spec.maxElongationMm) : '');
   };
 
   return (
     <>
       <h2 className="mt-6 font-display text-base font-semibold">Equipment</h2>
       <p className="mt-0.5 text-[0.65rem] text-ink-soft">
-        your bands, the numbers off their printed labeling — estimates, never scientific claims ·
-        sorted by the force that starts the rep
+        your bands and plates · dimensions and the published rating are the vendor's labels — never
+        a force curve · bands sort by the force that starts the rep
       </p>
       <ul className="mt-2 space-y-1.5">
-        {items.map((item) => (
-          <li
-            key={item.id}
-            className="flex items-center justify-between gap-2 rounded-ui bg-ink-soft/10 p-2 text-xs"
-          >
-            <span>
-              <span className="font-medium">{item.label}</span>
-              {item.bandSpec != null && (
-                <span className="text-ink-soft">
-                  {' '}
-                  · {forceRangeKgLabel(item.bandSpec)} · rest {item.bandSpec.restLengthMm} mm · max{' '}
-                  {item.bandSpec.maxElongationMm} mm
+        {items.map((item) => {
+          const rating = ratingLabel(item, display);
+          return (
+            <li key={item.id} className="rounded-ui bg-ink-soft/10 p-2 text-xs">
+              <div className="flex items-start justify-between gap-2">
+                <span>
+                  <span className="font-medium">{item.label}</span>
+                  {item.kind === 'band' && (
+                    <>
+                      {item.lengthIn != null &&
+                        item.widthIn != null &&
+                        item.thicknessIn != null && (
+                          <span className="text-ink-soft">
+                            {' '}
+                            · {inchesLabel(item.lengthIn, display)} ×{' '}
+                            {inchesLabel(item.widthIn, display)} ×{' '}
+                            {inchesLabel(item.thicknessIn, display)}
+                          </span>
+                        )}
+                      {rating !== null && <span className="text-ink-soft"> · {rating}</span>}
+                      {item.bandSpec != null ? (
+                        <span className="text-ink-soft">
+                          {' '}
+                          · {forceRangeKgLabel(item.bandSpec)} · rest {item.bandSpec.restLengthMm}{' '}
+                          mm · max {item.bandSpec.maxElongationMm} mm
+                        </span>
+                      ) : (
+                        <span className="mt-0.5 block text-[0.6rem] text-ink-soft">
+                          no force spec yet — band volume stays unavailable until you enter one
+                        </span>
+                      )}
+                      {item.notes != null && (
+                        <span className="mt-0.5 block text-[0.6rem] text-ink-soft">
+                          {item.notes}
+                        </span>
+                      )}
+                    </>
+                  )}
+                  {item.kind === 'platform' && (
+                    <>
+                      {item.workingLoadLbf != null && (
+                        <span className="text-ink-soft">
+                          {' '}
+                          · {workingLoadLabel(item.workingLoadLbf, display)}
+                        </span>
+                      )}
+                      {item.routing != null && (
+                        <span className="mt-0.5 block text-[0.6rem] text-ink-soft">
+                          {item.routing}
+                        </span>
+                      )}
+                      {item.handling != null && (
+                        <span className="mt-0.5 block text-[0.6rem] text-ink-soft">
+                          {item.handling}
+                        </span>
+                      )}
+                    </>
+                  )}
                 </span>
-              )}
-            </span>
-            <span className="flex shrink-0 items-center gap-1.5">
-              {item.bandSpec != null && (
-                <button
-                  type="button"
-                  onClick={() => startEdit(item)}
-                  className="rounded-ui border border-line px-2 py-0.5 text-[0.65rem] text-ink-soft"
-                >
-                  {editingId === item.id ? 'editing' : 'edit'}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  // deleting a band logged sets reference basis-blanks their
-                  // future re-derivation — make that an explicit choice
-                  if (
-                    window.confirm(
-                      `remove ${item.label}? logged band sets keep their stored volume, but re-deriving them later will find no basis`,
-                    )
-                  ) {
-                    deleteMutation.mutate({ id: item.id });
-                  }
-                }}
-                className="rounded-ui border border-line px-2 py-0.5 text-[0.65rem] text-ink-soft"
-              >
-                remove
-              </button>
-            </span>
-          </li>
-        ))}
+                <span className="flex shrink-0 items-center gap-1.5">
+                  {item.kind === 'band' && (
+                    <button
+                      type="button"
+                      onClick={() => startEdit(item)}
+                      className="rounded-ui border border-line px-2 py-0.5 text-[0.65rem] text-ink-soft"
+                    >
+                      {editingId === item.id
+                        ? 'editing'
+                        : item.bandSpec == null
+                          ? 'enter spec'
+                          : 'edit'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      // deleting a band logged sets reference basis-blanks their
+                      // future re-derivation — make that an explicit choice
+                      if (
+                        window.confirm(
+                          `remove ${item.label}? logged band sets keep their stored volume, but re-deriving them later will find no basis`,
+                        )
+                      ) {
+                        deleteMutation.mutate({ id: item.id });
+                      }
+                    }}
+                    className="rounded-ui border border-line px-2 py-0.5 text-[0.65rem] text-ink-soft"
+                  >
+                    remove
+                  </button>
+                </span>
+              </div>
+            </li>
+          );
+        })}
         {items.length === 0 && (
           <li className="rounded-ui bg-ink-soft/10 p-3 text-center text-xs text-ink-soft">
             no equipment yet — a band needs its printed kg range and lengths
@@ -1507,5 +1602,98 @@ function EquipmentSection(): React.ReactElement {
         )}
       </div>
     </>
+  );
+}
+
+/**
+ * The seeded exercise library (D4/D6): collapsible below Equipment, family
+ * filter chips, and rows carrying the movement name, its per-movement setup
+ * badge, the fine tags and the equipment tokens. "No setup" is the honest
+ * label for a card that publishes none — never "bodyweight", which would
+ * claim a fact the vendor does not state.
+ */
+function ExerciseLibrarySection(): React.ReactElement {
+  const [open, setOpen] = useState(false);
+  const [family, setFamily] = useState<MuscleFamily | null>(null);
+  const query = trpc.exercises.list.useQuery(family === null ? {} : { muscleGroup: family });
+  const exercises = query.data ?? [];
+
+  return (
+    <section className="mt-6">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="flex w-full items-baseline justify-between gap-2 text-left"
+      >
+        <h2 className="font-display text-base font-semibold">Exercise library</h2>
+        <span className="text-[0.65rem] text-ink-soft">
+          {exercises.length} movements · {open ? 'hide' : 'show'}
+        </span>
+      </button>
+      {open && (
+        <>
+          <p className="mt-0.5 text-[0.65rem] text-ink-soft">
+            the seeded library — setup is the card's own value, never derived
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              aria-pressed={family === null}
+              onClick={() => setFamily(null)}
+              className={
+                family === null
+                  ? 'rounded-ui bg-pulse px-2 py-0.5 text-[0.65rem] font-medium text-white'
+                  : 'rounded-ui border border-line px-2 py-0.5 text-[0.65rem] text-ink-soft'
+              }
+            >
+              all
+            </button>
+            {MUSCLE_FAMILIES.map((name) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={family === name}
+                onClick={() => setFamily(name)}
+                className={
+                  family === name
+                    ? 'rounded-ui bg-pulse px-2 py-0.5 text-[0.65rem] font-medium text-white'
+                    : 'rounded-ui border border-line px-2 py-0.5 text-[0.65rem] text-ink-soft'
+                }
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          <ul className="mt-2 space-y-1.5">
+            {exercises.map((exercise) => (
+              <li key={exercise.id} className="rounded-ui bg-ink-soft/10 p-2 text-xs">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="font-medium">{exercise.name}</span>
+                  <span className="shrink-0 rounded-ui bg-ink-soft/15 px-1.5 py-0.5 text-[0.55rem] font-semibold uppercase tracking-wide text-ink-soft">
+                    {exercise.setup === 'doubled'
+                      ? 'Doubled'
+                      : exercise.setup === 'singled'
+                        ? 'Singled'
+                        : 'No setup'}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[0.65rem] text-ink-soft">
+                  {exercise.muscleGroups.join(' · ')}
+                </p>
+                {exercise.equipment.length > 0 && (
+                  <p className="text-[0.6rem] text-ink-soft">{exercise.equipment.join(' · ')}</p>
+                )}
+              </li>
+            ))}
+            {exercises.length === 0 && (
+              <li className="rounded-ui bg-ink-soft/10 p-3 text-center text-xs text-ink-soft">
+                no movements for that family
+              </li>
+            )}
+          </ul>
+        </>
+      )}
+    </section>
   );
 }

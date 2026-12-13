@@ -93,6 +93,7 @@ const V1_TOOLS = [
   'complete_workout_plan',
   'log_workout',
   'get_comparable_sets',
+  'list_exercises',
   'get_weekly_summary',
   'get_day_status',
   'get_next_best_action',
@@ -677,6 +678,39 @@ describe('MCP v1 surface', () => {
 
     const repeat = await callErr(app, 'complete_nutrition_plan', { confirm: true });
     expect(repeat).toContain('no active plan');
+  });
+
+  it('list_exercises exposes the seeded library with per-movement setup and filters', async () => {
+    const all = await callOk<{
+      count: number;
+      exercises: Array<{
+        name: string;
+        setup: string | null;
+        muscleGroups: string[];
+        families: string[];
+        equipment: string[];
+      }>;
+    }>(app, 'list_exercises', {});
+    expect(all.count).toBe(65); // 14 starter rows + the 51 Harambe movements
+
+    const bench = all.exercises.find((exercise) => exercise.name === 'Bench Press');
+    expect(bench).toMatchObject({
+      setup: 'doubled',
+      muscleGroups: ['chest', 'front-delts', 'triceps'],
+      families: ['chest', 'shoulders', 'arms'],
+      equipment: ['bar', 'platform'],
+    });
+    // the two no-setup cards stay null — never derived
+    expect(all.exercises.find((exercise) => exercise.name === 'Push-ups')?.setup).toBeNull();
+
+    const legsSingled = await callOk<{
+      count: number;
+      exercises: Array<{ name: string; setup: string | null; families: string[] }>;
+    }>(app, 'list_exercises', { muscleGroup: 'legs', setup: 'singled' });
+    expect(legsSingled.count).toBeGreaterThan(0);
+    expect(legsSingled.exercises.every((e) => e.families.includes('legs'))).toBe(true);
+    expect(legsSingled.exercises.every((e) => e.setup === 'singled')).toBe(true);
+    expect(legsSingled.exercises.some((e) => e.name === 'Front Squat')).toBe(true);
   });
 
   it('the workout block rides the same rails: push → one active → dated sessions → complete', async () => {

@@ -124,10 +124,10 @@ describe('domain migrations', () => {
     const applied = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
       c: number;
     };
-    expect(applied.c).toBe(12);
+    expect(applied.c).toBe(13);
 
     // the backfill generation marker (0010)
-    expect(db.$client.pragma('user_version', { simple: true })).toBe(10);
+    expect(db.$client.pragma('user_version', { simple: true })).toBe(12);
 
     // every column the ordered push relies on, on the three tables it writes
     const columns = (table: string): string[] =>
@@ -189,12 +189,39 @@ describe('domain migrations', () => {
     migrateDb(db, MIGRATIONS);
 
     const seeded = db.$client
-      .prepare('SELECT name, muscle_groups, equipment FROM exercises ORDER BY id')
-      .all() as Array<{ name: string; muscle_groups: string; equipment: string }>;
-    // the 14-exercise starter set (spec §2.7)
-    expect(seeded).toHaveLength(14);
+      .prepare(
+        'SELECT name, muscle_groups, muscle_group_shares, equipment FROM exercises ORDER BY id',
+      )
+      .all() as Array<{
+      name: string;
+      muscle_groups: string;
+      muscle_group_shares: string | null;
+      equipment: string;
+    }>;
+    // the 14-exercise starter set (spec §2.7) plus the 51 Harambe movements
+    expect(seeded).toHaveLength(65);
     const bench = seeded.find((e) => e.name === 'Barbell Bench Press');
-    expect(bench && JSON.parse(bench.muscle_groups)).toEqual(['chest', 'triceps', 'shoulders']);
+    expect(bench && JSON.parse(bench.muscle_groups)).toEqual([
+      'chest',
+      'triceps',
+      'front-delts',
+      'side-delts',
+      'rear-delts',
+    ]);
+    expect(bench && JSON.parse(bench.muscle_group_shares ?? 'null')).toEqual([
+      1,
+      1,
+      1 / 3,
+      1 / 3,
+      1 / 3,
+    ]);
+    // the coarse tag is gone everywhere, not merely on the three rewritten rows
+    const shouldersRows = db.$client
+      .prepare(
+        `SELECT COUNT(*) AS c FROM exercises, json_each(exercises.muscle_groups) WHERE json_each.value = 'shoulders'`,
+      )
+      .get() as { c: number };
+    expect(shouldersRows.c).toBe(0);
     expect(
       seeded.some((e) => e.name === 'Plank' && JSON.parse(e.equipment).includes('bodyweight')),
     ).toBe(true);
@@ -400,9 +427,9 @@ describe('domain migrations', () => {
 
       // the boot path of a real upgrade: same DB, the shipped folder
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(12);
+      expect(appliedCount(db)).toBe(13);
       expect(tableNames(db)).toContain('equipment');
-      expect(db.$client.pragma('user_version', { simple: true })).toBe(10);
+      expect(db.$client.pragma('user_version', { simple: true })).toBe(12);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
@@ -527,8 +554,8 @@ describe('domain migrations', () => {
       // 0010 then makes that history addressable: the three rows that had no
       // ref gain one, and the hand-set ref above is left exactly as it was
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(12);
-      expect(db.$client.pragma('user_version', { simple: true })).toBe(10);
+      expect(appliedCount(db)).toBe(13);
+      expect(db.$client.pragma('user_version', { simple: true })).toBe(12);
       const after = db.$client
         .prepare('SELECT id, client_ref FROM diary_entries ORDER BY id')
         .all() as Array<{ id: number; client_ref: string | null }>;
@@ -585,8 +612,8 @@ describe('domain migrations', () => {
 
       // the boot path: same database, the shipped folder
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(12);
-      expect(db.$client.pragma('user_version', { simple: true })).toBe(10);
+      expect(appliedCount(db)).toBe(13);
+      expect(db.$client.pragma('user_version', { simple: true })).toBe(12);
 
       const rowsAfter = db.$client
         .prepare('SELECT id, created_at, client_ref FROM diary_entries ORDER BY id')
@@ -773,5 +800,152 @@ describe('domain migrations', () => {
         )
         .run(),
     ).toThrow(/UNIQUE/);
+  });
+
+  it('applies 0012 on upgrade: the coarse shoulders history collapses, the library and inventory land', () => {
+    // The owner's field state: a database at 0011 with workout history logged
+    // against the three seeded coarse-tag exercises. 0012 must rewrite exactly
+    // those rows, add the 51 movements and 8 equipment rows, and leave no
+    // coarse `shoulders` tag anywhere.
+    const tmp = mkdtempSync(join(tmpdir(), 'healthforge-upg-taxonomy-'));
+    try {
+      const preTaxonomyDir = folderThrough(tmp, '0011_food_source_url');
+      const dbPath = join(tmp, 'upgrade-taxonomy.db');
+      const db = createDb(dbPath);
+      migrateDb(db, preTaxonomyDir);
+      expect(appliedCount(db)).toBe(12); // 0000–0011
+      expect(db.$client.pragma('user_version', { simple: true })).toBe(10);
+
+      // a bench day's log the owner already has: the three rows whose tags 0012
+      // rewrites (bench, overhead press, lateral raise), one set each
+      const ts = 'unixepoch() * 1000';
+      const logged = [
+        { name: 'Barbell Bench Press', exerciseId: 1, sets: [{ reps: 10, kg: 60 }] },
+        { name: 'Overhead Press', exerciseId: 4, sets: [{ reps: 8, kg: 40 }] },
+        { name: 'Dumbbell Lateral Raise', exerciseId: 11, sets: [{ reps: 15, kg: 8 }] },
+      ];
+      db.$client
+        .prepare(
+          `INSERT INTO workout_logs (date, session_title, exercises, created_at, updated_at)
+           VALUES ('2026-12-01', 'Push day', ?, ${ts}, ${ts})`,
+        )
+        .run(JSON.stringify(logged));
+
+      // the boot path: same database, the shipped folder
+      migrateDb(db, MIGRATIONS);
+      expect(appliedCount(db)).toBe(13);
+      expect(db.$client.pragma('user_version', { simple: true })).toBe(12);
+
+      const collapsed = db.$client
+        .prepare(
+          `SELECT name, muscle_groups, muscle_group_shares FROM exercises
+           WHERE name IN ('Barbell Bench Press', 'Overhead Press', 'Dumbbell Lateral Raise')
+           ORDER BY name`,
+        )
+        .all() as Array<{
+        name: string;
+        muscle_groups: string;
+        muscle_group_shares: string | null;
+      }>;
+      expect(collapsed.map((row) => row.name)).toEqual([
+        'Barbell Bench Press',
+        'Dumbbell Lateral Raise',
+        'Overhead Press',
+      ]);
+      const byName = new Map(collapsed.map((row) => [row.name, row]));
+      expect(JSON.parse(byName.get('Barbell Bench Press')?.muscle_groups ?? 'null')).toEqual([
+        'chest',
+        'triceps',
+        'front-delts',
+        'side-delts',
+        'rear-delts',
+      ]);
+      expect(JSON.parse(byName.get('Barbell Bench Press')?.muscle_group_shares ?? 'null')).toEqual([
+        1,
+        1,
+        1 / 3,
+        1 / 3,
+        1 / 3,
+      ]);
+      expect(JSON.parse(byName.get('Overhead Press')?.muscle_groups ?? 'null')).toEqual([
+        'front-delts',
+        'side-delts',
+        'rear-delts',
+        'triceps',
+      ]);
+      expect(JSON.parse(byName.get('Overhead Press')?.muscle_group_shares ?? 'null')).toEqual([
+        1 / 3,
+        1 / 3,
+        1 / 3,
+        1,
+      ]);
+      expect(JSON.parse(byName.get('Dumbbell Lateral Raise')?.muscle_groups ?? 'null')).toEqual([
+        'front-delts',
+        'side-delts',
+        'rear-delts',
+      ]);
+
+      // 14 starter rows + the 51 movements, and the coarse tag is gone
+      const exerciseCount = db.$client.prepare('SELECT COUNT(*) AS c FROM exercises').get() as {
+        c: number;
+      };
+      expect(exerciseCount.c).toBe(65);
+      const shoulders = db.$client
+        .prepare(
+          `SELECT COUNT(*) AS c FROM exercises, json_each(exercises.muscle_groups) WHERE json_each.value = 'shoulders'`,
+        )
+        .get() as { c: number };
+      expect(shoulders.c).toBe(0);
+      const movement = db.$client
+        .prepare(
+          "SELECT setup, muscle_groups, muscle_group_shares FROM exercises WHERE name = 'Bench Press'",
+        )
+        .get() as {
+        setup: string | null;
+        muscle_groups: string;
+        muscle_group_shares: string | null;
+      };
+      expect(movement.setup).toBe('doubled');
+      expect(JSON.parse(movement.muscle_groups)).toEqual(['chest', 'front-delts', 'triceps']);
+      expect(movement.muscle_group_shares).toBeNull();
+
+      // the owner's five bands + three platforms, all bands spec-less
+      const equipmentRows = db.$client
+        .prepare(
+          'SELECT label, kind, length_in, width_in, thickness_in, rated_lbf_min, rated_lbf_max, min_force_n, max_force_n, rest_length_mm, max_elongation_mm FROM equipment ORDER BY id',
+        )
+        .all() as Array<{
+        label: string;
+        kind: string;
+        length_in: number | null;
+        width_in: number | null;
+        thickness_in: number | null;
+        rated_lbf_min: number | null;
+        rated_lbf_max: number | null;
+        min_force_n: number | null;
+        max_force_n: number | null;
+        rest_length_mm: number | null;
+        max_elongation_mm: number | null;
+      }>;
+      expect(equipmentRows).toHaveLength(8);
+      expect(equipmentRows.filter((row) => row.kind === 'band')).toHaveLength(5);
+      expect(equipmentRows.filter((row) => row.kind === 'platform')).toHaveLength(3);
+      for (const row of equipmentRows.filter((band) => band.kind === 'band')) {
+        expect(row.length_in).toBe(38);
+        expect(row.rated_lbf_min).not.toBeNull();
+        expect(row.min_force_n).toBeNull();
+        expect(row.max_force_n).toBeNull();
+        expect(row.rest_length_mm).toBeNull();
+        expect(row.max_elongation_mm).toBeNull();
+      }
+
+      // history survived the schema change
+      const log = db.$client.prepare('SELECT exercises FROM workout_logs').get() as {
+        exercises: string;
+      };
+      expect(JSON.parse(log.exercises)).toEqual(logged);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

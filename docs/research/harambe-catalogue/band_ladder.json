@@ -1,0 +1,1399 @@
+[
+ {
+  "combo": "Orange",
+  "lbf_singled": [
+   5,
+   10
+  ],
+  "lbf_doubled": [
+   10,
+   20
+  ]
+ },
+ {
+  "combo": "Yellow",
+  "lbf_singled": [
+   10,
+   20
+  ],
+  "lbf_doubled": [
+   20,
+   40
+  ]
+ },
+ {
+  "combo": "Yellow + Orange",
+  "lbf_singled": [
+   15,
+   30
+  ],
+  "lbf_doubled": [
+   30,
+   60
+  ]
+ },
+ {
+  "combo": "White",
+  "lbf_singled": [
+   20,
+   40
+  ],
+  "lbf_doubled": [
+   40,
+   80
+  ]
+ },
+ {
+  "combo": "White + Orange",
+  "lbf_singled": [
+   25,
+   50
+  ],
+  "lbf_doubled": [
+   50,
+   100
+  ]
+ },
+ {
+  "combo": "White + Yellow",
+  "lbf_singled": [
+   30,
+   60
+  ],
+  "lbf_doubled": [
+   60,
+   120
+  ]
+ },
+ {
+  "combo": "White + Yellow + Orange",
+  "lbf_singled": [
+   35,
+   70
+  ],
+  "lbf_doubled": [
+   70,
+   140
+  ]
+ },
+ {
+  "combo": "Light Green",
+  "lbf_singled": [
+   40,
+   80
+  ],
+  "lbf_doubled": [
+   80,
+   160
+  ]
+ },
+ {
+  "combo": "Light Green + Orange",
+  "lbf_singled": [
+   45,
+   90
+  ],
+  "lbf_doubled": [
+   90,
+   180
+  ]
+ },
+ {
+  "combo": "Light Green + Yellow",
+  "lbf_singled": [
+   50,
+   100
+  ],
+  "lbf_doubled": [
+   100,
+   200
+  ]
+ },
+ {
+  "combo": "Light Green + Yellow + Orange",
+  "lbf_singled": [
+   55,
+   110
+  ],
+  "lbf_doubled": [
+   110,
+   220
+  ]
+ },
+ {
+  "combo": "Light Green + White",
+  "lbf_singled": [
+   60,
+   120
+  ],
+  "lbf_doubled": [
+   120,
+   240
+  ]
+ },
+ {
+  "combo": "Light Green + White + Orange",
+  "lbf_singled": [
+   65,
+   130
+  ],
+  "lbf_doubled": [
+   130,
+   260
+  ]
+ },
+ {
+  "combo": "Light Green + White + Yellow",
+  "lbf_singled": [
+   70,
+   140
+  ],
+  "lbf_doubled": [
+   140,
+   280
+  ]
+ },
+ {
+  "combo": "Light Green + White + Yellow + Orange",
+  "lbf_singled": [
+   75,
+   150
+  ],
+  "lbf_doubled": [
+   150,
+   300
+  ]
+ },
+ {
+  "combo": "Heavy Green",
+  "lbf_singled": [
+   80,
+   160
+  ],
+  "lbf_doubled": [
+   160,
+   320
+  ]
+ },
+ {
+  "combo": "Heavy Green + Orange",
+  "lbf_singled": [
+   85,
+   170
+  ],
+  "lbf_doubled": [
+   170,
+   340
+  ]
+ },
+ {
+  "combo": "Heavy Green + Yellow",
+  "lbf_singled": [
+   90,
+   180
+  ],
+  "lbf_doubled": [
+   180,
+   360
+  ]
+ },
+ {
+  "combo": "Heavy Green + Yellow + Orange",
+  "lbf_singled": [
+   95,
+   190
+  ],
+  "lbf_doubled": [
+   190,
+   380
+  ]
+ },
+ {
+  "combo": "Heavy Green + White",
+  "lbf_singled": [
+   100,
+   200
+  ],
+  "lbf_doubled": [
+   200,
+   400
+  ]
+ },
+ {
+  "combo": "Black",
+  "lbf_singled": [
+   100,
+   200
+  ],
+  "lbf_doubled": [
+   200,
+   400
+  ]
+ },
+ {
+  "combo": "Black + Orange",
+  "lbf_singled": [
+   105,
+   210
+  ],
+  "lbf_doubled": [
+   210,
+   420
+  ]
+ },
+ {
+  "combo": "Heavy Green + White + Orange",
+  "lbf_singled": [
+   105,
+   210
+  ],
+  "lbf_doubled": [
+   210,
+   420
+  ]
+ },
+ {
+  "combo": "Black + Yellow",
+  "lbf_singled": [
+   110,
+   220
+  ],
+  "lbf_doubled": [
+   220,
+   440
+  ]
+ },
+ {
+  "combo": "Heavy Green + White + Yellow",
+  "lbf_singled": [
+   110,
+   220
+  ],
+  "lbf_doubled": [
+   220,
+   440
+  ]
+ },
+ {
+  "combo": "Black + Yellow + Orange",
+  "lbf_singled": [
+   115,
+   230
+  ],
+  "lbf_doubled": [
+   230,
+   460
+  ]
+ },
+ {
+  "combo": "Heavy Green + White + Yellow + Orange",
+  "lbf_singled": [
+   115,
+   230
+  ],
+  "lbf_doubled": [
+   230,
+   460
+  ]
+ },
+ {
+  "combo": "Black + White",
+  "lbf_singled": [
+   120,
+   240
+  ],
+  "lbf_doubled": [
+   240,
+   480
+  ]
+ },
+ {
+  "combo": "Heavy Green + Light Green",
+  "lbf_singled": [
+   120,
+   240
+  ],
+  "lbf_doubled": [
+   240,
+   480
+  ]
+ },
+ {
+  "combo": "Heavy Green + Light Green + Orange",
+  "lbf_singled": [
+   125,
+   250
+  ],
+  "lbf_doubled": [
+   250,
+   500
+  ]
+ },
+ {
+  "combo": "Black + White + Orange",
+  "lbf_singled": [
+   125,
+   250
+  ],
+  "lbf_doubled": [
+   250,
+   500
+  ]
+ },
+ {
+  "combo": "Heavy Green + Light Green + Yellow",
+  "lbf_singled": [
+   130,
+   260
+  ],
+  "lbf_doubled": [
+   260,
+   520
+  ]
+ },
+ {
+  "combo": "Black + White + Yellow",
+  "lbf_singled": [
+   130,
+   260
+  ],
+  "lbf_doubled": [
+   260,
+   520
+  ]
+ },
+ {
+  "combo": "Black + White + Yellow + Orange",
+  "lbf_singled": [
+   135,
+   270
+  ],
+  "lbf_doubled": [
+   270,
+   540
+  ]
+ },
+ {
+  "combo": "Heavy Green + Light Green + Yellow + Orange",
+  "lbf_singled": [
+   135,
+   270
+  ],
+  "lbf_doubled": [
+   270,
+   540
+  ]
+ },
+ {
+  "combo": "Black + Light Green",
+  "lbf_singled": [
+   140,
+   280
+  ],
+  "lbf_doubled": [
+   280,
+   560
+  ]
+ },
+ {
+  "combo": "Heavy Green + Light Green + White",
+  "lbf_singled": [
+   140,
+   280
+  ],
+  "lbf_doubled": [
+   280,
+   560
+  ]
+ },
+ {
+  "combo": "Black + Light Green + Orange",
+  "lbf_singled": [
+   145,
+   290
+  ],
+  "lbf_doubled": [
+   290,
+   580
+  ]
+ },
+ {
+  "combo": "Heavy Green + Light Green + White + Orange",
+  "lbf_singled": [
+   145,
+   290
+  ],
+  "lbf_doubled": [
+   290,
+   580
+  ]
+ },
+ {
+  "combo": "Heavy Green + Light Green + White + Yellow",
+  "lbf_singled": [
+   150,
+   300
+  ],
+  "lbf_doubled": [
+   300,
+   600
+  ]
+ },
+ {
+  "combo": "Black + Light Green + Yellow",
+  "lbf_singled": [
+   150,
+   300
+  ],
+  "lbf_doubled": [
+   300,
+   600
+  ]
+ },
+ {
+  "combo": "Black + Light Green + Yellow + Orange",
+  "lbf_singled": [
+   155,
+   310
+  ],
+  "lbf_doubled": [
+   310,
+   620
+  ]
+ },
+ {
+  "combo": "Heavy Green + Light Green + White + Yellow + Orange",
+  "lbf_singled": [
+   155,
+   310
+  ],
+  "lbf_doubled": [
+   310,
+   620
+  ]
+ },
+ {
+  "combo": "Blue Kong",
+  "lbf_singled": [
+   160,
+   320
+  ],
+  "lbf_doubled": [
+   320,
+   640
+  ]
+ },
+ {
+  "combo": "Black + Light Green + White",
+  "lbf_singled": [
+   160,
+   320
+  ],
+  "lbf_doubled": [
+   320,
+   640
+  ]
+ },
+ {
+  "combo": "Blue Kong + Orange",
+  "lbf_singled": [
+   165,
+   330
+  ],
+  "lbf_doubled": [
+   330,
+   660
+  ]
+ },
+ {
+  "combo": "Black + Light Green + White + Orange",
+  "lbf_singled": [
+   165,
+   330
+  ],
+  "lbf_doubled": [
+   330,
+   660
+  ]
+ },
+ {
+  "combo": "Black + Light Green + White + Yellow",
+  "lbf_singled": [
+   170,
+   340
+  ],
+  "lbf_doubled": [
+   340,
+   680
+  ]
+ },
+ {
+  "combo": "Blue Kong + Yellow",
+  "lbf_singled": [
+   170,
+   340
+  ],
+  "lbf_doubled": [
+   340,
+   680
+  ]
+ },
+ {
+  "combo": "Blue Kong + Yellow + Orange",
+  "lbf_singled": [
+   175,
+   350
+  ],
+  "lbf_doubled": [
+   350,
+   700
+  ]
+ },
+ {
+  "combo": "Black + Light Green + White + Yellow + Orange",
+  "lbf_singled": [
+   175,
+   350
+  ],
+  "lbf_doubled": [
+   350,
+   700
+  ]
+ },
+ {
+  "combo": "Blue Kong + White",
+  "lbf_singled": [
+   180,
+   360
+  ],
+  "lbf_doubled": [
+   360,
+   720
+  ]
+ },
+ {
+  "combo": "Black + Heavy Green",
+  "lbf_singled": [
+   180,
+   360
+  ],
+  "lbf_doubled": [
+   360,
+   720
+  ]
+ },
+ {
+  "combo": "Black + Heavy Green + Orange",
+  "lbf_singled": [
+   185,
+   370
+  ],
+  "lbf_doubled": [
+   370,
+   740
+  ]
+ },
+ {
+  "combo": "Blue Kong + White + Orange",
+  "lbf_singled": [
+   185,
+   370
+  ],
+  "lbf_doubled": [
+   370,
+   740
+  ]
+ },
+ {
+  "combo": "Black + Heavy Green + Yellow",
+  "lbf_singled": [
+   190,
+   380
+  ],
+  "lbf_doubled": [
+   380,
+   760
+  ]
+ },
+ {
+  "combo": "Blue Kong + White + Yellow",
+  "lbf_singled": [
+   190,
+   380
+  ],
+  "lbf_doubled": [
+   380,
+   760
+  ]
+ },
+ {
+  "combo": "Blue Kong + White + Yellow + Orange",
+  "lbf_singled": [
+   195,
+   390
+  ],
+  "lbf_doubled": [
+   390,
+   780
+  ]
+ },
+ {
+  "combo": "Black + Heavy Green + Yellow + Orange",
+  "lbf_singled": [
+   195,
+   390
+  ],
+  "lbf_doubled": [
+   390,
+   780
+  ]
+ },
+ {
+  "combo": "Blue Kong + Light Green",
+  "lbf_singled": [
+   200,
+   400
+  ],
+  "lbf_doubled": [
+   400,
+   800
+  ]
+ },
+ {
+  "combo": "Black + Heavy Green + White",
+  "lbf_singled": [
+   200,
+   400
+  ],
+  "lbf_doubled": [
+   400,
+   800
+  ]
+ },
+ {
+  "combo": "Blue Kong + Light Green + Orange",
+  "lbf_singled": [
+   205,
+   410
+  ],
+  "lbf_doubled": [
+   410,
+   820
+  ]
+ },
+ {
+  "combo": "Black + Heavy Green + White + Orange",
+  "lbf_singled": [
+   205,
+   410
+  ],
+  "lbf_doubled": [
+   410,
+   820
+  ]
+ },
+ {
+  "combo": "Black + Heavy Green + White + Yellow",
+  "lbf_singled": [
+   210,
+   420
+  ],
+  "lbf_doubled": [
+   420,
+   840
+  ]
+ },
+ {
+  "combo": "Blue Kong + Light Green + Yellow",
+  "lbf_singled": [
+   210,
+   420
+  ],
+  "lbf_doubled": [
+   420,
+   840
+  ]
+ },
+ {
+  "combo": "Black + Heavy Green + White + Yellow + Orange",
+  "lbf_singled": [
+   215,
+   430
+  ],
+  "lbf_doubled": [
+   430,
+   860
+  ]
+ },
+ {
+  "combo": "Blue Kong + Light Green + Yellow + Orange",
+  "lbf_singled": [
+   215,
+   430
+  ],
+  "lbf_doubled": [
+   430,
+   860
+  ]
+ },
+ {
+  "combo": "Black + Heavy Green + Light Green",
+  "lbf_singled": [
+   220,
+   440
+  ],
+  "lbf_doubled": [
+   440,
+   880
+  ]
+ },
+ {
+  "combo": "Blue Kong + Light Green + White",
+  "lbf_singled": [
+   220,
+   440
+  ],
+  "lbf_doubled": [
+   440,
+   880
+  ]
+ },
+ {
+  "combo": "Black + Heavy Green + Light Green + Orange",
+  "lbf_singled": [
+   225,
+   450
+  ],
+  "lbf_doubled": [
+   450,
+   900
+  ]
+ },
+ {
+  "combo": "Blue Kong + Light Green + White + Orange",
+  "lbf_singled": [
+   225,
+   450
+  ],
+  "lbf_doubled": [
+   450,
+   900
+  ]
+ },
+ {
+  "combo": "Black + Heavy Green + Light Green + Yellow",
+  "lbf_singled": [
+   230,
+   460
+  ],
+  "lbf_doubled": [
+   460,
+   920
+  ]
+ },
+ {
+  "combo": "Blue Kong + Light Green + White + Yellow",
+  "lbf_singled": [
+   230,
+   460
+  ],
+  "lbf_doubled": [
+   460,
+   920
+  ]
+ },
+ {
+  "combo": "Black + Heavy Green + Light Green + Yellow + Orange",
+  "lbf_singled": [
+   235,
+   470
+  ],
+  "lbf_doubled": [
+   470,
+   940
+  ]
+ },
+ {
+  "combo": "Blue Kong + Light Green + White + Yellow + Orange",
+  "lbf_singled": [
+   235,
+   470
+  ],
+  "lbf_doubled": [
+   470,
+   940
+  ]
+ },
+ {
+  "combo": "Blue Kong + Heavy Green",
+  "lbf_singled": [
+   240,
+   480
+  ],
+  "lbf_doubled": [
+   480,
+   960
+  ]
+ },
+ {
+  "combo": "Black + Heavy Green + Light Green + White",
+  "lbf_singled": [
+   240,
+   480
+  ],
+  "lbf_doubled": [
+   480,
+   960
+  ]
+ },
+ {
+  "combo": "Blue Kong + Heavy Green + Orange",
+  "lbf_singled": [
+   245,
+   490
+  ],
+  "lbf_doubled": [
+   490,
+   980
+  ]
+ },
+ {
+  "combo": "Black + Heavy Green + Light Green + White + Orange",
+  "lbf_singled": [
+   245,
+   490
+  ],
+  "lbf_doubled": [
+   490,
+   980
+  ]
+ },
+ {
+  "combo": "Black + Heavy Green + Light Green + White + Yellow",
+  "lbf_singled": [
+   250,
+   500
+  ],
+  "lbf_doubled": [
+   500,
+   1000
+  ]
+ },
+ {
+  "combo": "Blue Kong + Heavy Green + Yellow",
+  "lbf_singled": [
+   250,
+   500
+  ],
+  "lbf_doubled": [
+   500,
+   1000
+  ]
+ },
+ {
+  "combo": "Blue Kong + Heavy Green + Yellow + Orange",
+  "lbf_singled": [
+   255,
+   510
+  ],
+  "lbf_doubled": [
+   510,
+   1020
+  ]
+ },
+ {
+  "combo": "Black + Heavy Green + Light Green + White + Yellow + Orange",
+  "lbf_singled": [
+   255,
+   510
+  ],
+  "lbf_doubled": [
+   510,
+   1020
+  ]
+ },
+ {
+  "combo": "Blue Kong + Heavy Green + White",
+  "lbf_singled": [
+   260,
+   520
+  ],
+  "lbf_doubled": [
+   520,
+   1040
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black",
+  "lbf_singled": [
+   260,
+   520
+  ],
+  "lbf_doubled": [
+   520,
+   1040
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Orange",
+  "lbf_singled": [
+   265,
+   530
+  ],
+  "lbf_doubled": [
+   530,
+   1060
+  ]
+ },
+ {
+  "combo": "Blue Kong + Heavy Green + White + Orange",
+  "lbf_singled": [
+   265,
+   530
+  ],
+  "lbf_doubled": [
+   530,
+   1060
+  ]
+ },
+ {
+  "combo": "Blue Kong + Heavy Green + White + Yellow",
+  "lbf_singled": [
+   270,
+   540
+  ],
+  "lbf_doubled": [
+   540,
+   1080
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Yellow",
+  "lbf_singled": [
+   270,
+   540
+  ],
+  "lbf_doubled": [
+   540,
+   1080
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Yellow + Orange",
+  "lbf_singled": [
+   275,
+   550
+  ],
+  "lbf_doubled": [
+   550,
+   1100
+  ]
+ },
+ {
+  "combo": "Blue Kong + Heavy Green + White + Yellow + Orange",
+  "lbf_singled": [
+   275,
+   550
+  ],
+  "lbf_doubled": [
+   550,
+   1100
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + White",
+  "lbf_singled": [
+   280,
+   560
+  ],
+  "lbf_doubled": [
+   560,
+   1120
+  ]
+ },
+ {
+  "combo": "Blue Kong + Heavy Green + Light Green",
+  "lbf_singled": [
+   280,
+   560
+  ],
+  "lbf_doubled": [
+   560,
+   1120
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + White + Orange",
+  "lbf_singled": [
+   285,
+   570
+  ],
+  "lbf_doubled": [
+   570,
+   1140
+  ]
+ },
+ {
+  "combo": "Blue Kong + Heavy Green + Light Green + Orange",
+  "lbf_singled": [
+   285,
+   570
+  ],
+  "lbf_doubled": [
+   570,
+   1140
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + White + Yellow",
+  "lbf_singled": [
+   290,
+   580
+  ],
+  "lbf_doubled": [
+   580,
+   1160
+  ]
+ },
+ {
+  "combo": "Blue Kong + Heavy Green + Light Green + Yellow",
+  "lbf_singled": [
+   290,
+   580
+  ],
+  "lbf_doubled": [
+   580,
+   1160
+  ]
+ },
+ {
+  "combo": "Blue Kong + Heavy Green + Light Green + Yellow + Orange",
+  "lbf_singled": [
+   295,
+   590
+  ],
+  "lbf_doubled": [
+   590,
+   1180
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + White + Yellow + Orange",
+  "lbf_singled": [
+   295,
+   590
+  ],
+  "lbf_doubled": [
+   590,
+   1180
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Light Green",
+  "lbf_singled": [
+   300,
+   600
+  ],
+  "lbf_doubled": [
+   600,
+   1200
+  ]
+ },
+ {
+  "combo": "Blue Kong + Heavy Green + Light Green + White",
+  "lbf_singled": [
+   300,
+   600
+  ],
+  "lbf_doubled": [
+   600,
+   1200
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Light Green + Orange",
+  "lbf_singled": [
+   305,
+   610
+  ],
+  "lbf_doubled": [
+   610,
+   1220
+  ]
+ },
+ {
+  "combo": "Blue Kong + Heavy Green + Light Green + White + Orange",
+  "lbf_singled": [
+   305,
+   610
+  ],
+  "lbf_doubled": [
+   610,
+   1220
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Light Green + Yellow",
+  "lbf_singled": [
+   310,
+   620
+  ],
+  "lbf_doubled": [
+   620,
+   1240
+  ]
+ },
+ {
+  "combo": "Blue Kong + Heavy Green + Light Green + White + Yellow",
+  "lbf_singled": [
+   310,
+   620
+  ],
+  "lbf_doubled": [
+   620,
+   1240
+  ]
+ },
+ {
+  "combo": "Blue Kong + Heavy Green + Light Green + White + Yellow + Orange",
+  "lbf_singled": [
+   315,
+   630
+  ],
+  "lbf_doubled": [
+   630,
+   1260
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Light Green + Yellow + Orange",
+  "lbf_singled": [
+   315,
+   630
+  ],
+  "lbf_doubled": [
+   630,
+   1260
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Light Green + White",
+  "lbf_singled": [
+   320,
+   640
+  ],
+  "lbf_doubled": [
+   640,
+   1280
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Light Green + White + Orange",
+  "lbf_singled": [
+   325,
+   650
+  ],
+  "lbf_doubled": [
+   650,
+   1300
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Light Green + White + Yellow",
+  "lbf_singled": [
+   330,
+   660
+  ],
+  "lbf_doubled": [
+   660,
+   1320
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Light Green + White + Yellow + Orange",
+  "lbf_singled": [
+   335,
+   670
+  ],
+  "lbf_doubled": [
+   670,
+   1340
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Heavy Green",
+  "lbf_singled": [
+   340,
+   680
+  ],
+  "lbf_doubled": [
+   680,
+   1360
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Heavy Green + Orange",
+  "lbf_singled": [
+   345,
+   690
+  ],
+  "lbf_doubled": [
+   690,
+   1380
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Heavy Green + Yellow",
+  "lbf_singled": [
+   350,
+   700
+  ],
+  "lbf_doubled": [
+   700,
+   1400
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Heavy Green + Yellow + Orange",
+  "lbf_singled": [
+   355,
+   710
+  ],
+  "lbf_doubled": [
+   710,
+   1420
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Heavy Green + White",
+  "lbf_singled": [
+   360,
+   720
+  ],
+  "lbf_doubled": [
+   720,
+   1440
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Heavy Green + White + Orange",
+  "lbf_singled": [
+   365,
+   730
+  ],
+  "lbf_doubled": [
+   730,
+   1460
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Heavy Green + White + Yellow",
+  "lbf_singled": [
+   370,
+   740
+  ],
+  "lbf_doubled": [
+   740,
+   1480
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Heavy Green + White + Yellow + Orange",
+  "lbf_singled": [
+   375,
+   750
+  ],
+  "lbf_doubled": [
+   750,
+   1500
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Heavy Green + Light Green",
+  "lbf_singled": [
+   380,
+   760
+  ],
+  "lbf_doubled": [
+   760,
+   1520
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Heavy Green + Light Green + Orange",
+  "lbf_singled": [
+   385,
+   770
+  ],
+  "lbf_doubled": [
+   770,
+   1540
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Heavy Green + Light Green + Yellow",
+  "lbf_singled": [
+   390,
+   780
+  ],
+  "lbf_doubled": [
+   780,
+   1560
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Heavy Green + Light Green + Yellow + Orange",
+  "lbf_singled": [
+   395,
+   790
+  ],
+  "lbf_doubled": [
+   790,
+   1580
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Heavy Green + Light Green + White",
+  "lbf_singled": [
+   400,
+   800
+  ],
+  "lbf_doubled": [
+   800,
+   1600
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Heavy Green + Light Green + White + Orange",
+  "lbf_singled": [
+   405,
+   810
+  ],
+  "lbf_doubled": [
+   810,
+   1620
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Heavy Green + Light Green + White + Yellow",
+  "lbf_singled": [
+   410,
+   820
+  ],
+  "lbf_doubled": [
+   820,
+   1640
+  ]
+ },
+ {
+  "combo": "Blue Kong + Black + Heavy Green + Light Green + White + Yellow + Orange",
+  "lbf_singled": [
+   415,
+   830
+  ],
+  "lbf_doubled": [
+   830,
+   1660
+  ]
+ }
+]

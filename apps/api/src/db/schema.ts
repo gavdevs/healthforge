@@ -288,8 +288,14 @@ export const exercises = sqliteTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
     profileId: integer('profile_id').notNull().default(1),
     name: text('name').notNull(),
-    // JSON string array, e.g. ["chest","triceps","shoulders"]
+    // JSON string array of fine muscle tags, e.g. ["chest","triceps","front-delts"]
     muscleGroups: text('muscle_groups', { mode: 'json' }).$type<string[]>().notNull().default([]),
+    // the card's per-movement band setup — 'singled' | 'doubled' | null.
+    // Authority copied verbatim; never derived from a teaching rule.
+    setup: text('setup'),
+    // JSON number[] parallel to muscleGroups; NULL = every tag counts 1.0.
+    // The migration writes 1/3 for a legacy collapsed `shoulders` tag.
+    muscleGroupShares: text('muscle_group_shares', { mode: 'json' }).$type<number[]>(),
     // JSON string array, e.g. ["barbell"]
     equipment: text('equipment', { mode: 'json' }).$type<string[]>().notNull().default([]),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
@@ -439,6 +445,19 @@ export const equipment = sqliteTable(
     maxForceN: real('max_force_n'),
     restLengthMm: real('rest_length_mm'),
     maxElongationMm: real('max_elongation_mm'),
+    // Published dimensions, inches — bands only; the three plates publish none.
+    lengthIn: real('length_in'),
+    widthIn: real('width_in'),
+    thicknessIn: real('thickness_in'),
+    // The published SINGLED lbf rating — a label value, not a curve point.
+    ratedLbfMin: real('rated_lbf_min'),
+    ratedLbfMax: real('rated_lbf_max'),
+    // Platforms: published working load and the manufacturer's routing/handling.
+    workingLoadLbf: real('working_load_lbf'),
+    routing: text('routing'),
+    handling: text('handling'),
+    // Seeded-row notes (latex layers, doubled rating, stretch ceiling).
+    notes: text('notes'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .notNull()
       .$defaultFn(() => new Date()),

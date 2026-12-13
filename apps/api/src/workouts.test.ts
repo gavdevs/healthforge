@@ -603,7 +603,13 @@ describe('P3 workout surface (tRPC)', () => {
     const stats = await trpcQuery<{
       window: { start: string; end: string; days: number };
       logCount: number;
-      volumeByMuscleGroup: Array<{ group: string; volumeKg: number; setCount: number }>;
+      volumeByMuscleGroup: Array<{
+        group: string;
+        family: string;
+        volumeKg: number;
+        setCount: number;
+      }>;
+      volumeByFamily: Array<{ family: string; volumeKg: number; setCount: number }>;
       repMaxes: Array<{
         exercise: string;
         bestE1rm: number | null;
@@ -617,27 +623,57 @@ describe('P3 workout surface (tRPC)', () => {
     // hand-check (session tonnage: bench 4×10×60=2400, ohp 3×8×40=960,
     // lateral 3×15×8=360, squat 4×10×90=3600, rdl 3×12×80=2880,
     // leg press 3×12×120=4320, pull-up 8×0=0):
-    //   chest       = 2400
-    //   triceps     = 2400 + 960 (ohp)          = 3360
-    //   shoulders   = 2400 + 960 + 360          = 3720
-    //   quads       = 3600 + 4320              = 7920
-    //   glutes      = 3600 + 2880 + 4320       = 10800
-    //   core        = 3600 (squat lists core)
-    //   hamstrings  = 2880 (rdl)
-    //   back        = 2880 (rdl) + 0 (pull-up)
-    //   biceps      = 0 (pull-up)
+    //
+    // The three coarse-tagged rows carry even shares from migration 0012:
+    // bench lists delts at 1/3 each, ohp at 1/3 each, lateral at 1/3 each.
+    //   chest        = 2400                                  = 2400
+    //   triceps      = 2400 + 960                            = 3360
+    //   front-delts  = 2400/3 + 960/3 + 360/3                = 1240
+    //   side-delts   = same                                  = 1240
+    //   rear-delts   = same                                  = 1240
+    //   shoulders family = 1240 + 1240 + 1240               = 3720  (old coarse total)
+    //   quads        = 3600 + 4320                           = 7920
+    //   glutes       = 3600 + 2880 + 4320                    = 10800
+    //   core         = 3600 (squat lists core)               = 3600
+    //   hamstrings   = 2880 (rdl)                            = 2880
+    //   back         = 2880 (rdl) + 0 (pull-up)              = 2880
+    //   biceps       = 0 (pull-up has no tonnage)             = 0
+    //   legs family  = 7920 + 10800 + 2880                   = 21600
+    //   arms family  = 3360 + 0                              = 3360
     const vol = new Map(stats.volumeByMuscleGroup.map((v) => [v.group, v.volumeKg]));
     expect(vol.get('chest')).toBe(2_400);
     expect(vol.get('triceps')).toBe(3_360);
-    expect(vol.get('shoulders')).toBe(3_720);
+    expect(vol.get('front-delts')).toBe(1_240);
+    expect(vol.get('side-delts')).toBe(1_240);
+    expect(vol.get('rear-delts')).toBe(1_240);
     expect(vol.get('quads')).toBe(7_920);
     expect(vol.get('glutes')).toBe(10_800);
     expect(vol.get('core')).toBe(3_600);
     expect(vol.get('hamstrings')).toBe(2_880);
     expect(vol.get('back')).toBe(2_880);
     expect(vol.get('biceps')).toBe(0);
-    // sorted descending: glutes first
+    // the coarse tag no longer exists anywhere in the report
+    expect(vol.has('shoulders')).toBe(false);
+    // …but the family total is exactly the old coarse number
+    const families = new Map(stats.volumeByFamily.map((row) => [row.family, row.volumeKg]));
+    expect(families.get('shoulders')).toBe(3_720);
+    expect(families.get('chest')).toBe(2_400);
+    expect(families.get('arms')).toBe(3_360);
+    expect(families.get('core')).toBe(3_600);
+    expect(families.get('back')).toBe(2_880);
+    expect(families.get('legs')).toBe(21_600);
+
+    // set counts follow the same shares: 4 bench + 3 ohp + 3 lateral sets
+    // spread 1/3 each across the delts = 10/3, triceps stays 4 + 3
+    const sets = new Map(stats.volumeByMuscleGroup.map((v) => [v.group, v.setCount]));
+    expect(sets.get('triceps')).toBe(7);
+    expect(sets.get('front-delts')).toBeCloseTo(10 / 3, 10);
+    expect(sets.get('side-delts')).toBeCloseTo(10 / 3, 10);
+    expect(sets.get('rear-delts')).toBeCloseTo(10 / 3, 10);
+
+    // sorted descending: glutes first among fine tags, legs first among families
     expect(stats.volumeByMuscleGroup[0]?.group).toBe('glutes');
+    expect(stats.volumeByFamily[0]?.family).toBe('legs');
 
     // rep-max: bench 10×60 → e1RM 80; pull-up kg 0 → null, bestKg null
     const bench = stats.repMaxes.find((s) => s.exercise === 'Barbell Bench Press');
@@ -651,6 +687,51 @@ describe('P3 workout surface (tRPC)', () => {
     // squat 4×10@90 → 90 × 1.3333 = 120
     const squat = stats.repMaxes.find((s) => s.exercise === 'Barbell Back Squat');
     expect(squat?.bestE1rm).toBeCloseTo(120, 6);
+  });
+
+  it('a fine-only Harambe log rolls its legs buckets up exactly', async () => {
+    // Back Squat is a seeded 51-movement row: quads, glutes, hamstrings, no
+    // legacy shares. One 5×100 set = 500 kg tonnage into each fine bucket.
+    logWorkoutSession(db, {
+      date: TODAY,
+      sessionTitle: 'Harambe day',
+      exercises: [{ name: 'Back Squat', sets: [{ reps: 5, kg: 100 }] }],
+      durationMin: null,
+      notes: null,
+    });
+
+    const stats = await trpcQuery<{
+      volumeByMuscleGroup: Array<{
+        group: string;
+        family: string;
+        volumeKg: number;
+        setCount: number;
+      }>;
+      volumeByFamily: Array<{ family: string; volumeKg: number; setCount: number }>;
+    }>(app, 'workouts.stats', { days: 90 });
+
+    const fine = new Map(stats.volumeByMuscleGroup.map((row) => [row.group, row]));
+    expect(fine.get('quads')?.volumeKg).toBe(500);
+    expect(fine.get('glutes')?.volumeKg).toBe(500);
+    expect(fine.get('hamstrings')?.volumeKg).toBe(500);
+    expect(fine.get('quads')?.family).toBe('legs');
+
+    const legs = stats.volumeByFamily.find((row) => row.family === 'legs');
+    expect(legs?.volumeKg).toBe(1_500);
+    expect(legs?.setCount).toBe(3);
+
+    // the invariant: every family total is exactly its fine rows' sum
+    for (const family of stats.volumeByFamily) {
+      const fineRows = stats.volumeByMuscleGroup.filter((row) => row.family === family.family);
+      expect(family.volumeKg).toBeCloseTo(
+        fineRows.reduce((sum, row) => sum + row.volumeKg, 0),
+        12,
+      );
+      expect(family.setCount).toBeCloseTo(
+        fineRows.reduce((sum, row) => sum + row.setCount, 0),
+        12,
+      );
+    }
   });
 
   it('the weekly summary reports the same completion the web view shows', async () => {

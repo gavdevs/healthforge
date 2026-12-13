@@ -374,19 +374,20 @@ describe('export/import round-trip (NFR-4, AC4)', () => {
 
     const envelope1 = exportAll(db1);
     expect(envelope1.version).toBe(2);
-    expect(envelope1.tables.equipment).toHaveLength(1);
+    // the eight seeded inventory rows plus the band this test created
+    expect(envelope1.tables.equipment).toHaveLength(9);
 
     const db2 = createDb(':memory:');
     migrateDb(db2, MIGRATIONS);
     const result = importAll(db2, JSON.parse(JSON.stringify(envelope1)));
-    expect(result.inserted.equipment).toBe(1);
+    expect(result.inserted.equipment).toBe(9);
 
     // the restored band is byte-identical, read through the picker's path
     const restored = listEquipment(db2);
-    expect(restored).toHaveLength(1);
-    expect(restored[0]?.label).toBe('heavy band');
-    expect(restored[0]?.id).toBe(band.id); // ids preserved — logged stacks resolve
-    expect(restored[0]?.bandSpec).toEqual(band.bandSpec);
+    expect(restored).toHaveLength(9);
+    const restoredBand = restored.find((item) => item.label === 'heavy band');
+    expect(restoredBand?.id).toBe(band.id); // ids preserved — logged stacks resolve
+    expect(restoredBand?.bandSpec).toEqual(band.bandSpec);
 
     // a v1 envelope (pre-P18: no equipment key, version 1) still imports
     const v1 = JSON.parse(JSON.stringify(envelope1)) as {
