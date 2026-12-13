@@ -244,6 +244,7 @@ describe('the band ladder (API)', () => {
 
   it('marks the current rung from the newest logged band set and names the next', async () => {
     const equipment = seedOwnerBands(db);
+    expect(bandLadder(db).current).toBeNull();
     const white = equipment.get('white');
     const yellow = equipment.get('yellow');
     if (white === undefined || yellow === undefined) throw new Error('missing seed');
@@ -373,5 +374,15 @@ describe('the band ladder (API)', () => {
     expect(view.unmatchedBands).toEqual(['Mystery band']);
     // the seeded kit is untouched: a mystery label adds exactly one band row
     expect(listEquipment(db).filter((item) => item.kind === 'band')).toHaveLength(5 + 1);
+  });
+
+  it('owns a labelled band row even when it has no force spec', () => {
+    // a spec-less row cannot produce a force comparison, but it still makes
+    // the colour owned as far as the ladder list goes
+    createEquipment(db, { label: 'Orange band', kind: 'band' });
+    const view = bandLadder(db);
+    expect(view.steps.map((step) => step.label)).toEqual(['Orange']);
+    expect(view.current).toBeNull();
+    expect(view.excludedRungs).toBe(126);
   });
 });
