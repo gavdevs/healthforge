@@ -88,6 +88,7 @@ const V1_TOOLS = [
   'complete_nutrition_plan',
   'push_workout_plan',
   'get_active_workout_plan',
+  'get_last_exercise',
   'complete_workout_plan',
   'get_weekly_summary',
   'get_day_status',
@@ -899,6 +900,63 @@ describe('MCP v1 surface', () => {
     expect(summary.workouts.sessionsDone).toBe(2);
     expect(summary.workouts.completionPct).toBe(50);
     expect(summary.workouts.note).toContain('2 of 4');
+  });
+
+  it('get_last_exercise reads the newest performance and answers null when there is none', async () => {
+    const { logWorkoutSession } = await import('../features/workouts/service');
+    // two performances of the same movement: the older one must not win
+    logWorkoutSession(db, {
+      date: addDays(TODAY, -6),
+      sessionTitle: 'Bench day A',
+      exercises: [
+        {
+          name: 'Barbell Bench Press',
+          exerciseId: 1,
+          sets: [
+            { setIndex: 0, reps: 8, kg: 70 },
+            { setIndex: 1, reps: 8, kg: 72.5 },
+          ],
+        },
+      ],
+    });
+    const newest = logWorkoutSession(db, {
+      date: addDays(TODAY, -1),
+      sessionTitle: 'Bench day B',
+      exercises: [
+        {
+          name: 'Barbell Bench Press',
+          exerciseId: 1,
+          sets: [
+            { setIndex: 0, reps: 10, kg: 70 },
+            { setIndex: 1, reps: 6, kg: 75, rpe: 9 },
+          ],
+        },
+      ],
+    });
+
+    const last = await callOk<{
+      date: string;
+      logId: number;
+      setIndex: number | null;
+      reps: number;
+      rpe: number | null;
+      equipmentSummary: string | null;
+      kg: number | null;
+    }>(app, 'get_last_exercise', { exerciseId: 1 });
+    expect(last).toMatchObject({
+      date: addDays(TODAY, -1),
+      logId: newest.id,
+      setIndex: 1,
+      reps: 6,
+      kg: 75,
+      rpe: 9,
+      equipmentSummary: null,
+    });
+
+    // a seeded library exercise nobody has performed: null, never a zero
+    expect(await callOk(app, 'get_last_exercise', { exerciseId: 3 })).toBeNull();
+    // a name that matches no library row and no log is equally null
+    expect(await callOk(app, 'get_last_exercise', { name: 'Sled Drag' })).toBeNull();
   });
 });
 
