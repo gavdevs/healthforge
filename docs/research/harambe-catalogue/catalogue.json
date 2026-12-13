@@ -1,0 +1,4800 @@
+{
+ "meta": {
+  "vendor": "Harambe System",
+  "source_site": "https://harambesystem.com",
+  "retrieved": "2026-12-12",
+  "method": "read-only crawl of sitemap-discovered public pages, the public Shopify collection product feed, product pages and the public PDF manuals (OCR)",
+  "policy": "store /agents.md permits read-only browsing of public HTML; no cart, checkout, account or locale-mirror requests",
+  "caveat": "Vendor marketing copy. lbf ranges are the manufacturer's published ratings, not measurements, and are not curve points at stated elongations.",
+  "counts": {
+   "products": 28,
+   "pages": 27,
+   "exercises": 58,
+   "band_ladder_rows": 127,
+   "bands": 7
+  }
+ },
+ "bands_38in": [
+  {
+   "id": "orange",
+   "label": "Orange",
+   "length_in": 38.0,
+   "width_in": 0.25,
+   "thickness_in": 0.125,
+   "layers": 12,
+   "lbf_singled": [
+    5,
+    10
+   ],
+   "lbf_doubled": [
+    10,
+    20
+   ],
+   "price_usd": 19.0,
+   "product_url": "https://harambesystem.com/products/38-orange-band",
+   "source": "products/38-orange-band body_html (manufacturer spec bullets)"
+  },
+  {
+   "id": "yellow",
+   "label": "Yellow",
+   "length_in": 38.0,
+   "width_in": 0.25,
+   "thickness_in": 0.25,
+   "layers": 25,
+   "lbf_singled": [
+    10,
+    20
+   ],
+   "lbf_doubled": [
+    20,
+    40
+   ],
+   "price_usd": 27.0,
+   "product_url": "https://harambesystem.com/products/38-yellow-band",
+   "source": "products/38-yellow-band body_html (manufacturer spec bullets)"
+  },
+  {
+   "id": "white",
+   "label": "White",
+   "length_in": 38.0,
+   "width_in": 0.5,
+   "thickness_in": 0.25,
+   "layers": 25,
+   "lbf_singled": [
+    20,
+    40
+   ],
+   "lbf_doubled": [
+    40,
+    80
+   ],
+   "price_usd": 35.0,
+   "product_url": "https://harambesystem.com/products/38-white-band",
+   "source": "products/38-white-band body_html (manufacturer spec bullets)"
+  },
+  {
+   "id": "light-green",
+   "label": "Light Green",
+   "length_in": 38.0,
+   "width_in": 1.0,
+   "thickness_in": 0.25,
+   "layers": 25,
+   "lbf_singled": [
+    40,
+    80
+   ],
+   "lbf_doubled": [
+    80,
+    160
+   ],
+   "price_usd": 45.0,
+   "product_url": "https://harambesystem.com/products/38-light-green-band",
+   "source": "products/38-light-green-band body_html (manufacturer spec bullets)"
+  },
+  {
+   "id": "heavy-green",
+   "label": "Heavy Green",
+   "length_in": 38.0,
+   "width_in": 2.0,
+   "thickness_in": 0.25,
+   "layers": 25,
+   "lbf_singled": [
+    80,
+    160
+   ],
+   "lbf_doubled": [
+    160,
+    320
+   ],
+   "price_usd": 62.0,
+   "product_url": "https://harambesystem.com/products/38-heavy-green-band",
+   "source": "products/38-heavy-green-band body_html (manufacturer spec bullets)"
+  },
+  {
+   "id": "black",
+   "label": "Black",
+   "length_in": 38.0,
+   "width_in": 2.5,
+   "thickness_in": 0.25,
+   "layers": 25,
+   "lbf_singled": [
+    100,
+    200
+   ],
+   "lbf_doubled": [
+    200,
+    400
+   ],
+   "price_usd": 79.0,
+   "product_url": "https://harambesystem.com/products/38-black-band",
+   "source": "products/38-black-band body_html (manufacturer spec bullets)"
+  },
+  {
+   "id": "blue-kong",
+   "label": "Blue Kong",
+   "length_in": 38.0,
+   "width_in": 4.0,
+   "thickness_in": 0.25,
+   "layers": 25,
+   "lbf_singled": [
+    160,
+    320
+   ],
+   "lbf_doubled": [
+    320,
+    640
+   ],
+   "price_usd": 119.0,
+   "product_url": "https://harambesystem.com/products/blue-kong-38",
+   "source": "products/blue-kong-38 body_html (manufacturer spec bullets)"
+  }
+ ],
+ "bands_deficit_34in": {
+  "id": "deficit-bundle",
+  "length_in": 34,
+  "product_url": "https://harambesystem.com/products/deficit-band-bundle",
+  "bands": [
+   {
+    "label": "Orange",
+    "dims": "1/4 in. wide \u00d7 1/8 in. thick",
+    "lbf_singled": [
+     5,
+     10
+    ],
+    "lbf_doubled": [
+     10,
+     20
+    ]
+   },
+   {
+    "label": "Yellow",
+    "dims": "1/4 in. wide \u00d7 1/4 in. thick",
+    "lbf_singled": [
+     10,
+     20
+    ],
+    "lbf_doubled": [
+     20,
+     40
+    ]
+   },
+   {
+    "label": "White",
+    "dims": "1/2 in. wide",
+    "lbf_singled": [
+     20,
+     40
+    ],
+    "lbf_doubled": [
+     40,
+     80
+    ]
+   },
+   {
+    "label": "Light Green",
+    "dims": "1 in. wide",
+    "lbf_singled": [
+     40,
+     80
+    ],
+    "lbf_doubled": [
+     80,
+     160
+    ]
+   },
+   {
+    "label": "Heavy Green",
+    "dims": "2 in. wide",
+    "lbf_singled": [
+     80,
+     160
+    ],
+    "lbf_doubled": [
+     160,
+     320
+    ]
+   }
+  ],
+  "note": "Shorter loop than the 38in line: more tension earlier in the range. Same five colour ranges, no Black/Blue Kong.",
+  "source": "products/deficit-band-bundle body_html"
+ },
+ "hardware": [
+  {
+   "id": "cyberbar-standard",
+   "label": "CyberBar Standard",
+   "kind": "bar",
+   "product_type": "Bars",
+   "price_usd": [
+    {
+     "variant": "Standard (35.25\u201d)",
+     "price": 279.0
+    },
+    {
+     "variant": "Travel (27.75\u201d)",
+     "price": 179.0
+    }
+   ],
+   "specs": {
+    "overall_length_in": 35.25,
+    "grip_space_in": 32,
+    "center_section_in": 13,
+    "diameter_in": 1.18,
+    "diameter_note": "manufacturer states 30 mm",
+    "weight_lb": 11,
+    "material": "stainless steel + UHMWPE pulleys",
+    "working_load_lb": 1000,
+    "knurling": "volcano"
+   },
+   "note": "CyberBar Standard variant; formerly the Manhattan Bar. Recommended 5'10\" and up.",
+   "product_url": "https://harambesystem.com/products/the-bar-no-slings",
+   "manual_pdf": "https://harambesystem.com/cdn/shop/files/barmanualv1.pdf",
+   "source": "products/the-bar-no-slings body_html"
+  },
+  {
+   "id": "cyberbar-travel",
+   "label": "CyberBar Travel",
+   "kind": "bar",
+   "product_type": "Bars",
+   "price_usd": [
+    {
+     "variant": "Standard (35.25\u201d)",
+     "price": 279.0
+    },
+    {
+     "variant": "Travel (27.75\u201d)",
+     "price": 179.0
+    }
+   ],
+   "specs": {
+    "overall_length_in": 27.75,
+    "grip_space_in": 24,
+    "center_section_in": 10,
+    "diameter_in": 1.18,
+    "diameter_note": "manufacturer states 30 mm",
+    "weight_lb": 5.5,
+    "material": "stainless steel + UHMWPE pulleys",
+    "working_load_lb": 1000,
+    "knurling": "volcano"
+   },
+   "note": "CyberBar Travel variant: shorter, half the weight.",
+   "product_url": "https://harambesystem.com/products/the-bar-no-slings",
+   "manual_pdf": null,
+   "source": "products/the-bar-no-slings body_html"
+  },
+  {
+   "id": "arm-bar",
+   "label": "Arm Bar",
+   "kind": "bar",
+   "product_type": "Bars",
+   "price_usd": [
+    {
+     "variant": "Default Title",
+     "price": 319.0
+    }
+   ],
+   "specs": {
+    "overall_length_in": 35.25,
+    "grip_space_in": 32,
+    "diameter_in": 1.18,
+    "diameter_note": "manufacturer states 30 mm",
+    "weight_lb": 11.2,
+    "material": "solid stainless steel",
+    "working_load_lb": 1000,
+    "shape": "curved EZ-style",
+    "knurling": "volcano"
+   },
+   "note": "Curved bar for curls, tricep extensions, narrow bench.",
+   "product_url": "https://harambesystem.com/products/the-arm-bar",
+   "manual_pdf": null,
+   "source": "products/the-arm-bar body_html"
+  },
+  {
+   "id": "handle",
+   "label": "Handle",
+   "kind": "handle",
+   "product_type": "Bars",
+   "price_usd": [
+    {
+     "variant": "Default Title",
+     "price": 119.0
+    }
+   ],
+   "specs": {
+    "width_in": 8,
+    "diameter_in": 1.18,
+    "material": "stainless steel + UHMWPE pulleys",
+    "working_load_lb_per_handle": 500,
+    "knurling": "volcano"
+   },
+   "note": "Sold singly; pair product is 2x-handle. Slings/rope sold separately.",
+   "product_url": "https://harambesystem.com/products/the-handle",
+   "manual_pdf": "https://harambesystem.com/cdn/shop/files/barmanualv1.pdf",
+   "source": "products/the-handle body_html"
+  },
+  {
+   "id": "cyberplate",
+   "label": "CyberPlate",
+   "kind": "platform",
+   "product_type": null,
+   "price_usd": [
+    {
+     "variant": "Default Title",
+     "price": 599.0
+    }
+   ],
+   "specs": {
+    "rollers": 12,
+    "main_rollers": 4,
+    "side_rollers": 8,
+    "frame": "solid stainless steel",
+    "bearing_surface": "UHMWPE",
+    "max_resistance_lb": 1000,
+    "screw_locations": 8
+   },
+   "note": "Rollers remove edge friction; band contacts only spinning rollers.",
+   "product_url": "https://harambesystem.com/products/cyberplate",
+   "manual_pdf": "https://harambesystem.com/cdn/shop/files/cyberplatemanual.pdf",
+   "source": "products/cyberplate body_html"
+  },
+  {
+   "id": "rods",
+   "label": "Rods",
+   "kind": "rod",
+   "product_type": null,
+   "price_usd": [
+    {
+     "variant": "Default Title",
+     "price": 59.0
+    }
+   ],
+   "specs": {
+    "material": "solid stainless steel",
+    "max_band_width_in": 4
+   },
+   "note": "Pair of rods, pre-set with rope, for quick tension changes.",
+   "product_url": "https://harambesystem.com/products/rods",
+   "manual_pdf": null,
+   "source": "products/rods body_html"
+  },
+  {
+   "id": "travel-rods",
+   "label": "Travel Rods",
+   "kind": "rod",
+   "product_type": null,
+   "price_usd": [
+    {
+     "variant": "Default Title",
+     "price": 39.0
+    }
+   ],
+   "specs": {
+    "material": "solid stainless steel",
+    "max_band_width_in": 2.5
+   },
+   "note": "Narrower, cheaper rods.",
+   "product_url": "https://harambesystem.com/products/travel-rods",
+   "manual_pdf": null,
+   "source": "products/travel-rods body_html"
+  },
+  {
+   "id": "spacers",
+   "label": "Spacers",
+   "kind": "spacer",
+   "product_type": null,
+   "price_usd": [
+    {
+     "variant": "Default Title",
+     "price": 29.0
+    }
+   ],
+   "specs": {
+    "pieces_per_set": 4,
+    "shortens_per_spacer_in": 0.5
+   },
+   "note": "Slides between knot and rod; shortens one loop 0.5in. Stackable - the micro-progression step.",
+   "product_url": "https://harambesystem.com/products/spacers-1",
+   "manual_pdf": null,
+   "source": "products/spacers-1 body_html"
+  },
+  {
+   "id": "wedges",
+   "label": "Wedges",
+   "kind": "wedge",
+   "product_type": null,
+   "price_usd": [
+    {
+     "variant": "Default Title",
+     "price": 59.0
+    }
+   ],
+   "specs": {
+    "material": "non-toxic rubber",
+    "stackable": true
+   },
+   "note": "Heel elevation for squat/ROM setup.",
+   "product_url": "https://harambesystem.com/products/wedges",
+   "manual_pdf": null,
+   "source": "products/wedges body_html"
+  },
+  {
+   "id": "foam-block",
+   "label": "Foam Block",
+   "kind": "block",
+   "product_type": null,
+   "price_usd": [
+    {
+     "variant": "Default Title",
+     "price": 29.0
+    }
+   ],
+   "specs": {
+    "dimensions_in": [
+     9,
+     3.5,
+     6
+    ],
+    "material": "high-density EVA foam",
+    "grooves": 2
+   },
+   "note": "Holds the bar during standing movements and bench press; replaces the older Cork Block.",
+   "product_url": "https://harambesystem.com/products/the-foam-block",
+   "manual_pdf": null,
+   "source": "products/the-foam-block body_html"
+  },
+  {
+   "id": "rope-black",
+   "label": "Rope Black (standard)",
+   "kind": "rope",
+   "product_type": null,
+   "price_usd": [
+    {
+     "variant": "Black (standard)",
+     "price": 49.0
+    },
+    {
+     "variant": "Yellow (medium)",
+     "price": 49.0
+    },
+    {
+     "variant": "White (x-large)",
+     "price": 59.0
+    },
+    {
+     "variant": "Blue (xx-large)",
+     "price": 79.0
+    }
+   ],
+   "specs": {
+    "variant": "Black (standard)",
+    "knot_to_tail_in": 5,
+    "loops_per_set": 4,
+    "tensile_lb": 4000,
+    "core": "UHMWPE",
+    "jacket": "nylon"
+   },
+   "note": null,
+   "product_url": "https://harambesystem.com/products/rope-1",
+   "manual_pdf": null,
+   "source": "products/rope-1 body_html"
+  },
+  {
+   "id": "rope-yellow",
+   "label": "Rope Yellow (medium)",
+   "kind": "rope",
+   "product_type": null,
+   "price_usd": [
+    {
+     "variant": "Black (standard)",
+     "price": 49.0
+    },
+    {
+     "variant": "Yellow (medium)",
+     "price": 49.0
+    },
+    {
+     "variant": "White (x-large)",
+     "price": 59.0
+    },
+    {
+     "variant": "Blue (xx-large)",
+     "price": 79.0
+    }
+   ],
+   "specs": {
+    "variant": "Yellow (medium)",
+    "knot_to_tail_in": 6,
+    "loops_per_set": 4,
+    "tensile_lb": 4000
+   },
+   "note": "Pairs with two sets of spacers for progressive overload.",
+   "product_url": "https://harambesystem.com/products/rope-1",
+   "manual_pdf": null,
+   "source": "products/rope-1 body_html"
+  },
+  {
+   "id": "rope-white",
+   "label": "Rope White (X-Large)",
+   "kind": "rope",
+   "product_type": null,
+   "price_usd": [
+    {
+     "variant": "Black (standard)",
+     "price": 49.0
+    },
+    {
+     "variant": "Yellow (medium)",
+     "price": 49.0
+    },
+    {
+     "variant": "White (x-large)",
+     "price": 59.0
+    },
+    {
+     "variant": "Blue (xx-large)",
+     "price": 79.0
+    }
+   ],
+   "specs": {
+    "variant": "White (X-Large)",
+    "knot_to_tail_in": 12.5,
+    "loops_per_set": 4,
+    "tensile_lb": 4000
+   },
+   "note": "Front squats with singled bands on the K Bar.",
+   "product_url": "https://harambesystem.com/products/rope-1",
+   "manual_pdf": null,
+   "source": "products/rope-1 body_html"
+  },
+  {
+   "id": "rope-blue",
+   "label": "Rope Blue (XX-Large)",
+   "kind": "rope",
+   "product_type": null,
+   "price_usd": [
+    {
+     "variant": "Black (standard)",
+     "price": 49.0
+    },
+    {
+     "variant": "Yellow (medium)",
+     "price": 49.0
+    },
+    {
+     "variant": "White (x-large)",
+     "price": 59.0
+    },
+    {
+     "variant": "Blue (xx-large)",
+     "price": 79.0
+    }
+   ],
+   "specs": {
+    "variant": "Blue (XX-Large)",
+    "knot_to_tail_in": 29,
+    "loops_per_set": 4,
+    "tensile_lb": 4000
+   },
+   "note": "Back squats with doubled bands.",
+   "product_url": "https://harambesystem.com/products/rope-1",
+   "manual_pdf": null,
+   "source": "products/rope-1 body_html"
+  },
+  {
+   "id": "plate-original",
+   "label": "Plate (original, pre-CyberPlate)",
+   "kind": "platform",
+   "status": "owned by the owner; no longer sold",
+   "specs": {
+    "working_load_lb": 1000,
+    "band_routing": "curved notches at both short ends",
+    "rollers": false,
+    "body": "thick flat slab, beveled edges",
+    "accessory": "Cork Block recommended so the bar cannot smash the feet"
+   },
+   "notes": [
+    "never step off the footplate while bands are under tension",
+    "inspect before every use: stop if you feel flexing"
+   ],
+   "manual_pdf": "https://harambesystem.com/cdn/shop/files/PlateManualv1.pdf",
+   "source": "pdf PlateManualv1 (usage render + text layer)"
+  },
+  {
+   "id": "plate-t",
+   "label": "T Plate",
+   "kind": "platform",
+   "status": "owned by the owner; no longer sold",
+   "specs": {
+    "working_load_lb": 1000,
+    "band_channels": 1,
+    "band_routing": "single band passes underneath the platform",
+    "rollers": "elevated on small feet; the manual render shows roller-like supports (not stated in text)",
+    "body": "waisted slab, concave cutouts on the short ends"
+   },
+   "notes": [
+    "always lift with two feet on the platform when the band runs through the main channel",
+    "minor deformation of the platform over time is expected by the manufacturer",
+    "never step off the platform while bands are under tension"
+   ],
+   "manual_pdf": "https://harambesystem.com/cdn/shop/files/TPlateManualv1.pdf",
+   "source": "pdf TPlateManualv1 (usage render + text layer)"
+  }
+ ],
+ "accessories": [
+  {
+   "handle": "38-bands-bundle",
+   "title": "38\" Bands Bundle",
+   "product_type": "Bands",
+   "price_usd": [
+    {
+     "variant": "Default Title",
+     "price": 169.0
+    }
+   ],
+   "product_url": "https://harambesystem.com/products/38-bands-bundle",
+   "summary": "The Band Standard Crafted from premium Sri Lankan latex and engineered from the ground up, Harambe bands deliver unmatched starting resistance and the kind of durability serious training demands. With 25 continuous layers, they\u2019re built to power through heavy sessions\u2014again and again. Resistance Lev"
+  },
+  {
+   "handle": "cyberbundle",
+   "title": "CyberBundle",
+   "product_type": "Complete System",
+   "price_usd": [
+    {
+     "variant": "Default Title",
+     "price": 999.0
+    }
+   ],
+   "product_url": "https://harambesystem.com/products/cyberbundle",
+   "summary": "The all-in-one, patent-protected training system engineered for serious strength. Designed for squats, deadlifts, presses, rows, curls, and beyond\u2014perfect for elite home gyms or space-conscious setups. Explore All Exercises Patent-Protected Technology Supports 1,000 lbs Resistance Solid Stainless St"
+  },
+  {
+   "handle": "cyberbundle-handle-edition",
+   "title": "CyberBundle: Handle Edition",
+   "product_type": null,
+   "price_usd": [
+    {
+     "variant": "Default Title",
+     "price": 949.0
+    }
+   ],
+   "product_url": "https://harambesystem.com/products/cyberbundle-handle-edition",
+   "summary": "CyberBundle: Handle Edition pairs the stainless steel CyberPlate with CNC-machined stainless steel Handles (with impact-resistant UHMW pulleys), Black Rope, Rods, 4 Spacers, and the 34\" Deficit Band Bundle (Orange, Yellow, White, Light Green, and Heavy Green). Rated to a 1,000 lb working load on the"
+  },
+  {
+   "handle": "cybercase",
+   "title": "CyberCase",
+   "product_type": null,
+   "price_usd": [
+    {
+     "variant": "Default Title",
+     "price": 319.0
+    }
+   ],
+   "product_url": "https://harambesystem.com/products/cybercase",
+   "summary": "Portable protection for your CyberBundle. The CyberCase transforms your gym into a mobile fortress\u2014engineered to safeguard your gear anywhere you train. Fully Sealed Protection TSA-Ready Hardware 5-Year Warranty Specifications External Dimensions 40\" \u00d7 20\" \u00d7 7.5\" Weight 22 lbs Shell Material TSU-19 "
+  },
+  {
+   "handle": "cybermat",
+   "title": "CyberMat",
+   "product_type": null,
+   "price_usd": [
+    {
+     "variant": "Default Title",
+     "price": 22.0
+    }
+   ],
+   "product_url": "https://harambesystem.com/products/cybermat",
+   "summary": "DESCRIPTION Engineered for performance and comfort, the CyberMat adds a layer of precision cushioning to your CyberPlate. Crafted from high-grade materials, it delivers exceptional durability and support for any training surface. CORE FEATURES Premium polyurethane top layer with resilient rubber-foa"
+  },
+  {
+   "handle": "harambe-butter",
+   "title": "Harambe Butter",
+   "product_type": null,
+   "price_usd": [
+    {
+     "variant": "Default Title",
+     "price": 19.0
+    }
+   ],
+   "product_url": "https://harambesystem.com/products/harambe-butter",
+   "summary": "DESCRIPTION Premium Silicone Oil for Latex Bands Maintenance. CORE FEATURES Includes 3 oz of premium silicone oil. 5-YEAR WARRANTY We stand behind the quality of our products. This item includes a 5-year warranty covering all parts against defects in materials and workmanship. Please note that this "
+  },
+  {
+   "handle": "harambe-system-gift-card",
+   "title": "Gift Card",
+   "product_type": null,
+   "price_usd": [
+    {
+     "variant": "$10.00",
+     "price": 10.0
+    },
+    {
+     "variant": "$25.00",
+     "price": 25.0
+    },
+    {
+     "variant": "$50.00",
+     "price": 50.0
+    },
+    {
+     "variant": "$100.00",
+     "price": 100.0
+    },
+    {
+     "variant": "$500.00",
+     "price": 500.0
+    },
+    {
+     "variant": "$1,000.00",
+     "price": 1000.0
+    }
+   ],
+   "product_url": "https://harambesystem.com/products/harambe-system-gift-card",
+   "summary": "Give the gift of muscle."
+  },
+  {
+   "handle": "the-bag",
+   "title": "Bag",
+   "product_type": null,
+   "price_usd": [
+    {
+     "variant": "Default Title",
+     "price": 139.0
+    }
+   ],
+   "product_url": "https://harambesystem.com/products/the-bag",
+   "summary": "The Heavy Duty Nylon Bag by Harambe System is not your average gym backpack. It's designed to hold and protect your entire Harambe System Bundle along with enough clothes for a week-long trip. With its spacious interior and check-in friendly design, this bag is perfect for fitness enthusiasts on the"
+  },
+  {
+   "handle": "the-handle-bundle",
+   "title": "Handle Bundle",
+   "product_type": null,
+   "price_usd": [
+    {
+     "variant": "Default Title",
+     "price": 346.0
+    }
+   ],
+   "product_url": "https://harambesystem.com/products/the-handle-bundle",
+   "summary": "EXPAND YOUR TOOLBOX Fantastic for trap deadlifts, calf raises, shrugs, landmine rows, and isolation movements. Check out the movements you can unlock with handles here. BUNDLE INCLUDES Two (2) Handles Rope Black Rods CORE FEATURES Patented pulleys and sling system [U.S. Patent No. 11,648,436] Smooth"
+  }
+ ],
+ "collections_index": [
+  {
+   "name": "accessories",
+   "url": "https://harambesystem.com/collections/accessories"
+  },
+  {
+   "name": "all",
+   "url": "https://harambesystem.com/collections/all"
+  },
+  {
+   "name": "allows-discounts",
+   "url": "https://harambesystem.com/collections/allows-discounts"
+  },
+  {
+   "name": "bags",
+   "url": "https://harambesystem.com/collections/bags"
+  },
+  {
+   "name": "bands",
+   "url": "https://harambesystem.com/collections/bands"
+  },
+  {
+   "name": "bars",
+   "url": "https://harambesystem.com/collections/bars"
+  },
+  {
+   "name": "base",
+   "url": "https://harambesystem.com/collections/base"
+  },
+  {
+   "name": "booklets",
+   "url": "https://harambesystem.com/collections/booklets"
+  },
+  {
+   "name": "certified-refurbished",
+   "url": "https://harambesystem.com/collections/certified-refurbished"
+  },
+  {
+   "name": "clothing",
+   "url": "https://harambesystem.com/collections/clothing"
+  },
+  {
+   "name": "handles-1",
+   "url": "https://harambesystem.com/collections/handles-1"
+  },
+  {
+   "name": "handles",
+   "url": "https://harambesystem.com/collections/handles"
+  },
+  {
+   "name": "harambe-systems",
+   "url": "https://harambesystem.com/collections/harambe-systems"
+  }
+ ],
+ "collections_note": "Membership is not extracted: the grid paginates at 16 and empty collections render an unrelated 'you may also like' block, so a scraped handle list is not a reliable collection membership. Use product_type / the product feed instead.",
+ "legacy_items": [
+  {
+   "item": "Split Squat Belt",
+   "status": "discontinued, manual kept for owners",
+   "manual_pdf": "https://harambesystem.com/cdn/shop/files/Belt_Manual.pdf"
+  },
+  {
+   "item": "Door Anchor",
+   "status": "no current product listing; three exercise demos still use it",
+   "manual_pdf": "https://harambesystem.com/cdn/shop/files/door_anchor_manual.pdf"
+  },
+  {
+   "item": "K Bar / Light Bar",
+   "status": "named in the bar manual (700 lb Light Bar limit); not on the current store",
+   "manual_pdf": "https://harambesystem.com/cdn/shop/files/barmanualv1.pdf"
+  },
+  {
+   "item": "41in latex bands",
+   "status": "older length referenced by the bar manual and by product copy ('greater force than 41\" bands')",
+   "manual_pdf": null
+  }
+ ],
+ "muscle_taxonomy": {
+  "canonical": {
+   "chest": {
+    "label": "Chest",
+    "family": "chest",
+    "legacy_nine": "chest"
+   },
+   "back": {
+    "label": "Back",
+    "family": "back",
+    "legacy_nine": "back",
+    "covers": "lats, rhomboids, trapezius, spinal erectors"
+   },
+   "front-delts": {
+    "label": "Front Delts",
+    "family": "shoulders",
+    "legacy_nine": "shoulders"
+   },
+   "side-delts": {
+    "label": "Side Delts",
+    "family": "shoulders",
+    "legacy_nine": "shoulders"
+   },
+   "rear-delts": {
+    "label": "Rear Delts",
+    "family": "shoulders",
+    "legacy_nine": "shoulders"
+   },
+   "biceps": {
+    "label": "Biceps",
+    "family": "arms",
+    "legacy_nine": "biceps"
+   },
+   "triceps": {
+    "label": "Triceps",
+    "family": "arms",
+    "legacy_nine": "triceps"
+   },
+   "forearms": {
+    "label": "Forearms",
+    "family": "arms",
+    "legacy_nine": null,
+    "note": "no home in the legacy nine; absorbed by the fine taxonomy"
+   },
+   "core": {
+    "label": "Core",
+    "family": "core",
+    "legacy_nine": "core"
+   },
+   "glutes": {
+    "label": "Glutes",
+    "family": "legs",
+    "legacy_nine": "glutes"
+   },
+   "quads": {
+    "label": "Quads",
+    "family": "legs",
+    "legacy_nine": "quads"
+   },
+   "hamstrings": {
+    "label": "Hamstrings",
+    "family": "legs",
+    "legacy_nine": "hamstrings"
+   },
+   "calves": {
+    "label": "Calves",
+    "family": "legs",
+    "legacy_nine": null,
+    "note": "no home in the legacy nine; absorbed by the fine taxonomy"
+   },
+   "adductors": {
+    "label": "Adductors",
+    "family": "legs",
+    "legacy_nine": null,
+    "note": "no home in the legacy nine; absorbed by the fine taxonomy"
+   }
+  },
+  "families": [
+   "chest",
+   "back",
+   "shoulders",
+   "arms",
+   "core",
+   "legs"
+  ],
+  "rollup": {
+   "shoulders": [
+    "front-delts",
+    "side-delts",
+    "rear-delts"
+   ],
+   "arms": [
+    "biceps",
+    "triceps",
+    "forearms"
+   ],
+   "legs": [
+    "glutes",
+    "quads",
+    "hamstrings",
+    "calves",
+    "adductors"
+   ]
+  },
+  "legacy_nine": [
+   "chest",
+   "back",
+   "shoulders",
+   "quads",
+   "hamstrings",
+   "glutes",
+   "biceps",
+   "triceps",
+   "core"
+  ],
+  "legacy_note": "forearms, calves and adductors had no home in the legacy nine; the fine taxonomy absorbs them and the family roll-up keeps totals comparable."
+ },
+ "band_ladder": [
+  {
+   "combo": "Orange",
+   "lbf_singled": [
+    5,
+    10
+   ],
+   "lbf_doubled": [
+    10,
+    20
+   ]
+  },
+  {
+   "combo": "Yellow",
+   "lbf_singled": [
+    10,
+    20
+   ],
+   "lbf_doubled": [
+    20,
+    40
+   ]
+  },
+  {
+   "combo": "Yellow + Orange",
+   "lbf_singled": [
+    15,
+    30
+   ],
+   "lbf_doubled": [
+    30,
+    60
+   ]
+  },
+  {
+   "combo": "White",
+   "lbf_singled": [
+    20,
+    40
+   ],
+   "lbf_doubled": [
+    40,
+    80
+   ]
+  },
+  {
+   "combo": "White + Orange",
+   "lbf_singled": [
+    25,
+    50
+   ],
+   "lbf_doubled": [
+    50,
+    100
+   ]
+  },
+  {
+   "combo": "White + Yellow",
+   "lbf_singled": [
+    30,
+    60
+   ],
+   "lbf_doubled": [
+    60,
+    120
+   ]
+  },
+  {
+   "combo": "White + Yellow + Orange",
+   "lbf_singled": [
+    35,
+    70
+   ],
+   "lbf_doubled": [
+    70,
+    140
+   ]
+  },
+  {
+   "combo": "Light Green",
+   "lbf_singled": [
+    40,
+    80
+   ],
+   "lbf_doubled": [
+    80,
+    160
+   ]
+  },
+  {
+   "combo": "Light Green + Orange",
+   "lbf_singled": [
+    45,
+    90
+   ],
+   "lbf_doubled": [
+    90,
+    180
+   ]
+  },
+  {
+   "combo": "Light Green + Yellow",
+   "lbf_singled": [
+    50,
+    100
+   ],
+   "lbf_doubled": [
+    100,
+    200
+   ]
+  },
+  {
+   "combo": "Light Green + Yellow + Orange",
+   "lbf_singled": [
+    55,
+    110
+   ],
+   "lbf_doubled": [
+    110,
+    220
+   ]
+  },
+  {
+   "combo": "Light Green + White",
+   "lbf_singled": [
+    60,
+    120
+   ],
+   "lbf_doubled": [
+    120,
+    240
+   ]
+  },
+  {
+   "combo": "Light Green + White + Orange",
+   "lbf_singled": [
+    65,
+    130
+   ],
+   "lbf_doubled": [
+    130,
+    260
+   ]
+  },
+  {
+   "combo": "Light Green + White + Yellow",
+   "lbf_singled": [
+    70,
+    140
+   ],
+   "lbf_doubled": [
+    140,
+    280
+   ]
+  },
+  {
+   "combo": "Light Green + White + Yellow + Orange",
+   "lbf_singled": [
+    75,
+    150
+   ],
+   "lbf_doubled": [
+    150,
+    300
+   ]
+  },
+  {
+   "combo": "Heavy Green",
+   "lbf_singled": [
+    80,
+    160
+   ],
+   "lbf_doubled": [
+    160,
+    320
+   ]
+  },
+  {
+   "combo": "Heavy Green + Orange",
+   "lbf_singled": [
+    85,
+    170
+   ],
+   "lbf_doubled": [
+    170,
+    340
+   ]
+  },
+  {
+   "combo": "Heavy Green + Yellow",
+   "lbf_singled": [
+    90,
+    180
+   ],
+   "lbf_doubled": [
+    180,
+    360
+   ]
+  },
+  {
+   "combo": "Heavy Green + Yellow + Orange",
+   "lbf_singled": [
+    95,
+    190
+   ],
+   "lbf_doubled": [
+    190,
+    380
+   ]
+  },
+  {
+   "combo": "Heavy Green + White",
+   "lbf_singled": [
+    100,
+    200
+   ],
+   "lbf_doubled": [
+    200,
+    400
+   ]
+  },
+  {
+   "combo": "Black",
+   "lbf_singled": [
+    100,
+    200
+   ],
+   "lbf_doubled": [
+    200,
+    400
+   ]
+  },
+  {
+   "combo": "Black + Orange",
+   "lbf_singled": [
+    105,
+    210
+   ],
+   "lbf_doubled": [
+    210,
+    420
+   ]
+  },
+  {
+   "combo": "Heavy Green + White + Orange",
+   "lbf_singled": [
+    105,
+    210
+   ],
+   "lbf_doubled": [
+    210,
+    420
+   ]
+  },
+  {
+   "combo": "Black + Yellow",
+   "lbf_singled": [
+    110,
+    220
+   ],
+   "lbf_doubled": [
+    220,
+    440
+   ]
+  },
+  {
+   "combo": "Heavy Green + White + Yellow",
+   "lbf_singled": [
+    110,
+    220
+   ],
+   "lbf_doubled": [
+    220,
+    440
+   ]
+  },
+  {
+   "combo": "Black + Yellow + Orange",
+   "lbf_singled": [
+    115,
+    230
+   ],
+   "lbf_doubled": [
+    230,
+    460
+   ]
+  },
+  {
+   "combo": "Heavy Green + White + Yellow + Orange",
+   "lbf_singled": [
+    115,
+    230
+   ],
+   "lbf_doubled": [
+    230,
+    460
+   ]
+  },
+  {
+   "combo": "Black + White",
+   "lbf_singled": [
+    120,
+    240
+   ],
+   "lbf_doubled": [
+    240,
+    480
+   ]
+  },
+  {
+   "combo": "Heavy Green + Light Green",
+   "lbf_singled": [
+    120,
+    240
+   ],
+   "lbf_doubled": [
+    240,
+    480
+   ]
+  },
+  {
+   "combo": "Heavy Green + Light Green + Orange",
+   "lbf_singled": [
+    125,
+    250
+   ],
+   "lbf_doubled": [
+    250,
+    500
+   ]
+  },
+  {
+   "combo": "Black + White + Orange",
+   "lbf_singled": [
+    125,
+    250
+   ],
+   "lbf_doubled": [
+    250,
+    500
+   ]
+  },
+  {
+   "combo": "Heavy Green + Light Green + Yellow",
+   "lbf_singled": [
+    130,
+    260
+   ],
+   "lbf_doubled": [
+    260,
+    520
+   ]
+  },
+  {
+   "combo": "Black + White + Yellow",
+   "lbf_singled": [
+    130,
+    260
+   ],
+   "lbf_doubled": [
+    260,
+    520
+   ]
+  },
+  {
+   "combo": "Black + White + Yellow + Orange",
+   "lbf_singled": [
+    135,
+    270
+   ],
+   "lbf_doubled": [
+    270,
+    540
+   ]
+  },
+  {
+   "combo": "Heavy Green + Light Green + Yellow + Orange",
+   "lbf_singled": [
+    135,
+    270
+   ],
+   "lbf_doubled": [
+    270,
+    540
+   ]
+  },
+  {
+   "combo": "Black + Light Green",
+   "lbf_singled": [
+    140,
+    280
+   ],
+   "lbf_doubled": [
+    280,
+    560
+   ]
+  },
+  {
+   "combo": "Heavy Green + Light Green + White",
+   "lbf_singled": [
+    140,
+    280
+   ],
+   "lbf_doubled": [
+    280,
+    560
+   ]
+  },
+  {
+   "combo": "Black + Light Green + Orange",
+   "lbf_singled": [
+    145,
+    290
+   ],
+   "lbf_doubled": [
+    290,
+    580
+   ]
+  },
+  {
+   "combo": "Heavy Green + Light Green + White + Orange",
+   "lbf_singled": [
+    145,
+    290
+   ],
+   "lbf_doubled": [
+    290,
+    580
+   ]
+  },
+  {
+   "combo": "Heavy Green + Light Green + White + Yellow",
+   "lbf_singled": [
+    150,
+    300
+   ],
+   "lbf_doubled": [
+    300,
+    600
+   ]
+  },
+  {
+   "combo": "Black + Light Green + Yellow",
+   "lbf_singled": [
+    150,
+    300
+   ],
+   "lbf_doubled": [
+    300,
+    600
+   ]
+  },
+  {
+   "combo": "Black + Light Green + Yellow + Orange",
+   "lbf_singled": [
+    155,
+    310
+   ],
+   "lbf_doubled": [
+    310,
+    620
+   ]
+  },
+  {
+   "combo": "Heavy Green + Light Green + White + Yellow + Orange",
+   "lbf_singled": [
+    155,
+    310
+   ],
+   "lbf_doubled": [
+    310,
+    620
+   ]
+  },
+  {
+   "combo": "Blue Kong",
+   "lbf_singled": [
+    160,
+    320
+   ],
+   "lbf_doubled": [
+    320,
+    640
+   ]
+  },
+  {
+   "combo": "Black + Light Green + White",
+   "lbf_singled": [
+    160,
+    320
+   ],
+   "lbf_doubled": [
+    320,
+    640
+   ]
+  },
+  {
+   "combo": "Blue Kong + Orange",
+   "lbf_singled": [
+    165,
+    330
+   ],
+   "lbf_doubled": [
+    330,
+    660
+   ]
+  },
+  {
+   "combo": "Black + Light Green + White + Orange",
+   "lbf_singled": [
+    165,
+    330
+   ],
+   "lbf_doubled": [
+    330,
+    660
+   ]
+  },
+  {
+   "combo": "Black + Light Green + White + Yellow",
+   "lbf_singled": [
+    170,
+    340
+   ],
+   "lbf_doubled": [
+    340,
+    680
+   ]
+  },
+  {
+   "combo": "Blue Kong + Yellow",
+   "lbf_singled": [
+    170,
+    340
+   ],
+   "lbf_doubled": [
+    340,
+    680
+   ]
+  },
+  {
+   "combo": "Blue Kong + Yellow + Orange",
+   "lbf_singled": [
+    175,
+    350
+   ],
+   "lbf_doubled": [
+    350,
+    700
+   ]
+  },
+  {
+   "combo": "Black + Light Green + White + Yellow + Orange",
+   "lbf_singled": [
+    175,
+    350
+   ],
+   "lbf_doubled": [
+    350,
+    700
+   ]
+  },
+  {
+   "combo": "Blue Kong + White",
+   "lbf_singled": [
+    180,
+    360
+   ],
+   "lbf_doubled": [
+    360,
+    720
+   ]
+  },
+  {
+   "combo": "Black + Heavy Green",
+   "lbf_singled": [
+    180,
+    360
+   ],
+   "lbf_doubled": [
+    360,
+    720
+   ]
+  },
+  {
+   "combo": "Black + Heavy Green + Orange",
+   "lbf_singled": [
+    185,
+    370
+   ],
+   "lbf_doubled": [
+    370,
+    740
+   ]
+  },
+  {
+   "combo": "Blue Kong + White + Orange",
+   "lbf_singled": [
+    185,
+    370
+   ],
+   "lbf_doubled": [
+    370,
+    740
+   ]
+  },
+  {
+   "combo": "Black + Heavy Green + Yellow",
+   "lbf_singled": [
+    190,
+    380
+   ],
+   "lbf_doubled": [
+    380,
+    760
+   ]
+  },
+  {
+   "combo": "Blue Kong + White + Yellow",
+   "lbf_singled": [
+    190,
+    380
+   ],
+   "lbf_doubled": [
+    380,
+    760
+   ]
+  },
+  {
+   "combo": "Blue Kong + White + Yellow + Orange",
+   "lbf_singled": [
+    195,
+    390
+   ],
+   "lbf_doubled": [
+    390,
+    780
+   ]
+  },
+  {
+   "combo": "Black + Heavy Green + Yellow + Orange",
+   "lbf_singled": [
+    195,
+    390
+   ],
+   "lbf_doubled": [
+    390,
+    780
+   ]
+  },
+  {
+   "combo": "Blue Kong + Light Green",
+   "lbf_singled": [
+    200,
+    400
+   ],
+   "lbf_doubled": [
+    400,
+    800
+   ]
+  },
+  {
+   "combo": "Black + Heavy Green + White",
+   "lbf_singled": [
+    200,
+    400
+   ],
+   "lbf_doubled": [
+    400,
+    800
+   ]
+  },
+  {
+   "combo": "Blue Kong + Light Green + Orange",
+   "lbf_singled": [
+    205,
+    410
+   ],
+   "lbf_doubled": [
+    410,
+    820
+   ]
+  },
+  {
+   "combo": "Black + Heavy Green + White + Orange",
+   "lbf_singled": [
+    205,
+    410
+   ],
+   "lbf_doubled": [
+    410,
+    820
+   ]
+  },
+  {
+   "combo": "Black + Heavy Green + White + Yellow",
+   "lbf_singled": [
+    210,
+    420
+   ],
+   "lbf_doubled": [
+    420,
+    840
+   ]
+  },
+  {
+   "combo": "Blue Kong + Light Green + Yellow",
+   "lbf_singled": [
+    210,
+    420
+   ],
+   "lbf_doubled": [
+    420,
+    840
+   ]
+  },
+  {
+   "combo": "Black + Heavy Green + White + Yellow + Orange",
+   "lbf_singled": [
+    215,
+    430
+   ],
+   "lbf_doubled": [
+    430,
+    860
+   ]
+  },
+  {
+   "combo": "Blue Kong + Light Green + Yellow + Orange",
+   "lbf_singled": [
+    215,
+    430
+   ],
+   "lbf_doubled": [
+    430,
+    860
+   ]
+  },
+  {
+   "combo": "Black + Heavy Green + Light Green",
+   "lbf_singled": [
+    220,
+    440
+   ],
+   "lbf_doubled": [
+    440,
+    880
+   ]
+  },
+  {
+   "combo": "Blue Kong + Light Green + White",
+   "lbf_singled": [
+    220,
+    440
+   ],
+   "lbf_doubled": [
+    440,
+    880
+   ]
+  },
+  {
+   "combo": "Black + Heavy Green + Light Green + Orange",
+   "lbf_singled": [
+    225,
+    450
+   ],
+   "lbf_doubled": [
+    450,
+    900
+   ]
+  },
+  {
+   "combo": "Blue Kong + Light Green + White + Orange",
+   "lbf_singled": [
+    225,
+    450
+   ],
+   "lbf_doubled": [
+    450,
+    900
+   ]
+  },
+  {
+   "combo": "Black + Heavy Green + Light Green + Yellow",
+   "lbf_singled": [
+    230,
+    460
+   ],
+   "lbf_doubled": [
+    460,
+    920
+   ]
+  },
+  {
+   "combo": "Blue Kong + Light Green + White + Yellow",
+   "lbf_singled": [
+    230,
+    460
+   ],
+   "lbf_doubled": [
+    460,
+    920
+   ]
+  },
+  {
+   "combo": "Black + Heavy Green + Light Green + Yellow + Orange",
+   "lbf_singled": [
+    235,
+    470
+   ],
+   "lbf_doubled": [
+    470,
+    940
+   ]
+  },
+  {
+   "combo": "Blue Kong + Light Green + White + Yellow + Orange",
+   "lbf_singled": [
+    235,
+    470
+   ],
+   "lbf_doubled": [
+    470,
+    940
+   ]
+  },
+  {
+   "combo": "Blue Kong + Heavy Green",
+   "lbf_singled": [
+    240,
+    480
+   ],
+   "lbf_doubled": [
+    480,
+    960
+   ]
+  },
+  {
+   "combo": "Black + Heavy Green + Light Green + White",
+   "lbf_singled": [
+    240,
+    480
+   ],
+   "lbf_doubled": [
+    480,
+    960
+   ]
+  },
+  {
+   "combo": "Blue Kong + Heavy Green + Orange",
+   "lbf_singled": [
+    245,
+    490
+   ],
+   "lbf_doubled": [
+    490,
+    980
+   ]
+  },
+  {
+   "combo": "Black + Heavy Green + Light Green + White + Orange",
+   "lbf_singled": [
+    245,
+    490
+   ],
+   "lbf_doubled": [
+    490,
+    980
+   ]
+  },
+  {
+   "combo": "Black + Heavy Green + Light Green + White + Yellow",
+   "lbf_singled": [
+    250,
+    500
+   ],
+   "lbf_doubled": [
+    500,
+    1000
+   ]
+  },
+  {
+   "combo": "Blue Kong + Heavy Green + Yellow",
+   "lbf_singled": [
+    250,
+    500
+   ],
+   "lbf_doubled": [
+    500,
+    1000
+   ]
+  },
+  {
+   "combo": "Blue Kong + Heavy Green + Yellow + Orange",
+   "lbf_singled": [
+    255,
+    510
+   ],
+   "lbf_doubled": [
+    510,
+    1020
+   ]
+  },
+  {
+   "combo": "Black + Heavy Green + Light Green + White + Yellow + Orange",
+   "lbf_singled": [
+    255,
+    510
+   ],
+   "lbf_doubled": [
+    510,
+    1020
+   ]
+  },
+  {
+   "combo": "Blue Kong + Heavy Green + White",
+   "lbf_singled": [
+    260,
+    520
+   ],
+   "lbf_doubled": [
+    520,
+    1040
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black",
+   "lbf_singled": [
+    260,
+    520
+   ],
+   "lbf_doubled": [
+    520,
+    1040
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Orange",
+   "lbf_singled": [
+    265,
+    530
+   ],
+   "lbf_doubled": [
+    530,
+    1060
+   ]
+  },
+  {
+   "combo": "Blue Kong + Heavy Green + White + Orange",
+   "lbf_singled": [
+    265,
+    530
+   ],
+   "lbf_doubled": [
+    530,
+    1060
+   ]
+  },
+  {
+   "combo": "Blue Kong + Heavy Green + White + Yellow",
+   "lbf_singled": [
+    270,
+    540
+   ],
+   "lbf_doubled": [
+    540,
+    1080
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Yellow",
+   "lbf_singled": [
+    270,
+    540
+   ],
+   "lbf_doubled": [
+    540,
+    1080
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Yellow + Orange",
+   "lbf_singled": [
+    275,
+    550
+   ],
+   "lbf_doubled": [
+    550,
+    1100
+   ]
+  },
+  {
+   "combo": "Blue Kong + Heavy Green + White + Yellow + Orange",
+   "lbf_singled": [
+    275,
+    550
+   ],
+   "lbf_doubled": [
+    550,
+    1100
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + White",
+   "lbf_singled": [
+    280,
+    560
+   ],
+   "lbf_doubled": [
+    560,
+    1120
+   ]
+  },
+  {
+   "combo": "Blue Kong + Heavy Green + Light Green",
+   "lbf_singled": [
+    280,
+    560
+   ],
+   "lbf_doubled": [
+    560,
+    1120
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + White + Orange",
+   "lbf_singled": [
+    285,
+    570
+   ],
+   "lbf_doubled": [
+    570,
+    1140
+   ]
+  },
+  {
+   "combo": "Blue Kong + Heavy Green + Light Green + Orange",
+   "lbf_singled": [
+    285,
+    570
+   ],
+   "lbf_doubled": [
+    570,
+    1140
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + White + Yellow",
+   "lbf_singled": [
+    290,
+    580
+   ],
+   "lbf_doubled": [
+    580,
+    1160
+   ]
+  },
+  {
+   "combo": "Blue Kong + Heavy Green + Light Green + Yellow",
+   "lbf_singled": [
+    290,
+    580
+   ],
+   "lbf_doubled": [
+    580,
+    1160
+   ]
+  },
+  {
+   "combo": "Blue Kong + Heavy Green + Light Green + Yellow + Orange",
+   "lbf_singled": [
+    295,
+    590
+   ],
+   "lbf_doubled": [
+    590,
+    1180
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + White + Yellow + Orange",
+   "lbf_singled": [
+    295,
+    590
+   ],
+   "lbf_doubled": [
+    590,
+    1180
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Light Green",
+   "lbf_singled": [
+    300,
+    600
+   ],
+   "lbf_doubled": [
+    600,
+    1200
+   ]
+  },
+  {
+   "combo": "Blue Kong + Heavy Green + Light Green + White",
+   "lbf_singled": [
+    300,
+    600
+   ],
+   "lbf_doubled": [
+    600,
+    1200
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Light Green + Orange",
+   "lbf_singled": [
+    305,
+    610
+   ],
+   "lbf_doubled": [
+    610,
+    1220
+   ]
+  },
+  {
+   "combo": "Blue Kong + Heavy Green + Light Green + White + Orange",
+   "lbf_singled": [
+    305,
+    610
+   ],
+   "lbf_doubled": [
+    610,
+    1220
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Light Green + Yellow",
+   "lbf_singled": [
+    310,
+    620
+   ],
+   "lbf_doubled": [
+    620,
+    1240
+   ]
+  },
+  {
+   "combo": "Blue Kong + Heavy Green + Light Green + White + Yellow",
+   "lbf_singled": [
+    310,
+    620
+   ],
+   "lbf_doubled": [
+    620,
+    1240
+   ]
+  },
+  {
+   "combo": "Blue Kong + Heavy Green + Light Green + White + Yellow + Orange",
+   "lbf_singled": [
+    315,
+    630
+   ],
+   "lbf_doubled": [
+    630,
+    1260
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Light Green + Yellow + Orange",
+   "lbf_singled": [
+    315,
+    630
+   ],
+   "lbf_doubled": [
+    630,
+    1260
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Light Green + White",
+   "lbf_singled": [
+    320,
+    640
+   ],
+   "lbf_doubled": [
+    640,
+    1280
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Light Green + White + Orange",
+   "lbf_singled": [
+    325,
+    650
+   ],
+   "lbf_doubled": [
+    650,
+    1300
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Light Green + White + Yellow",
+   "lbf_singled": [
+    330,
+    660
+   ],
+   "lbf_doubled": [
+    660,
+    1320
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Light Green + White + Yellow + Orange",
+   "lbf_singled": [
+    335,
+    670
+   ],
+   "lbf_doubled": [
+    670,
+    1340
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Heavy Green",
+   "lbf_singled": [
+    340,
+    680
+   ],
+   "lbf_doubled": [
+    680,
+    1360
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Heavy Green + Orange",
+   "lbf_singled": [
+    345,
+    690
+   ],
+   "lbf_doubled": [
+    690,
+    1380
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Heavy Green + Yellow",
+   "lbf_singled": [
+    350,
+    700
+   ],
+   "lbf_doubled": [
+    700,
+    1400
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Heavy Green + Yellow + Orange",
+   "lbf_singled": [
+    355,
+    710
+   ],
+   "lbf_doubled": [
+    710,
+    1420
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Heavy Green + White",
+   "lbf_singled": [
+    360,
+    720
+   ],
+   "lbf_doubled": [
+    720,
+    1440
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Heavy Green + White + Orange",
+   "lbf_singled": [
+    365,
+    730
+   ],
+   "lbf_doubled": [
+    730,
+    1460
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Heavy Green + White + Yellow",
+   "lbf_singled": [
+    370,
+    740
+   ],
+   "lbf_doubled": [
+    740,
+    1480
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Heavy Green + White + Yellow + Orange",
+   "lbf_singled": [
+    375,
+    750
+   ],
+   "lbf_doubled": [
+    750,
+    1500
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Heavy Green + Light Green",
+   "lbf_singled": [
+    380,
+    760
+   ],
+   "lbf_doubled": [
+    760,
+    1520
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Heavy Green + Light Green + Orange",
+   "lbf_singled": [
+    385,
+    770
+   ],
+   "lbf_doubled": [
+    770,
+    1540
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Heavy Green + Light Green + Yellow",
+   "lbf_singled": [
+    390,
+    780
+   ],
+   "lbf_doubled": [
+    780,
+    1560
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Heavy Green + Light Green + Yellow + Orange",
+   "lbf_singled": [
+    395,
+    790
+   ],
+   "lbf_doubled": [
+    790,
+    1580
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Heavy Green + Light Green + White",
+   "lbf_singled": [
+    400,
+    800
+   ],
+   "lbf_doubled": [
+    800,
+    1600
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Heavy Green + Light Green + White + Orange",
+   "lbf_singled": [
+    405,
+    810
+   ],
+   "lbf_doubled": [
+    810,
+    1620
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Heavy Green + Light Green + White + Yellow",
+   "lbf_singled": [
+    410,
+    820
+   ],
+   "lbf_doubled": [
+    820,
+    1640
+   ]
+  },
+  {
+   "combo": "Blue Kong + Black + Heavy Green + Light Green + White + Yellow + Orange",
+   "lbf_singled": [
+    415,
+    830
+   ],
+   "lbf_doubled": [
+    830,
+    1660
+   ]
+  }
+ ],
+ "exercises": [
+  {
+   "id": "back-squat",
+   "name": "Back Squat",
+   "base_movement": "Back Squat",
+   "setup": "doubled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "back",
+    "glutes",
+    "quads",
+    "hamstrings"
+   ],
+   "muscles_detail": "Legs (Quadriceps, Hamstrings), Back (Spinal Erectors, Glutes)",
+   "in_gorilla_gains": true,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/0032dd763edf4073b009f612a65a2306/0032dd763edf4073b009f612a65a2306.HD-1080p-3.3Mbps-103109032.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-back-squat-v2.jpg?v=1795876243",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Back",
+    "Glutes",
+    "Quads",
+    "Hamstrings"
+   ],
+   "muscle_families": [
+    "back",
+    "legs"
+   ]
+  },
+  {
+   "id": "band-pull-aparts",
+   "name": "Band Pull-Aparts",
+   "base_movement": "Band Pull-Aparts",
+   "setup": "singled",
+   "equipment": [
+    "handles",
+    "platform"
+   ],
+   "muscle_groups": [
+    "rear-delts",
+    "back"
+   ],
+   "muscles_detail": "Rear Delts, Upper Back (Rhomboids, Trapezius)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/d06b888bfdb947fab6308577dc10a0c8/d06b888bfdb947fab6308577dc10a0c8.HD-1080p-2.5Mbps-102467427.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-yt-xgvguokp990.jpg?v=1795466116",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Rear Delts",
+    "Back"
+   ],
+   "muscle_families": [
+    "back",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "banded-kneeling-crunches",
+   "name": "Banded Kneeling Crunches",
+   "base_movement": "Banded Kneeling Crunches",
+   "setup": "doubled",
+   "equipment": [
+    "door-anchor"
+   ],
+   "muscle_groups": [
+    "core"
+   ],
+   "muscles_detail": "Rectus Abdominis",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/a6fbf0a66258440f97be98954dfc5d2e/a6fbf0a66258440f97be98954dfc5d2e.HD-1080p-2.5Mbps-102463614.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-banded-kneeling-crunches.jpg?v=1795464418",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Core"
+   ],
+   "muscle_families": [
+    "core"
+   ]
+  },
+  {
+   "id": "behind-the-back-curls",
+   "name": "Behind-the-Back Curls",
+   "base_movement": "Behind-the-Back Curls",
+   "setup": "doubled",
+   "equipment": [
+    "handles",
+    "platform"
+   ],
+   "muscle_groups": [
+    "biceps",
+    "forearms"
+   ],
+   "muscles_detail": "Biceps Brachii, Brachialis, Brachioradialis",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/6f33e77a36314d658dfff9889d389d43/6f33e77a36314d658dfff9889d389d43.HD-1080p-2.5Mbps-103105515.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-behind-the-back-curls.jpg?v=1795873420",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Biceps",
+    "Forearms"
+   ],
+   "muscle_families": [
+    "arms"
+   ]
+  },
+  {
+   "id": "bench-press",
+   "name": "Bench Press",
+   "base_movement": "Bench Press",
+   "setup": "doubled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "chest",
+    "front-delts",
+    "triceps"
+   ],
+   "muscles_detail": "Chest (Pectorals), Triceps Brachii, Shoulders (Anterior Deltoids)",
+   "in_gorilla_gains": true,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/48085e2b2f0b492dbc3f3dcc2c434d64/48085e2b2f0b492dbc3f3dcc2c434d64.HD-1080p-2.5Mbps-102463660.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-bench-press.jpg?v=1795464424",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Chest",
+    "Front Delts",
+    "Triceps"
+   ],
+   "muscle_families": [
+    "arms",
+    "chest",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "bent-over-row",
+   "name": "Bent Over Row",
+   "base_movement": "Bent Over Row",
+   "setup": "doubled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "rear-delts",
+    "biceps",
+    "back"
+   ],
+   "muscles_detail": "Back (Latissimus Dorsi), Biceps, Rear Delts",
+   "in_gorilla_gains": true,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/2e204c84ec1d4defb52771cda4208cfc/2e204c84ec1d4defb52771cda4208cfc.HD-1080p-2.5Mbps-102463753.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-bent-over-rows.jpg?v=1795464431",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Rear Delts",
+    "Biceps",
+    "Back"
+   ],
+   "muscle_families": [
+    "arms",
+    "back",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "bent-over-row",
+   "name": "Bent Over Row",
+   "base_movement": "Bent Over Row",
+   "setup": "doubled",
+   "equipment": [
+    "arm-bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "rear-delts",
+    "biceps",
+    "back"
+   ],
+   "muscles_detail": "Back (Latissimus Dorsi), Biceps, Rear Delts",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/cdafa67fb18742c0b41e87ff743ee463/cdafa67fb18742c0b41e87ff743ee463.HD-1080p-2.5Mbps-104527536.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-bent-over-rows-arm-bar-v2.jpg?v=1796828163",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Rear Delts",
+    "Biceps",
+    "Back"
+   ],
+   "muscle_families": [
+    "arms",
+    "back",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "bicep-ferro-curls",
+   "name": "Bicep (Ferro) Curls",
+   "base_movement": "Bicep (Ferro) Curls",
+   "setup": "singled",
+   "equipment": [
+    "bar",
+    "arm-bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "front-delts",
+    "biceps",
+    "forearms"
+   ],
+   "muscles_detail": "Biceps Brachii, Brachialis, Brachioradialis, Shoulders (Anterior Deltoids)",
+   "in_gorilla_gains": true,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/e11a5178e8e14e7193d1846f99140140/e11a5178e8e14e7193d1846f99140140.HD-1080p-2.5Mbps-103101906.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-ferro-curls-v2.jpg?v=1795870668",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Front Delts",
+    "Biceps",
+    "Forearms"
+   ],
+   "muscle_families": [
+    "arms",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "calf-raises",
+   "name": "Calf Raises",
+   "base_movement": "Calf Raises",
+   "setup": "doubled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "calves"
+   ],
+   "muscles_detail": "Calves (Gastrocnemius, Soleus)",
+   "in_gorilla_gains": true,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/a6c7077bd08549339a38edef92ee1591/a6c7077bd08549339a38edef92ee1591.HD-1080p-2.5Mbps-102463828.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-calf-raises.jpg?v=1795464437",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Calves"
+   ],
+   "muscle_families": [
+    "legs"
+   ]
+  },
+  {
+   "id": "calf-raises",
+   "name": "Calf Raises",
+   "base_movement": "Calf Raises",
+   "setup": "doubled",
+   "equipment": [
+    "handles",
+    "platform"
+   ],
+   "muscle_groups": [
+    "calves"
+   ],
+   "muscles_detail": "Calves (Gastrocnemius, Soleus)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/6a8e2446de4045c083d42302d89c4263/6a8e2446de4045c083d42302d89c4263.HD-720p-1.6Mbps-102466133.mp4",
+   "thumb_url": null,
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Calves"
+   ],
+   "muscle_families": [
+    "legs"
+   ]
+  },
+  {
+   "id": "chest-flies",
+   "name": "Chest Flies",
+   "base_movement": "Chest Flies",
+   "setup": "doubled",
+   "equipment": [
+    "handles",
+    "platform"
+   ],
+   "muscle_groups": [
+    "chest",
+    "front-delts"
+   ],
+   "muscles_detail": "Chest (Pectorals), Shoulders (Anterior Deltoids)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/b2d0a62c45324eaeb21b3f221db96c4a/b2d0a62c45324eaeb21b3f221db96c4a.HD-1080p-2.5Mbps-102463860.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-chest-flies.jpg?v=1795464444",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Chest",
+    "Front Delts"
+   ],
+   "muscle_families": [
+    "chest",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "close-grip-bench-press",
+   "name": "Close Grip Bench Press",
+   "base_movement": "Close Grip Bench Press",
+   "setup": "doubled",
+   "equipment": [
+    "arm-bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "chest",
+    "front-delts",
+    "triceps"
+   ],
+   "muscles_detail": "Triceps, Chest (Pectorals), Shoulders (Anterior Deltoids)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/0df81c7eb4504e988009bfbfb35e2c4a/0df81c7eb4504e988009bfbfb35e2c4a.HD-1080p-2.5Mbps-102463916.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-close-grip-bench-press.jpg?v=1795464450",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Chest",
+    "Front Delts",
+    "Triceps"
+   ],
+   "muscle_families": [
+    "arms",
+    "chest",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "copenhagen-adductor",
+   "name": "Copenhagen Adductor",
+   "base_movement": "Copenhagen Adductor",
+   "setup": null,
+   "equipment": [
+    "bodyweight"
+   ],
+   "muscle_groups": [
+    "core"
+   ],
+   "muscles_detail": "Inner Thighs (Adductors), Core (Obliques)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/8eb5bb3b101b40b4a11f0b792048460b/8eb5bb3b101b40b4a11f0b792048460b.HD-1080p-2.5Mbps-102463957.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-copenhagen-adductor.jpg?v=1795464457",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Core"
+   ],
+   "muscle_families": [
+    "core"
+   ]
+  },
+  {
+   "id": "curtsey-lunge",
+   "name": "Curtsey Lunge",
+   "base_movement": "Curtsey Lunge",
+   "setup": "singled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "glutes",
+    "quads",
+    "hamstrings"
+   ],
+   "muscles_detail": "Glutes/Hamstrings, Adductors, Quadriceps",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/07bff0c5f7e64a4d977c7cc314e91b22/07bff0c5f7e64a4d977c7cc314e91b22.HD-1080p-2.5Mbps-103101795.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-curtsey-lunge-bar-v2.jpg?v=1795870544",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Glutes",
+    "Quads",
+    "Hamstrings"
+   ],
+   "muscle_families": [
+    "legs"
+   ]
+  },
+  {
+   "id": "deadlift",
+   "name": "Deadlift",
+   "base_movement": "Deadlift",
+   "setup": "doubled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "back",
+    "glutes",
+    "hamstrings"
+   ],
+   "muscles_detail": "Legs (Hamstrings, Glutes), Back (Spinal Erectors)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/617f1bfb2c7d428e9d13f9b383f7ccf2/617f1bfb2c7d428e9d13f9b383f7ccf2.HD-1080p-2.5Mbps-103101838.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-deadlift-v2.jpg?v=1795870590",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Back",
+    "Glutes",
+    "Hamstrings"
+   ],
+   "muscle_families": [
+    "back",
+    "legs"
+   ]
+  },
+  {
+   "id": "drag-curl",
+   "name": "Drag Curl",
+   "base_movement": "Drag Curl",
+   "setup": "singled",
+   "equipment": [
+    "arm-bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "biceps",
+    "forearms"
+   ],
+   "muscles_detail": "Biceps Brachii, Brachialis, Brachioradialis, Forearms",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/f0f7df6a337c4235a12cd57f5fe5abcf/f0f7df6a337c4235a12cd57f5fe5abcf.HD-1080p-2.5Mbps-103751599.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-drag-curl-v2.jpg?v=1796304568",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Biceps",
+    "Forearms"
+   ],
+   "muscle_families": [
+    "arms"
+   ]
+  },
+  {
+   "id": "face-pulls",
+   "name": "Face Pulls",
+   "base_movement": "Face Pulls",
+   "setup": "singled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "rear-delts",
+    "back"
+   ],
+   "muscles_detail": "Rear Delts, Upper Back (Rhomboids, Trapezius)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/df00093531e74a93abdc65162b423ae7/df00093531e74a93abdc65162b423ae7.HD-1080p-2.5Mbps-102464096.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-face-pulls.jpg?v=1795464470",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Rear Delts",
+    "Back"
+   ],
+   "muscle_families": [
+    "back",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "front-raises",
+   "name": "Front Raises",
+   "base_movement": "Front Raises",
+   "setup": "singled",
+   "equipment": [
+    "bar",
+    "arm-bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "front-delts",
+    "side-delts"
+   ],
+   "muscles_detail": "Shoulders (Anterior Deltoids), Lateral Deltoids",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/b7e5618732e249a1ab1ddb168f916709/b7e5618732e249a1ab1ddb168f916709.HD-1080p-2.5Mbps-103751650.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-front-raises-arm-bar-v2.jpg?v=1796304603",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Front Delts",
+    "Side Delts"
+   ],
+   "muscle_families": [
+    "shoulders"
+   ]
+  },
+  {
+   "id": "front-raises",
+   "name": "Front Raises",
+   "base_movement": "Front Raises",
+   "setup": "singled",
+   "equipment": [
+    "handles",
+    "platform"
+   ],
+   "muscle_groups": [
+    "front-delts",
+    "side-delts"
+   ],
+   "muscles_detail": "Shoulders (Anterior Deltoids), Lateral Deltoids",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/576535aba0964be297b65abf36860494/576535aba0964be297b65abf36860494.HD-1080p-2.5Mbps-104527607.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-front-raises-handles-v2.jpg?v=1796828169",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Front Delts",
+    "Side Delts"
+   ],
+   "muscle_families": [
+    "shoulders"
+   ]
+  },
+  {
+   "id": "front-squat",
+   "name": "Front Squat",
+   "base_movement": "Front Squat",
+   "setup": "singled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "core",
+    "quads"
+   ],
+   "muscles_detail": "Legs (Quadriceps), Core (Abdominals, Obliques)",
+   "in_gorilla_gains": true,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/da5b9d029d294308a11357fdc20d866c/da5b9d029d294308a11357fdc20d866c.HD-1080p-2.5Mbps-103101956.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-front-squat-v2.jpg?v=1795870714",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Core",
+    "Quads"
+   ],
+   "muscle_families": [
+    "core",
+    "legs"
+   ]
+  },
+  {
+   "id": "good-morning",
+   "name": "Good Morning",
+   "base_movement": "Good Morning",
+   "setup": "singled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "back",
+    "glutes",
+    "hamstrings"
+   ],
+   "muscles_detail": "Glutes, Hamstrings, Back (Spinal Erectors)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/1be564e0dd204703bd8cc42e47047693/1be564e0dd204703bd8cc42e47047693.HD-720p-1.6Mbps-102466674.mp4",
+   "thumb_url": null,
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Back",
+    "Glutes",
+    "Hamstrings"
+   ],
+   "muscle_families": [
+    "back",
+    "legs"
+   ]
+  },
+  {
+   "id": "landmine-rows",
+   "name": "Landmine Rows",
+   "base_movement": "Landmine Rows",
+   "setup": "doubled",
+   "equipment": [
+    "handles",
+    "platform"
+   ],
+   "muscle_groups": [
+    "rear-delts",
+    "biceps",
+    "back"
+   ],
+   "muscles_detail": "Back (Latissimus Dorsi), Biceps, Rear Delts",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/9d5c544f3ce94e0a84ed4a77f2294148/9d5c544f3ce94e0a84ed4a77f2294148.HD-720p-1.6Mbps-102466483.mp4",
+   "thumb_url": null,
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Rear Delts",
+    "Biceps",
+    "Back"
+   ],
+   "muscle_families": [
+    "arms",
+    "back",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "lateral-raises",
+   "name": "Lateral Raises",
+   "base_movement": "Lateral Raises",
+   "setup": "singled",
+   "equipment": [
+    "handles",
+    "platform"
+   ],
+   "muscle_groups": [
+    "side-delts",
+    "back"
+   ],
+   "muscles_detail": "Shoulders (Lateral Deltoids), Trapezius",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/49108174ed3c496eabb5c1da7c149769/49108174ed3c496eabb5c1da7c149769.HD-1080p-3.3Mbps-103108307.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-lateral-raises-v2.jpg?v=1795875413",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Side Delts",
+    "Back"
+   ],
+   "muscle_families": [
+    "back",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "lunges",
+   "name": "Lunges",
+   "base_movement": "Lunges",
+   "setup": "singled",
+   "equipment": [
+    "handles",
+    "platform"
+   ],
+   "muscle_groups": [
+    "core",
+    "glutes",
+    "quads"
+   ],
+   "muscles_detail": "Legs (Quadriceps, Glutes), Core (Abdominals)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/d12d02c9ddaa4101a181bfcfef91d35a/d12d02c9ddaa4101a181bfcfef91d35a.HD-720p-1.6Mbps-102466592.mp4",
+   "thumb_url": null,
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Core",
+    "Glutes",
+    "Quads"
+   ],
+   "muscle_families": [
+    "core",
+    "legs"
+   ]
+  },
+  {
+   "id": "lying-overhead-tricep-extension",
+   "name": "Lying Overhead Tricep Extension",
+   "base_movement": "Lying Overhead Tricep Extension",
+   "setup": "doubled",
+   "equipment": [
+    "arm-bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "front-delts",
+    "triceps"
+   ],
+   "muscles_detail": "Triceps, Shoulders (Anterior Deltoids)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/a3742a3df1a74b6393944f3966996c92/a3742a3df1a74b6393944f3966996c92.HD-1080p-2.5Mbps-102464275.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-lying-overhead-tricep-extension.jpg?v=1795464496",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Front Delts",
+    "Triceps"
+   ],
+   "muscle_families": [
+    "arms",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "narrow-angled-front-squat",
+   "name": "Narrow Angled Front Squat",
+   "base_movement": "Narrow Angled Front Squat",
+   "setup": "singled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "core",
+    "glutes",
+    "quads"
+   ],
+   "muscles_detail": "Legs (Quadriceps, Glutes), Core",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/a5de1a316c5145dc90bfb3426db4326c/a5de1a316c5145dc90bfb3426db4326c.HD-1080p-2.5Mbps-102464340.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-narrow-angled-front-squat.jpg?v=1795464503",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Core",
+    "Glutes",
+    "Quads"
+   ],
+   "muscle_families": [
+    "core",
+    "legs"
+   ]
+  },
+  {
+   "id": "one-arm-arnold-curls",
+   "name": "One-Arm (Arnold) Curls",
+   "base_movement": "One-Arm (Arnold) Curls",
+   "setup": "doubled",
+   "equipment": [
+    "handles",
+    "platform"
+   ],
+   "muscle_groups": [
+    "biceps",
+    "forearms"
+   ],
+   "muscles_detail": "Biceps Brachii, Brachialis, Brachioradialis",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/1af2eec8c0e34f08aba5862ba5a6a7fc/1af2eec8c0e34f08aba5862ba5a6a7fc.HD-1080p-2.5Mbps-103751555.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-arnold-curls-v2.jpg?v=1796304527",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Biceps",
+    "Forearms"
+   ],
+   "muscle_families": [
+    "arms"
+   ]
+  },
+  {
+   "id": "one-arm-face-pulls",
+   "name": "One-Arm Face Pulls",
+   "base_movement": "One-Arm Face Pulls",
+   "setup": "singled",
+   "equipment": [
+    "handles",
+    "door-anchor"
+   ],
+   "muscle_groups": [
+    "rear-delts",
+    "biceps",
+    "back"
+   ],
+   "muscles_detail": "Rear Delts, Rhomboids, Trapezius (Mid/Lower), Rotator Cuff, Biceps (Secondary)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/f75b2cf0a7c44062819eb2030b9a6c75/f75b2cf0a7c44062819eb2030b9a6c75.HD-1080p-2.5Mbps-102464378.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-one-arm-face-pulls.jpg?v=1795464509",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Rear Delts",
+    "Biceps",
+    "Back"
+   ],
+   "muscle_families": [
+    "arms",
+    "back",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "one-arm-overhead-tricep-extension",
+   "name": "One-Arm Overhead Tricep Extension",
+   "base_movement": "One-Arm Overhead Tricep Extension",
+   "setup": "singled",
+   "equipment": [
+    "handles",
+    "platform"
+   ],
+   "muscle_groups": [
+    "front-delts",
+    "triceps"
+   ],
+   "muscles_detail": "Triceps, Shoulders (Anterior Deltoids)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/31149659ad9b46da978544948b5d67d2/31149659ad9b46da978544948b5d67d2.HD-1080p-2.5Mbps-104527664.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-one-arm-overhead-tricep-extension.jpg?v=1796828177",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Front Delts",
+    "Triceps"
+   ],
+   "muscle_families": [
+    "arms",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "one-arm-pulldowns",
+   "name": "One-Arm Pulldowns",
+   "base_movement": "One-Arm Pulldowns",
+   "setup": "doubled",
+   "equipment": [
+    "handles",
+    "door-anchor"
+   ],
+   "muscle_groups": [
+    "biceps",
+    "back"
+   ],
+   "muscles_detail": "Back (Latissimus Dorsi), Biceps",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/ad73ce7cbc0a42528455f39972cfe83c/ad73ce7cbc0a42528455f39972cfe83c.HD-1080p-2.5Mbps-102464410.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-one-arm-pull-down.jpg?v=1795464516",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Biceps",
+    "Back"
+   ],
+   "muscle_families": [
+    "arms",
+    "back"
+   ]
+  },
+  {
+   "id": "one-leg-calf-raises",
+   "name": "One-Leg Calf Raises",
+   "base_movement": "One-Leg Calf Raises",
+   "setup": "doubled",
+   "equipment": [
+    "handles",
+    "platform"
+   ],
+   "muscle_groups": [
+    "calves"
+   ],
+   "muscles_detail": "Calves (Gastrocnemius, Soleus)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/4183fc1daf90438f825fcb1eccfb05ca/4183fc1daf90438f825fcb1eccfb05ca.HD-1080p-2.5Mbps-102464434.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-one-leg-calf-raises.jpg?v=1795464522",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Calves"
+   ],
+   "muscle_families": [
+    "legs"
+   ]
+  },
+  {
+   "id": "one-leg-romanian-deadlifts",
+   "name": "One-Leg Romanian Deadlifts",
+   "base_movement": "One-Leg Romanian Deadlifts",
+   "setup": "doubled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "glutes",
+    "hamstrings"
+   ],
+   "muscles_detail": "Glutes, Hamstrings, Adductors",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/1f5aac5996dc4db7847cd11f2365a2a7/1f5aac5996dc4db7847cd11f2365a2a7.HD-1080p-2.5Mbps-102464504.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-one-leg-romanian-deadlift.jpg?v=1795464529",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Glutes",
+    "Hamstrings"
+   ],
+   "muscle_families": [
+    "legs"
+   ]
+  },
+  {
+   "id": "overhead-seated-tricep-extensions",
+   "name": "Overhead Seated Tricep Extensions",
+   "base_movement": "Overhead Seated Tricep Extensions",
+   "setup": "singled",
+   "equipment": [
+    "arm-bar",
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "front-delts",
+    "triceps"
+   ],
+   "muscles_detail": "Triceps, Shoulders (Anterior Deltoids)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/8b1c3ccb1d47427a8128f1ef553bfb1a/8b1c3ccb1d47427a8128f1ef553bfb1a.HD-1080p-2.5Mbps-102464968.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-seated-overhead-tricep-extension.jpg?v=1795464575",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Front Delts",
+    "Triceps"
+   ],
+   "muscle_families": [
+    "arms",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "pendlay-row",
+   "name": "Pendlay Row",
+   "base_movement": "Pendlay Row",
+   "setup": "doubled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "rear-delts",
+    "biceps",
+    "back"
+   ],
+   "muscles_detail": "Back (Latissimus Dorsi, Rhomboids, Trapezius), Biceps, Rear Delts",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/277b9ee6e9d14dcfa5f92b74d1094266/277b9ee6e9d14dcfa5f92b74d1094266.HD-1080p-2.5Mbps-102464591.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-pendlay-row.jpg?v=1795464542",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Rear Delts",
+    "Biceps",
+    "Back"
+   ],
+   "muscle_families": [
+    "arms",
+    "back",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "pistol-squats",
+   "name": "Pistol Squats",
+   "base_movement": "Pistol Squats",
+   "setup": "singled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "core",
+    "glutes",
+    "quads",
+    "hamstrings"
+   ],
+   "muscles_detail": "Legs (Quadriceps, Glutes, Hamstrings), Core (Abdominals)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/b147cc1fef5445429e35c2fa117d819b/b147cc1fef5445429e35c2fa117d819b.HD-1080p-2.5Mbps-102464661.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-pistol-squats.jpg?v=1795464548",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Core",
+    "Glutes",
+    "Quads",
+    "Hamstrings"
+   ],
+   "muscle_families": [
+    "core",
+    "legs"
+   ]
+  },
+  {
+   "id": "push-ups",
+   "name": "Push-ups",
+   "base_movement": "Push-ups",
+   "setup": null,
+   "equipment": [
+    "bodyweight"
+   ],
+   "muscle_groups": [
+    "chest",
+    "front-delts",
+    "triceps"
+   ],
+   "muscles_detail": "Chest (Pectorals), Triceps, Shoulders (Anterior Deltoids)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/60b0c9abb94c436bb5d185b79f46082e/60b0c9abb94c436bb5d185b79f46082e.HD-1080p-2.5Mbps-102464765.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-push-ups.jpg?v=1795464555",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Chest",
+    "Front Delts",
+    "Triceps"
+   ],
+   "muscle_families": [
+    "arms",
+    "chest",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "rear-delt-flies",
+   "name": "Rear Delt Flies",
+   "base_movement": "Rear Delt Flies",
+   "setup": "singled",
+   "equipment": [
+    "handles",
+    "platform"
+   ],
+   "muscle_groups": [
+    "rear-delts",
+    "back"
+   ],
+   "muscles_detail": "Rear Delts, Upper Back (Rhomboids, Trapezius)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/07e719b644a142b4b95acef2c68ad480/07e719b644a142b4b95acef2c68ad480.HD-1080p-2.5Mbps-102464856.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-rear-delt-flies.jpg?v=1795464561",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Rear Delts",
+    "Back"
+   ],
+   "muscle_families": [
+    "back",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "reverse-curls",
+   "name": "Reverse Curls",
+   "base_movement": "Reverse Curls",
+   "setup": "singled",
+   "equipment": [
+    "arm-bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "biceps",
+    "forearms"
+   ],
+   "muscles_detail": "Brachioradialis, Biceps Brachii, Forearm Extensors",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/da175a2c93c14abfac2b53372b48ac1f/da175a2c93c14abfac2b53372b48ac1f.HD-1080p-2.5Mbps-103751726.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-reverse-curls-v2.jpg?v=1796304644",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Biceps",
+    "Forearms"
+   ],
+   "muscle_families": [
+    "arms"
+   ]
+  },
+  {
+   "id": "romanian-deadlift-rdl",
+   "name": "Romanian Deadlift (RDL)",
+   "base_movement": "Romanian Deadlift (RDL)",
+   "setup": "doubled",
+   "equipment": [
+    "handles",
+    "platform"
+   ],
+   "muscle_groups": [
+    "back",
+    "glutes",
+    "hamstrings"
+   ],
+   "muscles_detail": "Posterior Chain (Hamstrings, Glutes), Back (Spinal Erectors)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/617f1bfb2c7d428e9d13f9b383f7ccf2/617f1bfb2c7d428e9d13f9b383f7ccf2.HD-1080p-2.5Mbps-103101838.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-deadlift-v2.jpg?v=1795870590",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Back",
+    "Glutes",
+    "Hamstrings"
+   ],
+   "muscle_families": [
+    "back",
+    "legs"
+   ]
+  },
+  {
+   "id": "romanian-deadlift-rdl",
+   "name": "Romanian Deadlift (RDL)",
+   "base_movement": "Romanian Deadlift (RDL)",
+   "setup": "doubled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "back",
+    "glutes",
+    "hamstrings"
+   ],
+   "muscles_detail": "Posterior Chain (Hamstrings, Glutes), Back (Spinal Erectors)",
+   "in_gorilla_gains": true,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/617f1bfb2c7d428e9d13f9b383f7ccf2/617f1bfb2c7d428e9d13f9b383f7ccf2.HD-1080p-2.5Mbps-103101838.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-deadlift-v2.jpg?v=1795870590",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Back",
+    "Glutes",
+    "Hamstrings"
+   ],
+   "muscle_families": [
+    "back",
+    "legs"
+   ]
+  },
+  {
+   "id": "seated-shoulder-press",
+   "name": "Seated Shoulder Press",
+   "base_movement": "Seated Shoulder Press",
+   "setup": "singled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "front-delts",
+    "triceps"
+   ],
+   "muscles_detail": "Shoulders (Anterior Deltoids), Triceps",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/5f2c525a1bf04f90bdcc264f71454286/5f2c525a1bf04f90bdcc264f71454286.HD-1080p-2.5Mbps-103751814.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-seated-shoulder-press-v2.jpg?v=1796304679",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Front Delts",
+    "Triceps"
+   ],
+   "muscle_families": [
+    "arms",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "shrugs",
+   "name": "Shrugs",
+   "base_movement": "Shrugs",
+   "setup": "doubled",
+   "equipment": [
+    "handles",
+    "platform"
+   ],
+   "muscle_groups": [
+    "side-delts",
+    "back"
+   ],
+   "muscles_detail": "Trapezius, Shoulders (Lateral Deltoids)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/9053f97afa2244afa7a79b7d60b37afe/9053f97afa2244afa7a79b7d60b37afe.HD-1080p-2.5Mbps-104527714.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-shrugs-handles-v2.jpg?v=1796828182",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Side Delts",
+    "Back"
+   ],
+   "muscle_families": [
+    "back",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "shrugs",
+   "name": "Shrugs",
+   "base_movement": "Shrugs",
+   "setup": "doubled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "side-delts",
+    "back"
+   ],
+   "muscles_detail": "Trapezius, Shoulders (Lateral Deltoids)",
+   "in_gorilla_gains": true,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/80602a5ca3fd4ddcb534f35a6158a14a/80602a5ca3fd4ddcb534f35a6158a14a.HD-1080p-2.5Mbps-103751922.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-shrugs-v2.jpg?v=1796304720",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Side Delts",
+    "Back"
+   ],
+   "muscle_families": [
+    "back",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "somersault-squats",
+   "name": "Somersault Squats",
+   "base_movement": "Somersault Squats",
+   "setup": "singled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "quads"
+   ],
+   "muscles_detail": "Legs (Quadriceps)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/06f7ba9c5a5643b28fa5c2fb48d248c1/06f7ba9c5a5643b28fa5c2fb48d248c1.HD-1080p-2.5Mbps-102465137.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-somersault-squats.jpg?v=1795464594",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Quads"
+   ],
+   "muscle_families": [
+    "legs"
+   ]
+  },
+  {
+   "id": "split-squats",
+   "name": "Split Squats",
+   "base_movement": "Split Squats",
+   "setup": "singled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "core",
+    "glutes",
+    "quads"
+   ],
+   "muscles_detail": "Legs (Quadriceps, Glutes), Core",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/caf83c90938f4898a3cd32f31cd8f858/caf83c90938f4898a3cd32f31cd8f858.HD-1080p-3.3Mbps-103108239.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-split-squats-katherine-cover.jpg?v=1795876289",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Core",
+    "Glutes",
+    "Quads"
+   ],
+   "muscle_families": [
+    "core",
+    "legs"
+   ]
+  },
+  {
+   "id": "standing-band-adduction",
+   "name": "Standing Band Adduction",
+   "base_movement": "Standing Band Adduction",
+   "setup": "singled",
+   "equipment": [
+    "door-anchor"
+   ],
+   "muscle_groups": [
+    "adductors"
+   ],
+   "muscles_detail": "Legs (Adductors)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/777f5ebb5f254fffa9980cdbcc2ae4ff/777f5ebb5f254fffa9980cdbcc2ae4ff.HD-1080p-2.5Mbps-102466726.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-yt-qk9i1aldj1o.jpg?v=1795466020",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [],
+   "muscle_families": [
+    "legs"
+   ],
+   "muscle_groups_derived": true,
+   "muscle_groups_note": "vendor tag list empty; derived from the vendor's own muscle text"
+  },
+  {
+   "id": "standing-shoulder-press",
+   "name": "Standing Shoulder Press",
+   "base_movement": "Standing Shoulder Press",
+   "setup": "singled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "front-delts",
+    "triceps",
+    "core"
+   ],
+   "muscles_detail": "Shoulders (Anterior Deltoids), Triceps, Core (Abdominals)",
+   "in_gorilla_gains": true,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/55f2ee9f4dc84c8cb6622a6510152255/55f2ee9f4dc84c8cb6622a6510152255.HD-1080p-2.5Mbps-103752032.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-standing-shoulder-press-v2.jpg?v=1796304760",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Front Delts",
+    "Triceps",
+    "Core"
+   ],
+   "muscle_families": [
+    "arms",
+    "core",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "suitcase-shrugs",
+   "name": "Suitcase Shrugs",
+   "base_movement": "Suitcase Shrugs",
+   "setup": "doubled",
+   "equipment": [
+    "handles",
+    "platform"
+   ],
+   "muscle_groups": [
+    "forearms",
+    "back",
+    "core"
+   ],
+   "muscles_detail": "Trapezius (Back), Forearms (Grip), Core (Obliques)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/3202c386a4ec4ff595fe0948234bb783/3202c386a4ec4ff595fe0948234bb783.HD-1080p-2.5Mbps-103752104.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-suitcase-shrugs-v2.jpg?v=1796304800",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Forearms",
+    "Back",
+    "Core"
+   ],
+   "muscle_families": [
+    "arms",
+    "back",
+    "core"
+   ]
+  },
+  {
+   "id": "trap-deadlifts",
+   "name": "Trap Deadlifts",
+   "base_movement": "Trap Deadlifts",
+   "setup": "doubled",
+   "equipment": [
+    "handles",
+    "platform"
+   ],
+   "muscle_groups": [
+    "back",
+    "glutes",
+    "quads",
+    "hamstrings"
+   ],
+   "muscles_detail": "Legs (Quadriceps, Hamstrings), Posterior Chain (Glutes, Spinal Erectors), Back (Trapezius)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/4b15bc3998d346f89632f7d619cc64e5/4b15bc3998d346f89632f7d619cc64e5.HD-1080p-2.5Mbps-104527764.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-trap-deadlifts-v2.jpg?v=1796828189",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Back",
+    "Glutes",
+    "Quads",
+    "Hamstrings"
+   ],
+   "muscle_families": [
+    "back",
+    "legs"
+   ]
+  },
+  {
+   "id": "tricep-extensions",
+   "name": "Tricep Extensions",
+   "base_movement": "Tricep Extensions",
+   "setup": "doubled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "front-delts",
+    "triceps"
+   ],
+   "muscles_detail": "Triceps, Shoulders (Anterior Deltoids)",
+   "in_gorilla_gains": true,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/d5f6ebed316c4ea3aefffdf23d1c25a5/d5f6ebed316c4ea3aefffdf23d1c25a5.HD-1080p-2.5Mbps-102466266.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-yt-3bew3bz2r0e.jpg?v=1795465944",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Front Delts",
+    "Triceps"
+   ],
+   "muscle_families": [
+    "arms",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "tricep-extensions",
+   "name": "Tricep Extensions",
+   "base_movement": "Tricep Extensions",
+   "setup": "doubled",
+   "equipment": [
+    "arm-bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "front-delts",
+    "triceps"
+   ],
+   "muscles_detail": "Triceps, Shoulders (Anterior Deltoids)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/43d3b327404c4b69babf557020a17ba0/43d3b327404c4b69babf557020a17ba0.HD-1080p-3.3Mbps-104527828.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-tricep-extensions-arm-bar.jpg?v=1796828196",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Front Delts",
+    "Triceps"
+   ],
+   "muscle_families": [
+    "arms",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "tricep-extensions",
+   "name": "Tricep Extensions",
+   "base_movement": "Tricep Extensions",
+   "setup": "doubled",
+   "equipment": [
+    "handles",
+    "platform"
+   ],
+   "muscle_groups": [
+    "front-delts",
+    "triceps"
+   ],
+   "muscles_detail": "Triceps, Shoulders (Anterior Deltoids)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/7b002ab13f4d401a8065883497c4294f/7b002ab13f4d401a8065883497c4294f.HD-1080p-2.5Mbps-104527894.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-tricep-extensions-handles.jpg?v=1796828203",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Front Delts",
+    "Triceps"
+   ],
+   "muscle_families": [
+    "arms",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "tricep-pushdowns",
+   "name": "Tricep Pushdowns",
+   "base_movement": "Tricep Pushdowns",
+   "setup": "doubled",
+   "equipment": [
+    "handles",
+    "door-anchor"
+   ],
+   "muscle_groups": [
+    "triceps"
+   ],
+   "muscles_detail": "Triceps Brachii, Anconeus",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/6e2c43ae927243a09d42d5054a419da3/6e2c43ae927243a09d42d5054a419da3.HD-1080p-2.5Mbps-102467040.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-yt-tiktok-tricep.jpg?v=1795466064",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Triceps"
+   ],
+   "muscle_families": [
+    "arms"
+   ]
+  },
+  {
+   "id": "upright-row",
+   "name": "Upright Row",
+   "base_movement": "Upright Row",
+   "setup": "singled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "front-delts",
+    "back"
+   ],
+   "muscles_detail": "Shoulders (Anterior Deltoids), Trapezius",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/ec61025b3ec24988a92e0362ef28eaf7/ec61025b3ec24988a92e0362ef28eaf7.HD-1080p-2.5Mbps-103761092.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-upright-row-v2.jpg?v=1796309017",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Front Delts",
+    "Back"
+   ],
+   "muscle_families": [
+    "back",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "wide-grip-curls",
+   "name": "Wide Grip Curls",
+   "base_movement": "Wide Grip Curls",
+   "setup": "singled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "biceps",
+    "forearms"
+   ],
+   "muscles_detail": "Brachialis, Brachioradialis, Biceps Brachii",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/00d7e024782e45bbad2684b5d7717744/00d7e024782e45bbad2684b5d7717744.HD-1080p-2.5Mbps-102466157.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-yt-1mkwxzpxptk.jpg?v=1795465924",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Biceps",
+    "Forearms"
+   ],
+   "muscle_families": [
+    "arms"
+   ]
+  },
+  {
+   "id": "yates-row",
+   "name": "Yates Row",
+   "base_movement": "Yates Row",
+   "setup": "doubled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "rear-delts",
+    "biceps",
+    "back"
+   ],
+   "muscles_detail": "Back (Latissimus Dorsi, Rhomboids, Trapezius), Biceps, Rear Delts",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/ca233ce319d54e348563846b440b1b8b/ca233ce319d54e348563846b440b1b8b.HD-1080p-2.5Mbps-102465300.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-yates-row.jpg?v=1795464614",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Rear Delts",
+    "Biceps",
+    "Back"
+   ],
+   "muscle_families": [
+    "arms",
+    "back",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "z-press",
+   "name": "Z Press",
+   "base_movement": "Z Press",
+   "setup": "singled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "front-delts",
+    "side-delts",
+    "triceps",
+    "core"
+   ],
+   "muscles_detail": "Shoulders (Anterior Deltoids, Lateral Deltoids), Triceps, Core",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/c1e45d874d18445ea26f3a61f50f3d1c/c1e45d874d18445ea26f3a61f50f3d1c.HD-1080p-2.5Mbps-102465337.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-z-press.jpg?v=1795464620",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Front Delts",
+    "Side Delts",
+    "Triceps",
+    "Core"
+   ],
+   "muscle_families": [
+    "arms",
+    "core",
+    "shoulders"
+   ]
+  },
+  {
+   "id": "zercher-squat",
+   "name": "Zercher Squat",
+   "base_movement": "Zercher Squat",
+   "setup": "singled",
+   "equipment": [
+    "bar",
+    "platform"
+   ],
+   "muscle_groups": [
+    "core",
+    "glutes",
+    "quads"
+   ],
+   "muscles_detail": "Legs (Quadriceps, Glutes), Core (Abdominals)",
+   "in_gorilla_gains": false,
+   "video_url": "https://cdn.shopify.com/videos/c/vp/d4cb36937b304939809b32b447df72df/d4cb36937b304939809b32b447df72df.HD-1080p-2.5Mbps-102465372.mp4",
+   "thumb_url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/hs-ex-zercher-squat.jpg?v=1795464627",
+   "source": "pages/exercises card attributes",
+   "muscle_groups_vendor": [
+    "Core",
+    "Glutes",
+    "Quads"
+   ],
+   "muscle_families": [
+    "core",
+    "legs"
+   ]
+  }
+ ],
+ "programs": [
+  {
+   "id": "gorilla-gains",
+   "name": "Gorilla Gains",
+   "cost": "free (web page + HarambeFit app)",
+   "audience": "beginner",
+   "session_minutes": "10-20",
+   "phase_1": {
+    "weeks": "1-6",
+    "cycle": [
+     "Medium Push",
+     "Medium Pull",
+     "Rest Day"
+    ],
+    "note": "Rotate the three-day cycle for six weeks; every session 15-30 reps."
+   },
+   "phase_2": {
+    "weeks": "7+",
+    "name": "The Evolution",
+    "cycle_days": 7,
+    "note": "Page names a 7-day cycle but does not list its days."
+   },
+   "sessions": [
+    {
+     "title": "Push Day Workout",
+     "focus": "Chest, shoulders, triceps (back of the arms) and legs  (Chest, Shoulders, Triceps, Quads)",
+     "instructions": "Instructions: Perform one set of each exercise to fatigue.",
+     "variants": [
+      {
+       "kit": "bar",
+       "exercises": [
+        {
+         "name": "Bench Press",
+         "setup": "doubled",
+         "optional": false,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/48085e2b2f0b492dbc3f3dcc2c434d64/48085e2b2f0b492dbc3f3dcc2c434d64.HD-1080p-2.5Mbps-102463660.mp4"
+        },
+        {
+         "name": "Z Press",
+         "setup": "singled",
+         "optional": false,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/c1e45d874d18445ea26f3a61f50f3d1c/c1e45d874d18445ea26f3a61f50f3d1c.HD-1080p-2.5Mbps-102465337.mp4"
+        },
+        {
+         "name": "Overhead Tricep Extension",
+         "setup": "singled",
+         "optional": false,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/8b1c3ccb1d47427a8128f1ef553bfb1a/8b1c3ccb1d47427a8128f1ef553bfb1a.HD-1080p-2.5Mbps-102464968.mp4"
+        },
+        {
+         "name": "Front Squats",
+         "setup": "singled",
+         "optional": false,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/da5b9d029d294308a11357fdc20d866c/da5b9d029d294308a11357fdc20d866c.HD-1080p-2.5Mbps-103101956.mp4"
+        },
+        {
+         "name": "Back Squats",
+         "setup": "doubled",
+         "optional": true,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/0032dd763edf4073b009f612a65a2306/0032dd763edf4073b009f612a65a2306.HD-1080p-3.3Mbps-103109032.mp4"
+        },
+        {
+         "name": "Split Squats",
+         "setup": "singled",
+         "optional": true,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/caf83c90938f4898a3cd32f31cd8f858/caf83c90938f4898a3cd32f31cd8f858.HD-1080p-3.3Mbps-103108239.mp4"
+        }
+       ]
+      },
+      {
+       "kit": "handles",
+       "exercises": [
+        {
+         "name": "Chest Flies \u00b7 Handles",
+         "setup": "doubled",
+         "optional": false,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/b2d0a62c45324eaeb21b3f221db96c4a/b2d0a62c45324eaeb21b3f221db96c4a.HD-1080p-2.5Mbps-102463860.mp4"
+        },
+        {
+         "name": "Lateral Raises \u00b7 Handles",
+         "setup": "singled",
+         "optional": false,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/49108174ed3c496eabb5c1da7c149769/49108174ed3c496eabb5c1da7c149769.HD-1080p-3.3Mbps-103108307.mp4"
+        },
+        {
+         "name": "One-Arm Overhead Tricep Extension \u00b7 Handles",
+         "setup": "singled",
+         "optional": false,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/31149659ad9b46da978544948b5d67d2/31149659ad9b46da978544948b5d67d2.HD-1080p-2.5Mbps-104527664.mp4"
+        },
+        {
+         "name": "Trap Deadlifts (Squat-Style) \u00b7 Handles",
+         "setup": "doubled",
+         "optional": false,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/4b15bc3998d346f89632f7d619cc64e5/4b15bc3998d346f89632f7d619cc64e5.HD-1080p-2.5Mbps-104527764.mp4"
+        },
+        {
+         "name": "Lunges \u00b7 Handles",
+         "setup": "singled",
+         "optional": true,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/d12d02c9ddaa4101a181bfcfef91d35a/d12d02c9ddaa4101a181bfcfef91d35a.HD-720p-1.6Mbps-102466592.mp4"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Pull Day Workout",
+     "focus": "Back, biceps, hamstrings (back of the legs) and calves  (Back, Biceps, Hamstrings, Calves)",
+     "instructions": "Instructions: Perform one set of each exercise to fatigue.",
+     "variants": [
+      {
+       "kit": "bar",
+       "exercises": [
+        {
+         "name": "Romanian Deadlift",
+         "setup": "doubled",
+         "optional": false,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/617f1bfb2c7d428e9d13f9b383f7ccf2/617f1bfb2c7d428e9d13f9b383f7ccf2.HD-1080p-2.5Mbps-103101838.mp4"
+        },
+        {
+         "name": "Bent-Over Rows",
+         "setup": "doubled",
+         "optional": false,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/2e204c84ec1d4defb52771cda4208cfc/2e204c84ec1d4defb52771cda4208cfc.HD-1080p-2.5Mbps-102463753.mp4"
+        },
+        {
+         "name": "Ferro Curls",
+         "setup": "singled",
+         "optional": false,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/e11a5178e8e14e7193d1846f99140140/e11a5178e8e14e7193d1846f99140140.HD-1080p-2.5Mbps-103101906.mp4"
+        },
+        {
+         "name": "Calf Raises",
+         "setup": "doubled",
+         "optional": false,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/a6c7077bd08549339a38edef92ee1591/a6c7077bd08549339a38edef92ee1591.HD-1080p-2.5Mbps-102463828.mp4"
+        },
+        {
+         "name": "Shrugs",
+         "setup": "doubled",
+         "optional": true,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/80602a5ca3fd4ddcb534f35a6158a14a/80602a5ca3fd4ddcb534f35a6158a14a.HD-1080p-2.5Mbps-103751922.mp4"
+        }
+       ]
+      },
+      {
+       "kit": "handles",
+       "exercises": [
+        {
+         "name": "Romanian Deadlift \u00b7 Handles",
+         "setup": "doubled",
+         "optional": false,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/128b79603aca4d438471d1d3b650b85f/128b79603aca4d438471d1d3b650b85f.HD-720p-1.6Mbps-102466418.mp4"
+        },
+        {
+         "name": "Landmine Rows \u00b7 Handles",
+         "setup": "doubled",
+         "optional": false,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/9d5c544f3ce94e0a84ed4a77f2294148/9d5c544f3ce94e0a84ed4a77f2294148.HD-720p-1.6Mbps-102466483.mp4"
+        },
+        {
+         "name": "Behind-the-Back Curls \u00b7 Handles",
+         "setup": "doubled",
+         "optional": false,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/6f33e77a36314d658dfff9889d389d43/6f33e77a36314d658dfff9889d389d43.HD-1080p-2.5Mbps-103105515.mp4"
+        },
+        {
+         "name": "Calf Raises \u00b7 Handles",
+         "setup": "doubled",
+         "optional": false,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/6a8e2446de4045c083d42302d89c4263/6a8e2446de4045c083d42302d89c4263.HD-720p-1.6Mbps-102466133.mp4"
+        },
+        {
+         "name": "Shrugs \u00b7 Handles",
+         "setup": "doubled",
+         "optional": true,
+         "video_url": "https://cdn.shopify.com/videos/c/vp/9053f97afa2244afa7a79b7d60b37afe/9053f97afa2244afa7a79b7d60b37afe.HD-1080p-2.5Mbps-104527714.mp4"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "rules": {
+    "sets": "one set per exercise, to fatigue",
+    "fatigue_definition": "controlled reps until the next would be a real struggle or form slips",
+    "rest_between_exercises": "1-3 minutes",
+    "start_load": "Orange band or bare bar",
+    "progression": "beat the top of the rep range -> add the next band step or a Spacer",
+    "rep_range_reference": "15-30 (page example: 'more than 30 on a Medium day')"
+   },
+   "pro_paid_programs": [
+    "HaramBro",
+    "PPL",
+    "Gorilla Power"
+   ],
+   "source": "https://harambesystem.com/pages/gorillagainsworkout"
+  }
+ ],
+ "mechanics": {
+  "band_stretch_limit": {
+   "value": 3,
+   "unit": "x original length",
+   "statement": "Never stretch a band more than 3x its original length.",
+   "worked_example_in": {
+    "band_rest_in": 38,
+    "max_in": 114
+   },
+   "worked_example_note": "a 38 in band tops out at 114 in (2,895.6 mm), so it has 76 in of stretch travel beyond rest"
+  },
+  "spacer": {
+   "shortens_per_spacer_in": 0.5,
+   "pieces_per_set": 4,
+   "effect": "more force (shortens rope)"
+  },
+  "rope_length": {
+   "effect": "longer rope = less force",
+   "knot_to_tail_in": {
+    "black": 5,
+    "yellow": 6,
+    "white": 12.5,
+    "blue": 29
+   }
+  },
+  "doubling": {
+   "effect": "doubled band = twice the singled range",
+   "verified_on_ladder_rows": 127
+  },
+  "stacking": "lay bands side by side to keep tension even",
+  "wear": "rotate the band every 3 sets in high-volume work (CyberPlate not needed)",
+  "load_limits_lb": {
+   "bars_and_handles": 1000,
+   "light_bar": 700,
+   "plate": 1000,
+   "handle_single": 500
+  },
+  "safety": [
+   "inspect bands/rope/pulleys before every use",
+   "eye protection recommended",
+   "never step off the plate under tension",
+   "do not undo the machine-set knots"
+  ]
+ },
+ "text_corpus": [
+  {
+   "kind": "page",
+   "id": "accessibility",
+   "url": "https://harambesystem.com/pages/accessibility",
+   "file": "raw/pages__accessibility.body.txt",
+   "chars": 1705
+  },
+  {
+   "kind": "page",
+   "id": "band-stacking-chart",
+   "url": "https://harambesystem.com/pages/band-stacking-chart",
+   "file": "raw/pages__band-stacking-chart.body.txt",
+   "chars": 11560
+  },
+  {
+   "kind": "page",
+   "id": "bundles",
+   "url": "https://harambesystem.com/pages/bundles",
+   "file": "raw/pages__bundles.body.txt",
+   "chars": 847
+  },
+  {
+   "kind": "page",
+   "id": "collab",
+   "url": "https://harambesystem.com/pages/collab",
+   "file": "raw/pages__collab.body.txt",
+   "chars": 1057
+  },
+  {
+   "kind": "page",
+   "id": "collection-bundle",
+   "url": "https://harambesystem.com/pages/collection-bundle",
+   "file": "raw/pages__collection-bundle.body.txt",
+   "chars": 853
+  },
+  {
+   "kind": "page",
+   "id": "creatine-waitlist",
+   "url": "https://harambesystem.com/pages/creatine-waitlist",
+   "file": "raw/pages__creatine-waitlist.body.txt",
+   "chars": 969
+  },
+  {
+   "kind": "page",
+   "id": "data-sharing-opt-out",
+   "url": "https://harambesystem.com/pages/data-sharing-opt-out",
+   "file": "raw/pages__data-sharing-opt-out.body.txt",
+   "chars": 2013
+  },
+  {
+   "kind": "page",
+   "id": "disclaimer",
+   "url": "https://harambesystem.com/pages/disclaimer",
+   "file": "raw/pages__disclaimer.body.txt",
+   "chars": 10317
+  },
+  {
+   "kind": "page",
+   "id": "exclusive-discounts",
+   "url": "https://harambesystem.com/pages/exclusive-discounts",
+   "file": "raw/pages__exclusive-discounts.body.txt",
+   "chars": 1502
+  },
+  {
+   "kind": "page",
+   "id": "exercises",
+   "url": "https://harambesystem.com/pages/exercises",
+   "file": "raw/pages__exercises.body.txt",
+   "chars": 10404
+  },
+  {
+   "kind": "page",
+   "id": "gorillagainsworkout",
+   "url": "https://harambesystem.com/pages/gorillagainsworkout",
+   "file": "raw/pages__gorillagainsworkout.body.txt",
+   "chars": 5714
+  },
+  {
+   "kind": "page",
+   "id": "harambe-system",
+   "url": "https://harambesystem.com/pages/harambe-system",
+   "file": "raw/pages__harambe-system.body.txt",
+   "chars": 854
+  },
+  {
+   "kind": "page",
+   "id": "help",
+   "url": "https://harambesystem.com/pages/help",
+   "file": "raw/pages__help.body.txt",
+   "chars": 6651
+  },
+  {
+   "kind": "page",
+   "id": "holiday",
+   "url": "https://harambesystem.com/pages/holiday",
+   "file": "raw/pages__holiday.body.txt",
+   "chars": 1999
+  },
+  {
+   "kind": "page",
+   "id": "inspectyourbar",
+   "url": "https://harambesystem.com/pages/inspectyourbar",
+   "file": "raw/pages__inspectyourbar.body.txt",
+   "chars": 3463
+  },
+  {
+   "kind": "page",
+   "id": "legal",
+   "url": "https://harambesystem.com/pages/legal",
+   "file": "raw/pages__legal.body.txt",
+   "chars": 2644
+  },
+  {
+   "kind": "page",
+   "id": "subscribe",
+   "url": "https://harambesystem.com/pages/subscribe",
+   "file": "raw/pages__subscribe.body.txt",
+   "chars": 1781
+  },
+  {
+   "kind": "page",
+   "id": "thescience",
+   "url": "https://harambesystem.com/pages/thescience",
+   "file": "raw/pages__thescience.body.txt",
+   "chars": 5361
+  },
+  {
+   "kind": "page",
+   "id": "welcome",
+   "url": "https://harambesystem.com/pages/welcome",
+   "file": "raw/pages__welcome.body.txt",
+   "chars": 2464
+  },
+  {
+   "kind": "manual",
+   "id": "pdf__Bar_Manual_v1",
+   "url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/Bar_Manual_v1.pdf",
+   "file": "raw/pdf__Bar_Manual_v1.ocr.txt",
+   "text": "ocr",
+   "chars": 2804
+  },
+  {
+   "kind": "manual",
+   "id": "pdf__Belt_Manual",
+   "url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/Belt_Manual.pdf",
+   "file": "raw/pdf__Belt_Manual.ocr.txt",
+   "text": "ocr",
+   "chars": 2078
+  },
+  {
+   "kind": "manual",
+   "id": "pdf__PlateManualv1",
+   "url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/PlateManualv1.pdf",
+   "file": "raw/pdf__PlateManualv1.txt",
+   "text": "embedded",
+   "chars": 2225
+  },
+  {
+   "kind": "manual",
+   "id": "pdf__TPlateManualv1",
+   "url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/TPlateManualv1.pdf",
+   "file": "raw/pdf__TPlateManualv1.txt",
+   "text": "embedded",
+   "chars": 2505
+  },
+  {
+   "kind": "manual",
+   "id": "pdf__bandmanual",
+   "url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/bandmanual.pdf",
+   "file": "raw/pdf__bandmanual.ocr.txt",
+   "text": "ocr",
+   "chars": 2799
+  },
+  {
+   "kind": "manual",
+   "id": "pdf__barmanualv1",
+   "url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/barmanualv1.pdf",
+   "file": "raw/pdf__barmanualv1.ocr.txt",
+   "text": "ocr",
+   "chars": 2827
+  },
+  {
+   "kind": "manual",
+   "id": "pdf__cyberplatemanual",
+   "url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/cyberplatemanual.pdf",
+   "file": "raw/pdf__cyberplatemanual.ocr.txt",
+   "text": "ocr",
+   "chars": 3553
+  },
+  {
+   "kind": "manual",
+   "id": "pdf__door_anchor_manual",
+   "url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/door_anchor_manual.pdf",
+   "file": "raw/pdf__door_anchor_manual.ocr.txt",
+   "text": "ocr",
+   "chars": 2297
+  }
+ ],
+ "raw_artefacts": [
+  {
+   "file": "raw/band_ladder_dom.json",
+   "bytes": 16682,
+   "url": "https://harambesystem.com/pages/band-stacking-chart"
+  },
+  {
+   "file": "raw/blog__blogs-news-atom.html",
+   "bytes": 539,
+   "url": "https://harambesystem.com/blogs/news.atom"
+  },
+  {
+   "file": "raw/blogs__news.html",
+   "bytes": 400779,
+   "url": "https://harambesystem.com/blogs/news"
+  },
+  {
+   "file": "raw/collections__accessories.html",
+   "bytes": 494807,
+   "url": "https://harambesystem.com/collections/accessories"
+  },
+  {
+   "file": "raw/collections__all.html",
+   "bytes": 546680,
+   "url": "https://harambesystem.com/collections/all"
+  },
+  {
+   "file": "raw/collections__allows-discounts.html",
+   "bytes": 545647,
+   "url": "https://harambesystem.com/collections/allows-discounts"
+  },
+  {
+   "file": "raw/collections__bags.html",
+   "bytes": 445685,
+   "url": "https://harambesystem.com/collections/bags"
+  },
+  {
+   "file": "raw/collections__bands.html",
+   "bytes": 497132,
+   "url": "https://harambesystem.com/collections/bands"
+  },
+  {
+   "file": "raw/collections__bars.html",
+   "bytes": 446491,
+   "url": "https://harambesystem.com/collections/bars"
+  },
+  {
+   "file": "raw/collections__base.html",
+   "bytes": 440067,
+   "url": "https://harambesystem.com/collections/base"
+  },
+  {
+   "file": "raw/collections__booklets.html",
+   "bytes": 414866,
+   "url": "https://harambesystem.com/collections/booklets"
+  },
+  {
+   "file": "raw/collections__certified-refurbished.html",
+   "bytes": 416671,
+   "url": "https://harambesystem.com/collections/certified-refurbished"
+  },
+  {
+   "file": "raw/collections__clothing.html",
+   "bytes": 414866,
+   "url": "https://harambesystem.com/collections/clothing"
+  },
+  {
+   "file": "raw/collections__handles-1.html",
+   "bytes": 452480,
+   "url": "https://harambesystem.com/collections/handles-1"
+  },
+  {
+   "file": "raw/collections__handles.html",
+   "bytes": 451266,
+   "url": "https://harambesystem.com/collections/handles"
+  },
+  {
+   "file": "raw/collections__harambe-systems.html",
+   "bytes": 415291,
+   "url": "https://harambesystem.com/collections/harambe-systems"
+  },
+  {
+   "file": "raw/home.html",
+   "bytes": 437494,
+   "url": "https://harambesystem.com/"
+  },
+  {
+   "file": "raw/pages__accessibility.html",
+   "bytes": 401245,
+   "url": "https://harambesystem.com/pages/accessibility"
+  },
+  {
+   "file": "raw/pages__band-stacking-chart.html",
+   "bytes": 501936,
+   "url": "https://harambesystem.com/pages/band-stacking-chart"
+  },
+  {
+   "file": "raw/pages__bundles.html",
+   "bytes": 400505,
+   "url": "https://harambesystem.com/pages/bundles"
+  },
+  {
+   "file": "raw/pages__collab.html",
+   "bytes": 404573,
+   "url": "https://harambesystem.com/pages/collab"
+  },
+  {
+   "file": "raw/pages__collection-bundle.html",
+   "bytes": 400645,
+   "url": "https://harambesystem.com/pages/collection-bundle"
+  },
+  {
+   "file": "raw/pages__creatine-waitlist.html",
+   "bytes": 400830,
+   "url": "https://harambesystem.com/pages/creatine-waitlist"
+  },
+  {
+   "file": "raw/pages__data-sharing-opt-out.html",
+   "bytes": 404087,
+   "url": "https://harambesystem.com/pages/data-sharing-opt-out"
+  },
+  {
+   "file": "raw/pages__disclaimer.html",
+   "bytes": 410151,
+   "url": "https://harambesystem.com/pages/disclaimer"
+  },
+  {
+   "file": "raw/pages__exclusive-discounts.html",
+   "bytes": 404042,
+   "url": "https://harambesystem.com/pages/exclusive-discounts"
+  },
+  {
+   "file": "raw/pages__exercises.html",
+   "bytes": 523748,
+   "url": "https://harambesystem.com/pages/exercises"
+  },
+  {
+   "file": "raw/pages__gorillagainsworkout.html",
+   "bytes": 426602,
+   "url": "https://harambesystem.com/pages/gorillagainsworkout"
+  },
+  {
+   "file": "raw/pages__harambe-system.html",
+   "bytes": 400617,
+   "url": "https://harambesystem.com/pages/harambe-system"
+  },
+  {
+   "file": "raw/pages__help.html",
+   "bytes": 412092,
+   "url": "https://harambesystem.com/pages/help"
+  },
+  {
+   "file": "raw/pages__holiday.html",
+   "bytes": 404995,
+   "url": "https://harambesystem.com/pages/holiday"
+  },
+  {
+   "file": "raw/pages__inspectyourbar.html",
+   "bytes": 411246,
+   "url": "https://harambesystem.com/pages/inspectyourbar"
+  },
+  {
+   "file": "raw/pages__legal.html",
+   "bytes": 403688,
+   "url": "https://harambesystem.com/pages/legal"
+  },
+  {
+   "file": "raw/pages__subscribe.html",
+   "bytes": 404796,
+   "url": "https://harambesystem.com/pages/subscribe"
+  },
+  {
+   "file": "raw/pages__thescience.html",
+   "bytes": 426004,
+   "url": "https://harambesystem.com/pages/thescience"
+  },
+  {
+   "file": "raw/pages__welcome.html",
+   "bytes": 421772,
+   "url": "https://harambesystem.com/pages/welcome"
+  },
+  {
+   "file": "raw/pdf__Bar_Manual_v1.pdf",
+   "bytes": 14795078,
+   "url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/Bar_Manual_v1.pdf"
+  },
+  {
+   "file": "raw/pdf__Belt_Manual.pdf",
+   "bytes": 714845,
+   "url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/Belt_Manual.pdf"
+  },
+  {
+   "file": "raw/pdf__PlateManualv1.pdf",
+   "bytes": 5392953,
+   "url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/PlateManualv1.pdf"
+  },
+  {
+   "file": "raw/pdf__TPlateManualv1.pdf",
+   "bytes": 6070719,
+   "url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/TPlateManualv1.pdf"
+  },
+  {
+   "file": "raw/pdf__bandmanual.pdf",
+   "bytes": 942318,
+   "url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/bandmanual.pdf"
+  },
+  {
+   "file": "raw/pdf__barmanualv1.pdf",
+   "bytes": 14622546,
+   "url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/barmanualv1.pdf"
+  },
+  {
+   "file": "raw/pdf__cyberplatemanual.pdf",
+   "bytes": 2338200,
+   "url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/cyberplatemanual.pdf"
+  },
+  {
+   "file": "raw/pdf__door_anchor_manual.pdf",
+   "bytes": 795763,
+   "url": "https://cdn.shopify.com/s/files/1/0550/6242/9875/files/door_anchor_manual.pdf"
+  },
+  {
+   "file": "raw/product__2x-handle.html",
+   "bytes": 437133,
+   "url": "https://harambesystem.com/products/2x-handle"
+  },
+  {
+   "file": "raw/product__38-bands-bundle.html",
+   "bytes": 535888,
+   "url": "https://harambesystem.com/products/38-bands-bundle"
+  },
+  {
+   "file": "raw/product__38-black-band.html",
+   "bytes": 519435,
+   "url": "https://harambesystem.com/products/38-black-band"
+  },
+  {
+   "file": "raw/product__38-heavy-green-band.html",
+   "bytes": 537532,
+   "url": "https://harambesystem.com/products/38-heavy-green-band"
+  },
+  {
+   "file": "raw/product__38-light-green-band.html",
+   "bytes": 537364,
+   "url": "https://harambesystem.com/products/38-light-green-band"
+  },
+  {
+   "file": "raw/product__38-orange-band.html",
+   "bytes": 552346,
+   "url": "https://harambesystem.com/products/38-orange-band"
+  },
+  {
+   "file": "raw/product__38-white-band.html",
+   "bytes": 536304,
+   "url": "https://harambesystem.com/products/38-white-band"
+  },
+  {
+   "file": "raw/product__38-yellow-band.html",
+   "bytes": 537711,
+   "url": "https://harambesystem.com/products/38-yellow-band"
+  },
+  {
+   "file": "raw/product__blue-kong-38.html",
+   "bytes": 485695,
+   "url": "https://harambesystem.com/products/blue-kong-38"
+  },
+  {
+   "file": "raw/product__cyberbundle.html",
+   "bytes": 632581,
+   "url": "https://harambesystem.com/products/cyberbundle"
+  },
+  {
+   "file": "raw/product__cyberplate.html",
+   "bytes": 591685,
+   "url": "https://harambesystem.com/products/cyberplate"
+  },
+  {
+   "file": "raw/product__deficit-band-bundle.html",
+   "bytes": 457440,
+   "url": "https://harambesystem.com/products/deficit-band-bundle"
+  },
+  {
+   "file": "raw/product__rods.html",
+   "bytes": 540511,
+   "url": "https://harambesystem.com/products/rods"
+  },
+  {
+   "file": "raw/product__rope-1.html",
+   "bytes": 577408,
+   "url": "https://harambesystem.com/products/rope-1"
+  },
+  {
+   "file": "raw/product__spacers-1.html",
+   "bytes": 567795,
+   "url": "https://harambesystem.com/products/spacers-1"
+  },
+  {
+   "file": "raw/product__the-arm-bar.html",
+   "bytes": 529742,
+   "url": "https://harambesystem.com/products/the-arm-bar"
+  },
+  {
+   "file": "raw/product__the-bar-no-slings.html",
+   "bytes": 544531,
+   "url": "https://harambesystem.com/products/the-bar-no-slings"
+  },
+  {
+   "file": "raw/product__the-foam-block.html",
+   "bytes": 512307,
+   "url": "https://harambesystem.com/products/the-foam-block"
+  },
+  {
+   "file": "raw/product__the-handle.html",
+   "bytes": 540159,
+   "url": "https://harambesystem.com/products/the-handle"
+  },
+  {
+   "file": "raw/product__travel-rods.html",
+   "bytes": 529567,
+   "url": "https://harambesystem.com/products/travel-rods"
+  },
+  {
+   "file": "raw/product__wedges.html",
+   "bytes": 541540,
+   "url": "https://harambesystem.com/products/wedges"
+  },
+  {
+   "file": "raw/products__cyberbundle-handle-edition.html",
+   "bytes": 487547,
+   "url": "https://harambesystem.com/products/cyberbundle-handle-edition"
+  },
+  {
+   "file": "raw/products__cybercase.html",
+   "bytes": 485318,
+   "url": "https://harambesystem.com/products/cybercase"
+  },
+  {
+   "file": "raw/products__cybermat.html",
+   "bytes": 461802,
+   "url": "https://harambesystem.com/products/cybermat"
+  },
+  {
+   "file": "raw/products__harambe-butter.html",
+   "bytes": 497192,
+   "url": "https://harambesystem.com/products/harambe-butter"
+  },
+  {
+   "file": "raw/products__harambe-system-gift-card.html",
+   "bytes": 474016,
+   "url": "https://harambesystem.com/products/harambe-system-gift-card"
+  },
+  {
+   "file": "raw/products__the-bag.html",
+   "bytes": 550997,
+   "url": "https://harambesystem.com/products/the-bag"
+  },
+  {
+   "file": "raw/products__the-handle-bundle.html",
+   "bytes": 551120,
+   "url": "https://harambesystem.com/products/the-handle-bundle"
+  },
+  {
+   "file": "raw/products_all.json",
+   "bytes": 250488,
+   "url": "https://harambesystem.com/collections/all/products.json?limit=250"
+  }
+ ],
+ "coverage": {
+  "sitemap_pages": 19,
+  "sitemap_products": 28,
+  "sitemap_collections": 13,
+  "sitemap_blog_articles": 0,
+  "pages_captured": 19,
+  "product_pages_captured": 28,
+  "collection_pages_captured": 13,
+  "product_json_captured": 28,
+  "manuals_captured": 8,
+  "note": "the store's only blog (/blogs/news) renders empty: zero articles exist"
+ }
+}

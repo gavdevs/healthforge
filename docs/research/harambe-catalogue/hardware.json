@@ -1,0 +1,421 @@
+[
+ {
+  "id": "cyberbar-standard",
+  "label": "CyberBar Standard",
+  "kind": "bar",
+  "product_type": "Bars",
+  "price_usd": [
+   {
+    "variant": "Standard (35.25\u201d)",
+    "price": 279.0
+   },
+   {
+    "variant": "Travel (27.75\u201d)",
+    "price": 179.0
+   }
+  ],
+  "specs": {
+   "overall_length_in": 35.25,
+   "grip_space_in": 32,
+   "center_section_in": 13,
+   "diameter_in": 1.18,
+   "diameter_note": "manufacturer states 30 mm",
+   "weight_lb": 11,
+   "material": "stainless steel + UHMWPE pulleys",
+   "working_load_lb": 1000,
+   "knurling": "volcano"
+  },
+  "note": "CyberBar Standard variant; formerly the Manhattan Bar. Recommended 5'10\" and up.",
+  "product_url": "https://harambesystem.com/products/the-bar-no-slings",
+  "manual_pdf": "https://harambesystem.com/cdn/shop/files/barmanualv1.pdf",
+  "source": "products/the-bar-no-slings body_html"
+ },
+ {
+  "id": "cyberbar-travel",
+  "label": "CyberBar Travel",
+  "kind": "bar",
+  "product_type": "Bars",
+  "price_usd": [
+   {
+    "variant": "Standard (35.25\u201d)",
+    "price": 279.0
+   },
+   {
+    "variant": "Travel (27.75\u201d)",
+    "price": 179.0
+   }
+  ],
+  "specs": {
+   "overall_length_in": 27.75,
+   "grip_space_in": 24,
+   "center_section_in": 10,
+   "diameter_in": 1.18,
+   "diameter_note": "manufacturer states 30 mm",
+   "weight_lb": 5.5,
+   "material": "stainless steel + UHMWPE pulleys",
+   "working_load_lb": 1000,
+   "knurling": "volcano"
+  },
+  "note": "CyberBar Travel variant: shorter, half the weight.",
+  "product_url": "https://harambesystem.com/products/the-bar-no-slings",
+  "manual_pdf": null,
+  "source": "products/the-bar-no-slings body_html"
+ },
+ {
+  "id": "arm-bar",
+  "label": "Arm Bar",
+  "kind": "bar",
+  "product_type": "Bars",
+  "price_usd": [
+   {
+    "variant": "Default Title",
+    "price": 319.0
+   }
+  ],
+  "specs": {
+   "overall_length_in": 35.25,
+   "grip_space_in": 32,
+   "diameter_in": 1.18,
+   "diameter_note": "manufacturer states 30 mm",
+   "weight_lb": 11.2,
+   "material": "solid stainless steel",
+   "working_load_lb": 1000,
+   "shape": "curved EZ-style",
+   "knurling": "volcano"
+  },
+  "note": "Curved bar for curls, tricep extensions, narrow bench.",
+  "product_url": "https://harambesystem.com/products/the-arm-bar",
+  "manual_pdf": null,
+  "source": "products/the-arm-bar body_html"
+ },
+ {
+  "id": "handle",
+  "label": "Handle",
+  "kind": "handle",
+  "product_type": "Bars",
+  "price_usd": [
+   {
+    "variant": "Default Title",
+    "price": 119.0
+   }
+  ],
+  "specs": {
+   "width_in": 8,
+   "diameter_in": 1.18,
+   "material": "stainless steel + UHMWPE pulleys",
+   "working_load_lb_per_handle": 500,
+   "knurling": "volcano"
+  },
+  "note": "Sold singly; pair product is 2x-handle. Slings/rope sold separately.",
+  "product_url": "https://harambesystem.com/products/the-handle",
+  "manual_pdf": "https://harambesystem.com/cdn/shop/files/barmanualv1.pdf",
+  "source": "products/the-handle body_html"
+ },
+ {
+  "id": "cyberplate",
+  "label": "CyberPlate",
+  "kind": "platform",
+  "product_type": null,
+  "price_usd": [
+   {
+    "variant": "Default Title",
+    "price": 599.0
+   }
+  ],
+  "specs": {
+   "rollers": 12,
+   "main_rollers": 4,
+   "side_rollers": 8,
+   "frame": "solid stainless steel",
+   "bearing_surface": "UHMWPE",
+   "max_resistance_lb": 1000,
+   "screw_locations": 8
+  },
+  "note": "Rollers remove edge friction; band contacts only spinning rollers.",
+  "product_url": "https://harambesystem.com/products/cyberplate",
+  "manual_pdf": "https://harambesystem.com/cdn/shop/files/cyberplatemanual.pdf",
+  "source": "products/cyberplate body_html"
+ },
+ {
+  "id": "rods",
+  "label": "Rods",
+  "kind": "rod",
+  "product_type": null,
+  "price_usd": [
+   {
+    "variant": "Default Title",
+    "price": 59.0
+   }
+  ],
+  "specs": {
+   "material": "solid stainless steel",
+   "max_band_width_in": 4
+  },
+  "note": "Pair of rods, pre-set with rope, for quick tension changes.",
+  "product_url": "https://harambesystem.com/products/rods",
+  "manual_pdf": null,
+  "source": "products/rods body_html"
+ },
+ {
+  "id": "travel-rods",
+  "label": "Travel Rods",
+  "kind": "rod",
+  "product_type": null,
+  "price_usd": [
+   {
+    "variant": "Default Title",
+    "price": 39.0
+   }
+  ],
+  "specs": {
+   "material": "solid stainless steel",
+   "max_band_width_in": 2.5
+  },
+  "note": "Narrower, cheaper rods.",
+  "product_url": "https://harambesystem.com/products/travel-rods",
+  "manual_pdf": null,
+  "source": "products/travel-rods body_html"
+ },
+ {
+  "id": "spacers",
+  "label": "Spacers",
+  "kind": "spacer",
+  "product_type": null,
+  "price_usd": [
+   {
+    "variant": "Default Title",
+    "price": 29.0
+   }
+  ],
+  "specs": {
+   "pieces_per_set": 4,
+   "shortens_per_spacer_in": 0.5
+  },
+  "note": "Slides between knot and rod; shortens one loop 0.5in. Stackable - the micro-progression step.",
+  "product_url": "https://harambesystem.com/products/spacers-1",
+  "manual_pdf": null,
+  "source": "products/spacers-1 body_html"
+ },
+ {
+  "id": "wedges",
+  "label": "Wedges",
+  "kind": "wedge",
+  "product_type": null,
+  "price_usd": [
+   {
+    "variant": "Default Title",
+    "price": 59.0
+   }
+  ],
+  "specs": {
+   "material": "non-toxic rubber",
+   "stackable": true
+  },
+  "note": "Heel elevation for squat/ROM setup.",
+  "product_url": "https://harambesystem.com/products/wedges",
+  "manual_pdf": null,
+  "source": "products/wedges body_html"
+ },
+ {
+  "id": "foam-block",
+  "label": "Foam Block",
+  "kind": "block",
+  "product_type": null,
+  "price_usd": [
+   {
+    "variant": "Default Title",
+    "price": 29.0
+   }
+  ],
+  "specs": {
+   "dimensions_in": [
+    9,
+    3.5,
+    6
+   ],
+   "material": "high-density EVA foam",
+   "grooves": 2
+  },
+  "note": "Holds the bar during standing movements and bench press; replaces the older Cork Block.",
+  "product_url": "https://harambesystem.com/products/the-foam-block",
+  "manual_pdf": null,
+  "source": "products/the-foam-block body_html"
+ },
+ {
+  "id": "rope-black",
+  "label": "Rope Black (standard)",
+  "kind": "rope",
+  "product_type": null,
+  "price_usd": [
+   {
+    "variant": "Black (standard)",
+    "price": 49.0
+   },
+   {
+    "variant": "Yellow (medium)",
+    "price": 49.0
+   },
+   {
+    "variant": "White (x-large)",
+    "price": 59.0
+   },
+   {
+    "variant": "Blue (xx-large)",
+    "price": 79.0
+   }
+  ],
+  "specs": {
+   "variant": "Black (standard)",
+   "knot_to_tail_in": 5,
+   "loops_per_set": 4,
+   "tensile_lb": 4000,
+   "core": "UHMWPE",
+   "jacket": "nylon"
+  },
+  "note": null,
+  "product_url": "https://harambesystem.com/products/rope-1",
+  "manual_pdf": null,
+  "source": "products/rope-1 body_html"
+ },
+ {
+  "id": "rope-yellow",
+  "label": "Rope Yellow (medium)",
+  "kind": "rope",
+  "product_type": null,
+  "price_usd": [
+   {
+    "variant": "Black (standard)",
+    "price": 49.0
+   },
+   {
+    "variant": "Yellow (medium)",
+    "price": 49.0
+   },
+   {
+    "variant": "White (x-large)",
+    "price": 59.0
+   },
+   {
+    "variant": "Blue (xx-large)",
+    "price": 79.0
+   }
+  ],
+  "specs": {
+   "variant": "Yellow (medium)",
+   "knot_to_tail_in": 6,
+   "loops_per_set": 4,
+   "tensile_lb": 4000
+  },
+  "note": "Pairs with two sets of spacers for progressive overload.",
+  "product_url": "https://harambesystem.com/products/rope-1",
+  "manual_pdf": null,
+  "source": "products/rope-1 body_html"
+ },
+ {
+  "id": "rope-white",
+  "label": "Rope White (X-Large)",
+  "kind": "rope",
+  "product_type": null,
+  "price_usd": [
+   {
+    "variant": "Black (standard)",
+    "price": 49.0
+   },
+   {
+    "variant": "Yellow (medium)",
+    "price": 49.0
+   },
+   {
+    "variant": "White (x-large)",
+    "price": 59.0
+   },
+   {
+    "variant": "Blue (xx-large)",
+    "price": 79.0
+   }
+  ],
+  "specs": {
+   "variant": "White (X-Large)",
+   "knot_to_tail_in": 12.5,
+   "loops_per_set": 4,
+   "tensile_lb": 4000
+  },
+  "note": "Front squats with singled bands on the K Bar.",
+  "product_url": "https://harambesystem.com/products/rope-1",
+  "manual_pdf": null,
+  "source": "products/rope-1 body_html"
+ },
+ {
+  "id": "rope-blue",
+  "label": "Rope Blue (XX-Large)",
+  "kind": "rope",
+  "product_type": null,
+  "price_usd": [
+   {
+    "variant": "Black (standard)",
+    "price": 49.0
+   },
+   {
+    "variant": "Yellow (medium)",
+    "price": 49.0
+   },
+   {
+    "variant": "White (x-large)",
+    "price": 59.0
+   },
+   {
+    "variant": "Blue (xx-large)",
+    "price": 79.0
+   }
+  ],
+  "specs": {
+   "variant": "Blue (XX-Large)",
+   "knot_to_tail_in": 29,
+   "loops_per_set": 4,
+   "tensile_lb": 4000
+  },
+  "note": "Back squats with doubled bands.",
+  "product_url": "https://harambesystem.com/products/rope-1",
+  "manual_pdf": null,
+  "source": "products/rope-1 body_html"
+ },
+ {
+  "id": "plate-original",
+  "label": "Plate (original, pre-CyberPlate)",
+  "kind": "platform",
+  "status": "owned by the owner; no longer sold",
+  "specs": {
+   "working_load_lb": 1000,
+   "band_routing": "curved notches at both short ends",
+   "rollers": false,
+   "body": "thick flat slab, beveled edges",
+   "accessory": "Cork Block recommended so the bar cannot smash the feet"
+  },
+  "notes": [
+   "never step off the footplate while bands are under tension",
+   "inspect before every use: stop if you feel flexing"
+  ],
+  "manual_pdf": "https://harambesystem.com/cdn/shop/files/PlateManualv1.pdf",
+  "source": "pdf PlateManualv1 (usage render + text layer)"
+ },
+ {
+  "id": "plate-t",
+  "label": "T Plate",
+  "kind": "platform",
+  "status": "owned by the owner; no longer sold",
+  "specs": {
+   "working_load_lb": 1000,
+   "band_channels": 1,
+   "band_routing": "single band passes underneath the platform",
+   "rollers": "elevated on small feet; the manual render shows roller-like supports (not stated in text)",
+   "body": "waisted slab, concave cutouts on the short ends"
+  },
+  "notes": [
+   "always lift with two feet on the platform when the band runs through the main channel",
+   "minor deformation of the platform over time is expected by the manufacturer",
+   "never step off the platform while bands are under tension"
+  ],
+  "manual_pdf": "https://harambesystem.com/cdn/shop/files/TPlateManualv1.pdf",
+  "source": "pdf TPlateManualv1 (usage render + text layer)"
+ }
+]

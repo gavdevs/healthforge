@@ -1,0 +1,200 @@
+[
+ {
+  "id": "gorilla-gains",
+  "name": "Gorilla Gains",
+  "cost": "free (web page + HarambeFit app)",
+  "audience": "beginner",
+  "session_minutes": "10-20",
+  "phase_1": {
+   "weeks": "1-6",
+   "cycle": [
+    "Medium Push",
+    "Medium Pull",
+    "Rest Day"
+   ],
+   "note": "Rotate the three-day cycle for six weeks; every session 15-30 reps."
+  },
+  "phase_2": {
+   "weeks": "7+",
+   "name": "The Evolution",
+   "cycle_days": 7,
+   "note": "Page names a 7-day cycle but does not list its days."
+  },
+  "sessions": [
+   {
+    "title": "Push Day Workout",
+    "focus": "Chest, shoulders, triceps (back of the arms) and legs  (Chest, Shoulders, Triceps, Quads)",
+    "instructions": "Instructions: Perform one set of each exercise to fatigue.",
+    "variants": [
+     {
+      "kit": "bar",
+      "exercises": [
+       {
+        "name": "Bench Press",
+        "setup": "doubled",
+        "optional": false,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/48085e2b2f0b492dbc3f3dcc2c434d64/48085e2b2f0b492dbc3f3dcc2c434d64.HD-1080p-2.5Mbps-102463660.mp4"
+       },
+       {
+        "name": "Z Press",
+        "setup": "singled",
+        "optional": false,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/c1e45d874d18445ea26f3a61f50f3d1c/c1e45d874d18445ea26f3a61f50f3d1c.HD-1080p-2.5Mbps-102465337.mp4"
+       },
+       {
+        "name": "Overhead Tricep Extension",
+        "setup": "singled",
+        "optional": false,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/8b1c3ccb1d47427a8128f1ef553bfb1a/8b1c3ccb1d47427a8128f1ef553bfb1a.HD-1080p-2.5Mbps-102464968.mp4"
+       },
+       {
+        "name": "Front Squats",
+        "setup": "singled",
+        "optional": false,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/da5b9d029d294308a11357fdc20d866c/da5b9d029d294308a11357fdc20d866c.HD-1080p-2.5Mbps-103101956.mp4"
+       },
+       {
+        "name": "Back Squats",
+        "setup": "doubled",
+        "optional": true,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/0032dd763edf4073b009f612a65a2306/0032dd763edf4073b009f612a65a2306.HD-1080p-3.3Mbps-103109032.mp4"
+       },
+       {
+        "name": "Split Squats",
+        "setup": "singled",
+        "optional": true,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/caf83c90938f4898a3cd32f31cd8f858/caf83c90938f4898a3cd32f31cd8f858.HD-1080p-3.3Mbps-103108239.mp4"
+       }
+      ]
+     },
+     {
+      "kit": "handles",
+      "exercises": [
+       {
+        "name": "Chest Flies \u00b7 Handles",
+        "setup": "doubled",
+        "optional": false,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/b2d0a62c45324eaeb21b3f221db96c4a/b2d0a62c45324eaeb21b3f221db96c4a.HD-1080p-2.5Mbps-102463860.mp4"
+       },
+       {
+        "name": "Lateral Raises \u00b7 Handles",
+        "setup": "singled",
+        "optional": false,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/49108174ed3c496eabb5c1da7c149769/49108174ed3c496eabb5c1da7c149769.HD-1080p-3.3Mbps-103108307.mp4"
+       },
+       {
+        "name": "One-Arm Overhead Tricep Extension \u00b7 Handles",
+        "setup": "singled",
+        "optional": false,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/31149659ad9b46da978544948b5d67d2/31149659ad9b46da978544948b5d67d2.HD-1080p-2.5Mbps-104527664.mp4"
+       },
+       {
+        "name": "Trap Deadlifts (Squat-Style) \u00b7 Handles",
+        "setup": "doubled",
+        "optional": false,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/4b15bc3998d346f89632f7d619cc64e5/4b15bc3998d346f89632f7d619cc64e5.HD-1080p-2.5Mbps-104527764.mp4"
+       },
+       {
+        "name": "Lunges \u00b7 Handles",
+        "setup": "singled",
+        "optional": true,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/d12d02c9ddaa4101a181bfcfef91d35a/d12d02c9ddaa4101a181bfcfef91d35a.HD-720p-1.6Mbps-102466592.mp4"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Pull Day Workout",
+    "focus": "Back, biceps, hamstrings (back of the legs) and calves  (Back, Biceps, Hamstrings, Calves)",
+    "instructions": "Instructions: Perform one set of each exercise to fatigue.",
+    "variants": [
+     {
+      "kit": "bar",
+      "exercises": [
+       {
+        "name": "Romanian Deadlift",
+        "setup": "doubled",
+        "optional": false,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/617f1bfb2c7d428e9d13f9b383f7ccf2/617f1bfb2c7d428e9d13f9b383f7ccf2.HD-1080p-2.5Mbps-103101838.mp4"
+       },
+       {
+        "name": "Bent-Over Rows",
+        "setup": "doubled",
+        "optional": false,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/2e204c84ec1d4defb52771cda4208cfc/2e204c84ec1d4defb52771cda4208cfc.HD-1080p-2.5Mbps-102463753.mp4"
+       },
+       {
+        "name": "Ferro Curls",
+        "setup": "singled",
+        "optional": false,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/e11a5178e8e14e7193d1846f99140140/e11a5178e8e14e7193d1846f99140140.HD-1080p-2.5Mbps-103101906.mp4"
+       },
+       {
+        "name": "Calf Raises",
+        "setup": "doubled",
+        "optional": false,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/a6c7077bd08549339a38edef92ee1591/a6c7077bd08549339a38edef92ee1591.HD-1080p-2.5Mbps-102463828.mp4"
+       },
+       {
+        "name": "Shrugs",
+        "setup": "doubled",
+        "optional": true,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/80602a5ca3fd4ddcb534f35a6158a14a/80602a5ca3fd4ddcb534f35a6158a14a.HD-1080p-2.5Mbps-103751922.mp4"
+       }
+      ]
+     },
+     {
+      "kit": "handles",
+      "exercises": [
+       {
+        "name": "Romanian Deadlift \u00b7 Handles",
+        "setup": "doubled",
+        "optional": false,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/128b79603aca4d438471d1d3b650b85f/128b79603aca4d438471d1d3b650b85f.HD-720p-1.6Mbps-102466418.mp4"
+       },
+       {
+        "name": "Landmine Rows \u00b7 Handles",
+        "setup": "doubled",
+        "optional": false,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/9d5c544f3ce94e0a84ed4a77f2294148/9d5c544f3ce94e0a84ed4a77f2294148.HD-720p-1.6Mbps-102466483.mp4"
+       },
+       {
+        "name": "Behind-the-Back Curls \u00b7 Handles",
+        "setup": "doubled",
+        "optional": false,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/6f33e77a36314d658dfff9889d389d43/6f33e77a36314d658dfff9889d389d43.HD-1080p-2.5Mbps-103105515.mp4"
+       },
+       {
+        "name": "Calf Raises \u00b7 Handles",
+        "setup": "doubled",
+        "optional": false,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/6a8e2446de4045c083d42302d89c4263/6a8e2446de4045c083d42302d89c4263.HD-720p-1.6Mbps-102466133.mp4"
+       },
+       {
+        "name": "Shrugs \u00b7 Handles",
+        "setup": "doubled",
+        "optional": true,
+        "video_url": "https://cdn.shopify.com/videos/c/vp/9053f97afa2244afa7a79b7d60b37afe/9053f97afa2244afa7a79b7d60b37afe.HD-1080p-2.5Mbps-104527714.mp4"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "rules": {
+   "sets": "one set per exercise, to fatigue",
+   "fatigue_definition": "controlled reps until the next would be a real struggle or form slips",
+   "rest_between_exercises": "1-3 minutes",
+   "start_load": "Orange band or bare bar",
+   "progression": "beat the top of the rep range -> add the next band step or a Spacer",
+   "rep_range_reference": "15-30 (page example: 'more than 30 on a Medium day')"
+  },
+  "pro_paid_programs": [
+   "HaramBro",
+   "PPL",
+   "Gorilla Power"
+  ],
+  "source": "https://harambesystem.com/pages/gorillagainsworkout"
+ }
+]
