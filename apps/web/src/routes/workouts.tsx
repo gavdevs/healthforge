@@ -1,5 +1,6 @@
 import type {
   BandAttachment,
+  BandLadderView,
   BandOrientation,
   BandSpec,
   BandStack,
@@ -134,11 +135,12 @@ function prescriptionText(text: string, display: UnitsDisplay): string {
   );
 }
 
-function targetLine(e: PlannedExercise, display: UnitsDisplay): string {
+function targetLine(e: PlannedExercise, display: UnitsDisplay, ladderLabel?: string): string {
   return [
     `${e.sets} × ${e.repTarget}`,
     e.loadScheme && prescriptionText(e.loadScheme, display),
     e.rpeTarget != null && `RPE ${e.rpeTarget}`,
+    ladderLabel,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -484,6 +486,7 @@ function SessionForm({
   planId,
   display,
   door,
+  ladderLabelById,
   onSaved,
   onLogged,
 }: {
@@ -492,6 +495,7 @@ function SessionForm({
   display: UnitsDisplay;
   /** the door the owner pressed, or null when the card was opened directly */
   door: SessionDoor | null;
+  ladderLabelById: ReadonlyMap<number, string>;
   onSaved: () => void;
   onLogged: (date: string, completedSets: number, wasLogged: boolean, wasDone: boolean) => void;
 }): React.ReactElement {
@@ -663,7 +667,15 @@ function SessionForm({
         <div key={ei} className="rounded-ui bg-paper p-3">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-sm font-medium">{d.name}</span>
-            <span className="text-[0.65rem] text-ink-soft">{targetLine(d.target, display)}</span>
+            <span className="text-[0.65rem] text-ink-soft">
+              {targetLine(
+                d.target,
+                display,
+                d.target.ladderStepId != null
+                  ? ladderLabelById.get(d.target.ladderStepId)
+                  : undefined,
+              )}
+            </span>
           </div>
           {d.target.notes != null && (
             <p className="mt-0.5 text-[0.65rem] text-ink-soft">
@@ -1055,6 +1067,7 @@ function SessionCard({
   onToggle,
   onLogged,
   display,
+  ladderLabelById,
 }: {
   session: WorkoutSessionView;
   planId: number;
@@ -1064,6 +1077,7 @@ function SessionCard({
   onToggle: () => void;
   onLogged: (date: string, completedSets: number, wasLogged: boolean, wasDone: boolean) => void;
   display: UnitsDisplay;
+  ladderLabelById: ReadonlyMap<number, string>;
 }): React.ReactElement {
   return (
     <div
@@ -1113,6 +1127,7 @@ function SessionCard({
           planId={planId}
           display={display}
           door={door}
+          ladderLabelById={ladderLabelById}
           onSaved={onToggle}
           onLogged={onLogged}
         />
@@ -1160,6 +1175,9 @@ function WorkoutsPage(): React.ReactElement {
     appOpenSent.current = true;
     engagement.mutate({ device: 'web', at: Date.now(), kind: 'app_open' });
   }, [engagement]);
+  // the owner's band ladder: the rungs, the rung the newest logged band set sits
+  // on, and the next step — plan rows that name a rung read their label here
+  const ladder = trpc.equipment.ladder.useQuery(undefined);
 
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [doorChoice, setDoorChoice] = useState<{ key: string; door: SessionDoor } | null>(null);
@@ -1250,6 +1268,9 @@ function WorkoutsPage(): React.ReactElement {
     }
   };
 
+  // plan rows that name a rung show its published label beside the prescription
+  const ladderLabelById = new Map((ladder.data?.steps ?? []).map((step) => [step.id, step.label]));
+
   return (
     <div className="hw">
       <div className="hw-page stack">
@@ -1298,11 +1319,15 @@ function WorkoutsPage(): React.ReactElement {
                     onToggle={() => toggleSession(key)}
                     onLogged={handleLogged}
                     display={display}
+                    ladderLabelById={ladderLabelById}
                   />
                 );
               })}
           </div>
         </section>
+
+        {/* the band ladder: the published rungs, where the owner is, the next step */}
+        <BandLadderSection data={ladder.data} loading={ladder.isLoading} />
 
         {/* the receipts — the History region of /workouts (pages.md decision 1) */}
         <HistoryRegion />
@@ -1316,6 +1341,130 @@ function WorkoutsPage(): React.ReactElement {
         <EngagementDebugPanel />
       </div>
     </div>
+  );
+}
+
+/** 0.5 → "1/2", 12.5 → "12 1/2" — lengths only, never a force. */
+function inchesLabel(value: number): string {
+  const whole = Math.floor(value);
+  const half = Math.round((value - whole) * 2);
+  if (half === 0) return `${whole}`;
+  return whole === 0 ? '1/2' : `${whole} 1/2`;
+}
+
+/**
+ * The band ladder (P19): the owner's usable rungs with the manufacturer's
+ * published ratings, the rung the newest logged band set sits on, the next
+ * step, and the spacer/rope sub-step facts. lbf is the vendor's rating — it
+ * is never presented as this app's measured force estimate.
+ *
+ * A region of the page in the same shape as History: an intro line, then one
+ * panel holding the next step, where the owner is, and every rung he owns.
+ * The rung list is a list on purpose — 31 rows read better stacked than
+ * tabulated, and each row states the published pair for both grips.
+ */
+function BandLadderSection({
+  data,
+  loading,
+}: {
+  data: BandLadderView | undefined;
+  loading: boolean;
+}): React.ReactElement {
+  return (
+    <section className="stack" id="band-ladder" aria-labelledby="band-ladder-title">
+      <div className="intro">
+        <div>
+          <p className="intro__eyebrow">Workouts · progression</p>
+          <h2 id="band-ladder-title">Band ladder</h2>
+          <p className="intro__sub">
+            the manufacturer&apos;s published ratings, lbf — your measured band specs stay the
+            estimate basis, and a doubler is exactly two copies
+          </p>
+        </div>
+        {data !== undefined && (
+          <div className="intro__aside">
+            <b className="num">{data.steps.length} rungs</b>
+            {data.current !== null ? `current ${data.current.label}` : 'no band set logged yet'}
+            <br />
+            {data.excludedRungs} rungs need bands you do not own
+          </div>
+        )}
+      </div>
+
+      <section className="panel" aria-labelledby="band-ladder-panel-title">
+        <div className="panel__head">
+          <h3 className="panel__title" id="band-ladder-panel-title">
+            {data?.next != null ? `Next step: ${data.next.label}` : 'Every rung you own'}
+          </h3>
+          <p className="panel__note">published lbf · single and doubled</p>
+        </div>
+        <div className="panel__body stack">
+          {loading && <p className="hint">loading…</p>}
+          {!loading && data === undefined && (
+            <p className="hint">the ladder is unavailable right now</p>
+          )}
+          {!loading && data !== undefined && data.steps.length === 0 && (
+            <p className="hint">
+              no band rows recognised — label your bands Orange, Yellow, White, Light Green or Heavy
+              Green in the equipment list and the ladder appears
+              {data.unmatchedBands.length > 0 && (
+                <>
+                  {' '}
+                  · unmatched: {data.unmatchedBands.join(', ')} — rename them to a published colour
+                </>
+              )}
+            </p>
+          )}
+          {!loading && data !== undefined && data.steps.length > 0 && (
+            <>
+              {data.next !== null && (
+                <p className="hint">
+                  next step:{' '}
+                  <b>
+                    {data.next.label} — {data.next.lbfSingled[0]}–{data.next.lbfSingled[1]} lbf
+                    single · {data.next.lbfDoubled[0]}–{data.next.lbfDoubled[1]} doubled
+                  </b>
+                </p>
+              )}
+              <p className="hint">
+                {data.current !== null ? (
+                  <>
+                    current: <b>{data.current.label}</b> · {data.current.lbfSingled[0]}–
+                    {data.current.lbfSingled[1]} lbf single
+                  </>
+                ) : (
+                  <>no band set logged yet — the ladder starts at {data.steps[0]?.label}</>
+                )}
+              </p>
+              <ul aria-label="band ladder" className="band-ladder">
+                {data.steps.map((step) => (
+                  <li
+                    key={step.id}
+                    className={step.current ? 'band-ladder__row is-current' : 'band-ladder__row'}
+                  >
+                    <span>
+                      {step.label}
+                      {step.current && <span className="band-ladder__mark">current</span>}
+                    </span>
+                    <span className="num">
+                      {step.lbfSingled[0]}–{step.lbfSingled[1]} lbf single · {step.lbfDoubled[0]}–
+                      {step.lbfDoubled[1]} doubled
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="hint">
+                {data.subSteps.spacersPerSet} spacers per set · each{' '}
+                {inchesLabel(data.subSteps.spacerShortensLoopIn)} in shorter loop (
+                {data.subSteps.spacerEffect}) · ropes{' '}
+                {data.subSteps.ropeLengthsIn.map(inchesLabel).join(' / ')} in (
+                {data.subSteps.ropeEffect}) · {data.excludedRungs} rungs need unowned bands
+              </p>
+            </>
+          )}
+        </div>
+      </section>
+    </section>
   );
 }
 

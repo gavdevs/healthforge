@@ -68,6 +68,7 @@ vi.mock('../lib/trpc', () => ({
     exercises: { list: { useQuery: () => ({ data: [] }) } },
     equipment: {
       list: { useQuery: () => ({ data: [] }) },
+      ladder: { useQuery: () => ({ data: undefined, isLoading: false }) },
       create: { useMutation: () => ({}) },
       update: { useMutation: () => ({}) },
       delete: { useMutation: () => ({}) },
