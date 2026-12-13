@@ -5,20 +5,41 @@ model, labeled as an estimate. This is not a verified description of the
 original Harambe calculator. See the [Harambe setup evidence matrix](research/harambe-setup-evidence.md)
 for the original app, hardware and the proposed per-set workflow.
 
-There is no bundled band catalog and no settings screen — the owner types
-the numbers off the band's printed labeling (or measures with a luggage
-scale) into the equipment list on the Workouts page.
+A band's _force spec_ is still owner-entered: the migration seeds the owner's
+inventory with published dimensions and ratings, but no force curve. The
+Workouts page lists those seeded rows as **"no force spec yet — band volume
+stays unavailable until you enter one"**, and the equipment form takes the
+numbers off the band's printed labeling (or a luggage scale).
 
 ## The model
 
-**Equipment is data.** An `equipment` table (migration 0008) holds
-`label`, `kind` (`band` | `free_weight` | `machine` | `bodyweight`) and,
-for bands only, a force spec flattened into columns:
+**Equipment is data.** An `equipment` table (migration 0008, extended by 0012)
+holds `label`, `kind` (`band` | `free_weight` | `machine` | `bodyweight` |
+`platform`) and, for bands only, a force spec flattened into columns:
 
 - `min_force_n` — force at rest, newtons
 - `max_force_n` — force at maximum elongation, newtons
 - `rest_length_mm` — band length at rest
 - `max_elongation_mm` — length at which `max_force_n` applies
+
+Migration 0012 adds the published, non-curve columns: `length_in`,
+`width_in`, `thickness_in`, `rated_lbf_min`, `rated_lbf_max` (bands), and
+`working_load_lbf`, `routing`, `handling`, `notes` (platforms and seeded
+notes). The seeded bands leave every force-spec column `NULL` — a published
+lbf range is a **rating**, not a rest-force value.
+
+## The seeded inventory
+
+Five 38 in bands (Orange through Heavy Green) and the three platforms the
+owner owns. Band rows carry length × width × thickness, latex layers in the
+notes, the published singled rating, its doubled value, the 3× rest = 114 in
+stretch ceiling, and "no measured force curve". Platforms carry a 1,000 lb
+working load plus the manufacturer's routing and handling notes; no plate
+dimensions are stored because none are published.
+
+The picker sorts a spec'd band by its minimum force; a seeded spec-less band
+sorts with the rest and is selectable, but its preview says "force spec
+missing" and the server stores `volumeJ: null` for the set.
 
 Newtons are the internal unit (kg display converts via the one constant,
 `NEWTONS_PER_KG = 9.80665` in `packages/shared/src/utils/bands.ts`).
@@ -72,7 +93,10 @@ band sets re-derive. Tests pin this.
 - **Underspecified stacks store no volume** — `volumeJ: null`, not zero —
   when a stack references a missing band, a spec-less row, or when `romMm`
   is absent. The UI says the force basis is missing; nothing is padded
-  with a guess.
+  with a guess. A seeded band starts exactly here.
+- **A published rating is not a force spec.** The vendor's singled/doubled
+  lbf range describes a label, not force at a stated elongation. Band volume
+  stays unavailable until the owner enters a measured spec.
 - **Every band number renders as an estimate.** Wherever band volume or
   force appears — the logger's live preview, the session summary, the
   charts — it says **"estimate — from band specs."** These are tunable
@@ -83,16 +107,18 @@ band sets re-derive. Tests pin this.
 
 ## Where the code lives
 
-| Piece                                            | File                                                 |
-| ------------------------------------------------ | ---------------------------------------------------- |
-| Pure math (curve, Simpson, mean)                 | `packages/shared/src/utils/bands.ts`                 |
-| Property tests (monotonicity, doubling, scaling) | `packages/shared/src/utils/bands.test.ts`            |
-| Equipment CRUD service + stack resolution        | `apps/api/src/features/equipment/service.ts`         |
-| tRPC surface (`equipment.*`)                     | `apps/api/src/features/equipment/router.ts`          |
-| Set-shape validation + log-time snapshots        | `apps/api/src/features/workouts/service.ts`          |
-| Migration 0008 (`equipment` table)               | `apps/api/src/db/migrations/0008_band_equipment.sql` |
-| Logger picker, ROM field, preview                | `apps/web/src/routes/workouts.tsx`                   |
-| API integration tests (worked example, fences)   | `apps/api/src/band-equipment.test.ts`                |
+| Piece                                            | File                                                          |
+| ------------------------------------------------ | ------------------------------------------------------------- |
+| Pure math (curve, Simpson, mean)                 | `packages/shared/src/utils/bands.ts`                          |
+| Property tests (monotonicity, doubling, scaling) | `packages/shared/src/utils/bands.test.ts`                     |
+| Equipment CRUD service + stack resolution        | `apps/api/src/features/equipment/service.ts`                  |
+| tRPC surface (`equipment.*`)                     | `apps/api/src/features/equipment/router.ts`                   |
+| Set-shape validation + log-time snapshots        | `apps/api/src/features/workouts/service.ts`                   |
+| Migration 0008 (`equipment` table)               | `apps/api/src/db/migrations/0008_band_equipment.sql`          |
+| Migration 0012 (dimensions, rating, inventory)   | `apps/api/src/db/migrations/0012_muscle_taxonomy_library.sql` |
+| Typed seeded inventory                           | `apps/api/src/features/equipment/inventory.ts`                |
+| Logger picker, ROM field, preview                | `apps/web/src/routes/workouts.tsx`                            |
+| API integration tests (worked example, fences)   | `apps/api/src/band-equipment.test.ts`                         |
 
 ## The worked example
 
