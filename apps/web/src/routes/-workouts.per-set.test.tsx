@@ -8,8 +8,9 @@ import type {
   UnitsDisplay,
   WorkoutSessionView,
 } from '@healthforge/shared/schemas';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { renderWithRouter } from '../lib/testRouter';
 import { Route } from './workouts';
 
 const h = vi.hoisted(() => ({
@@ -126,7 +127,7 @@ function renderWorkout(
       completedAt: null,
     },
   });
-  render(<WorkoutsPage />);
+  renderWithRouter(<WorkoutsPage />);
 }
 
 function openSession(): void {

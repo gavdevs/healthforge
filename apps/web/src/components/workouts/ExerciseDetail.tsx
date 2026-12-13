@@ -1,5 +1,6 @@
 import type { ExerciseView } from '@healthforge/shared/schemas';
 import { formatNumber } from '@healthforge/shared/utils';
+import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import {
   chapterSeries,
@@ -68,12 +69,12 @@ export function ExerciseDetail({ exerciseId }: { exerciseId: number }): React.Re
           </div>
         </div>
         <p className="row row--tight mt-16">
-          <a className="btn" href="/workouts">
+          <Link className="btn" to="/workouts">
             Back to Today
-          </a>
-          <a className="btn btn--quiet" href="/workouts#history">
+          </Link>
+          <Link className="btn btn--quiet" to="/workouts" hash="history">
             History
-          </a>
+          </Link>
         </p>
       </div>
     );

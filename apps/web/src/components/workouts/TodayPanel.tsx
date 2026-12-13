@@ -1,5 +1,6 @@
 import type { WorkoutLogView } from '@healthforge/shared/schemas';
 import { formatNumber } from '@healthforge/shared/utils';
+import { Link } from '@tanstack/react-router';
 import { localToday } from '../../lib/dates';
 import { lbfLabel } from '../../lib/imperial';
 import { trpc } from '../../lib/trpc';
@@ -193,14 +194,14 @@ export function TodayPanel({
               </div>
               <div className="dtable__row">
                 <span className="dtable__cell">
-                  <a href="/workouts/equipment">
+                  <Link to="/workouts/equipment">
                     <strong>Equipment</strong> — bands, plates, ropes
-                  </a>
+                  </Link>
                 </span>
                 <span className="dtable__cell is-right">
-                  <a className="btn btn--quiet btn--sm" href="/workouts/equipment">
+                  <Link className="btn btn--quiet btn--sm" to="/workouts/equipment">
                     open →
-                  </a>
+                  </Link>
                 </span>
               </div>
               <div className="dtable__row">

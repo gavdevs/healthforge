@@ -26,6 +26,7 @@
   --hw-line-strong: color-mix(in srgb, var(--ink) 24%, var(--line));
   --hw-pulse-wash: color-mix(in srgb, var(--pulse) 10%, var(--card));
   --hw-ember-wash: color-mix(in srgb, var(--ember) 16%, var(--card));
+  --hw-ember-ink: color-mix(in srgb, var(--ember) 45%, var(--ink));
   --hw-rose-wash: color-mix(in srgb, var(--rose) 14%, var(--card));
   --hw-serif: var(--font-display);
   --hw-quant: var(--font-quant);
@@ -483,7 +484,9 @@
 }
 
 .hw .week__day {
-  padding: 10px 12px;
+  /* the mockup's own cell padding: a hair tighter than the panel's gutter so
+     seven days still read as one strip */
+  padding: 10px 10px 12px;
   border-left: 1px solid var(--line);
   min-width: 0;
   overflow-wrap: break-word;
@@ -496,30 +499,44 @@
 .hw .week__d {
   font-family: var(--hw-quant);
   font-size: 10.5px;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--ink-soft);
 }
 
 .hw .week__n {
   font-family: var(--hw-quant);
-  font-size: 18px;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .hw .week__s {
-  margin-top: 4px;
-  font-size: 12px;
+  margin-top: 6px;
+  font-size: 11.5px;
+  line-height: 1.35;
   color: var(--ink-soft);
 }
 
 .hw .week__t {
   display: block;
-  color: var(--ink);
+  margin-top: 2px;
+  font-family: var(--hw-quant);
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--ink-soft);
 }
 
+/* the week's today marker: the mockup's ember inset top rule on the alternate
+   field, not a pulse wash — the pulse belongs to the interactive states */
 .hw .week__day[data-kind="today"] {
-  background: var(--hw-pulse-wash);
-  box-shadow: inset 0 -3px 0 var(--pulse);
+  background: var(--hw-field-alt);
+  box-shadow: inset 0 2px 0 var(--ember);
+}
+
+.hw .week__day[data-kind="today"] .week__s {
+  color: var(--hw-ember-ink);
+  font-weight: 600;
 }
 
 .hw .week__day[data-kind="recorded"] .week__s {
@@ -812,6 +829,8 @@
   border-top: 1px dashed var(--line);
 }
 
+/* the outermost bars keep a gutter from the axis on both sides — the mockup
+   never lets a bar sit flush against the panel's padding */
 .hw .plot__bars {
   position: absolute;
   inset: 0;
@@ -820,7 +839,7 @@
   grid-auto-columns: 1fr;
   align-items: end;
   gap: 8px;
-  padding: 0 6px;
+  padding: 0 14px;
 }
 
 .hw .plot__col {
@@ -871,6 +890,8 @@
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   gap: 8px;
+  /* the same inset as .plot__bars, so a label still sits under its own bar */
+  padding: 0 14px;
   font-family: var(--hw-quant);
   font-size: 10px;
   color: var(--ink-soft);

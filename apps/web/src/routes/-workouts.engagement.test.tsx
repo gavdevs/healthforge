@@ -5,8 +5,9 @@
 // records that door through the local mutation.
 
 import type { ActiveWorkoutView } from '@healthforge/shared/schemas';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { renderWithRouter } from '../lib/testRouter';
 import { Route } from './workouts';
 
 const h = vi.hoisted(() => ({
@@ -95,7 +96,7 @@ beforeEach(() => {
     sessions: [],
     plan: null,
   });
-  render(<WorkoutsPage />);
+  renderWithRouter(<WorkoutsPage />);
 });
 
 afterEach(() => {

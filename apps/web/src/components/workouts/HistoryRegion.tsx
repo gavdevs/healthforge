@@ -1,4 +1,5 @@
 import { formatNumber } from '@healthforge/shared/utils';
+import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { localToday } from '../../lib/dates';
 import { trpc } from '../../lib/trpc';
@@ -162,9 +163,13 @@ export function HistoryRegion(): React.ReactElement {
                               row.exerciseId === null ? (
                                 row.exercise
                               ) : (
-                                <a key="exercise" href={`/workouts/exercise/${row.exerciseId}`}>
+                                <Link
+                                  key="exercise"
+                                  to="/workouts/exercise/$exerciseId"
+                                  params={{ exerciseId: String(row.exerciseId) }}
+                                >
                                   {row.exercise}
-                                </a>
+                                </Link>
                               ),
                               row.setup,
                               row.reps,

@@ -8,10 +8,11 @@ import type {
   WorkoutLogView,
   WorkoutSessionView,
 } from '@healthforge/shared/schemas';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { TodayPanel } from '../components/workouts/TodayPanel';
+import { renderWithRouter } from '../lib/testRouter';
 
 const h = vi.hoisted(() => ({
   active: vi.fn<() => ActiveWorkoutView | undefined>(),
@@ -139,7 +140,7 @@ it('leads with the one-set door and makes it the only filled button', () => {
   h.library.mockReturnValue([]);
   h.last.mockReturnValue(null);
 
-  render(<TodayPanel onStart={() => {}} />);
+  renderWithRouter(<TodayPanel onStart={() => {}} />);
 
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Today’s workout');
   const doors = screen.getAllByRole('button', { name: /about \d+ minutes/i });
@@ -156,7 +157,7 @@ it('states the lapse once, and only when there is a real gap', () => {
   h.library.mockReturnValue([]);
   h.last.mockReturnValue(null);
 
-  render(<TodayPanel onStart={() => {}} />);
+  renderWithRouter(<TodayPanel onStart={() => {}} />);
 
   expect(screen.getByText(/Last trained 9 days ago/)).toBeTruthy();
   expect(screen.getByText(/Coming back after 9 days: is this still right\?/)).toBeTruthy();
@@ -177,7 +178,7 @@ it('names the setup from last time on door 01, and calls it remembered', () => {
     kg: null,
   });
 
-  render(<TodayPanel onStart={() => {}} />);
+  renderWithRouter(<TodayPanel onStart={() => {}} />);
 
   const door = screen.getAllByRole('button', { name: /about/i })[0];
   expect(door?.textContent).toContain('Z Press · 12');
@@ -198,7 +199,7 @@ it('draws the week as the plan — a gap is a dash and never a verdict', () => {
   h.library.mockReturnValue([]);
   h.last.mockReturnValue(null);
 
-  const { container } = render(<TodayPanel onStart={() => {}} />);
+  const { container } = renderWithRouter(<TodayPanel onStart={() => {}} />);
 
   expect(container.querySelectorAll('.week__day')).toHaveLength(7);
   expect(container.querySelector('[data-kind="gap"]')).not.toBeNull();
@@ -221,7 +222,7 @@ it('prints the if–then plan verbatim, marking today’s row', () => {
   h.library.mockReturnValue([]);
   h.last.mockReturnValue(null);
 
-  const { container } = render(<TodayPanel onStart={() => {}} />);
+  const { container } = renderWithRouter(<TodayPanel onStart={() => {}} />);
 
   const rows = [...container.querySelectorAll('.ifthen__row')].map((row) => row.textContent);
   expect(rows.some((row) => row?.includes('→ Upper A'))).toBe(true);
@@ -237,7 +238,7 @@ it('counts no streaks and no percentages anywhere on Today', () => {
   h.library.mockReturnValue([]);
   h.last.mockReturnValue(null);
 
-  const { container } = render(<TodayPanel onStart={() => {}} />);
+  const { container } = renderWithRouter(<TodayPanel onStart={() => {}} />);
   const text = (container.textContent ?? '').toLowerCase();
   for (const word of ['streak', 'badge', '%', 'days since', 'missed']) {
     expect(text).not.toContain(word);
@@ -250,7 +251,7 @@ it('summarises band work in joules and links the three destinations', () => {
   h.library.mockReturnValue([]);
   h.last.mockReturnValue(null);
 
-  render(<TodayPanel onStart={() => {}} />);
+  renderWithRouter(<TodayPanel onStart={() => {}} />);
 
   expect(screen.getByRole('heading', { name: 'Band work' })).toBeTruthy();
   expect(screen.getAllByText('351').length).toBeGreaterThan(0); // the session's joules
@@ -261,13 +262,27 @@ it('summarises band work in joules and links the three destinations', () => {
   expect(screen.getByRole('link', { name: /History/ }).getAttribute('href')).toBe('#history');
 });
 
+it('navigates the equipment link through the router, not a full page load', async () => {
+  h.active.mockReturnValue(view());
+  h.logs.mockReturnValue([]);
+  h.library.mockReturnValue([]);
+  h.last.mockReturnValue(null);
+
+  const { currentPath } = renderWithRouter(<TodayPanel onStart={() => {}} />);
+  fireEvent.click(screen.getByRole('link', { name: /Equipment/ }));
+
+  // vi.waitFor, not testing-library's: this suite pins the clock with fake timers,
+  // so only vitest's own helper advances them while it waits.
+  await vi.waitFor(() => expect(currentPath()).toBe('/workouts/equipment'));
+});
+
 it('offers one set and nothing else on a rest day', () => {
   h.active.mockReturnValue(view({ sessions: [] }));
   h.logs.mockReturnValue([]);
   h.library.mockReturnValue([]);
   h.last.mockReturnValue(null);
 
-  render(<TodayPanel onStart={() => {}} />);
+  renderWithRouter(<TodayPanel onStart={() => {}} />);
 
   expect(screen.getByRole('heading', { name: 'Rest day' })).toBeTruthy();
   const doors = screen.getAllByRole('button', { name: /about \d+ minutes/i });
@@ -283,7 +298,7 @@ it('hands the door’s session key back when a door is chosen', () => {
   h.last.mockReturnValue(null);
   const onStart = vi.fn();
 
-  render(<TodayPanel onStart={onStart} />);
+  renderWithRouter(<TodayPanel onStart={onStart} />);
   fireEvent.click(screen.getAllByRole('button', { name: /about \d+ minutes/i })[0] as HTMLElement);
 
   expect(onStart).toHaveBeenCalledWith('1:0');

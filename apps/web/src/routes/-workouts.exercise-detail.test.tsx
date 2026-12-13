@@ -8,10 +8,11 @@ import type {
   LastPerformanceView,
   WorkoutLogView,
 } from '@healthforge/shared/schemas';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { ExerciseDetail } from '../components/workouts/ExerciseDetail';
+import { renderWithRouter } from '../lib/testRouter';
 
 const h = vi.hoisted(() => ({
   library: vi.fn<() => ExerciseView[]>(),
@@ -150,7 +151,7 @@ function history(): ExerciseHistoryView {
 }
 
 function renderDetail(): void {
-  render(<ExerciseDetail exerciseId={12} />);
+  renderWithRouter(<ExerciseDetail exerciseId={12} />, { path: '/workouts/exercise/12' });
 }
 
 it('leads with the movement’s own setup authority and the how-to card', () => {
@@ -178,7 +179,9 @@ it('adds the safety line only when a plate is involved', () => {
   h.last.mockReturnValue(null);
   h.equipment.mockReturnValue(equipmentList());
 
-  const { container, unmount } = render(<ExerciseDetail exerciseId={12} />);
+  const { container, unmount } = renderWithRouter(<ExerciseDetail exerciseId={12} />, {
+    path: '/workouts/exercise/12',
+  });
   expect(container.textContent).not.toContain('never step off the plate');
   unmount();
 
@@ -193,7 +196,7 @@ it('adds the safety line only when a plate is involved', () => {
       ],
     }),
   ]);
-  render(<ExerciseDetail exerciseId={12} />);
+  renderWithRouter(<ExerciseDetail exerciseId={12} />, { path: '/workouts/exercise/12' });
   expect(screen.getByText(/never step off the plate/)).toBeTruthy();
 });
 
@@ -308,7 +311,9 @@ it('falls back to the vendor link when no local demo file exists, with no player
   h.last.mockReturnValue(null);
   h.equipment.mockReturnValue(equipmentList());
 
-  const { container } = render(<ExerciseDetail exerciseId={12} />);
+  const { container } = renderWithRouter(<ExerciseDetail exerciseId={12} />, {
+    path: '/workouts/exercise/12',
+  });
 
   expect(container.querySelector('video')).toBeNull();
   const link = screen.getByRole('link', { name: /Watch on Harambé’s site/ });
@@ -325,7 +330,7 @@ it('says plainly when the id is not in the library', () => {
   h.last.mockReturnValue(null);
   h.equipment.mockReturnValue(equipmentList());
 
-  render(<ExerciseDetail exerciseId={999} />);
+  renderWithRouter(<ExerciseDetail exerciseId={999} />, { path: '/workouts/exercise/999' });
 
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Movement not in the library');
   expect(screen.getByText(/No library row carries id 999/)).toBeTruthy();
@@ -339,7 +344,9 @@ it('carries no personal-best marker and no consecutive-day counter', () => {
   h.last.mockReturnValue(null);
   h.equipment.mockReturnValue(equipmentList());
 
-  const { container } = render(<ExerciseDetail exerciseId={12} />);
+  const { container } = renderWithRouter(<ExerciseDetail exerciseId={12} />, {
+    path: '/workouts/exercise/12',
+  });
   const text = (container.textContent ?? '').toLowerCase();
   expect(text).not.toContain('personal best');
   expect(text).not.toContain('streak');

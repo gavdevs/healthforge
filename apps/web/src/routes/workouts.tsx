@@ -20,7 +20,7 @@ import {
   type MuscleFamily,
   NEWTONS_PER_KG,
 } from '@healthforge/shared/utils';
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   Bar,
@@ -1545,22 +1545,28 @@ function ExerciseLibrarySection(): React.ReactElement {
           <ul className="mt-2 space-y-1.5">
             {exercises.map((exercise) => (
               <li key={exercise.id} className="rounded-ui bg-ink-soft/10 p-2 text-xs">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-medium">{exercise.name}</span>
-                  <span className="shrink-0 rounded-ui bg-ink-soft/15 px-1.5 py-0.5 text-[0.55rem] font-semibold uppercase tracking-wide text-ink-soft">
-                    {exercise.setup === 'doubled'
-                      ? 'Doubled'
-                      : exercise.setup === 'singled'
-                        ? 'Singled'
-                        : 'No setup'}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-[0.65rem] text-ink-soft">
-                  {exercise.muscleGroups.join(' · ')}
-                </p>
-                {exercise.equipment.length > 0 && (
-                  <p className="text-[0.6rem] text-ink-soft">{exercise.equipment.join(' · ')}</p>
-                )}
+                <Link
+                  className="block"
+                  to="/workouts/exercise/$exerciseId"
+                  params={{ exerciseId: String(exercise.id) }}
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-medium">{exercise.name}</span>
+                    <span className="shrink-0 rounded-ui bg-ink-soft/15 px-1.5 py-0.5 text-[0.55rem] font-semibold uppercase tracking-wide text-ink-soft">
+                      {exercise.setup === 'doubled'
+                        ? 'Doubled'
+                        : exercise.setup === 'singled'
+                          ? 'Singled'
+                          : 'No setup'}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[0.65rem] text-ink-soft">
+                    {exercise.muscleGroups.join(' · ')}
+                  </p>
+                  {exercise.equipment.length > 0 && (
+                    <p className="text-[0.6rem] text-ink-soft">{exercise.equipment.join(' · ')}</p>
+                  )}
+                </Link>
               </li>
             ))}
             {exercises.length === 0 && (
