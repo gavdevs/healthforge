@@ -80,11 +80,16 @@ deployment, no merging. Node 22: `PATH="/usr/sbin:/usr/bin:$PATH"`. Source data:
       `node_modules/.bin/openspec validate add-band-ladder-progression --strict`.
       `light-phone:test` needs `ANDROID_HOME=/home/gav/android-sdk` and a gitignored
       `apps/light-phone/local.properties`.
-- [ ] 5.2 Live read on a scratch database: start the API on `:3000` with a scratch `DATABASE_URL`,
+- [x] 5.2 Live read on a scratch database: start the API on `:3000` with a scratch `DATABASE_URL`,
       seed five band rows plus one band set, run `vite --port 5173`, and read the rendered Workouts
       page for real (`document.body.innerText` after clicking the collapsible sections) — the 31
       rungs, the current rung, the next step. Then `scripts/verify-mcp.sh` against a scratch API on
       `:8091` to prove the 26/28 surface and the tool's payload.
+      _(run by the card worker, not by the implementer: API :3000 + vite :5173 read over CDP —
+      31 rungs, current White + Yellow, next White + Yellow + Orange, plan row
+      "3 × 10-12 · 2 reps in reserve · White + Yellow"; `verify-mcp.sh` all checks passed at 26
+      tools; `get_band_ladder` called live twice with identical payloads and equipment rows
+      unchanged; a Black anchor refused as an `isError`.)_
 - [x] 5.3 Report in the verdict: files changed, commands run with their real output, the rung/force
       table for the 31 owner rungs, anything left out (LP3, spacer/rope force deltas, auto
       progression), and any pre-existing gate failure that is not this change's.
