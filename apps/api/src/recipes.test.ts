@@ -9,7 +9,7 @@
 //   AC4  bridge vs manual food-by-food logging differ < 20 kcal
 //   AC5  an edited-recipe re-sync leaves logged entries untouched and
 //        re-maps only the changed lines
-//   AC6  fences: 30 tools with the bridge, 28 without, never photos
+//   AC6  fences: 39 tools with the bridge, 37 without, never photos
 //        (P6 widened the base surface by log_water + log_fast; the food library
 //        writes added create_food/update_food/list_foods/set_food_favorite/
 //        get_food_portions)
