@@ -23,7 +23,6 @@ vi.mock('../lib/trpc', () => ({
     settings: { getUnitsDisplay: { useQuery: () => ({ data: h.display() }) } },
     workouts: {
       active: { useQuery: () => ({ data: h.active() }) },
-      stats: { useQuery: () => ({}) },
       logs: { useQuery: () => ({ data: h.active().sessions.map((session) => session.log) }) },
       lastExercise: { useQuery: () => ({ data: null }) },
       exerciseHistory: { useQuery: () => ({ data: undefined }) },
@@ -256,7 +255,11 @@ it.each(['us', 'metric'] as const)('renders and saves set loads in %s', (display
         : 'Band 5 kgf (estimate); warm up with 20.41 kg for 12 reps.',
     ),
   ).toBeTruthy();
-  expect(screen.getByText(`tonnage (reps × ${unit})`, { exact: false })).toBeTruthy();
+  // the approved Today surface draws neither the per-family tonnage chart nor the
+  // per-exercise rep-max history (helios-web/today.html + pages.md); they move to
+  // Progress as their own card, so /workouts must not quietly grow them back
+  expect(screen.queryByText('Volume by family')).toBeNull();
+  expect(screen.queryByText('Rep-max history')).toBeNull();
   expect(screen.queryByRole('spinbutton', { name: imperial ? 'kg' : 'lb' })).toBeNull();
   // per-set load kinds: set 3 is the saved band row, and the unlogged set 2
   // is its own empty weight row — the weight inputs are sets 1, 2 and 4

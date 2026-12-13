@@ -53,7 +53,6 @@ vi.mock('../lib/trpc', () => ({
     settings: { getUnitsDisplay: { useQuery: () => ({ data: h.display() }) } },
     workouts: {
       active: { useQuery: () => ({ data: h.active() }) },
-      stats: { useQuery: () => ({}) },
       logs: { useQuery: () => ({ data: [] }) },
       lastExercise: { useQuery: () => ({ data: null }) },
       exerciseHistory: { useQuery: () => ({ data: undefined }) },
