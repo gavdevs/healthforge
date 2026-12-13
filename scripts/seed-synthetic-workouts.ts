@@ -6,15 +6,18 @@
 //
 //   pnpm --dir apps/api exec tsx ../../scripts/seed-synthetic-workouts.ts [db-path]
 //
-// Hand-checked expectations (per-muscle volume counts a set in full for
-// every group its exercise lists; e1RM = kg × (1 + reps/30)):
+// Hand-checked expectations (per fine-tag volume applies the stored share — 1
+// for every fine tag, 1/3 per delt head; e1RM = kg × (1 + reps/30)):
 //
 //   session tonnage   Push 2400/2500/2600 (bench 4×10@60/62.5/65 + ohp 3×8@40=960 + lat 3×15@8=360)
 //                     Pull 5980/6055/6130 (dl 3×5@140/145/150 + row 4×10@70=2800 + curl 3×12@30=1080)
 //                     Legs 10800/10900    (squat 4×10@90/92.5 + rdl 3×12@80=2880 + press 3×12@120=4320)
 //                     Arms 4080          (pull-up 3×8@0=0 + curl 1080 + hip thrust 3×10@100=3000)
-//   volume by group   chest 7500 · triceps 10380 · shoulders 11460 · back 20685
-//                     hamstrings 18285 · glutes 34225 · quads 15940 · biceps 13800 · core 7300
+//   delt fine tags    front/side/rear-delts 3820 each (family shoulders 11460)
+//   fine tags         triceps 10380 · biceps 13800 · chest 7500 · back 20685
+//                     quads 15940 · hamstrings 18285 · glutes 34225 · core 7300
+//   volume by family  legs 68450 · arms 24180 · back 20685 · shoulders 11460
+//                     chest 7500 · core 7300
 //   rep-max series    bench 80.0 → 83.3 → 86.7 (best 86.7)
 //                     deadlift 163.3 → 169.2 → 175.0 (best 175.0)
 //                     squat 120.0 → 123.3 (best 123.3) · ohp 50.7 flat · row 93.3 flat
@@ -229,20 +232,18 @@ const done = due.filter((_, i) => LOGGED.get(`2:${i}`) === true);
 const pct = due.length === 0 ? null : Math.round((100 * done.length) / due.length);
 console.log('expected on the Workouts page + weekly summary (workouts block):');
 console.log(`  completion: ${done.length} of ${due.length} due this week → ${pct}%`);
-console.log('expected volume bars (trailing 90 days):');
-for (const [group, kg] of [
-  ['glutes', 34225],
+console.log('expected volume bars by family (trailing 90 days):');
+for (const [family, kg] of [
+  ['legs', 68450],
+  ['arms', 24180],
   ['back', 20685],
-  ['hamstrings', 18285],
-  ['quads', 15940],
-  ['biceps', 13800],
   ['shoulders', 11460],
-  ['triceps', 10380],
   ['chest', 7500],
   ['core', 7300],
 ] as const) {
-  console.log(`  ${group.padEnd(10)} ${String(kg).padStart(6)} kg`);
+  console.log(`  ${family.padEnd(10)} ${String(kg).padStart(6)} kg`);
 }
+console.log('  delt fine tags: front/side/rear-delts 3820 kg each (shoulders 11460 total)');
 console.log('expected rep-max series (Epley e1RM per session date):');
 for (const [exercise, series, best] of [
   ['Barbell Bench Press', '80.0 → 83.3 → 86.7', '86.7'],

@@ -28,8 +28,11 @@ import {
   bestSetByEpley,
   bestSetByReps,
   epley1RM,
+  familyOfTag,
   flattenWeek,
+  type MuscleFamily,
   planWeekIndex,
+  rollUpFamilies,
   sessionKey,
   todayKey,
   tonnage,
@@ -707,6 +710,7 @@ interface ExerciseRow {
   id: number;
   name: string;
   muscle_groups: unknown;
+  muscle_group_shares: unknown;
 }
 
 function exerciseIndex(db: Db): {
@@ -714,7 +718,7 @@ function exerciseIndex(db: Db): {
   byName: Map<string, ExerciseRow>;
 } {
   const rows = db.$client
-    .prepare('SELECT id, name, muscle_groups FROM exercises')
+    .prepare('SELECT id, name, muscle_groups, muscle_group_shares FROM exercises')
     .all() as ExerciseRow[];
   const byId = new Map<number, ExerciseRow>();
   const byName = new Map<string, ExerciseRow>();
@@ -725,21 +729,43 @@ function exerciseIndex(db: Db): {
   return { byId, byName };
 }
 
+interface WeightedMuscleTag {
+  tag: string;
+  /** the share this tag counts for; 1 unless a coarse legacy tag was collapsed */
+  weight: number;
+}
+
+function weightedTags(row: ExerciseRow): WeightedMuscleTag[] {
+  const context = `exercise ${row.id}`;
+  const tags = parseJson<string[]>(row.muscle_groups, [], context);
+  const shares = parseJson<number[] | null>(row.muscle_group_shares, null, context);
+  if (shares === null) return tags.map((tag) => ({ tag, weight: 1 }));
+  if (shares.length !== tags.length) {
+    throw new Error(
+      `${context}: muscle_group_shares has ${shares.length} weights for ${tags.length} tags`,
+    );
+  }
+  return tags.map((tag, index) => {
+    const weight = shares[index];
+    if (weight === undefined) {
+      throw new Error(`${context}: muscle_group_shares is missing index ${index}`);
+    }
+    return { tag, weight };
+  });
+}
+
 function muscleGroupsOf(
   exercise: { name: string; exerciseId?: number | null | undefined },
   index: { byId: Map<number, ExerciseRow>; byName: Map<string, ExerciseRow> },
-): string[] {
+): WeightedMuscleTag[] {
   if (exercise.exerciseId !== null && exercise.exerciseId !== undefined) {
     const row = index.byId.get(exercise.exerciseId);
-    if (row !== undefined) {
-      return parseJson<string[]>(row.muscle_groups, [], `exercise ${row.id}`);
-    }
+    if (row !== undefined) return weightedTags(row);
   }
   const named = index.byName.get(exercise.name.toLowerCase());
-  if (named !== undefined) {
-    return parseJson<string[]>(named.muscle_groups, [], `exercise ${named.id}`);
-  }
-  return ['other'];
+  if (named !== undefined) return weightedTags(named);
+  // a free log that matches no library row stays visible, not silently dropped
+  return [{ tag: 'other', weight: 1 }];
 }
 
 /**
@@ -764,7 +790,10 @@ export function workoutStats(db: Db, days: number, today: string = todayKey()): 
   );
 
   const index = exerciseIndex(db);
-  const volume = new Map<string, { volumeKg: number; setCount: number }>();
+  const volume = new Map<
+    string,
+    { family: 'other' | MuscleFamily; volumeKg: number; setCount: number }
+  >();
   const repMaxes = new Map<
     string,
     {
@@ -784,11 +813,14 @@ export function workoutStats(db: Db, days: number, today: string = todayKey()): 
       const weightSets = exercise.sets.filter((s) => s.equipment == null);
       const bandSets = exercise.sets.filter((s) => s.equipment != null);
       const exerciseTonnage = tonnage(weightSets);
-      for (const group of groups) {
-        const bucket = volume.get(group) ?? { volumeKg: 0, setCount: 0 };
-        bucket.volumeKg += exerciseTonnage;
-        bucket.setCount += weightSets.length;
-        volume.set(group, bucket);
+      for (const { tag, weight } of groups) {
+        // a coarse legacy tag was migrated to even shares: 1/3 per delt head
+        // keeps this family total identical to the pre-migration number
+        const family = tag === 'other' ? 'other' : familyOfTag(tag);
+        const bucket = volume.get(tag) ?? { family, volumeKg: 0, setCount: 0 };
+        bucket.volumeKg += exerciseTonnage * weight;
+        bucket.setCount += weightSets.length * weight;
+        volume.set(tag, bucket);
       }
 
       // resolve the display name: the library's spelling when it matched
@@ -844,8 +876,18 @@ export function workoutStats(db: Db, days: number, today: string = todayKey()): 
   }
 
   const volumeByMuscleGroup = [...volume.entries()]
-    .map(([group, v]) => ({ group, volumeKg: v.volumeKg, setCount: v.setCount }))
-    .sort((a, b) => b.volumeKg - a.volumeKg);
+    .map(([group, v]) => ({
+      group,
+      family: v.family,
+      volumeKg: v.volumeKg,
+      setCount: v.setCount,
+    }))
+    .sort((a, b) => b.volumeKg - a.volumeKg || a.group.localeCompare(b.group));
+  // the family table is the fine table's own sum — one definition, no second
+  // hand-rolled loop. The unmatched `other` bucket stays outside the six.
+  const volumeByFamily = rollUpFamilies(
+    volumeByMuscleGroup.filter((row) => row.family !== 'other'),
+  );
 
   const series = [...repMaxes.entries()]
     .map(([exercise, s]) => ({
@@ -868,6 +910,7 @@ export function workoutStats(db: Db, days: number, today: string = todayKey()): 
     window: { start, end, days },
     logCount: rows.length,
     volumeByMuscleGroup,
+    volumeByFamily,
     repMaxes: series,
     bandVolume: bandVolumeSeries,
   };
