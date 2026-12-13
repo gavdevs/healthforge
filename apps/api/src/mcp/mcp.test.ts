@@ -11,6 +11,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../app';
 import { createDb, type Db, migrateDb } from '../db/client';
+import { workoutLogs } from '../db/schema';
+import { applyExerciseGuides } from '../db/seeds/exercise-guides';
 import { getDay, logQuickAdd } from '../features/diary/service';
 import { createEquipment } from '../features/equipment/service';
 import type { ApiFoodDraft, FoodApi } from '../features/foodapi/types';
@@ -95,6 +97,9 @@ const V1_TOOLS = [
   'log_workout',
   'get_comparable_sets',
   'list_exercises',
+  'get_exercise',
+  'set_if_then_plan',
+  'coach_note',
   'get_weekly_summary',
   'get_day_status',
   'get_next_best_action',
@@ -194,10 +199,22 @@ describe('MCP v1 surface', () => {
     const names = result.tools.map((t) => t.name).sort();
     expect(names).toEqual(V1_TOOLS);
     expect(names).toEqual(TOOL_CONTRACTS.map((row) => row.tool).sort());
+    // every guarded write declares confirm in its schema — the completion pair
+    // plus the coach's two writes — so omission reaches the handler and comes
+    // back as an effect-specific error rather than a generic validation error
+    const CONFIRM_TOOLS = new Set([
+      'complete_nutrition_plan',
+      'complete_workout_plan',
+      'set_if_then_plan',
+      'coach_note',
+    ]);
     for (const tool of result.tools) {
       const { confirm, dry_run } = tool.inputSchema.properties;
       // log_workout is the one writer that both previews and confirms a replace
-      const approval = tool.name.startsWith('complete_') || tool.name === 'log_workout';
+      const approval =
+        tool.name.startsWith('complete_') ||
+        tool.name === 'log_workout' ||
+        CONFIRM_TOOLS.has(tool.name);
       const preview = tool.name.startsWith('push_') || tool.name === 'log_workout';
       expect(confirm !== undefined).toBe(approval);
       expect(dry_run !== undefined).toBe(preview);
@@ -712,6 +729,185 @@ describe('MCP v1 surface', () => {
     expect(legsSingled.exercises.every((e) => e.families.includes('legs'))).toBe(true);
     expect(legsSingled.exercises.every((e) => e.setup === 'singled')).toBe(true);
     expect(legsSingled.exercises.some((e) => e.name === 'Front Squat')).toBe(true);
+  });
+
+  it('get_exercise answers how-to, demo link and last performance for one movement', async () => {
+    // the boot path fills the authored guides; a bare migrated database has none
+    applyExerciseGuides(db);
+
+    const zpress = await callOk<{
+      id: number;
+      name: string;
+      setup: string | null;
+      families: string[];
+      guide: {
+        instructionsMd: string | null;
+        cuesMd: string | null;
+        demoUrl: string | null;
+        demoSource: string | null;
+        demoMedia: string | null;
+        gaps: string[];
+      };
+      lastPerformance: unknown;
+    }>(app, 'get_exercise', { name: 'z press' });
+    expect(zpress.name).toBe('Z Press');
+    expect(zpress.setup).toBe('singled');
+    expect(zpress.families).toContain('shoulders');
+    expect(zpress.guide.gaps).toEqual([]);
+    expect(zpress.guide.instructionsMd).toMatch(/^1\. Sit on the floor/);
+    expect(zpress.guide.cuesMd).toContain('- Bar finishes over the ears');
+    expect(zpress.guide.demoUrl).toMatch(/^https:\/\/cdn\.shopify\.com\//);
+    expect(zpress.guide.demoSource).toBe('harambe_site');
+    // never logged → null, never an invented performance
+    expect(zpress.lastPerformance).toBeNull();
+
+    // one logged session is enough for the last performance to resolve
+    const log = db
+      .insert(workoutLogs)
+      .values({
+        date: '2026-12-08',
+        sessionTitle: 'Push A',
+        exercises: [
+          { exerciseIndex: 0, name: 'Z Press', sets: [{ setIndex: 0, reps: 6, kg: 20 }] },
+        ],
+      })
+      .returning({ id: workoutLogs.id })
+      .get();
+    const logged = await callOk<{
+      lastPerformance: { logId: number; date: string; sets: Array<{ reps: number; kg: number }> };
+    }>(app, 'get_exercise', { exerciseId: zpress.id });
+    expect(logged.lastPerformance.logId).toBe(log.id);
+    expect(logged.lastPerformance.date).toBe('2026-12-08');
+    expect(logged.lastPerformance.sets).toEqual([
+      { setIndex: 0, reps: 6, kg: 20, rpe: null, banded: false },
+    ]);
+
+    // a row without an authored guide names the gap instead of inventing text
+    const unguided = await callOk<{ guide: { gaps: string[]; instructionsMd: string | null } }>(
+      app,
+      'get_exercise',
+      { name: 'Barbell Bench Press' },
+    );
+    expect(unguided.guide.instructionsMd).toBeNull();
+    expect(unguided.guide.gaps).toEqual(['instructions', 'cues', 'demo']);
+
+    // exactly one identity, and an unknown movement is an honest refusal
+    expect(await callErr(app, 'get_exercise', { name: 'Z Press', exerciseId: zpress.id })).toMatch(
+      /exactly one of exerciseId or name/,
+    );
+    expect(await callErr(app, 'get_exercise', { name: 'Snatch Grip Miracle' })).toMatch(
+      /no exercise named "Snatch Grip Miracle"/,
+    );
+  });
+
+  it('set_if_then_plan refuses without confirm and upserts one row per training day', async () => {
+    const refusal = await callErr(app, 'set_if_then_plan', {
+      days: [{ day: 'tuesday', cue: 'after work', action: 'Push session' }],
+    });
+    expect(refusal).toContain('set_if_then_plan requires confirm: true');
+    expect(db.$client.prepare('SELECT COUNT(*) AS c FROM if_then_plans').get()).toEqual({ c: 0 });
+
+    const written = await callOk<{
+      plan: { days: Array<{ day: string; cue: string; action: string }> };
+      replaced: unknown[];
+      cleared: unknown[];
+    }>(app, 'set_if_then_plan', {
+      days: [
+        { day: 'thursday', cue: 'after work', action: 'Pull session' },
+        { day: 'tuesday', cue: 'after work', action: 'Push session' },
+      ],
+      confirm: true,
+    });
+    expect(written.plan.days).toEqual([
+      { day: 'tuesday', cue: 'after work', action: 'Push session' },
+      { day: 'thursday', cue: 'after work', action: 'Pull session' },
+    ]);
+    expect(written.replaced).toEqual([]);
+
+    // a re-set replaces the day: one row per training day, and the prior row comes back
+    const replaced = await callOk<{
+      plan: { days: Array<{ day: string; cue: string; action: string }> };
+      replaced: Array<{ day: string; cue: string }>;
+    }>(app, 'set_if_then_plan', {
+      days: [{ day: 'tuesday', cue: 'lunch break', action: 'Push session' }],
+      confirm: true,
+    });
+    expect(replaced.replaced).toEqual([
+      { day: 'tuesday', cue: 'after work', action: 'Push session' },
+    ]);
+    expect(replaced.plan.days.map((day) => day.day)).toEqual(['tuesday', 'thursday']);
+
+    // reversible: clear removes the day and reports what it removed
+    const cleared = await callOk<{
+      plan: { days: Array<{ day: string }> };
+      cleared: Array<{ day: string }>;
+    }>(app, 'set_if_then_plan', { clear: ['thursday'], confirm: true });
+    expect(cleared.cleared).toEqual([
+      { day: 'thursday', cue: 'after work', action: 'Pull session' },
+    ]);
+    expect(cleared.plan.days.map((day) => day.day)).toEqual(['tuesday']);
+
+    // a call with neither half is a refusal, not a silent no-op
+    expect(await callErr(app, 'set_if_then_plan', { confirm: true })).toMatch(
+      /needs days to write, clear to remove, or both/,
+    );
+  });
+
+  it('coach_note is append-only: confirm required, sets untouched, repeat appends', async () => {
+    const log = db
+      .insert(workoutLogs)
+      .values({
+        date: '2026-12-08',
+        sessionTitle: 'Push A',
+        exercises: [
+          { exerciseIndex: 0, name: 'Z Press', sets: [{ setIndex: 0, reps: 6, kg: 20 }] },
+        ],
+      })
+      .returning({ id: workoutLogs.id })
+      .get();
+    const before = db.$client.prepare('SELECT * FROM workout_logs WHERE id = ?').get(log.id);
+
+    const refusal = await callErr(app, 'coach_note', {
+      workoutLogId: log.id,
+      note: 'keep the same band next week',
+    });
+    expect(refusal).toContain('coach_note requires confirm: true');
+    expect(db.$client.prepare('SELECT COUNT(*) AS c FROM coach_notes').get()).toEqual({ c: 0 });
+
+    const note = await callOk<{
+      id: number;
+      date: string;
+      sessionTitle: string | null;
+      workoutLogId: number | null;
+      author: string;
+    }>(app, 'coach_note', {
+      workoutLogId: log.id,
+      exerciseName: 'Z Press',
+      note: 'keep the same band next week',
+      confirm: true,
+    });
+    expect(note).toMatchObject({
+      date: '2026-12-08',
+      sessionTitle: 'Push A',
+      workoutLogId: log.id,
+      author: 'coach',
+    });
+    // the logged session is byte-identical afterwards
+    expect(db.$client.prepare('SELECT * FROM workout_logs WHERE id = ?').get(log.id)).toEqual(
+      before,
+    );
+
+    await callOk(app, 'coach_note', {
+      workoutLogId: log.id,
+      note: 'add a rep on set one',
+      confirm: true,
+    });
+    const rows = db.$client.prepare('SELECT COUNT(*) AS c FROM coach_notes').get() as { c: number };
+    expect(rows.c).toBe(2);
+
+    expect(
+      await callErr(app, 'coach_note', { workoutLogId: 999, note: 'x', confirm: true }),
+    ).toMatch(/no workout log 999/);
   });
 
   it('the workout block rides the same rails: push → one active → dated sessions → complete', async () => {

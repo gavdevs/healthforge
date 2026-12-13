@@ -8,7 +8,7 @@ export interface ToolContractRow {
 
 const READ = 'safe to repeat';
 const PUSH =
-  'preview without writing; propose, then push on an explicit yes. NOT retry-safe: real pushes insert a new row';
+  'preview without writing; propose, then push on an explicit yes. NOT retry-safe: a real push inserts a row';
 const COMPLETE = 'archives the active plan, preserving history; a repeat for the same plan refuses';
 
 /** The Coach surface, in registration order. See docs/mcp-write-contract.md. */
@@ -96,6 +96,27 @@ export const TOOL_CONTRACTS: readonly ToolContractRow[] = [
     confirmation: 'none',
     retry: READ,
     neverDoes: 'invents a movement, setup or equipment token',
+  },
+  {
+    tool: 'get_exercise',
+    effectClass: 'read',
+    confirmation: 'none',
+    retry: READ,
+    neverDoes: 'invents instructions, a demo link or a set',
+  },
+  {
+    tool: 'set_if_then_plan',
+    effectClass: 'write',
+    confirmation: 'confirm',
+    retry: READ,
+    neverDoes: 'touches a logged session, its sets or the plan',
+  },
+  {
+    tool: 'coach_note',
+    effectClass: 'write',
+    confirmation: 'confirm',
+    retry: READ,
+    neverDoes: 'overwrites a logged set',
   },
   {
     tool: 'get_weekly_summary',

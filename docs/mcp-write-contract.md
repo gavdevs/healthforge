@@ -1,6 +1,6 @@
 # MCP write contract
 
-HealthForge exposes 29 Coach tools, plus two when `MEALFORGE_URL` is set.
+HealthForge exposes 32 Coach tools, plus two when `MEALFORGE_URL` is set.
 The tables below match the shared contract rows that supply the tool guidance in
 `initialize`. Tests check both the registered surface and the table's contents.
 `create_custom_food` is a documented alias of `create_food`: same schema and
@@ -22,37 +22,40 @@ service, kept so an existing coach profile keeps working; new callers use
 
 ## Base tools
 
-| Tool                      | Class       | Confirmation | Retry behavior                                                                                               | Never does                                       |
-| ------------------------- | ----------- | ------------ | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
-| get_app_info              | read        | none         | safe to repeat                                                                                               | serves progress photos                           |
-| push_nutrition_plan       | write       | dry_run      | preview without writing; propose, then push on an explicit yes. NOT retry-safe: real pushes insert a new row | invents targets                                  |
-| get_active_nutrition_plan | read        | none         | safe to repeat                                                                                               | substitutes a completed plan when none is active |
-| get_nutrition_plans       | read        | none         | safe to repeat                                                                                               | edits plan history                               |
-| complete_nutrition_plan   | destructive | confirm      | archives the active plan, preserving history; a repeat for the same plan refuses                             | deletes plan history                             |
-| push_workout_plan         | write       | dry_run      | preview without writing; propose, then push on an explicit yes. NOT retry-safe: real pushes insert a new row | accepts an unknown exercise ID                   |
-| get_active_workout_plan   | read        | none         | safe to repeat                                                                                               | logs actual sets                                 |
-| get_last_exercise         | read        | none         | safe to repeat                                                                                               | fills a missing performance with a zero          |
-| complete_workout_plan     | destructive | confirm      | archives the active plan, preserving history; a repeat for the same plan refuses                             | deletes block history                            |
-| log_workout               | write       | confirm      | preview with dry_run: true; replaces the slot's log after confirm: true                                      | invents reps, load or a force value              |
-| get_comparable_sets       | read        | none         | safe to repeat                                                                                               | falls back to another setup or set index         |
-| list_exercises            | read        | none         | safe to repeat                                                                                               | invents a movement, setup or equipment token     |
-| get_weekly_summary        | read        | none         | safe to repeat                                                                                               | suggests new targets on insufficient data        |
-| get_day_status            | read        | none         | safe to repeat                                                                                               | invents totals                                   |
-| get_next_best_action      | read        | none         | safe to repeat                                                                                               | advances onboarding state                        |
-| get_weight_trend          | read        | none         | safe to repeat                                                                                               | fabricates a weigh-in                            |
-| log_weight                | write       | none         | retry-safe; same-day entry replaces                                                                          | converts lb to kg or guesses a date              |
-| search_foods              | read        | none         | safe to repeat                                                                                               | logs a search result                             |
-| get_food                  | read        | none         | safe to repeat                                                                                               | invents per-100g values                          |
-| lookup_barcode            | write       | none         | retry-safe; live hits cache, repeats reuse the cache                                                         | guesses a label on a miss or logs a meal         |
-| create_custom_food        | write       | none         | retry-safe by clientRef                                                                                      | invents per-100g values or micros                |
-| create_food               | write       | none         | retry-safe by clientRef                                                                                      | invents per-100g values or micros                |
-| update_food               | write       | none         | retry-safe; omitted fields kept                                                                              | rewrites clientRef or drops a stored citation    |
-| list_foods                | read        | none         | safe to repeat                                                                                               | writes or fetches live sources                   |
-| set_food_favorite         | write       | none         | retry-safe                                                                                                   | changes a food's nutrition                       |
-| get_food_portions         | read        | none         | safe to repeat                                                                                               | invents a portion size                           |
-| log_food                  | write       | none         | NOT retry-safe; repeat double-logs, confirm amount first                                                     | guesses kcal or quantity                         |
-| log_water                 | write       | none         | NOT retry-safe; repeat adds a glass, confirm amount first                                                    | guesses an amount or date                        |
-| log_fast                  | write       | none         | start is idempotent; end errors with none open                                                               | invents a fast to end                            |
+| Tool                      | Class       | Confirmation | Retry behavior                                                                                            | Never does                                       |
+| ------------------------- | ----------- | ------------ | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| get_app_info              | read        | none         | safe to repeat                                                                                            | serves progress photos                           |
+| push_nutrition_plan       | write       | dry_run      | preview without writing; propose, then push on an explicit yes. NOT retry-safe: a real push inserts a row | invents targets                                  |
+| get_active_nutrition_plan | read        | none         | safe to repeat                                                                                            | substitutes a completed plan when none is active |
+| get_nutrition_plans       | read        | none         | safe to repeat                                                                                            | edits plan history                               |
+| complete_nutrition_plan   | destructive | confirm      | archives the active plan, preserving history; a repeat for the same plan refuses                          | deletes plan history                             |
+| push_workout_plan         | write       | dry_run      | preview without writing; propose, then push on an explicit yes. NOT retry-safe: a real push inserts a row | accepts an unknown exercise ID                   |
+| get_active_workout_plan   | read        | none         | safe to repeat                                                                                            | logs actual sets                                 |
+| get_last_exercise         | read        | none         | safe to repeat                                                                                            | fills a missing performance with a zero          |
+| complete_workout_plan     | destructive | confirm      | archives the active plan, preserving history; a repeat for the same plan refuses                          | deletes block history                            |
+| log_workout               | write       | confirm      | preview with dry_run: true; replaces the slot's log after confirm: true                                   | invents reps, load or a force value              |
+| get_comparable_sets       | read        | none         | safe to repeat                                                                                            | falls back to another setup or set index         |
+| list_exercises            | read        | none         | safe to repeat                                                                                            | invents a movement, setup or equipment token     |
+| get_exercise              | read        | none         | safe to repeat                                                                                            | invents instructions, a demo link or a set       |
+| set_if_then_plan          | write       | confirm      | safe to repeat                                                                                            | touches a logged session, its sets or the plan   |
+| coach_note                | write       | confirm      | safe to repeat                                                                                            | overwrites a logged set                          |
+| get_weekly_summary        | read        | none         | safe to repeat                                                                                            | suggests new targets on insufficient data        |
+| get_day_status            | read        | none         | safe to repeat                                                                                            | invents totals                                   |
+| get_next_best_action      | read        | none         | safe to repeat                                                                                            | advances onboarding state                        |
+| get_weight_trend          | read        | none         | safe to repeat                                                                                            | fabricates a weigh-in                            |
+| log_weight                | write       | none         | retry-safe; same-day entry replaces                                                                       | converts lb to kg or guesses a date              |
+| search_foods              | read        | none         | safe to repeat                                                                                            | logs a search result                             |
+| get_food                  | read        | none         | safe to repeat                                                                                            | invents per-100g values                          |
+| lookup_barcode            | write       | none         | retry-safe; live hits cache, repeats reuse the cache                                                      | guesses a label on a miss or logs a meal         |
+| create_custom_food        | write       | none         | retry-safe by clientRef                                                                                   | invents per-100g values or micros                |
+| create_food               | write       | none         | retry-safe by clientRef                                                                                   | invents per-100g values or micros                |
+| update_food               | write       | none         | retry-safe; omitted fields kept                                                                           | rewrites clientRef or drops a stored citation    |
+| list_foods                | read        | none         | safe to repeat                                                                                            | writes or fetches live sources                   |
+| set_food_favorite         | write       | none         | retry-safe                                                                                                | changes a food's nutrition                       |
+| get_food_portions         | read        | none         | safe to repeat                                                                                            | invents a portion size                           |
+| log_food                  | write       | none         | NOT retry-safe; repeat double-logs, confirm amount first                                                  | guesses kcal or quantity                         |
+| log_water                 | write       | none         | NOT retry-safe; repeat adds a glass, confirm amount first                                                 | guesses an amount or date                        |
+| log_fast                  | write       | none         | start is idempotent; end errors with none open                                                            | invents a fast to end                            |
 
 ## Mealforge bridge
 
@@ -60,6 +63,29 @@ service, kept so an existing coach profile keeps working; new callers use
 | ----------------------- | ----- | ------------ | ---------------------------------- | -------------------------------------------- |
 | import_mealforge_recipe | write | none         | retry-safe; re-syncs in place      | guesses a mapping or rewrites logged history |
 | log_mealforge_recipe    | write | none         | NOT retry-safe; repeat double-logs | logs an unmapped recipe                      |
+
+## The guide, the if-then plan and the notes
+
+`get_exercise` is the library's teaching read: one movement by id or by name, with its setup
+authority, the authored how-to (`instructionsMd` as a numbered markdown list, `cuesMd` as bullets),
+the demo link and its provenance (`demoUrl`, `demoSource`, `demoMedia`), and the last logged
+performance with its stored sets verbatim. The how-to is seeded at boot from
+`apps/api/src/db/seeds/exercise-guides.ts` and the demo link is the clip the committed catalogue
+captured. A field a row does not carry is `null` and is named in `guide.gaps`; `lastPerformance` is
+`null` until the movement is logged. Neither is ever filled with a guess — say what is missing.
+
+`set_if_then_plan` keeps the weekly ritual: one row per training day, keyed by (profile, day), so a
+re-set replaces that day instead of stacking a second intention. `days` writes or replaces, `clear`
+removes, and one call may do both. The response carries the whole week Monday-first plus the rows it
+`replaced` and `cleared` — writing those prior rows back is the undo. It never touches a logged
+session, its sets or the plan.
+
+`coach_note` appends: a note about a logged session (it borrows that log's date and title), one
+movement inside it, or a day with no session. There is no update or delete path on either surface, so
+a note sits beside a logged set rather than rewriting it. A repeat call adds a second note; the
+first stays exactly as written.
+
+Both writes require `confirm: true` after the owner agrees, and both name the effect in the refusal.
 
 ## Plan previews
 

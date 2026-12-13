@@ -8,7 +8,7 @@
 # active enforced → history), get_weekly_summary (with the completeness
 # gate refusing an under-logged week), complete.
 #
-# P5/P9: MEALFORGE_URL unset → 28 base tools; set → 30 with both bridge tools
+# P5/P9: MEALFORGE_URL unset → 32 base tools; set → 34 with both bridge tools
 # (never a partial surface, never photos). When the bridge tools are present both are exercised:
 # import (recipe id 1 — success or an honest no-such-recipe), and the
 # logging refusal for an unmapped recipe.
@@ -100,21 +100,23 @@ echo "==> tools/list — the v1 surface (+ the config-gated P5 bridge)"
 TOOLS=$(rpc tools/list '{}')
 for tool in get_app_info push_nutrition_plan get_active_nutrition_plan get_nutrition_plans \
   complete_nutrition_plan push_workout_plan get_active_workout_plan complete_workout_plan \
-  list_exercises get_weekly_summary get_day_status get_next_best_action \
+  list_exercises get_exercise set_if_then_plan coach_note \
+  get_weekly_summary get_day_status get_next_best_action \
   get_weight_trend log_weight search_foods get_food lookup_barcode create_custom_food \
   create_food update_food list_foods set_food_favorite get_food_portions log_food log_water log_fast; do
   assert_json "$TOOLS" "any(t['name'] == '$tool' for t in d['tools'])" "tool $tool listed"
 done
 # the P4 fence holds on every surface: no photo tool, ever
-# the P5 fence: exactly 28 base tools, or exactly 30 with BOTH bridge tools —
+# the P5 fence: exactly 32 base tools, or exactly 34 with BOTH bridge tools —
 # never a partial bridge, never photo vocabulary. (P9 added lookup_barcode;
 # per-set capture added log_workout + get_comparable_sets; t_a90b41c1 added
-# list_exercises. single-level comprehensions only: eval's locals don't reach
-# nested generator scopes.)
+# list_exercises; add-workout-recall-reads added get_last_exercise; t_9692af91
+# added get_exercise, set_if_then_plan and coach_note. single-level
+# comprehensions only: eval's locals don't reach nested generator scopes.)
 assert_json "$TOOLS" "not any('photo' in t['name'] or 'photo' in t.get('description','').lower() for t in d['tools'])" \
   "the photo fence holds: zero photo tools"
-assert_json "$TOOLS" "(len(d['tools']) == 28 and not any('mealforge' in t['name'] for t in d['tools'])) or (len(d['tools']) == 30 and 'import_mealforge_recipe' in [t['name'] for t in d['tools']] and 'log_mealforge_recipe' in [t['name'] for t in d['tools']])" \
-  "the bridge fence holds: 28 tools without MEALFORGE_URL, 30 with both bridge tools, never a partial surface"
+assert_json "$TOOLS" "(len(d['tools']) == 32 and not any('mealforge' in t['name'] for t in d['tools'])) or (len(d['tools']) == 34 and 'import_mealforge_recipe' in [t['name'] for t in d['tools']] and 'log_mealforge_recipe' in [t['name'] for t in d['tools']])" \
+  "the bridge fence holds: 32 tools without MEALFORGE_URL, 34 with both bridge tools, never a partial surface"
 if command -v python3 >/dev/null 2>&1; then
   BRIDGE=$(echo "$TOOLS" | python3 -c 'import json,sys; d=json.load(sys.stdin)["result"]["tools"]; print("yes" if any(t["name"]=="import_mealforge_recipe" for t in d) else "no")')
 else
@@ -137,6 +139,50 @@ echo "==> list_exercises — the seeded library"
 EXERCISES=$(calltool list_exercises '{}')
 assert_json "$EXERCISES" "d['count'] >= 51 and any(e['name'] == 'Bench Press' and e['setup'] == 'doubled' and 'chest' in e['muscleGroups'] for e in d['exercises'])" \
   "the library answers with at least 51 movements; Bench Press is doubled and chest-tagged"
+
+echo "==> get_exercise — the how-to, the demo link and the last performance"
+ZPRESS=$(calltool get_exercise '{"name":"Z Press"}')
+assert_json "$ZPRESS" "d['name'] == 'Z Press' and d['setup'] == 'singled' and 'front-delts' in d['muscleGroups']" \
+  "Z Press answers by name with its setup authority and fine tags"
+assert_json "$ZPRESS" "isinstance(d['guide']['instructionsMd'], str) and d['guide']['instructionsMd'].startswith('1. ') and d['guide']['cuesMd'].startswith('- ')" \
+  "the authored how-to is a numbered list of steps plus cues"
+assert_json "$ZPRESS" "d['guide']['demoUrl'].startswith('https://') and d['guide']['demoSource'] == 'harambe_site'" \
+  "the demo link is the catalogue clip, and says where it came from"
+assert_json "$ZPRESS" "d['guide']['gaps'] == []" \
+  "the guide is complete: no named gaps (boot applied the authored how-to)"
+assert_json "$ZPRESS" "d['lastPerformance'] is None or isinstance(d['lastPerformance'], dict)" \
+  "last performance is null or a real session — never a fabricated zero"
+ZPRESS_REFUSAL=$(rpc tools/call '{"name":"get_exercise","arguments":{"name":"Z Press","exerciseId":1}}')
+assert_json "$ZPRESS_REFUSAL" "d['isError'] is True and 'exactly one of exerciseId or name' in d['content'][0]['text']" \
+  "get_exercise takes exactly one identity"
+
+echo "==> set_if_then_plan — confirm-gated, one row per training day, reversible"
+IFTHEN_REFUSAL=$(rpc tools/call '{"name":"set_if_then_plan","arguments":{"days":[{"day":"tuesday","cue":"after work","action":"Push session"}]}}')
+assert_json "$IFTHEN_REFUSAL" "d['isError'] is True and 'set_if_then_plan requires confirm: true' in d['content'][0]['text']" \
+  "an unconfirmed if-then write is refused with the effect"
+IFTHEN=$(calltool set_if_then_plan '{"days":[{"day":"tuesday","cue":"after work","action":"Push session"},{"day":"thursday","cue":"after work","action":"Pull session"}],"confirm":true}')
+assert_json "$IFTHEN" "[x['day'] for x in d['plan']['days']] == ['tuesday', 'thursday'] and d['plan']['days'][0]['action'] == 'Push session'" \
+  "two training days land, Monday-first"
+IFTHEN_AGAIN=$(calltool set_if_then_plan '{"days":[{"day":"tuesday","cue":"lunch break","action":"Push session"}],"confirm":true}')
+assert_json "$IFTHEN_AGAIN" "d['replaced'] == [{'day': 'tuesday', 'cue': 'after work', 'action': 'Push session'}] and len(d['plan']['days']) == 2" \
+  "a re-set replaces that day (one row per training day) and reports the row it replaced"
+IFTHEN_CLEAR=$(calltool set_if_then_plan '{"clear":["thursday"],"confirm":true}')
+assert_json "$IFTHEN_CLEAR" "d['cleared'] == [{'day': 'thursday', 'cue': 'after work', 'action': 'Pull session'}] and [x['day'] for x in d['plan']['days']] == ['tuesday']" \
+  "clear removes the day and reports it — the write is reversible"
+IFTHEN_EMPTY=$(rpc tools/call '{"name":"set_if_then_plan","arguments":{"confirm":true}}')
+assert_json "$IFTHEN_EMPTY" "d['isError'] is True and 'needs days to write, clear to remove, or both' in d['content'][0]['text']" \
+  "a call with neither half is refused"
+
+echo "==> coach_note — append-only, confirm-gated"
+NOTE_REFUSAL=$(rpc tools/call '{"name":"coach_note","arguments":{"note":"rest day"}}')
+assert_json "$NOTE_REFUSAL" "d['isError'] is True and 'coach_note requires confirm: true' in d['content'][0]['text']" \
+  "an unconfirmed note is refused with the effect"
+NOTE=$(calltool coach_note "{\"note\":\"verify-mcp: rest day, walk only\",\"date\":\"$TODAY\",\"confirm\":true}")
+assert_json "$NOTE" "d['id'] > 0 and d['date'] == '$TODAY' and d['author'] == 'coach' and d['workoutLogId'] is None" \
+  "a free-standing note lands on the named day"
+NOTE_UNKNOWN=$(rpc tools/call '{"name":"coach_note","arguments":{"workoutLogId":999999,"note":"x","confirm":true}}')
+assert_json "$NOTE_UNKNOWN" "d['isError'] is True and 'no workout log 999999' in d['content'][0]['text']" \
+  "a note about a session that does not exist is refused"
 
 echo "==> get_app_info"
 INFO=$(calltool get_app_info '{}')
