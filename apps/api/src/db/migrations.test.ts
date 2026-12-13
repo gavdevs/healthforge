@@ -124,7 +124,7 @@ describe('domain migrations', () => {
     const applied = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
       c: number;
     };
-    expect(applied.c).toBe(13);
+    expect(applied.c).toBe(14);
 
     // the backfill generation marker (0010)
     expect(db.$client.pragma('user_version', { simple: true })).toBe(12);
@@ -427,7 +427,7 @@ describe('domain migrations', () => {
 
       // the boot path of a real upgrade: same DB, the shipped folder
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(13);
+      expect(appliedCount(db)).toBe(14);
       expect(tableNames(db)).toContain('equipment');
       expect(db.$client.pragma('user_version', { simple: true })).toBe(12);
     } finally {
@@ -554,7 +554,7 @@ describe('domain migrations', () => {
       // 0010 then makes that history addressable: the three rows that had no
       // ref gain one, and the hand-set ref above is left exactly as it was
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(13);
+      expect(appliedCount(db)).toBe(14);
       expect(db.$client.pragma('user_version', { simple: true })).toBe(12);
       const after = db.$client
         .prepare('SELECT id, client_ref FROM diary_entries ORDER BY id')
@@ -612,7 +612,7 @@ describe('domain migrations', () => {
 
       // the boot path: same database, the shipped folder
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(13);
+      expect(appliedCount(db)).toBe(14);
       expect(db.$client.pragma('user_version', { simple: true })).toBe(12);
 
       const rowsAfter = db.$client
@@ -833,7 +833,7 @@ describe('domain migrations', () => {
 
       // the boot path: same database, the shipped folder
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(13);
+      expect(appliedCount(db)).toBe(14);
       expect(db.$client.pragma('user_version', { simple: true })).toBe(12);
 
       const collapsed = db.$client
@@ -944,6 +944,79 @@ describe('domain migrations', () => {
         exercises: string;
       };
       expect(JSON.parse(log.exercises)).toEqual(logged);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('applies 0013 on upgrade: the library gains guide columns and the coach tables appear', () => {
+    // A database last migrated at 0012 is exactly the owner's state after the
+    // taxonomy card: 65 library rows and no guide columns. 0013 is additive —
+    // the rows must keep their ids, tags and setup verbatim.
+    const tmp = mkdtempSync(join(tmpdir(), 'healthforge-upg-coach-'));
+    try {
+      const db = createDb(join(tmp, 'coach.db'));
+      migrateDb(db, folderThrough(tmp, '0012_muscle_taxonomy_library'));
+      expect(appliedCount(db)).toBe(13);
+      expect(tableNames(db)).not.toContain('if_then_plans');
+      const before = db.$client
+        .prepare('SELECT id, name, setup FROM exercises ORDER BY id')
+        .all() as Array<{ id: number; name: string; setup: string | null }>;
+      expect(before).toHaveLength(65);
+
+      migrateDb(db, MIGRATIONS);
+      expect(appliedCount(db)).toBe(14);
+      // 0013 adds no generation marker of its own
+      expect(db.$client.pragma('user_version', { simple: true })).toBe(12);
+      expect(tableNames(db)).toContain('if_then_plans');
+      expect(tableNames(db)).toContain('coach_notes');
+
+      const columns = (
+        db.$client.prepare("SELECT name FROM pragma_table_info('exercises')").all() as Array<{
+          name: string;
+        }>
+      ).map((row) => row.name);
+      for (const column of [
+        'instructions_md',
+        'cues_md',
+        'demo_url',
+        'demo_source',
+        'demo_media',
+        'source',
+        'source_url',
+      ]) {
+        expect(columns).toContain(column);
+      }
+
+      const after = db.$client
+        .prepare('SELECT id, name, setup, instructions_md, demo_url FROM exercises ORDER BY id')
+        .all() as Array<{
+        id: number;
+        name: string;
+        setup: string | null;
+        instructions_md: string | null;
+        demo_url: string | null;
+      }>;
+      expect(after.map(({ id, name, setup }) => ({ id, name, setup }))).toEqual(before);
+      // the columns arrive empty: the authored guides are a seed, not a migration
+      expect(after.every((row) => row.instructions_md === null)).toBe(true);
+      expect(after.every((row) => row.demo_url === null)).toBe(true);
+
+      // one row per training day is a database rule, not a service convention
+      const insert = db.$client.prepare(
+        `INSERT INTO if_then_plans (day_of_week, cue, action, created_at, updated_at)
+         VALUES (1, 'after work', 'push session', 1, 1)`,
+      );
+      insert.run();
+      expect(() => insert.run()).toThrow(/UNIQUE/);
+      expect(() =>
+        db.$client
+          .prepare(
+            `INSERT INTO if_then_plans (day_of_week, cue, action, created_at, updated_at)
+             VALUES (7, 'never', 'nothing', 1, 1)`,
+          )
+          .run(),
+      ).toThrow(/CHECK/);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

@@ -298,6 +298,20 @@ export const exercises = sqliteTable(
     muscleGroupShares: text('muscle_group_shares', { mode: 'json' }).$type<number[]>(),
     // JSON string array, e.g. ["barbell"]
     equipment: text('equipment', { mode: 'json' }).$type<string[]>().notNull().default([]),
+    // the authored how-to (migration 0013): our own words, written as a
+    // markdown ordered list of steps, and 2–4 short cues. NULL until the
+    // guide seed fills the row — the detail read reports the gap instead of
+    // inventing text.
+    instructionsMd: text('instructions_md'),
+    cuesMd: text('cues_md'),
+    // the vendor's demonstration clip and where it came from
+    demoUrl: text('demo_url'),
+    demoSource: text('demo_source'),
+    // 'linked' = the URL only; 'local' = the owner's media pack holds it
+    demoMedia: text('demo_media'),
+    // provenance of the movement row itself
+    source: text('source'),
+    sourceUrl: text('source_url'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .notNull()
       .$defaultFn(() => new Date()),
@@ -338,6 +352,58 @@ export const workoutLogs = sqliteTable(
     index('workout_logs_date_idx').on(t.date),
     // the guided log's retry-safety: re-logging a planned session replaces
     uniqueIndex('workout_logs_plan_session_unique').on(t.planId, t.weekIndex, t.sessionIndex),
+  ],
+);
+
+// The if-then ritual (card t_9692af91, plan §4A): one row per training day —
+// "if Tuesday after work → Push" — upserted by the coach and rendered verbatim
+// by the Today surface. One row per (profile, day) means a re-set replaces the
+// day instead of stacking a second intention on it.
+export const ifThenPlans = sqliteTable(
+  'if_then_plans',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id').notNull().default(1),
+    /** ISO weekday index: 0 = Monday … 6 = Sunday */
+    dayOfWeek: integer('day_of_week').notNull(),
+    /** the situational trigger, in Coach's own words */
+    cue: text('cue').notNull(),
+    /** what happens when the cue fires — the session or the minimum */
+    action: text('action').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [uniqueIndex('if_then_plans_day_unique').on(t.profileId, t.dayOfWeek)],
+);
+
+// Coach's notes (card t_9692af91): append-only commentary attached to a
+// session or a movement. No update or delete path exists — a note never
+// rewrites a logged set, it only sits beside it.
+export const coachNotes = sqliteTable(
+  'coach_notes',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id').notNull().default(1),
+    /** the session's calendar date (the daily log's own date key) */
+    date: text('date').notNull(),
+    /** the logged session the note is about, when there is one */
+    workoutLogId: integer('workout_log_id').references(() => workoutLogs.id),
+    sessionTitle: text('session_title'),
+    /** the movement inside the session the note is about, when narrower */
+    exerciseName: text('exercise_name'),
+    note: text('note').notNull(),
+    author: text('author').notNull().default('coach'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [
+    index('coach_notes_date_idx').on(t.date),
+    index('coach_notes_log_idx').on(t.workoutLogId),
   ],
 );
 
