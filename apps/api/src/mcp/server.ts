@@ -608,6 +608,7 @@ export function createMcpServer(
               loadScheme: e.loadScheme ?? null,
               rpeTarget: e.rpeTarget ?? null,
               notes: e.notes ?? null,
+              ladderStepId: e.ladderStepId ?? null,
             })),
           })),
         };
