@@ -2,10 +2,13 @@
 
 import type {
   ActiveWorkoutView,
+  BandLadderView,
+  LadderStepView,
   LoggedExercise,
   UnitsDisplay,
   WorkoutSessionView,
 } from '@healthforge/shared/schemas';
+import { ownerLadder } from '@healthforge/shared/utils';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { renderWithRouter } from '../lib/testRouter';
@@ -14,6 +17,7 @@ import { Route } from './workouts';
 const h = vi.hoisted(() => ({
   active: vi.fn<() => ActiveWorkoutView>(),
   display: vi.fn<() => UnitsDisplay | undefined>(),
+  ladder: vi.fn<() => BandLadderView | undefined>(),
   save: vi.fn(),
 }));
 
@@ -30,6 +34,7 @@ vi.mock('../lib/trpc', () => ({
     },
     equipment: {
       list: { useQuery: () => ({ data: [] }) },
+      ladder: { useQuery: () => ({ data: h.ladder(), isLoading: false }) },
       create: { useMutation: () => ({}) },
       update: { useMutation: () => ({}) },
       delete: { useMutation: () => ({}) },
@@ -280,4 +285,98 @@ it.each(['us', 'metric'] as const)('renders and saves set loads in %s', (display
   expect(sets[0]?.kg).toBe(25);
   expect(sets[1]?.equipment).toEqual({ romMm: 250, stack: [{ equipmentId: 1, doubled: false }] });
   expect(sets[2]?.kg).toBeCloseTo(imperial ? 20.41165665 : 20.5, 8);
+});
+
+it('lists the owner ladder with the current rung, the next step and no unowned rung', () => {
+  const steps: LadderStepView[] = ownerLadder([
+    'orange',
+    'yellow',
+    'white',
+    'light-green',
+    'heavy-green',
+  ]).map(({ rung }) => ({
+    id: rung.id,
+    label: rung.label,
+    bands: [...rung.bands],
+    lbfSingled: [rung.lbfSingled[0], rung.lbfSingled[1]],
+    lbfDoubled: [rung.lbfDoubled[0], rung.lbfDoubled[1]],
+    current: rung.label === 'White + Yellow',
+  }));
+  const currentIndex = steps.findIndex((step) => step.current);
+  const current = steps[currentIndex];
+  if (current === undefined) throw new Error('missing current rung');
+  h.ladder.mockReturnValue({
+    steps,
+    current,
+    next: steps[currentIndex + 1] ?? null,
+    previous: steps[currentIndex - 1] ?? null,
+    subSteps: {
+      spacerShortensLoopIn: 0.5,
+      spacersPerSet: 4,
+      ropeLengthsIn: [5, 6, 12.5, 29],
+      spacerEffect: 'a spacer = more force',
+      ropeEffect: 'longer rope = less force',
+    },
+    excludedRungs: 96,
+    unmatchedBands: [],
+  });
+
+  renderWorkout([{ name: 'Band row', sets: 1, repTarget: '10' }], []);
+
+  const list = screen.getByRole('list', { name: 'band ladder' });
+  expect(within(list).getAllByRole('listitem')).toHaveLength(31);
+  expect(screen.getByText(/next step:/).textContent).toContain('White + Yellow + Orange');
+  expect(screen.getByText(/current:/).textContent).toContain('White + Yellow');
+  expect(list.textContent).toContain('5–10 lbf single · 10–20 doubled');
+  expect(list.textContent).not.toContain('Black');
+  expect(list.textContent).not.toContain('Blue Kong');
+
+  // the setup line states lengths and direction only, never a force
+  const setup = screen.getByText(/spacers per set/);
+  expect(setup.textContent).toContain('4 spacers per set');
+  expect(setup.textContent).toContain('1/2 in shorter loop');
+  expect(setup.textContent).toContain('12 1/2 / 29 in');
+  expect(setup.textContent).not.toMatch(/lbf|kgf|newton/i);
+});
+
+it('shows a plan row’s rung label beside its prescription', () => {
+  const steps: LadderStepView[] = ownerLadder([
+    'orange',
+    'yellow',
+    'white',
+    'light-green',
+    'heavy-green',
+  ]).map(({ rung }) => ({
+    id: rung.id,
+    label: rung.label,
+    bands: [...rung.bands],
+    lbfSingled: [rung.lbfSingled[0], rung.lbfSingled[1]],
+    lbfDoubled: [rung.lbfDoubled[0], rung.lbfDoubled[1]],
+    current: false,
+  }));
+  const whiteYellow = steps.find((step) => step.label === 'White + Yellow');
+  if (whiteYellow === undefined) throw new Error('missing rung');
+  h.ladder.mockReturnValue({
+    steps,
+    current: null,
+    next: null,
+    previous: null,
+    subSteps: {
+      spacerShortensLoopIn: 0.5,
+      spacersPerSet: 4,
+      ropeLengthsIn: [5, 6, 12.5, 29],
+      spacerEffect: 'a spacer = more force',
+      ropeEffect: 'longer rope = less force',
+    },
+    excludedRungs: 96,
+    unmatchedBands: [],
+  });
+
+  renderWorkout([{ name: 'Band row', sets: 1, repTarget: '10', ladderStepId: whiteYellow.id }], []);
+  // the page shows the session twice (the Today window and the week's card), so
+  // open the week's card explicitly rather than hoping for one match
+  const region = screen.getByRole('region', { name: /this week/i });
+  fireEvent.click(within(region).getByRole('button', { name: /pull day/i }));
+
+  expect(screen.getByText('1 × 10 · White + Yellow')).toBeTruthy();
 });

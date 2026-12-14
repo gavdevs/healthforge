@@ -59,6 +59,7 @@ import {
   logFood as diaryLogFood,
   logQuickAdd,
 } from '../features/diary/service';
+import { bandLadder } from '../features/equipment/ladder';
 import { bandForceRead, listEquipment, listEquipmentForce } from '../features/equipment/service';
 import { getExerciseDetail, listExercises } from '../features/exercises/service';
 import type { FoodApi } from '../features/foodapi/types';
@@ -93,8 +94,9 @@ import { dayStatus, nextBestAction, weeklySummary } from '../features/weekly/ser
 import { logWeight, weightSeries } from '../features/weight/service';
 import {
   activeWorkoutView,
-  assertExerciseIds,
+  assertPlanReferences,
   comparableSets,
+  comparableSetsForLog,
   completeWorkoutPlan,
   findSessionLogView,
   getActiveWorkoutPlan,
@@ -326,6 +328,12 @@ const ComparableSetsShape = {
   name: z.string().trim().min(1).max(120).optional(),
   setIndex: z.number().int().nonnegative(),
   equipment: BandStackShape.optional(),
+  excludeLogId: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe('Drop this log from the answer — pass the logId log_workout just returned.'),
 };
 
 export interface CreateMcpServerOptions {
@@ -500,6 +508,7 @@ export function createMcpServer(
                           rpeTarget: z.number().finite().min(1).max(10).optional(),
                           notes: z.string().trim().max(1_000).optional(),
                           role: z.enum(['main', 'finisher']).optional(),
+                          ladderStepId: z.number().int().min(1).max(127).optional(),
                         }),
                       )
                       .min(1)
@@ -520,7 +529,7 @@ export function createMcpServer(
       toolCall(async () => {
         const input = PushWorkoutPlanSchema.parse(args);
         if (args.dry_run === true) {
-          assertExerciseIds(db, input);
+          assertPlanReferences(db, input);
           const prior = getActiveWorkoutPlan(db);
           return {
             dryRun: true,
@@ -599,6 +608,7 @@ export function createMcpServer(
               loadScheme: e.loadScheme ?? null,
               rpeTarget: e.rpeTarget ?? null,
               notes: e.notes ?? null,
+              ladderStepId: e.ladderStepId ?? null,
             })),
           })),
         };
@@ -651,7 +661,7 @@ export function createMcpServer(
     {
       title: 'Log a workout session',
       description:
-        "Write actual sets through the same service the web logger uses: a date, an optional plan triple (planId/weekIndex/sessionIndex), a session title, and exercises whose sets carry reps, kg (0 for band sets), optional rpe/rir, an optional cadence tempo ({downS, pauseS, upS} in seconds — each phase independently optional, an absent phase stores null), and an optional per-set band stack. With the triple it replaces that slot's log; without it the session is unplanned and appends. A preview with dry_run: true returns the sets and which existing log would be replaced, writing nothing. An occupied slot needs confirm: true; a first write does not. A stack plus a nonzero kg is refused.",
+        "Write actual sets through the same service the web logger uses: a date, an optional plan triple (planId/weekIndex/sessionIndex), a session title, and exercises whose sets carry reps, kg (0 for band sets), optional rpe/rir, an optional cadence tempo ({downS, pauseS, upS} in seconds — each phase independently optional, an absent phase stores null), and an optional per-set band stack. With the triple it replaces that slot's log; without it the session is unplanned and appends. A preview with dry_run: true returns the sets and which existing log would be replaced, writing nothing. An occupied slot needs confirm: true; a first write does not. A stack plus a nonzero kg is refused. The write returns the stored log plus `comparable`: exact-setup history for each set it wrote, with this log already excluded — read it instead of asking for history that includes today's own set.",
       inputSchema: LogWorkoutShape,
     },
     (args) =>
@@ -704,7 +714,13 @@ export function createMcpServer(
           );
         }
         const log = logWorkoutSession(db, input);
-        return { log, replacedLogId: existing?.id ?? null };
+        // the write answers its own comparison question: history for each set
+        // it just stored, with its own log id excluded (today is not history)
+        return {
+          log,
+          replacedLogId: existing?.id ?? null,
+          comparable: comparableSetsForLog(db, log),
+        };
       }),
   );
 
@@ -713,7 +729,7 @@ export function createMcpServer(
     {
       title: 'Read exact-setup comparable sets',
       description:
-        'Read-only history for one exercise and one literal set index: returns only sets whose full recorded setup matches (band multiset, doubled, orientation, attachment, spacers, ROM), newest first, with date, reps, RIR/RPE, log id, set index, and equipment. When none match it names the differing setup field(s) of the most recent same-index attempt — never a looser setup, another index, or exercise-wide history.',
+        "Read-only history for one exercise and one literal set index: returns only sets whose full recorded setup matches (band multiset, doubled, orientation, attachment, spacers, ROM), newest first, with date, reps, RIR/RPE, log id, set index, and equipment. Pass excludeLogId with the log_workout log id you just wrote — today's own set is not history. When none match it names the differing setup field(s) of the most recent same-index attempt — never a looser setup, another index, or exercise-wide history.",
       inputSchema: ComparableSetsShape,
     },
     (args) =>
@@ -725,9 +741,23 @@ export function createMcpServer(
             name: args.name ?? null,
             setIndex: args.setIndex,
             equipment: args.equipment ?? null,
+            excludeLogId: args.excludeLogId ?? null,
           }),
         ),
       ),
+  );
+
+  server.registerTool(
+    'get_band_ladder',
+    {
+      title: 'Read the band ladder',
+      description:
+        "The owner's usable band ladder from their equipment labels: the published rungs ordered by minimum, the rung the newest logged band set sits on, the next and previous rungs (null at either end), the spacer and rope sub-step facts, and how many rungs the owner's unowned bands exclude. Read-only; pass fromStepId to anchor a what-if rung.",
+      inputSchema: {
+        fromStepId: z.number().int().min(1).max(127).optional(),
+      },
+    },
+    (args) => toolCall(() => bandLadder(db, args.fromStepId)),
   );
 
   server.registerTool(

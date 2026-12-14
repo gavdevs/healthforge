@@ -46,7 +46,8 @@ export const workoutsRouter = router({
     .input(LogsInput.optional())
     .query(({ ctx, input }) => workouts.recentWorkoutLogs(ctx.db, input?.limit ?? 20)),
 
-  /** exact-setup history for one exercise + literal set index (read-only) */
+  /** exact-setup history for one exercise + literal set index (read-only);
+   *  `excludeLogId` drops the caller's own log from matches and candidate */
   comparable: publicProcedure
     .input(ComparableSetsQuerySchema)
     .query(({ ctx, input }) => workouts.comparableSets(ctx.db, input)),

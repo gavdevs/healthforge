@@ -25,6 +25,7 @@ server, no import of real `~/Trainer` notes, no deployment. Node 22:
 - [x] 3.1 Add `log_workout`: date, optional plan triple, sessionTitle, exercises with per-set reps/kg/rpe/rir/equipment; `dry_run` preview; refusal without `confirm: true` when a log already occupies the slot; writes through `logWorkoutSession`. Add `get_comparable_sets` (read-only) over the same comparison helper.
 - [x] 3.2 Update `docs/mcp-write-contract.md` (both rows, class/confirmation/retry/never columns) and the `initialize` instructions block if it names the tool count or workout writes; update the pinned-tool-count test (16 → 18).
 - [x] 3.3 MCP tests: preview writes nothing, occupied slot without confirm returns `isError` naming the log, unplanned session logs, stack+kg is refused, `get_comparable_sets` returns the exact-setup match only and explains a mismatch.
+- [x] 3.4 Readback must exclude the write it follows: `comparableSets` takes `excludeLogId` (threaded through `workouts.comparable` and `get_comparable_sets`), `log_workout` returns the comparable history for the sets it wrote with its own log id already excluded, and a test proves the plain read still returns both logs while the excluded read returns only the older one.
 
 ## 4. Web per-set setup
 

@@ -88,7 +88,7 @@ export const TOOL_CONTRACTS: readonly ToolContractRow[] = [
     effectClass: 'read',
     confirmation: 'none',
     retry: READ,
-    neverDoes: 'falls back to another setup or set index',
+    neverDoes: 'falls back to another setup, another index, or the log you excluded',
   },
   {
     tool: 'list_exercises',
@@ -264,6 +264,13 @@ export const TOOL_CONTRACTS: readonly ToolContractRow[] = [
     confirmation: 'none',
     retry: 'start is idempotent; end errors with none open',
     neverDoes: 'invents a fast to end',
+  },
+  {
+    tool: 'get_band_ladder',
+    effectClass: 'read',
+    confirmation: 'none',
+    retry: READ,
+    neverDoes: 'writes progression into a plan',
   },
 ];
 

@@ -1091,6 +1091,50 @@
   background: var(--ink);
 }
 
+/* ---- the band ladder (P19) ----
+   The published rungs, one row each: the combo on the left, its published pair
+   on the right, the owner's current rung marked. A list, not a table — 31 rows
+   of two columns read better stacked, and the row needs no heading to parse. */
+
+.hw .band-ladder {
+  display: grid;
+  gap: 2px;
+}
+
+.hw .band-ladder__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 4px 8px;
+  border-left: 2px solid transparent;
+  font-size: 12.5px;
+}
+
+.hw .band-ladder__row:nth-child(odd) {
+  background: var(--hw-field-alt);
+}
+
+.hw .band-ladder__row.is-current {
+  border-left-color: var(--pulse);
+  background: var(--hw-pulse-wash);
+  font-weight: 500;
+}
+
+.hw .band-ladder__row .num {
+  color: var(--ink-soft);
+}
+
+.hw .band-ladder__mark {
+  margin-left: 6px;
+  font-family: var(--hw-quant);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--pulse-deep, var(--pulse));
+}
+
 /* ---- narrow order: the if–then plan follows the week strip ----
    pages.md (decision 3) puts the plan in the right rail on desktop and directly
    under the week strip at 390 px; the two wrapper columns flatten so the panels

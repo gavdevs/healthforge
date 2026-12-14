@@ -12,6 +12,8 @@ import { createFoodApi } from './features/foodapi';
 import type { FoodApi } from './features/foodapi/types';
 import { type BundledPacks, loadBundledPacks } from './features/foods/bundled-loader';
 import { defaultMealforgeClient, type MealforgeClient } from './features/mealforge/client';
+import { createMediaRouter } from './features/media/router';
+import { defaultMediaDir } from './features/media/service';
 import { resolveStoredPath } from './features/progress/photoStore';
 import { ingestPhoto } from './features/progress/service';
 import { createMcpServer } from './mcp/server';
@@ -25,6 +27,11 @@ export interface BuildAppOptions {
   packs?: BundledPacks | null;
   /** where progress photos live (spec §2.8: next to the SQLite file) */
   photosDir?: string;
+  /**
+   * The demo media pack (Phase 5A): HEALTHFORGE_MEDIA_DIR, or the default under
+   * ~/.local/share. Never inside the repo — docs/research/harambe-media-policy.md.
+   */
+  mediaDir?: string;
   /**
    * The mealforge bridge client (FR-11): defaults to MEALFORGE_URL's client,
    * null when unset. Pass a stub in tests; pass null to force-disable even
@@ -67,6 +74,7 @@ export function buildApp(db: Db, opts: BuildAppOptions = {}): Hono {
   const foodApi = opts.foodApi ?? createFoodApi();
   const packs = opts.packs === undefined ? loadBundledPacks() : opts.packs;
   const photosDir = opts.photosDir ?? defaultPhotosDir();
+  const mediaDir = opts.mediaDir ?? defaultMediaDir();
   const profile = (opts.profile ?? process.env.LIGHTFARE_PROFILE ?? '').trim();
   const nutritionOnly = isNutritionProfile(profile);
   if (profile !== '' && !nutritionOnly && profile.toLowerCase() !== 'full') {
@@ -194,6 +202,15 @@ export function buildApp(db: Db, opts: BuildAppOptions = {}): Hono {
       },
     });
   });
+
+  // ---- demo media pack (Phase 5A) — local demos, Range-capable ----
+  //
+  // Workout content, so the nutrition profile does not mount it. The files live
+  // outside the repo (HEALTHFORGE_MEDIA_DIR); an absent file answers 404 and the
+  // UI falls back to the vendor link — docs/research/harambe-media-policy.md.
+  if (!nutritionOnly) {
+    app.route('/', createMediaRouter({ mediaDir, token: syncToken }));
+  }
 
   // Serve the built web app when it exists (production container; dev uses
   // the Vite server + proxy instead). Registered last so /mcp, /trpc, and the

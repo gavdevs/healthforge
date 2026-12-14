@@ -13,6 +13,12 @@ import type { BandSpec } from '../schemas/workouts';
 export const NEWTONS_PER_KG = 9.80665;
 export const KG_PER_NEWTON = 1 / NEWTONS_PER_KG;
 
+/** International avoirdupois pound-force: the only lbf↔N conversion. Published
+ * ladder ratings stay in lbf; a computed force is compared with them only
+ * through this constant (it never becomes a band spec). */
+export const NEWTONS_PER_LBF = 4.4482216152605;
+export const LBF_PER_NEWTON = 1 / NEWTONS_PER_LBF;
+
 /** A band's usable stretch: from rest length to max elongation, mm. */
 export function bandReachMm(band: BandSpec): number {
   return band.maxElongationMm - band.restLengthMm;
