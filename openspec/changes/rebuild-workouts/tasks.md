@@ -155,6 +155,19 @@ Node 22: `export PATH="/usr/sbin:/usr/bin:$PATH"`. Every card ends with a commit
       check-in shows sets logged plus tonnage/band work separately; `get_exercise`'s last performance
       reads the same tables (`logId` null for a live session, `sessionRef` always present); the same
       read is asserted live in `scripts/verify-mcp.sh` right after `log_workout`.
+- [x] 6.5 The two equipment reads count the session tables, not the retired archive (follow-up card
+      `t_61eb090d`): the ladder's current rung (`newestBandStack` behind `get_band_ladder` and the
+      Equipment screen) reads the newest non-abandoned session's last logged band set from
+      `workout_sets`/`workout_set_bands`, keeping the archive as the fallback for a stack that exists only
+      there; the card's USED BY column counts logged tree sets (band rows plus a varianced set's
+      `legacy_band_setup`) unioned with the archive, once per set.
+      — `apps/api/src/features/equipment/ladder.ts` + `service.ts`, fences in `equipment-reads.test.ts`:
+      a tree-only stack decides the rung with an empty archive, the recency order is date → end/creation →
+      session → exercise position → set position (never an abandoned session), a varianced migrated set
+      reports its per-band disagreement instead of hoisting one entry (so a mixed stack has no rung), the
+      archive still decides a stack that exists only there, and the real backfill leaves both answers
+      unchanged with no set counted twice. The ladder's math, the rung table and the card's layout are
+      untouched; `workout_logs` stays readable (W12 retires the router, not the table).
 
 ## 7. Acceptance and retirement (W11, W12, W13)
 
