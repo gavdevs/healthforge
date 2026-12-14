@@ -14,8 +14,8 @@
  * The horizontal gutter of the workout surfaces. It is the diary's own
  * (target-line.css --tl-gutter) by value, because the owner's requirement is
  * that these pages are full-bleed exactly like the diary: the viewport minus
- * this gutter, with no centring cap. It lives on :root because the bottom nav
- * (outside .hw) is full-bleed with the same edge.
+ * this gutter, with no centring cap. It lives on :root so it is one declaration
+ * for the whole app rather than one per surface.
  */
 :root {
   --hw-gutter: clamp(16px, 4vw, 64px);
@@ -72,14 +72,6 @@
      carries no centring cap, so at 1440 the content edge is the diary's. */
   width: 100%;
   padding: 24px var(--hw-gutter) 40px;
-}
-
-/* The bottom nav on the workout surfaces is full-bleed too: the same gutter,
-   no max-width cap, so it lines up with the page above it. */
-.hw-nav-row {
-  display: flex;
-  width: 100%;
-  padding-inline: var(--hw-gutter);
 }
 
 /* ---- intro ---- */

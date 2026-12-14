@@ -1,6 +1,8 @@
-// The dashboard's bottom navigation — one entry per live page. P2 adds the
-// weekly Check-in (the review surface), P3 the Workouts guided log; P6 adds
-// Data (export/import — NFR-4's owner surface).
+// The masthead's navigation — one entry per live page, in reading order. The
+// masthead is drawn once by the root layout (components/AppMasthead.tsx) on
+// every route, so this list is the only place the bar's links are declared.
+// P2 adds the weekly Check-in (the review surface), P3 the Workouts guided log;
+// P6 adds Data (export/import — NFR-4's owner surface).
 export const NAV_PAGES = [
   { to: '/diary', label: 'Diary' },
   { to: '/checkin', label: 'Check-in' },
@@ -10,9 +12,6 @@ export const NAV_PAGES = [
   { to: '/recipes', label: 'Recipes' },
   { to: '/data', label: 'Data' },
 ] as const;
-
-export type NavPage = (typeof NAV_PAGES)[number];
-export type NavPath = NavPage['to'];
 
 /**
  * The routes that draw the Helios workout surfaces at 1440 with two columns.
