@@ -9,7 +9,7 @@ import type {
   WorkoutSessionView,
 } from '@healthforge/shared/schemas';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { TodayPanel } from '../components/workouts/TodayPanel';
 
@@ -31,21 +31,33 @@ vi.mock('../lib/trpc', () => ({
   },
 }));
 
+beforeEach(() => {
+  // The panel reads the browser's clock, so the fixtures have to pin it: the week
+  // strip is Monday-based and "today − 4" falls out of the week every Monday,
+  // which is exactly how this suite failed in CI (UTC) and not on the desktop.
+  vi.useFakeTimers({ now: new Date(2026, 5, 19, 12, 0, 0) }); // Friday 19 June 2026, local noon
+});
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.useRealTimers();
 });
 
-/** The fixture's own today — the panel reads the browser's, so pin the data to it. */
+/** The fixture's own today — the panel reads the browser's, so pin the data to it.
+ *  Everything here is local-time on purpose: mixing in Date.UTC made these fixtures
+ *  shift by a day whenever the suite ran in UTC (CI), which is what broke the run. */
+function isoDay(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function today(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return isoDay(new Date());
 }
 
 function addDays(key: string, days: number): string {
   const [y, m, d] = key.split('-').map(Number) as [number, number, number];
-  const dt = new Date(Date.UTC(y, m - 1, d) + days * 86_400_000);
-  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+  return isoDay(new Date(y, m - 1, d + days));
 }
 
 function session(overrides: Partial<WorkoutSessionView> = {}): WorkoutSessionView {
