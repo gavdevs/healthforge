@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isWideShellRoute, NAV_PAGES, WIDE_SHELL_ROUTE_IDS } from './nav';
+import { NAV_PAGES, SHELL_ROUTES, shellFor } from './nav';
 
 describe('dashboard navigation', () => {
   it('exposes the seven live pages in order (P6 adds Data)', () => {
@@ -16,30 +16,43 @@ describe('dashboard navigation', () => {
   });
 });
 
-describe('the wide (1440) shell', () => {
-  it('widens exactly the four Helios workout surfaces', () => {
-    expect(WIDE_SHELL_ROUTE_IDS).toEqual([
-      '/workouts',
-      '/workouts_/equipment',
-      '/workouts_/exercise/$exerciseId',
-      '/workouts_/history',
+describe('the diary shell', () => {
+  it('is two prefixes: the diary, which draws its own column, and the workout family', () => {
+    expect(SHELL_ROUTES).toEqual([
+      { prefix: '/diary', container: 'self' },
+      { prefix: '/workouts', container: 'appliance' },
     ]);
-    for (const id of WIDE_SHELL_ROUTE_IDS) {
-      expect(isWideShellRoute(['/', id])).toBe(true);
-    }
+  });
+
+  it('hands the diary its own column and the whole workout family the appliance container', () => {
+    expect(shellFor(['/', '/diary'])).toBe('self');
+    expect(shellFor(['/', '/workouts'])).toBe('appliance');
+    // the four surfaces that exist today, on the pathless `workouts_` parent
+    expect(shellFor(['/', '/workouts_/equipment'])).toBe('appliance');
+    expect(shellFor(['/', '/workouts_/history'])).toBe('appliance');
+    expect(shellFor(['/', '/workouts_/exercise/$exerciseId'])).toBe('appliance');
+  });
+
+  it('covers the session and set routes the rebuild adds, without enumerating them', () => {
+    // design.md D3: the session and the set are their own addresses. They are
+    // `/workouts*`, so they are the appliance — this is the decision a prefix
+    // records, and why the old id allowlist is gone.
+    expect(shellFor(['/', '/workouts/session/$ref'])).toBe('appliance');
+    expect(shellFor(['/', '/workouts/session/$ref/set/$position'])).toBe('appliance');
+    expect(shellFor(['/', '/workouts_/plan-editor'])).toBe('appliance');
   });
 
   it('leaves every other page on the phone-first 2xl column', () => {
     for (const page of NAV_PAGES) {
       if (page.to === '/workouts') continue;
-      expect(isWideShellRoute(['/', page.to])).toBe(false);
+      expect(shellFor(['/', page.to]), page.to).toBe(page.to === '/diary' ? 'self' : null);
     }
   });
 
-  it('does not widen a future sub-route by path prefix', () => {
-    // a new leaf under /workouts is only wide when someone adds its id here —
-    // the shape that shipped first widened on any `/workouts…` pathname
-    expect(isWideShellRoute(['/workouts_/plan-editor'])).toBe(false);
-    expect(isWideShellRoute(['/workouts_/exercise/$exerciseId/history'])).toBe(false);
+  it('matches on a segment boundary, not on a string prefix', () => {
+    // a sibling whose name merely starts with a shell route's is not that shell
+    expect(shellFor(['/', '/workoutsomething'])).toBe(null);
+    expect(shellFor(['/', '/diaryx'])).toBe(null);
+    expect(shellFor(['/'])).toBe(null);
   });
 });

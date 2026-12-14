@@ -44,6 +44,19 @@ const ROUTES: RouteUnderTest[] = [
     url: '/workouts/exercise/z-press',
     active: 'Workouts',
   },
+  // the two addresses the rebuild adds (design.md D3). They are not on disk
+  // yet; they are here so the shell's decision is proved against them rather
+  // than discovered by W6.
+  {
+    path: '/workouts/session/$ref',
+    url: '/workouts/session/6f1c0b7e',
+    active: 'Workouts',
+  },
+  {
+    path: '/workouts/session/$ref/set/$position',
+    url: '/workouts/session/6f1c0b7e/set/2',
+    active: 'Workouts',
+  },
   { path: '/plans', active: 'Plans' },
   { path: '/progress', active: 'Progress' },
   { path: '/recipes', active: 'Recipes' },
@@ -54,14 +67,20 @@ const ROUTES: RouteUnderTest[] = [
 /**
  * Mount the real shell standing on `route`, with the page itself stubbed.
  *
- * The tree mirrors the generated one where it matters: the three workout leaves
- * hang off a pathless `/workouts_` parent, which is what makes their route ids
- * `'/workouts_/…'` (and therefore what the wide-shell allowlist in `lib/nav`
- * keys on) instead of `'/workouts/…'`.
+ * Every page is registered at the root with its public path, so the addresses
+ * below are the addresses the browser stands on and the ids are the ordinary
+ * `'/workouts/…'` shape. The id shape that three routes on disk actually have —
+ * `'/workouts_/…'`, from the trailing underscore in `workouts_.equipment.tsx` —
+ * is pinned in `lib/nav.test.ts` against the ids in `routeTree.gen.ts`, because
+ * TanStack will not let a synthetic route carry a parent-relative id and an
+ * absolute path at the same time. Both shapes go through the same prefix match.
+ *
+ * The session and set addresses do not exist on disk yet (they are W6). They are
+ * in the tree so the shell's decision is proved against them now, rather than
+ * discovered by the card that adds them.
  */
 async function renderAt(route: RouteUnderTest): Promise<HTMLElement> {
   const rootRoute = createRootRoute({ component: RootLayout });
-  const workoutsParent = createRoute({ getParentRoute: () => rootRoute, id: '/workouts_' });
   const page = (fullPath: string) =>
     fullPath === route.path ? () => <div data-testid="page" /> : () => null;
 
@@ -73,27 +92,15 @@ async function renderAt(route: RouteUnderTest): Promise<HTMLElement> {
     '/progress',
     '/recipes',
     '/workouts',
+    '/workouts/equipment',
+    '/workouts/history',
+    '/workouts/exercise/$exerciseId',
+    '/workouts/session/$ref',
+    '/workouts/session/$ref/set/$position',
   ].map((path) => createRoute({ getParentRoute: () => rootRoute, path, component: page(path) }));
-  const workoutLeaves = [
-    createRoute({
-      getParentRoute: () => workoutsParent,
-      path: 'equipment',
-      component: page('/workouts/equipment'),
-    }),
-    createRoute({
-      getParentRoute: () => workoutsParent,
-      path: 'history',
-      component: page('/workouts/history'),
-    }),
-    createRoute({
-      getParentRoute: () => workoutsParent,
-      path: 'exercise/$exerciseId',
-      component: page('/workouts/exercise/$exerciseId'),
-    }),
-  ];
 
   const router = createRouter({
-    routeTree: rootRoute.addChildren([...topLevel, workoutsParent.addChildren(workoutLeaves)]),
+    routeTree: rootRoute.addChildren(topLevel),
     history: createMemoryHistory({ initialEntries: [route.url ?? route.path] }),
     // jsdom has no scroll container to restore and it is not what is under test
     scrollRestoration: false,
@@ -180,4 +187,51 @@ it('has deleted the fixed bottom bar, not hidden it', async () => {
 
     cleanup();
   }
+});
+
+/**
+ * Which container each kind of route gets (lib/nav's `shellFor`, and this card's
+ * acceptance line: 1 309.8 px at 1440 / 358 px at 390 is a property of the
+ * shell, so it must be the shell — not each page — that decides the width).
+ *
+ * `self` pages bring `.target-dashboard`; the appliance gives every `/workouts*`
+ * page exactly one `.tl-work` column; everything else stays in the phone column.
+ */
+it('puts the whole workout family in one appliance column, and the diary in its own', async () => {
+  const workouts = [
+    '/workouts',
+    '/workouts/equipment',
+    '/workouts/history',
+    '/workouts/exercise/$exerciseId',
+    '/workouts/session/$ref',
+    '/workouts/session/$ref/set/$position',
+  ];
+
+  for (const route of ROUTES.filter((r) => workouts.includes(r.path))) {
+    const container = await renderAt(route);
+
+    const shell = container.firstElementChild;
+    expect(shell?.className, route.path).toBe('target-line-shell');
+    // one column, not one per page: the page itself is inside it
+    const columns = container.querySelectorAll('.tl-work');
+    expect(columns.length, route.path).toBe(1);
+    expect(columns[0]?.querySelector('[data-testid="page"]'), route.path).toBeTruthy();
+    // the phone column is what this replaced, and it must not be here as well
+    expect(container.querySelector('.max-w-2xl')).toBeNull();
+
+    cleanup();
+  }
+
+  // the diary keeps drawing its own column: no second one is added around it
+  const diary = await renderAt(ROUTES[0] as RouteUnderTest);
+  expect(diary.firstElementChild?.className).toBe('target-line-shell');
+  expect(diary.querySelector('.tl-work')).toBeNull();
+  cleanup();
+
+  // and a page outside the shell keeps the phone-first column
+  const progress = await renderAt(ROUTES.find((r) => r.path === '/progress') as RouteUnderTest);
+  expect(progress.firstElementChild?.className).toBe('flex min-h-dvh w-full flex-col');
+  expect(progress.querySelector('.tl-work')).toBeNull();
+  expect(progress.querySelector('.max-w-2xl')).toBeTruthy();
+  cleanup();
 });

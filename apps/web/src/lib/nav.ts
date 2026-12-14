@@ -14,27 +14,49 @@ export const NAV_PAGES = [
 ] as const;
 
 /**
- * The routes that draw the Helios workout surfaces at 1440 with two columns.
- *
- * This is an explicit allowlist, not a `/workouts` path prefix: a prefix would
- * silently widen every future sub-route (a plan editor, a session deep link,
- * anything someone adds under /workouts) with no one deciding that it should be
- * wide. Adding a wide surface means adding its route id below — and the test in
- * nav.test.ts fails for a route that is wide only by accident.
- *
- * Route ids are TanStack's file-route ids, so the `workouts_` segments are the
- * pathless-parent escape from `workouts_.equipment.tsx` (path /workouts/equipment).
+ * Which container a shell route draws, and therefore what the root layout owes
+ * it. `self` pages bring their own capped column; `appliance` pages get the
+ * shell's `.tl-work` container (target-line.css tokens + tl-work.css).
  */
-export const WIDE_SHELL_ROUTE_IDS = [
-  '/workouts',
-  '/workouts_/equipment',
-  '/workouts_/exercise/$exerciseId',
-  // the #history region's own address (owner card, 2026-12-13): same surface,
-  // so it stays full-bleed with the page it belongs to
-  '/workouts_/history',
+export type ShellContainer = 'self' | 'appliance';
+
+/**
+ * The routes that render inside the diary's shell — the palette, the masthead
+ * and the diary's own container numbers.
+ *
+ * This is a **prefix list**, not a set of route ids, and that is a decision
+ * rather than a shortcut: the owner's brief is that the whole workout family
+ * ("/workouts*") is the front page's design at the front page's width
+ * (`docs/plans/workouts-rebuild.md` §4.1, `openspec/changes/rebuild-workouts`
+ * design.md D4). The session and set screens this rebuild adds are not yet on
+ * disk and do not need to be enumerated to be wide — they are `/workouts*`.
+ *
+ * A prefix is matched on a segment boundary (`/workouts`, `/workouts/…`,
+ * `/workouts_/…`), never on a bare string prefix, so `/workoutsomething` is not
+ * a workout route. Everything not listed here keeps the phone-first column.
+ *
+ * Route ids are TanStack's, so a nested leaf under the pathless `workouts_`
+ * parent reads `/workouts_/equipment` and the session routes the rebuild adds
+ * read `/workouts/session/$ref`.
+ */
+export const SHELL_ROUTES = [
+  { prefix: '/diary', container: 'self' },
+  { prefix: '/workouts', container: 'appliance' },
 ] as const;
 
-/** Whether any matched route id draws a wide (1440, two-column) shell. */
-export function isWideShellRoute(routeIds: readonly string[]): boolean {
-  return routeIds.some((id) => (WIDE_SHELL_ROUTE_IDS as readonly string[]).includes(id));
+/** Whether `id` sits at or under `prefix`, on a segment boundary. */
+function underPrefix(id: string, prefix: string): boolean {
+  return id === prefix || id.startsWith(`${prefix}/`) || id.startsWith(`${prefix}_/`);
+}
+
+/**
+ * The container owed to the deepest shell route among the matched ids, or `null`
+ * when the route is not a shell route at all.
+ */
+export function shellFor(routeIds: readonly string[]): ShellContainer | null {
+  let found: ShellContainer | null = null;
+  for (const { prefix, container } of SHELL_ROUTES) {
+    if (routeIds.some((id) => underPrefix(id, prefix))) found = container;
+  }
+  return found;
 }
