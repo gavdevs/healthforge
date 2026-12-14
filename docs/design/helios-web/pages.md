@@ -34,11 +34,31 @@ Check-in, Progress, Recipes, Data) and Workouts stays the active tab on all five
 | `/workouts` (history region) | `history.html` | Sessions newest first with filters by session type, an expandable receipt per session (reps · RIR · estimated work per exercise, with mass sets named as mass sets and missing basis named as missing), the effort comparison (felt · strength estimate · HR · device strain · Δ), session counts per completed week, and the adherence rules this page obeys. States: 12 sessions · no sessions. | No per-session route, no personal-record board, no deletion, no combined effort score, no "days since" counter, no comparison with anyone else. |
 | `/workouts/exercise/$exerciseId` | `exercise-detail.html` | How-to: our own numbered steps and cues, the safety line whenever a plate is involved, the demo link (or the honest fallback when the local file is absent), one chart mode at a time (mass · band work · reps by setup — never mixed), last five performances, setup history, which planned sessions use the movement. States: with history · never logged · no range recorded. | No video player when the local file is missing, no personal-best marker, no rank, no combined "total work" that adds joules to pounds, no editing of a setup from this page (setups are edited on the set). |
 | `/workouts/equipment` | `equipment.html` | Bands, plates and platforms, ropes, spacers — one row per physical item, imperial entry (lbf, in), used-by counts, and add/correct forms. States: list · add a band · validation. | No equipment editing on the phone (two-handed job), no kg or mm in primary fields while imperial is on, no calibration claim — these are printed ratings, not measured curves. |
+| `/workouts/history` | `history.html` | The receipts at their own address: the same `#history` region, unchanged, rendered as a page so the nav and Coach can hand out a link that resolves. State: whatever the region shows. | Everything the region is without, plus nothing new — no second copy of the numbers, no summary the region does not already draw. |
 
 History and the open session are **regions of `/workouts`, not new routes**. The plan deliberately
 declines a Workouts-by-week page and a per-session history page; the mockups draw each region as a
 whole page so it can be judged on its own, and `#history` / `#session` anchors keep deep links inside
-the one route.
+the one route. `/workouts/history` is the one exception, added on the owner's card of 2026-12-13 as an
+address for the region that already exists (decision 1's escape hatch) — it renders `HistoryRegion`
+and nothing else, so the region stays the only copy of the numbers.
+
+## Width: full-bleed, like the diary (owner decision, 2026-12-13)
+
+The owner, after seeing `/workouts` in production: *"I said to use the design from the front page.
+Full screen — there's no reason to make it partial width of the page."* The mockups' `--maxw: 1280px`
+centring cap is therefore **superseded** (the mockup HTML is left as drawn, as a historical artifact):
+
+- Every workout surface — `/workouts` (Today + `#session` + `#history`), `/workouts/history`,
+  `/workouts/equipment`, `/workouts/exercise/$exerciseId` — is the viewport minus the **diary's own
+  horizontal gutter** (`--tl-gutter`, `clamp(16px, 4vw, 64px)`), with **no centring cap**. In
+  `apps/web` that is `.hw` / `.hw-page` in `helios-workouts.css`; the shell in `__root.tsx` spans the
+  viewport on `/workouts*` and the page supplies the gutter.
+- The bottom nav on those routes is full-bleed with the same gutter (`.hw-nav-row`), not the
+  `max-w-2xl` phone column the other pages keep.
+- Measured: at a 1440 viewport `main` is 1425 px (**99.0 %**, identical to the diary) and `.hw-page`
+  content starts at 57.6 px; at 390 it is 390 px (100 %), gutter 16 px. No horizontal scrollbar at
+  either width (`scrollWidth === clientWidth`).
 
 ## The ADHD rules (plan §4B) and where they are visible
 

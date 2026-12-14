@@ -6,7 +6,7 @@ import type {
   UnitsDisplay,
   WorkoutSessionView,
 } from '@healthforge/shared/schemas';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Route } from './workouts';
 
@@ -24,6 +24,8 @@ vi.mock('../lib/trpc', () => ({
       active: { useQuery: () => ({ data: h.active() }) },
       stats: { useQuery: () => ({}) },
       logs: { useQuery: () => ({ data: h.active().sessions.map((session) => session.log) }) },
+      lastExercise: { useQuery: () => ({ data: null }) },
+      exerciseHistory: { useQuery: () => ({ data: undefined }) },
       log: { useMutation: () => ({ mutate: h.save }) },
     },
     equipment: {
@@ -103,6 +105,13 @@ afterEach(() => {
   localStorage.removeItem('healthforge:rom:row');
 });
 
+/** The guided log's own session button — Today's doors carry the same title. */
+function sessionCardButton(): HTMLElement {
+  const region = document.getElementById('session');
+  if (region === null) throw new Error('Missing #session region');
+  return within(region).getByRole('button', { name: /pull day/i });
+}
+
 it('keeps indexed holes, mixed loads, and saved zero reps when replacing a log', () => {
   const equipment = { romMm: 250, stack: [{ equipmentId: 1, doubled: false }] };
   renderWorkout(
@@ -122,16 +131,18 @@ it('keeps indexed holes, mixed loads, and saved zero reps when replacing a log',
       },
     ],
   );
-  fireEvent.click(screen.getByRole('button', { name: /pull day/i }));
+  fireEvent.click(sessionCardButton());
 
   expect(screen.getByRole('heading', { name: 'Effort — felt, estimate, device' })).toBeTruthy();
 
   const reps = setInputs('reps');
   expect(reps.map((input) => input.value)).toEqual(['', '', '19', '16', '0']);
   expect(setInputs('rpe').map((input) => input.value)).toEqual(['', '', '7', '', '']);
-  const history = screen.getByText('Actual pull day').closest('li');
-  expect(history?.textContent).toContain('set 3: 16 reps');
-  expect(history?.textContent).toContain('set 2: 19 reps (81 J');
+  // the History region's receipt keeps the saved sets, holes and all
+  const history = screen.getByText('Actual pull day').closest('details');
+  expect(history?.textContent).toContain('Row');
+  expect(history?.textContent).toContain('19 · 16 · 0');
+  expect(history?.textContent).toContain('81 J');
 
   const corrected = reps[3];
   if (corrected === undefined) throw new Error('Missing set 3 reps input');
@@ -182,7 +193,7 @@ it('reserves indexed slots before matching legacy exercise duplicates in order',
       { name: 'Row', exerciseIndex: 2, sets: [{ setIndex: 0, reps: 5, kg: 35 }] },
     ],
   );
-  fireEvent.click(screen.getByRole('button', { name: /pull day/i }));
+  fireEvent.click(sessionCardButton());
 
   expect(setInputs('reps').map((input) => input.value)).toEqual(['', '8', '', '6', '5', '9']);
 });
@@ -224,10 +235,17 @@ it.each(['us', 'metric'] as const)('renders and saves set loads in %s', (display
   );
 
   const summary = `Row set 1: ${load} / set 3: 16 reps (81 J, ${force} — estimate, from band specs) / set 4: 19 reps`;
-  expect(screen.getByText(summary)).toBeTruthy(); // Recent sessions
-  expect(screen.getByText(`${summary} · 42 min`)).toBeTruthy(); // Completed session
+  // the completed session card keeps its compact summary
+  expect(screen.getByText(`${summary} · 42 min`)).toBeTruthy();
+  // the History receipt reads the same sets back with its own columns
+  const receipt = screen.getByText('Actual pull day').closest('details');
+  expect(receipt?.textContent).toContain('8 · 16 · 19');
+  // History reads imperial whatever the display setting: lb/lbf/in are the only
+  // primary units on the Helios surfaces (plan §2), while the session card keeps
+  // whatever unit the owner selected.
+  expect(receipt?.textContent).toContain('22 lbf');
 
-  fireEvent.click(screen.getByRole('button', { name: /pull day/i }));
+  fireEvent.click(sessionCardButton());
   const target = imperial ? '44.09–55.12 lb' : '20–25 kg';
   expect(screen.getByText(`4 × 12 · ${target} per hand · RPE 7`)).toBeTruthy();
   expect(

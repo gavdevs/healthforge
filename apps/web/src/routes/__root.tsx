@@ -2,6 +2,7 @@ import { createRootRoute, Link, Outlet, useRouterState } from '@tanstack/react-r
 
 import { NAV_PAGES, type NavPath } from '../lib/nav';
 import '../target-line.css';
+import '../helios-workouts.css';
 
 export const Route = createRootRoute({
   component: RootLayout,
@@ -105,6 +106,12 @@ function RootLayout(): React.ReactElement {
   const dashboard = useRouterState({
     select: ({ matches }) => matches.some((match) => match.routeId === '/diary'),
   });
+  // The Helios workout surfaces are full-bleed like the diary: the shell spans
+  // the viewport and the page supplies its own gutter (.hw-page), so there is
+  // no centring cap anywhere on the route. The diary keeps its own shell.
+  const wideShell = useRouterState({
+    select: ({ location }) => location.pathname.startsWith('/workouts'),
+  });
   const navigation = (
     <nav
       aria-label="Main"
@@ -114,7 +121,11 @@ function RootLayout(): React.ReactElement {
           : 'fixed inset-x-0 bottom-0 border-t border-line bg-card pb-[env(safe-area-inset-bottom)]'
       }
     >
-      <div className={dashboard ? 'target-nav-links' : 'mx-auto flex max-w-2xl'}>
+      <div
+        className={
+          dashboard ? 'target-nav-links' : wideShell ? 'hw-nav-row' : 'mx-auto flex max-w-2xl'
+        }
+      >
         {NAV_PAGES.map((page) => (
           <Link
             key={page.to}
@@ -135,7 +146,15 @@ function RootLayout(): React.ReactElement {
   );
 
   return (
-    <div className={dashboard ? 'target-line-shell' : 'mx-auto flex min-h-dvh max-w-2xl flex-col'}>
+    <div
+      className={
+        dashboard
+          ? 'target-line-shell'
+          : wideShell
+            ? 'flex min-h-dvh w-full flex-col'
+            : 'mx-auto flex min-h-dvh max-w-2xl flex-col'
+      }
+    >
       {dashboard && (
         <header className="target-mast">
           <div className="target-mast-inner">
