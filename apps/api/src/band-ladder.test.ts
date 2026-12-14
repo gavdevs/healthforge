@@ -378,7 +378,13 @@ describe('the band ladder (API)', () => {
 
   it('owns a labelled band row even when it has no force spec', () => {
     // a spec-less row cannot produce a force comparison, but it still makes
-    // the colour owned as far as the ladder list goes
+    // the colour owned as far as the ladder list goes. The migrated db seeds
+    // the owner's five bands, so start from one colour to keep the assertion
+    // about ownership rather than about the seed.
+    for (const item of listEquipment(db)) {
+      if (item.kind !== 'band') continue;
+      if (bandIdForLabel(item.label) !== 'orange') deleteEquipment(db, item.id);
+    }
     createEquipment(db, { label: 'Orange band', kind: 'band' });
     const view = bandLadder(db);
     expect(view.steps.map((step) => step.label)).toEqual(['Orange']);
