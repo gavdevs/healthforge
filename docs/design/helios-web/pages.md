@@ -1,0 +1,109 @@
+# Helios web — workout surface: page inventory and design decisions
+
+Design artifact for card **1.1**, reviewed by the owner before any UI implementation card runs.
+Five standalone HTML files, drawn at **1440 CSS px** and checked at **390 CSS px**. Mock data only —
+no owner data, no server, no build step needed to open them.
+
+```
+docs/design/helios-web/
+  today.html            /workouts                       (Today + three doors)
+  session.html          /workouts, session open         (guided log)
+  history.html          /workouts, history region       (receipts + effort)
+  exercise-detail.html  /workouts/exercise/$exerciseId  (new leaf)
+  equipment.html        /workouts/equipment             (new leaf, web-only)
+  pages.md              this file
+  _build/               style.css, build.mjs, pages/*  (edit the parts, not the output)
+```
+
+Rebuild with `node docs/design/helios-web/_build/build.mjs`. Each output file inlines its CSS and its
+small state script; there are no fonts, images, CDN links or fetches. The only external reference in
+the whole set is the demo link on the exercise page (`harambe.fit`), which is a link, not a load.
+
+A dark strip at the top of every file is design chrome, not product: it names the route, and its
+buttons switch the page state so every empty/error case is reviewable without a server.
+
+## Routes
+
+No new top-level navigation entries. The seven-tab masthead is unchanged (Today, Workouts, Plans,
+Check-in, Progress, Recipes, Data) and Workouts stays the active tab on all five surfaces.
+
+| Route | File | What the page shows | Deliberately absent |
+| --- | --- | --- | --- |
+| `/workouts` | `today.html` | Today: the three doors (one set · planned session · plan + finisher) as the first content block, the lapse line above them, the week strip, the if–then plan verbatim with the restart prompt, the band-work trend, and a "where things are" table linking to History, Equipment and how-to cards. States: after a lapse · rest day · no plan · recorded. | No streak, no day counter, no percentage-of-plan ring, no leaderboard, no badge. The week strip never says "missed" — a planned day with nothing recorded shows "—" and the footnote says it is a gap in the log, not a verdict. |
+| `/workouts` (session open) | `session.html` | The guided log for one session: elapsed time, rest timer with the next set named, per-set rows (reps, load, RIR, RPE, estimated work) with column headers, the per-set setup editor (band, singled/doubled, orientation, attachment, spacers, platform, range in inches, rope loops, stack), last-time recall with autofill, "Not today?" exits, an honest missing-basis example, and session notes. States: logging · partial saved · save failed. | No end-of-session score, no streak or chain, no "you're behind" framing, no auto-adjusted loads. A failed save is red and says the set is still in this tab — it never silently drops a set. |
+| `/workouts` (history region) | `history.html` | Sessions newest first with filters by session type, an expandable receipt per session (reps · RIR · estimated work per exercise, with mass sets named as mass sets and missing basis named as missing), the effort comparison (felt · strength estimate · HR · device strain · Δ), session counts per completed week, and the adherence rules this page obeys. States: 12 sessions · no sessions. | No per-session route, no personal-record board, no deletion, no combined effort score, no "days since" counter, no comparison with anyone else. |
+| `/workouts/exercise/$exerciseId` | `exercise-detail.html` | How-to: our own numbered steps and cues, the safety line whenever a plate is involved, the demo link (or the honest fallback when the local file is absent), one chart mode at a time (mass · band work · reps by setup — never mixed), last five performances, setup history, which planned sessions use the movement. States: with history · never logged · no range recorded. | No video player when the local file is missing, no personal-best marker, no rank, no combined "total work" that adds joules to pounds, no editing of a setup from this page (setups are edited on the set). |
+| `/workouts/equipment` | `equipment.html` | Bands, plates and platforms, ropes, spacers — one row per physical item, imperial entry (lbf, in), used-by counts, and add/correct forms. States: list · add a band · validation. | No equipment editing on the phone (two-handed job), no kg or mm in primary fields while imperial is on, no calibration claim — these are printed ratings, not measured curves. |
+
+History and the open session are **regions of `/workouts`, not new routes**. The plan deliberately
+declines a Workouts-by-week page and a per-session history page; the mockups draw each region as a
+whole page so it can be judged on its own, and `#history` / `#session` anchors keep deep links inside
+the one route.
+
+## The ADHD rules (plan §4B) and where they are visible
+
+| Rule | Where it shows |
+| --- | --- |
+| 1. No streaks, no loss framing | Nothing counts consecutive days, on any page. The lapse is stated once and positively: "Last trained 9 days ago — Wednesday 2 December. Start with one set." |
+| 2. Three doors, smallest action first | `today.html` — the doors panel is the first content block under the page title, and door 01 ("One set", 3 min) is the only filled button on the page. |
+| 3. Honest durations and a visible rest timer | Every door, week cell, exercise row and session row carries a duration. The session shows "1:12 left of 1:30 · next: Z Press set 3, 12 reps" and ±15 s controls. |
+| 4. If–then plan rendered verbatim | `today.html` prints the stored sentence as text ("if Friday after work → Upper A") and marks today's row; the restart prompt ("Coming back after 9 days: is this still right?") appears once on the day of return. |
+| 5. Coach is the named other party | "Ask Coach instead" on the restart prompt; "Coach reads these rows back word for word" under the if–then plan. No Coach writes happen silently. |
+| 6. One reward axis, own numbers only | No leaderboards, badges or points anywhere. History counts sessions and nothing else; the band-work trend is compared only with your own previous sessions. |
+| 7. Felt-vs-measured is calibration, not scoring | The effort table keeps felt, our estimate, HR and device strain in separate columns, labelled, with Δ explained as calibration; no grade, no colour coding by good/bad. |
+| 8. Recovery-gated volume is never silent | Missing basis is drawn as a real, explained gap ("estimate unavailable — setup recorded"), never a zero, never a guess. |
+
+## Units on these pages
+
+Imperial is the only primary unit: `lb`, `lbf`, `in`. Millimetres appear only as a secondary note
+(for example "12 in is what the maths uses · 304.8 mm stored") and newtons/kilograms only inside the
+equipment page's explanation of what the server stores. Estimated band work stays in joules — there
+is no imperial unit for work — and it is always labelled `estimated` and kept off every mass chart.
+
+## Decisions taken here that the owner should confirm
+
+1. **History is a region, not a route.** `history.html` is drawn as a page but lives at
+   `/workouts#history`. If you want it deep-linkable as its own address, that is one new leaf route
+   and one card, not a redesign.
+2. **The open session is not its own route either.** `/workouts` switches to the session view in
+   place, because the session already is the week's unit.
+3. **The if–then plan sits beside the doors, not under them.** It is in the right rail on desktop and
+   directly under the week strip at 390 px. If it should outrank the week strip, that is a one-block
+   move.
+4. **Δ is felt − strength/10.** Felt is 0–10 and our strength estimate is 0–100, so Δ puts the
+   estimate on the same 10-point scale (62 reads as 6.2) before subtracting. HR and device strain
+   never enter Δ. If you want Δ defined differently, now is the cheap time to say so.
+5. **Band work joins the trend when the session closes.** The "recorded" state of Today shows today's
+   joules as the last column; the in-progress states do not, so an unfinished session never appears as
+   a low bar.
+6. **Week strips count completed weeks only.** A week in progress is not drawn as a shortfall — the
+   history chart stops at the last finished week and says so.
+7. **Plate height is optional and drawn empty** ("— not measured") rather than guessed.
+8. **The demo link is live during review.** The exercise page links to Harambé's site when the local
+   file is absent, matching the media policy in the plan; it opens in a new tab and nothing is fetched
+   on load.
+
+## What was verified, and how
+
+- Every file opened in a real Chromium session at **1440 px** and **390 px**; each of the 15 page
+  states was rendered and inspected (screen captures reviewed per state).
+- **No external requests**: `performance.getEntriesByType('resource')` returns zero on all five pages.
+- **No horizontal page overflow** at either width (`scrollWidth === clientWidth`).
+- **Square corners, no gradients**: no `border-radius` other than `0`, no gradient declarations, no
+  shadows; `node scripts/check-web-corners.mjs` is not needed because no CSS was copied into
+  `apps/web` — this card touches `docs/design/` only.
+- **Contrast**: body ink 13.7:1, secondary 5.7:1, faintest text 5.1:1 on the page ground and 4.8:1 on
+  alt rows (AA), white on the primary button 4.9:1.
+- **Touch targets**: every product control is at least 36 px tall at 390 px, and small buttons,
+  chips, steppers, selects and inputs are 40 px. Only the design-chrome state buttons in the dark
+  review strip are smaller, and they are not product UI.
+- **No overlapping controls** at 390 px on any page (pairwise bounding-box check over every button,
+  chip, door, set row and table row).
+
+## Open questions for the owner
+
+- Does History need its own address, or is `#history` enough? (Decision 1.)
+- Is Δ defined the way you read effort, or should the strength estimate be left on 0–100 and shown
+  beside felt without a delta?
+- On a rest day, Today offers "one set anyway" and "pull Saturday forward". Is pulling a session
+  forward a thing you actually want, or should rest days offer only the one-set door?

@@ -1,0 +1,2325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Today’s workout — Helios web design</title>
+<meta name="description" content="HealthForge Helios workout surface mockup — /workouts. Mock data only.">
+<style>
+/* Helios web — workout surface design language.
+   Derived from apps/web/src/index.css (graphite & pulse tokens) and the
+   /diary "target line" grammar: 15px body, 16px rhythm, 1px rules,
+   square everything, monospace numbers, uppercase micro-labels.
+   No gradients, no shadows, no radius. */
+
+:root {
+  color-scheme: light;
+  --paper: #f6f8f7;
+  --card: #ffffff;
+  --field-alt: #eef2ef;
+  --ink: #1f2b2a;
+  --ink-soft: #556663;
+  --ink-faint: #5f6d69;
+  --pulse: #2f7d6f;
+  --pulse-deep: #1c5348;
+  --pulse-wash: rgba(47, 125, 111, 0.08);
+  --ember: #d9962f;
+  --ember-ink: #7d500c;
+  --ember-soft: #f7ead4;
+  --rose: #a83b4c;
+  --rose-soft: #f7e3e6;
+  --line: #dfe6e3;
+  --line-strong: #c3d0cc;
+  --check: #9aa8a4;
+  --chrome-bg: #1f2b2a;
+  --chrome-ink: #e4eae7;
+  --chrome-ink-soft: #a9b7b3;
+  --font-body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --font-quant: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --gutter: clamp(16px, 4vw, 48px);
+  --maxw: 1280px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --paper: #131a19;
+    --card: #1c2523;
+    --field-alt: #202b28;
+    --ink: #e4e8e2;
+    --ink-soft: #a3afab;
+    --ink-faint: #8b9794;
+    --pulse: #6fb3a3;
+    --pulse-deep: #9ed4c5;
+    --pulse-wash: rgba(111, 179, 163, 0.12);
+    --ember: #d99a45;
+    --ember-ink: #f0c587;
+    --ember-soft: #332a1c;
+    --rose: #e0919f;
+    --rose-soft: #34211f;
+    --line: #2a3634;
+    --line-strong: #3d4c49;
+    --check: #5b6d6a;
+    --chrome-bg: #0d1211;
+    --chrome-ink: #cfd8d4;
+    --chrome-ink-soft: #8e9c98;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--paper);
+  color: var(--ink);
+  font: 15px/1.5 var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--paper);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+figure {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border-radius: 0;
+}
+
+:where(a, button, input, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--pulse-deep);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--pulse-deep);
+  color: var(--paper);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip {
+  position: absolute;
+  left: 8px;
+  top: -48px;
+  z-index: 30;
+  padding: 10px 14px;
+  background: var(--chrome-bg);
+  color: var(--chrome-ink);
+  font-size: 13px;
+}
+.skip:focus {
+  top: 8px;
+}
+
+/* ── artifact chrome (design-review only, not part of the product) ───────── */
+
+.artifact {
+  background: var(--chrome-bg);
+  color: var(--chrome-ink);
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.artifact__inner {
+  max-width: var(--maxw);
+  margin-inline: auto;
+  padding: 8px var(--gutter);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  font-family: var(--font-quant);
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+}
+
+.artifact__label {
+  color: var(--chrome-ink-soft);
+}
+.artifact__label strong {
+  color: var(--chrome-ink);
+  font-weight: 600;
+}
+
+.artifact__states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.artifact__states > span {
+  color: var(--chrome-ink-soft);
+  margin-right: 2px;
+}
+
+.artifact__btn {
+  padding: 3px 8px;
+  border: 1px solid #46534f;
+  background: transparent;
+  color: var(--chrome-ink);
+  font-family: var(--font-quant);
+  font-size: 11px;
+  cursor: pointer;
+}
+.artifact__btn:hover {
+  background: #2c3a36;
+}
+.artifact__btn[aria-pressed="true"] {
+  background: var(--chrome-ink);
+  border-color: var(--chrome-ink);
+  color: var(--chrome-bg);
+  font-weight: 600;
+}
+
+/* ── masthead + navigation ──────────────────────────────────────────────── */
+
+.mast {
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.mast__inner {
+  max-width: var(--maxw);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.brand svg {
+  display: block;
+}
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  align-items: center;
+}
+
+.nav__link {
+  padding: 7px 10px;
+  font-size: 13px;
+  color: var(--ink-soft);
+  border-bottom: 2px solid transparent;
+}
+.nav__link:hover {
+  background: var(--field-alt);
+  color: var(--ink);
+}
+.nav__link[aria-current="page"] {
+  color: var(--pulse-deep);
+  border-bottom-color: var(--pulse-deep);
+  font-weight: 600;
+}
+
+.mast__meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.units {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  font-family: var(--font-quant);
+  font-size: 11px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.units:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+
+/* ── page frame ─────────────────────────────────────────────────────────── */
+
+.page {
+  max-width: var(--maxw);
+  margin-inline: auto;
+  padding: 26px var(--gutter) 56px;
+}
+
+.intro {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 10px 24px;
+  flex-wrap: wrap;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.intro__eyebrow {
+  font-family: var(--font-quant);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin-bottom: 6px;
+}
+
+.intro h1 {
+  font-size: clamp(26px, 3.4vw, 38px);
+  line-height: 1.06;
+  letter-spacing: -0.032em;
+  font-weight: 640;
+}
+
+.intro__sub {
+  margin-top: 7px;
+  max-width: 62ch;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.intro__aside {
+  text-align: right;
+  font-size: 12px;
+  color: var(--ink-soft);
+  line-height: 1.6;
+}
+.intro__aside b {
+  display: block;
+  font-family: var(--font-quant);
+  font-size: 13px;
+  color: var(--ink);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.grid {
+  display: grid;
+  gap: 16px;
+  padding-top: 18px;
+}
+
+/* Grid items may not push a column wider than the viewport: a 7-column week
+   strip inside a panel must scroll, not widen the page. */
+.grid > * {
+  min-width: 0;
+}
+
+@media (min-width: 1040px) {
+  .grid--split {
+    grid-template-columns: minmax(0, 1.72fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .grid--split > .stack {
+    display: grid;
+    gap: 16px;
+    align-content: start;
+  }
+}
+
+.stack {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  min-width: 0;
+}
+
+.stack > * {
+  min-width: 0;
+}
+
+/* ── panels ─────────────────────────────────────────────────────────────── */
+
+.panel {
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+
+.panel--quiet {
+  background: transparent;
+  border-style: dashed;
+  border-color: var(--line-strong);
+}
+
+.panel__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--field-alt);
+}
+
+.panel__title {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.panel__note {
+  font-size: 12px;
+  color: var(--ink-soft);
+  text-align: right;
+}
+
+.panel__body {
+  padding: 16px;
+}
+
+.panel__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--field-alt);
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.micro {
+  font-size: 10.5px;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.num {
+  font-family: var(--font-quant);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.005em;
+}
+
+.est {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+/* ── buttons + chips ────────────────────────────────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 9px 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn:hover {
+  border-color: var(--ink-soft);
+  background: var(--field-alt);
+}
+.btn--primary {
+  background: var(--pulse);
+  border-color: var(--pulse);
+  color: #fff;
+}
+.btn--primary:hover {
+  background: var(--pulse-deep);
+  border-color: var(--pulse-deep);
+  color: var(--paper);
+}
+@media (prefers-color-scheme: dark) {
+  .btn--primary {
+    color: #10201c;
+  }
+}
+.btn--quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--pulse-deep);
+  padding-inline: 4px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.btn--quiet:hover {
+  background: transparent;
+  border-color: transparent;
+}
+.btn--sm {
+  min-height: 32px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.btn[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  font-size: 12px;
+  color: var(--ink-soft);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.chip:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+.chip[aria-pressed="true"],
+.chip--on {
+  background: var(--pulse-wash);
+  border-color: var(--pulse);
+  color: var(--pulse-deep);
+  font-weight: 600;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
+  font-family: var(--font-quant);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 1px solid var(--line-strong);
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.tag--today {
+  border-color: var(--ember);
+  color: var(--ember-ink);
+  background: var(--ember-soft);
+}
+.tag--recorded {
+  border-color: var(--pulse);
+  color: var(--pulse-deep);
+  background: var(--pulse-wash);
+}
+.tag--absent {
+  border-style: dashed;
+}
+.tag--open {
+  border-color: var(--ink-soft);
+  color: var(--ink);
+}
+
+/* ── notices ────────────────────────────────────────────────────────────── */
+
+.notice {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: var(--field-alt);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.notice strong {
+  font-weight: 650;
+}
+.notice--alert {
+  border-color: var(--rose);
+  background: var(--rose-soft);
+  color: var(--ink);
+}
+.notice--accent {
+  border-color: var(--ember);
+  background: var(--ember-soft);
+}
+.notice__mark {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-top: 7px;
+  background: var(--ink-soft);
+}
+.notice--alert .notice__mark {
+  background: var(--rose);
+}
+.notice--accent .notice__mark {
+  background: var(--ember);
+}
+
+.hint {
+  font-size: 12px;
+  color: var(--ink-soft);
+  line-height: 1.5;
+}
+
+/* ── data tables (div grid, role=table so narrow layouts reflow freely) ─── */
+
+.dtable {
+  display: block;
+  width: 100%;
+}
+
+.dtable__head,
+.dtable__row {
+  display: grid;
+  gap: 8px 14px;
+  align-items: baseline;
+  padding: 9px 16px;
+}
+
+.dtable__head {
+  font-size: 10.5px;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+  background: var(--field-alt);
+}
+
+/* Column templates. A .dtable with no variant is single-column on purpose
+   (the mobile stacking case); every desktop table names its columns here so
+   header and body cells share one track set instead of auto-placing. */
+.dtable--2 .dtable__head,
+.dtable--2 .dtable__row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.dtable--3 .dtable__head,
+.dtable--3 .dtable__row {
+  grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1.4fr);
+}
+.dtable--4 .dtable__head,
+.dtable--4 .dtable__row {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.1fr) 64px;
+}
+.dtable--sessions .dtable__head,
+.dtable--sessions .dtable__row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) 88px 62px minmax(0, 1.15fr);
+}
+.dtable--sessions .dtable__cell .num {
+  white-space: nowrap;
+}
+.dtable--effort .dtable__head,
+.dtable--effort .dtable__row {
+  grid-template-columns: 68px repeat(5, minmax(0, 1fr));
+}
+.dtable--last .dtable__head,
+.dtable--last .dtable__row {
+  grid-template-columns: 58px minmax(0, 1.6fr) 46px 46px 74px 64px;
+}
+.dtable--bands .dtable__head,
+.dtable--bands .dtable__row {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 64px 88px 68px 56px;
+}
+.dtable--ropes .dtable__head,
+.dtable--ropes .dtable__row {
+  grid-template-columns: minmax(0, 1.6fr) 80px 72px 56px;
+}
+
+.dtable__row {
+  border-top: 1px solid var(--line);
+  font-size: 13.5px;
+}
+.dtable__row:first-of-type {
+  border-top: 0;
+}
+.dtable__row:hover {
+  background: var(--field-alt);
+}
+
+.dtable__k {
+  display: none;
+  font-size: 10.5px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.dtable__cell {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.is-right {
+  text-align: right;
+}
+
+@media (max-width: 700px) {
+  .dtable__head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .dtable__head * {
+    display: none;
+  }
+  .dtable .dtable__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 12px 14px;
+  }
+  .dtable__k {
+    display: block;
+  }
+  .is-right {
+    text-align: left;
+  }
+}
+
+/* ── forms ──────────────────────────────────────────────────────────────── */
+
+.field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.field__label {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.input,
+.select {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 9px;
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  color: var(--ink);
+  font: 14px/1.3 var(--font-body);
+  border-radius: 0;
+  appearance: none;
+}
+.input {
+  font-family: var(--font-quant);
+}
+.input:focus-visible,
+.select:focus-visible {
+  border-color: var(--pulse);
+  outline: 2px solid var(--pulse-deep);
+  outline-offset: 0;
+}
+.input[aria-invalid="true"] {
+  border-color: var(--rose);
+}
+.input--narrow {
+  max-width: 92px;
+}
+
+.select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 26px;
+}
+.select-wrap {
+  position: relative;
+  display: block;
+}
+.select-wrap::after {
+  content: "";
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -4px;
+  border-right: 1.5px solid var(--ink-soft);
+  border-bottom: 1.5px solid var(--ink-soft);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  min-height: 36px;
+}
+.stepper button {
+  width: 32px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.stepper button:hover {
+  background: var(--field-alt);
+  color: var(--ink);
+}
+.stepper output {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  border-inline: 1px solid var(--line);
+  font-family: var(--font-quant);
+  font-size: 13px;
+}
+
+.switch {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+}
+.switch button {
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.switch button + button {
+  border-left: 1px solid var(--line);
+}
+.switch button[aria-pressed="true"] {
+  background: var(--pulse-wash);
+  color: var(--pulse-deep);
+  font-weight: 600;
+}
+
+.field-grid {
+  display: grid;
+  gap: 12px 14px;
+  align-items: start;
+}
+@media (min-width: 620px) {
+  .field-grid--2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .field-grid--4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 900px) {
+  .field-grid--4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ── three doors ────────────────────────────────────────────────────────── */
+
+.doors {
+  display: block;
+}
+
+.door {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  gap: 2px 14px;
+  align-items: center;
+  width: 100%;
+  padding: 14px 16px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  min-height: 68px;
+}
+.door:first-child {
+  border-top: 0;
+}
+.door:hover {
+  background: var(--field-alt);
+}
+.door--first {
+  background: var(--pulse-wash);
+}
+.door--first:hover {
+  background: var(--pulse-wash);
+  outline: 1px solid var(--pulse);
+  outline-offset: -1px;
+}
+.door__n {
+  font-family: var(--font-quant);
+  font-size: 12px;
+  color: var(--ink-soft);
+  align-self: start;
+  padding-top: 3px;
+}
+.door--first .door__n {
+  color: var(--pulse-deep);
+  font-weight: 600;
+}
+.door__title {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.door--first .door__title {
+  font-size: 17px;
+}
+.door__note {
+  font-size: 13px;
+  color: var(--ink-soft);
+  line-height: 1.45;
+  margin-top: 2px;
+}
+.door__go {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.door--first .door__go {
+  color: var(--paper);
+  background: var(--pulse-deep);
+  font-weight: 650;
+  font-size: 13.5px;
+  padding: 9px 13px;
+  gap: 1px;
+}
+.door--first:hover .door__go {
+  background: var(--ink);
+}
+.door--first .door__time {
+  color: var(--paper);
+  opacity: 0.82;
+}
+.door__time {
+  font-family: var(--font-quant);
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+@media (max-width: 520px) {
+  .door {
+    grid-template-columns: 26px minmax(0, 1fr);
+    gap: 2px 10px;
+  }
+  .door__go {
+    grid-column: 2;
+    justify-items: start;
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+  }
+}
+
+/* ── week strip ─────────────────────────────────────────────────────────── */
+
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+}
+
+.week__day {
+  padding: 10px 10px 12px;
+  border-left: 1px solid var(--line);
+  min-width: 0;
+}
+.week__day:first-child {
+  border-left: 0;
+}
+.week__d {
+  font-size: 10.5px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+.week__n {
+  font-family: var(--font-quant);
+  font-size: 15px;
+  font-weight: 600;
+  margin-top: 1px;
+}
+.week__s {
+  font-size: 11.5px;
+  margin-top: 6px;
+  color: var(--ink-soft);
+  line-height: 1.35;
+}
+.week__t {
+  display: block;
+  font-family: var(--font-quant);
+  font-size: 10.5px;
+  color: var(--ink-faint);
+  margin-top: 2px;
+  line-height: 1.3;
+}
+.week__scroll {
+  display: none;
+}
+.week__day[data-kind="logged"] .week__s {
+  color: var(--pulse-deep);
+  font-weight: 600;
+}
+.week__day[data-kind="today"] {
+  box-shadow: inset 0 2px 0 var(--ember);
+  background: var(--field-alt);
+}
+.week__day[data-kind="today"] .week__s {
+  color: var(--ember-ink);
+  font-weight: 600;
+}
+.week__day[data-kind="rest"] .week__s,
+.week__day[data-kind="ahead"] .week__s {
+  color: var(--ink-faint);
+}
+.week__day[data-kind="missed"] .week__s {
+  color: var(--ink-soft);
+}
+
+@media (max-width: 660px) {
+  .week {
+    grid-template-columns: repeat(7, 88px);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .week::-webkit-scrollbar {
+    display: none;
+  }
+  .week__day {
+    scroll-snap-align: start;
+  }
+  .week__scroll {
+    display: inline;
+  }
+}
+
+/* ── if–then plan ───────────────────────────────────────────────────────── */
+
+.ifthen {
+  display: grid;
+  gap: 8px;
+}
+.ifthen__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+.ifthen__row[data-today] {
+  border-color: var(--pulse);
+  background: var(--pulse-wash);
+}
+.ifthen__text {
+  font-family: var(--font-quant);
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.ifthen__text b {
+  font-weight: 600;
+}
+.ifthen__row .tag {
+  margin-left: auto;
+}
+
+/* ── plots ──────────────────────────────────────────────────────────────── */
+/* Axis text is real text (never scaled SVG text), marks are positioned in
+   percent, so a plot is legible in a 340px rail and in a 780px column. */
+
+.plot {
+  --plot-h: 168px;
+  --plot-cols: 6;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 10px;
+}
+
+.plot__y,
+.plot__x,
+.plot__v {
+  font: 11px/1.25 var(--font-quant);
+  color: var(--ink-soft);
+}
+
+.plot__y {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: right;
+  padding-block: 1px 0;
+}
+
+.plot__area {
+  position: relative;
+  height: var(--plot-h);
+  border-left: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line-strong);
+  overflow: visible;
+}
+
+.plot__gridline {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px solid var(--line);
+}
+
+.plot__bars {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--plot-cols), minmax(0, 1fr));
+  gap: 6%;
+  align-items: end;
+}
+
+.plot__col {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 100%;
+}
+
+.plot__bar {
+  width: 64%;
+  background: var(--pulse);
+}
+.plot__bar--quiet {
+  background: var(--check);
+}
+
+.plot__zero {
+  font: 11px/1 var(--font-quant);
+  color: var(--ink-soft);
+  position: absolute;
+  inset-inline: 0;
+  bottom: 2px;
+  text-align: center;
+}
+
+.plot__x {
+  display: grid;
+  grid-template-columns: repeat(var(--plot-cols), minmax(0, 1fr));
+  gap: 6%;
+  text-align: center;
+}
+.plot__x--edges {
+  display: flex;
+  justify-content: space-between;
+}
+.plot__x span {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.plot__line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.plot__line path {
+  fill: none;
+  stroke: var(--pulse);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.plot__mark {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  background: var(--pulse);
+  transform: translate(-50%, 50%);
+}
+
+.plot__v {
+  position: absolute;
+  transform: translate(-50%, -190%);
+  font-weight: 600;
+  color: var(--ink);
+}
+.plot__v--first {
+  transform: translate(-10%, -190%);
+}
+.plot__v--last {
+  transform: translate(-90%, -190%);
+}
+
+@media (max-width: 480px) {
+  .plot {
+    --plot-h: 148px;
+  }
+  .plot__x span,
+  .plot__y span,
+  .plot__v {
+    font-size: 10.5px;
+  }
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend i {
+  width: 12px;
+  height: 2px;
+  background: var(--pulse);
+  display: block;
+}
+.legend i.is-square {
+  width: 8px;
+  height: 8px;
+}
+
+/* ── tabs ───────────────────────────────────────────────────────────────── */
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  border-bottom: 1px solid var(--line);
+}
+.tabs [role="tab"] {
+  padding: 9px 13px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  font-size: 13px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.tabs [role="tab"]:hover {
+  background: var(--field-alt);
+  color: var(--ink);
+}
+.tabs [role="tab"][aria-selected="true"] {
+  color: var(--pulse-deep);
+  border-bottom-color: var(--pulse-deep);
+  font-weight: 650;
+}
+
+/* ── session set rows ───────────────────────────────────────────────────── */
+
+.exercise {
+  border-top: 1px solid var(--line);
+}
+.exercise:first-of-type {
+  border-top: 0;
+}
+
+.exercise__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+}
+.exercise__name {
+  font-size: 15.5px;
+  font-weight: 650;
+}
+.exercise__name a {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.exercise__name a:hover {
+  text-decoration-color: var(--pulse);
+}
+.exercise__target {
+  font-family: var(--font-quant);
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  margin-top: 3px;
+}
+.exercise__side {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.lasttime {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0 16px 12px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  background: var(--field-alt);
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+.lasttime .num {
+  color: var(--ink);
+}
+
+.setrow {
+  display: grid;
+  grid-template-columns: 30px 74px 128px 74px 74px minmax(0, 1fr);
+  gap: 6px 12px;
+  align-items: center;
+  padding: 9px 16px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.setrow__k {
+  display: none;
+  font-size: 10.5px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+.setrow__n {
+  font-family: var(--font-quant);
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+.setrow__work {
+  font-size: 12px;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+.setrow__work b {
+  font-family: var(--font-quant);
+  font-size: 12.5px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.setrow[data-recorded="true"] {
+  background: var(--pulse-wash);
+}
+
+/* Column header for the per-set grid. Hidden at narrow widths, where each
+   cell carries its own label instead. */
+.setrow--head {
+  border-top: 1px solid var(--line-strong);
+  background: var(--field-alt);
+  font-size: 10.5px;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+.setrow--head .setrow__k {
+  display: block;
+}
+
+@media (max-width: 820px) {
+  .setrow {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px 12px;
+    padding: 12px 14px;
+  }
+  .setrow__n {
+    grid-column: 1 / -1;
+  }
+  .setrow__work {
+    grid-column: 1 / -1;
+  }
+  .setrow__k {
+    display: block;
+  }
+  .setrow--head {
+    display: none;
+  }
+}
+
+/* ── setup editor ───────────────────────────────────────────────────────── */
+
+.setup {
+  margin: 0 16px 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+}
+.setup__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--field-alt);
+}
+.setup__summary {
+  font-family: var(--font-quant);
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.setup__body {
+  display: grid;
+  gap: 14px;
+  padding: 12px;
+  container-type: inline-size;
+}
+.bandrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: end;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+}
+.bandrow__id {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 2px;
+}
+.bandrow__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.bandrow__name i {
+  width: 10px;
+  height: 16px;
+  display: block;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+}
+.band-swatch--white {
+  background: #f2f2ee;
+}
+.band-swatch--yellow {
+  background: #e8c445;
+}
+.band-swatch--orange {
+  background: #d9711f;
+}
+.band-swatch--light-green {
+  background: #9dc46a;
+}
+.band-swatch--heavy-green {
+  background: #2f6b4a;
+}
+.bandrow__range {
+  font-family: var(--font-quant);
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+/* One row only when the editor itself is wide enough — a container query, so a
+   narrow column never squeezes five fields. */
+@container (min-width: 680px) {
+  .bandrow {
+    grid-template-columns: minmax(0, 1.15fr) auto minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .bandrow__id {
+    grid-column: auto;
+  }
+}
+
+.setup__extra {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.rowexpand summary {
+  cursor: pointer;
+  list-style: none;
+}
+.rowexpand summary::-webkit-details-marker {
+  display: none;
+}
+
+/* ── history rows ───────────────────────────────────────────────────────── */
+
+.hist {
+  border-top: 1px solid var(--line);
+}
+.hist:first-of-type {
+  border-top: 0;
+}
+.hist > summary {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) auto auto;
+  gap: 3px 16px;
+  align-items: baseline;
+  padding: 12px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+.hist > summary::-webkit-details-marker {
+  display: none;
+}
+.hist > summary:hover {
+  background: var(--field-alt);
+}
+.hist[open] > summary {
+  background: var(--field-alt);
+  border-bottom: 1px solid var(--line);
+}
+.hist__date {
+  font-size: 13px;
+  font-weight: 600;
+}
+.hist__title {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.hist__meta {
+  display: block;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  margin-top: 2px;
+}
+.hist__dur {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.hist__body {
+  padding: 0 0 14px;
+  background: var(--card);
+}
+.hist__body > .dtable {
+  border-bottom: 1px solid var(--line);
+}
+
+@media (max-width: 620px) {
+  .hist > summary {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 10px;
+  }
+  .hist__date {
+    grid-column: 1 / -1;
+    color: var(--ink-soft);
+  }
+  .hist__dur {
+    grid-column: 2;
+    justify-self: end;
+  }
+}
+
+/* ── misc layout helpers ────────────────────────────────────────────────── */
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.row--between {
+  justify-content: space-between;
+}
+.row--tight {
+  gap: 6px 8px;
+}
+.spacer {
+  flex: 1 1 auto;
+}
+.divider {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 0;
+}
+.mt-16 {
+  margin-top: 16px;
+}
+.mt-12 {
+  margin-top: 12px;
+}
+.mt-8 {
+  margin-top: 8px;
+}
+.stat {
+  display: grid;
+  gap: 2px;
+}
+.stat__v {
+  font-family: var(--font-quant);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.stat__l {
+  font-size: 10.5px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+@media (min-width: 700px) {
+  .stats--4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.steps {
+  counter-reset: s;
+  display: grid;
+  gap: 9px;
+}
+.steps li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.steps li::before {
+  counter-increment: s;
+  content: counter(s);
+  font-family: var(--font-quant);
+  font-size: 12px;
+  color: var(--ink-soft);
+  border: 1px solid var(--line);
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+}
+
+.cues {
+  display: grid;
+  gap: 7px;
+  font-size: 14px;
+}
+.cues li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 10px;
+}
+.cues li::before {
+  content: "";
+  width: 7px;
+  height: 2px;
+  background: var(--pulse);
+  margin-top: 9px;
+}
+
+.sessionbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  background: var(--field-alt);
+  font-size: 13px;
+}
+.sessionbar__timer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-quant);
+  font-size: 15px;
+  font-weight: 600;
+}
+.sessionbar__timer span {
+  color: var(--ink-soft);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* A failed save is the one state that must not look like the others. */
+body[data-state="error"] .sessionbar {
+  border-color: var(--rose);
+  border-left-width: 3px;
+  background: var(--rose-soft);
+}
+
+.tag--alert {
+  border-color: var(--rose);
+  color: var(--rose);
+  background: var(--card);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--field-alt);
+}
+
+.colophon {
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+}
+.colophon__inner {
+  max-width: var(--maxw);
+  margin-inline: auto;
+  padding: 14px var(--gutter) 28px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--ink-faint);
+}
+.colophon__inner code {
+  font-family: var(--font-quant);
+  font-size: 11px;
+}
+
+/* ── mobile: bottom navigation ──────────────────────────────────────────── */
+
+@media (max-width: 860px) {
+  .mast__inner {
+    min-height: 56px;
+    padding-block: 10px;
+  }
+  .nav {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 20;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 1px;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 1px solid var(--line);
+    background: var(--card);
+  }
+  .nav__link {
+    display: grid;
+    place-items: center;
+    padding: 11px 2px;
+    font-size: 11px;
+    text-align: center;
+    border-bottom: 0;
+    border-top: 2px solid transparent;
+    min-height: 48px;
+  }
+  .nav__link[aria-current="page"] {
+    border-top-color: var(--pulse-deep);
+    background: var(--pulse-wash);
+  }
+  .page {
+    padding-bottom: 96px;
+  }
+  .colophon__inner {
+    padding-bottom: 92px;
+  }
+  .mast__meta {
+    font-size: 11.5px;
+  }
+}
+
+/* Touch targets: small controls grow where the pointer is a thumb, never below 40px.
+   Declared last so it overrides the component min-heights above. */
+@media (max-width: 520px) {
+  .btn--sm,
+  .chip,
+  .units,
+  .switch button,
+  .stepper button {
+    min-height: 40px;
+    padding: 8px 12px;
+  }
+  .input,
+  .select {
+    min-height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+</style>
+</head>
+<body data-state="lapse" data-page="today">
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="artifact" role="region" aria-label="Design artifact notes">
+  <div class="artifact__inner">
+    <p class="artifact__label">
+      <strong>Design artifact</strong> · route <span class="num">/workouts</span> · three doors, if–then plan, week strip, band work ·
+      mock data · draw at <span class="num">1440 px</span>, check at <span class="num">390 px</span>
+    </p>
+    <div class="artifact__states" role="group" aria-label="Page state">
+      <span>state</span>
+      <button type="button" class="artifact__btn" data-setstate="lapse" aria-pressed="true">after a lapse</button>
+        <button type="button" class="artifact__btn" data-setstate="rest" aria-pressed="false">rest day</button>
+        <button type="button" class="artifact__btn" data-setstate="no-plan" aria-pressed="false">no plan</button>
+        <button type="button" class="artifact__btn" data-setstate="done" aria-pressed="false">recorded</button>
+    </div>
+  </div>
+</div>
+
+<header class="mast">
+  <div class="mast__inner">
+    <a class="brand" href="#today"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+  <rect width="24" height="24" fill="var(--ink)"></rect>
+  <path d="M5 7h14M5 12h10M5 17h7M15 5v14" stroke="var(--paper)" stroke-width="1.6"></path>
+</svg> HealthForge</a>
+    <nav class="nav" aria-label="Main">
+        <a class="nav__link" href="#today">Today</a>
+        <a class="nav__link" href="#workouts" aria-current="page">Workouts</a>
+        <a class="nav__link" href="#plans">Plans</a>
+        <a class="nav__link" href="#checkin">Check-in</a>
+        <a class="nav__link" href="#progress">Progress</a>
+        <a class="nav__link" href="#recipes">Recipes</a>
+        <a class="nav__link" href="#data">Data</a>
+    </nav>
+    <p class="mast__meta">
+      <span class="num">Fri 11 Dec</span>
+      <button type="button" class="units" aria-label="Units: imperial — pounds, pounds-force, inches. Change units">
+        Imperial · lb / lbf / in
+      </button>
+    </p>
+  </div>
+</header>
+
+<main class="page" id="main">
+<div class="intro">
+  <div>
+    <p class="intro__eyebrow">Workouts · Friday 11 December</p>
+    <h1>Today’s workout</h1>
+    <p class="intro__sub">
+      Base 02 · week 2 of 4 · Upper A. The block held still while you were away — no session expired.
+    </p>
+  </div>
+  <div class="intro__aside">
+    <b>48 min planned</b>
+    6 exercises · 18 sets<br>
+    plan version 4, set 2 Dec
+  </div>
+</div>
+
+<div class="notice mt-16" data-when="lapse">
+  <span class="notice__mark"></span>
+  <p>
+    <strong>Last trained 9 days ago</strong> — Wednesday 2 December. Start with one set; the plan
+    carries on from where it stopped.
+  </p>
+</div>
+
+<div class="grid grid--split mt-16">
+  <div class="stack">
+    <section class="panel" aria-labelledby="doors-title" data-when="lapse">
+      <div class="panel__head">
+        <h2 class="panel__title" id="doors-title">Start here</h2>
+        <p class="panel__note">smallest door first, every time</p>
+      </div>
+      <div class="doors">
+        <button type="button" class="door door--first" aria-label="Start one set: Z Press, 12 reps, White single band, 12 inch range. About 3 minutes.">
+          <span class="door__n">01</span>
+          <span>
+            <span class="door__title">One set</span>
+            <span class="door__note">
+              Z Press · 12 reps · White single, longways, 12 in — the setup is remembered from 2 Dec.
+            </span>
+          </span>
+          <span class="door__go">Start one set →<span class="door__time">3 min</span></span>
+        </button>
+        <button type="button" class="door" aria-label="Start the planned session: Upper A, six exercises, eighteen sets. About 48 minutes.">
+          <span class="door__n">02</span>
+          <span>
+            <span class="door__title">Planned session</span>
+            <span class="door__note">Upper A · 6 exercises · 18 sets. Door 1 is the same session, stopped early.</span>
+          </span>
+          <span class="door__go">Start session →<span class="door__time">48 min</span></span>
+        </button>
+        <button type="button" class="door" aria-label="Start the planned session plus the band finisher. About 56 minutes.">
+          <span class="door__n">03</span>
+          <span>
+            <span class="door__title">Plan + finisher</span>
+            <span class="door__note">Upper A, then 8 minutes of Face Pull pump. The finisher is added at the end.</span>
+          </span>
+          <span class="door__go">Start both →<span class="door__time">56 min</span></span>
+        </button>
+      </div>
+      <p class="panel__foot">
+        <span>Every set saves as it is typed. Leaving after one set is a finished visit, not a failed session.</span>
+      </p>
+    </section>
+
+    <section class="panel" aria-labelledby="rest-title" data-when="rest">
+      <div class="panel__head">
+        <h2 class="panel__title" id="rest-title">Rest day</h2>
+        <p class="panel__note">nothing planned today</p>
+      </div>
+      <div class="panel__body stack">
+        <p>
+          Lower A ran on Monday. The next planned session is <strong>Saturday 12 — Bands + ropes</strong>,
+          29 min. Rest days are allowed to stay rest days.
+        </p>
+        <div class="doors" style="border: 1px solid var(--line)">
+          <button type="button" class="door door--first" aria-label="Start one set anyway, about 3 minutes.">
+            <span class="door__n">01</span>
+            <span>
+              <span class="door__title">One set anyway</span>
+              <span class="door__note">Z Press, 12 reps. It records with no plan attached and changes nothing about Saturday.</span>
+            </span>
+            <span class="door__go">Start one set →<span class="door__time">3 min</span></span>
+          </button>
+          <button type="button" class="door" aria-label="Pull Saturday's session forward. About 29 minutes.">
+            <span class="door__n">02</span>
+            <span>
+              <span class="door__title">Pull Saturday forward</span>
+              <span class="door__note">Bands + ropes, 3 exercises · 9 sets. Saturday then becomes a rest day.</span>
+            </span>
+            <span class="door__go">Start →<span class="door__time">29 min</span></span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="noplan-title" data-when="no-plan">
+      <div class="panel__head">
+        <h2 class="panel__title" id="noplan-title">No plan yet</h2>
+        <p class="panel__note">the server has no active block</p>
+      </div>
+      <div class="panel__body stack">
+        <p>
+          Sets still record without a plan — they just have no target to compare against. Pick a block
+          when you feel like it; nothing here waits on that.
+        </p>
+        <div class="doors" style="border: 1px solid var(--line)">
+          <button type="button" class="door door--first" aria-label="Start one unplanned set, about 3 minutes.">
+            <span class="door__n">01</span>
+            <span>
+              <span class="door__title">One set, no plan</span>
+              <span class="door__note">Pick any movement from the library, log reps and effort. Records on its own.</span>
+            </span>
+            <span class="door__go">Start →<span class="door__time">3 min</span></span>
+          </button>
+          <button type="button" class="door" aria-label="Choose a training block.">
+            <span class="door__n">02</span>
+            <span>
+              <span class="door__title">Choose a block</span>
+              <span class="door__note">Base 01 or Base 02 · 4 weeks each. Choosing one does not start a session.</span>
+            </span>
+            <span class="door__go">Open Plans →<span class="door__time">2 min</span></span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="done-title" data-when="done">
+      <div class="panel__head">
+        <h2 class="panel__title" id="done-title">Recorded</h2>
+        <p class="panel__note"><span class="tag tag--recorded">recorded 11:52</span></p>
+      </div>
+      <div class="panel__body stack">
+        <p>
+          <strong>Upper A</strong> · 18 sets · 6 exercises · <span class="num">48 min</span>. Every set is
+          saved; the receipt is in <a href="#history">History</a>.
+        </p>
+        <div class="stats stats--4">
+          <div class="stat"><span class="stat__v">18</span><span class="stat__l">sets</span></div>
+          <div class="stat"><span class="stat__v">21.6 <small>lbf</small></span><span class="stat__l">mean band force, est.</span></div>
+          <div class="stat"><span class="stat__v">2,089 <small>J</small></span><span class="stat__l">band work, est.</span></div>
+          <div class="stat"><span class="stat__v">7</span><span class="stat__l">felt effort, your call</span></div>
+        </div>
+        <div class="doors" style="border: 1px solid var(--line)">
+          <button type="button" class="door door--first" aria-label="Log one more set, about 3 minutes.">
+            <span class="door__n">01</span>
+            <span>
+              <span class="door__title">One more set</span>
+              <span class="door__note">Adds to today’s session. Nothing here counts consecutive days.</span>
+            </span>
+            <span class="door__go">Start one set →<span class="door__time">3 min</span></span>
+          </button>
+          <button type="button" class="door" aria-label="Open the history receipt.">
+            <span class="door__n">02</span>
+            <span>
+              <span class="door__title">Read the receipt</span>
+              <span class="door__note">Sets, setups, mean force and the effort comparison for this session.</span>
+            </span>
+            <span class="door__go">Open History →<span class="door__time">1 min</span></span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="week-title">
+      <div class="panel__head">
+        <h2 class="panel__title" id="week-title">The week</h2>
+        <p class="panel__note">Week of 7 December · plan held since 2 Dec · days are the plan, not a score</p>
+      </div>
+      <div class="week" role="group" aria-label="Week of 7 December">
+        <div class="week__day" data-kind="missed">
+          <p class="week__d">Mon</p>
+          <p class="week__n">7</p>
+          <p class="week__s">Lower A<span class="week__t">—</span></p>
+        </div>
+        <div class="week__day" data-kind="rest">
+          <p class="week__d">Tue</p>
+          <p class="week__n">8</p>
+          <p class="week__s">rest</p>
+        </div>
+        <div class="week__day" data-kind="rest">
+          <p class="week__d">Wed</p>
+          <p class="week__n">9</p>
+          <p class="week__s">rest</p>
+        </div>
+        <div class="week__day" data-kind="rest">
+          <p class="week__d">Thu</p>
+          <p class="week__n">10</p>
+          <p class="week__s">rest</p>
+        </div>
+        <div class="week__day" data-kind="today">
+          <p class="week__d">Fri</p>
+          <p class="week__n">11</p>
+          <p class="week__s">today<span class="week__t">Upper A · 48 min</span></p>
+        </div>
+        <div class="week__day" data-kind="ahead">
+          <p class="week__d">Sat</p>
+          <p class="week__n">12</p>
+          <p class="week__s">Bands + ropes<span class="week__t">29 min</span></p>
+        </div>
+        <div class="week__day" data-kind="rest">
+          <p class="week__d">Sun</p>
+          <p class="week__n">13</p>
+          <p class="week__s">rest</p>
+        </div>
+      </div>
+      <p class="panel__foot">
+        <span>A dash is a planned day with nothing recorded — it is a gap in the log, not a verdict.</span>
+        <span class="week__scroll">Scroll sideways for Monday to Wednesday.</span>
+      </p>
+    </section>
+
+    <section class="panel" aria-labelledby="where-title">
+      <div class="panel__head">
+        <h2 class="panel__title" id="where-title">Where things are</h2>
+        <p class="panel__note">no new top-level tabs</p>
+      </div>
+      <div class="panel__body" style="padding: 0">
+        <div class="dtable dtable--2" role="table" aria-label="Workout destinations">
+          <div class="dtable__row" role="row">
+            <span class="dtable__cell" role="cell"><a href="#history"><strong>History</strong> — 12 sessions since 4 Nov</a></span>
+            <span class="dtable__cell is-right" role="cell"><a class="btn btn--quiet btn--sm" href="#history">open →</a></span>
+          </div>
+          <div class="dtable__row" role="row">
+            <span class="dtable__cell" role="cell"><a href="#equipment"><strong>Equipment</strong> — 5 bands, 3 plates, 4 ropes</a></span>
+            <span class="dtable__cell is-right" role="cell"><a class="btn btn--quiet btn--sm" href="#equipment">open →</a></span>
+          </div>
+          <div class="dtable__row" role="row">
+            <span class="dtable__cell" role="cell"><a href="#exercise"><strong>How-to cards</strong> — 51 movements</a></span>
+            <span class="dtable__cell is-right" role="cell"><a class="btn btn--quiet btn--sm" href="#exercise">open →</a></span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="panel" aria-labelledby="ifthen-title">
+      <div class="panel__head">
+        <h2 class="panel__title" id="ifthen-title">Your if–then plan</h2>
+        <p class="panel__note">stored as text, shown verbatim</p>
+      </div>
+      <div class="panel__body stack">
+        <div class="ifthen">
+          <div class="ifthen__row" data-today>
+            <span class="ifthen__text">if <b>Friday after work</b> → <b>Upper A</b></span>
+            <span class="tag">today’s row</span>
+          </div>
+          <div class="ifthen__row">
+            <span class="ifthen__text">if <b>Monday lunch</b> → <b>Lower A</b></span>
+          </div>
+          <div class="ifthen__row">
+            <span class="ifthen__text">if <b>Saturday, any time</b> → <b>Bands + ropes</b></span>
+          </div>
+        </div>
+        <p class="hint">
+          Coach reads these rows back word for word. Editing a row changes the sentence, never the block.
+          The week above is those rows, not a second plan.
+        </p>
+
+        <div class="notice notice--accent" data-when="lapse">
+          <span class="notice__mark"></span>
+          <div class="stack" style="gap: 8px">
+            <p>
+              <strong>Coming back after 9 days: is this still right?</strong> This is the restart — it is
+              asked once on the day you come back, not on every visit.
+            </p>
+            <div class="row row--tight">
+              <button type="button" class="btn btn--sm">Keep as written</button>
+              <button type="button" class="btn btn--sm">Change a row</button>
+              <button type="button" class="btn btn--sm btn--quiet">Ask Coach instead</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="bandwork-title" data-when="lapse rest no-plan">
+      <div class="panel__head">
+        <h2 class="panel__title" id="bandwork-title">Band work</h2>
+        <p class="panel__note">last 6 sessions with band sets</p>
+      </div>
+      <div class="panel__body stack">
+        <div class="stats">
+          <div class="stat">
+            <span class="stat__v">10,289 <small>J</small></span>
+            <span class="stat__l">total work, estimated</span>
+          </div>
+          <div class="stat">
+            <span class="stat__v">21.6 <small>lbf</small></span>
+            <span class="stat__l">mean force, estimated</span>
+          </div>
+        </div>
+        <div class="plot" style="--plot-cols: 6">
+          <div class="plot__y" aria-hidden="true">
+            <span>2,400</span>
+            <span>1,600</span>
+            <span>800</span>
+            <span>0</span>
+          </div>
+          <div class="plot__area" role="img" aria-label="Estimated band work in joules for the last six sessions with band sets: 1,410; 1,880; 1,660; 2,020; 1,740 and 1,579 joules.">
+            <span class="plot__gridline" style="top: 0"></span>
+            <span class="plot__gridline" style="top: 33.33%"></span>
+            <span class="plot__gridline" style="top: 66.66%"></span>
+            <div class="plot__bars">
+              <span class="plot__col"><i class="plot__bar" style="height: 58.8%"></i></span>
+              <span class="plot__col"><i class="plot__bar" style="height: 78.3%"></i></span>
+              <span class="plot__col"><i class="plot__bar" style="height: 69.2%"></i></span>
+              <span class="plot__col"><i class="plot__bar" style="height: 84.2%"></i></span>
+              <span class="plot__col"><i class="plot__bar" style="height: 72.5%"></i></span>
+              <span class="plot__col"><i class="plot__bar" style="height: 65.8%"></i></span>
+            </div>
+          </div>
+          <div></div>
+          <div class="plot__x" aria-hidden="true">
+            <span>4 Nov</span>
+            <span>7 Nov</span>
+            <span>13 Nov</span>
+            <span>20 Nov</span>
+            <span>27 Nov</span>
+            <span>2 Dec</span>
+          </div>
+        </div>
+        <p class="legend"><span><i></i>J, estimated</span><span>band sets only — never added to lb</span></p>
+        <p class="hint">
+          Common setup: <span class="num">White single · longways · bar · 2 spacers · 12 in</span>. Nothing
+          here is a personal best; the same setup is what makes two sessions comparable.
+        </p>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="bandwork-done-title" data-when="done">
+      <div class="panel__head">
+        <h2 class="panel__title" id="bandwork-done-title">Band work</h2>
+        <p class="panel__note">last 6 sessions with band sets · today included</p>
+      </div>
+      <div class="panel__body stack">
+        <div class="stats">
+          <div class="stat">
+            <span class="stat__v">10,968 <small>J</small></span>
+            <span class="stat__l">total work, estimated</span>
+          </div>
+          <div class="stat">
+            <span class="stat__v">21.6 <small>lbf</small></span>
+            <span class="stat__l">mean force, estimated</span>
+          </div>
+        </div>
+        <div class="plot" style="--plot-cols: 6">
+          <div class="plot__y" aria-hidden="true">
+            <span>2,400</span>
+            <span>1,600</span>
+            <span>800</span>
+            <span>0</span>
+          </div>
+          <div class="plot__area" role="img" aria-label="Estimated band work in joules for the last six sessions with band sets, today included: 1,880; 1,660; 2,020; 1,740; 1,579 and 2,089 joules.">
+            <span class="plot__gridline" style="top: 0"></span>
+            <span class="plot__gridline" style="top: 33.33%"></span>
+            <span class="plot__gridline" style="top: 66.66%"></span>
+            <div class="plot__bars">
+              <span class="plot__col"><i class="plot__bar" style="height: 78.3%"></i></span>
+              <span class="plot__col"><i class="plot__bar" style="height: 69.2%"></i></span>
+              <span class="plot__col"><i class="plot__bar" style="height: 84.2%"></i></span>
+              <span class="plot__col"><i class="plot__bar" style="height: 72.5%"></i></span>
+              <span class="plot__col"><i class="plot__bar" style="height: 65.8%"></i></span>
+              <span class="plot__col"><i class="plot__bar" style="height: 87%"></i></span>
+            </div>
+          </div>
+          <div></div>
+          <div class="plot__x" aria-hidden="true">
+            <span>7 Nov</span>
+            <span>13 Nov</span>
+            <span>20 Nov</span>
+            <span>27 Nov</span>
+            <span>2 Dec</span>
+            <span>11 Dec</span>
+          </div>
+        </div>
+        <p class="legend"><span><i></i>J, estimated</span><span>band sets only — never added to lb</span></p>
+        <p class="hint">
+          Today’s <span class="num">2,089 J</span> is the last column. Nothing here is a personal best; the
+          same setup is what makes two sessions comparable.
+        </p>
+      </div>
+    </section>
+  </div>
+</div>
+
+</main>
+
+<footer class="colophon">
+  <div class="colophon__inner">
+    <span>HealthForge · Helios web design · <code>docs/design/helios-web/today.html</code></span>
+    <span>Mock data only — no owner data · imperial: lb, lbf, in · square corners, no gradients</span>
+    <span>Generated from <code>_build/</code>: edit the parts, run <code>node _build/build.mjs</code></span>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const body = document.body;
+  const stateButtons = [...document.querySelectorAll('[data-setstate]')];
+  const stateIds = stateButtons.map((b) => b.dataset.setstate);
+
+  function applyState(state) {
+    if (!stateIds.includes(state)) state = body.dataset.state;
+    body.dataset.state = state;
+    for (const el of document.querySelectorAll('[data-when]')) {
+      el.hidden = !el.dataset.when.split(/\s+/).includes(state);
+    }
+    for (const btn of stateButtons) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.setstate === state));
+    }
+    for (const field of document.querySelectorAll('[data-error-field]')) {
+      field.setAttribute('aria-invalid', String(state === 'error'));
+    }
+  }
+
+  for (const btn of stateButtons) {
+    btn.addEventListener('click', () => applyState(btn.dataset.setstate));
+  }
+  applyState((location.hash || '').replace('#', '') || body.dataset.state);
+
+  // Keep today's cell in view when the week strip scrolls sideways.
+  const week = document.querySelector('.week');
+  const today = week && week.querySelector('[data-kind="today"]');
+  if (week && today && week.scrollWidth > week.clientWidth) {
+    week.scrollLeft = Math.max(0, today.offsetLeft - 16);
+  }
+
+  for (const list of document.querySelectorAll('[role="tablist"]')) {
+    const tabs = [...list.querySelectorAll('[role="tab"]')];
+    const select = (tab) => {
+      for (const t of tabs) {
+        const on = t === tab;
+        t.setAttribute('aria-selected', String(on));
+        t.tabIndex = on ? 0 : -1;
+        const panel = document.getElementById(t.getAttribute('aria-controls'));
+        if (panel) panel.hidden = !on;
+      }
+    };
+    tabs.forEach((tab, i) => {
+      tab.addEventListener('click', () => select(tab));
+      tab.addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+        event.preventDefault();
+        const step = event.key === 'ArrowRight' ? 1 : -1;
+        const next = tabs[(i + step + tabs.length) % tabs.length];
+        next.focus();
+        select(next);
+      });
+    });
+    select(tabs.find((t) => t.getAttribute('aria-selected') === 'true') ?? tabs[0]);
+  }
+})();
+</script>
+</body>
+</html>
