@@ -19,7 +19,7 @@ import type {
 import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { renderWithRouter } from '../lib/testRouter';
-import { Route } from './workouts';
+import { Route } from './workouts_.log';
 
 // The seeded White 38 in band, exactly as the migration backfills it:
 // C = 40 / f(3.0) = 13.8462, λ_hi 3.0, λ_lo = the ratio-derived 1.7653.

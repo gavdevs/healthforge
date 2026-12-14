@@ -19,8 +19,9 @@
  * compiler catches the other direction.
  *
  * Voice (§9.1): facts, not encouragement. No exclamation marks, no "great job",
- * no "you're behind", no "missed", no "streak". A number carries its unit, and a
- * model output carries the word `est.`. Missing is an em dash, never a zero.
+ * no "you're behind", no verdict on an unrecorded day, no "streak". A number
+ * carries its unit, and a model output carries the word `est.`. Missing is an em
+ * dash, never a zero.
  */
 
 /** The six addresses of §5. The phone renders four of them (W9). */
@@ -73,6 +74,12 @@ export const copy = {
   todayHistoryRow: 'History',
   todayEquipmentRow: 'Equipment',
   todayError: "Couldn't load today · Retry",
+  todayTitle: 'Workouts',
+  todayWeekLabel: 'This week',
+  todayWeekRecorded: 'recorded',
+  todayWeekToday: 'today',
+  todayWeekNothing: 'nothing',
+  todayPaused: 'paused',
 
   // ── Session (`/workouts/session/$ref`) ─────────────────────────────────────
   sessionBack: 'Today',
@@ -145,6 +152,12 @@ export const REGISTER = {
   todayHistoryRow: { screen: 'today', kind: 'row' },
   todayEquipmentRow: { screen: 'today', kind: 'row' },
   todayError: { screen: 'today', kind: 'error' },
+  todayTitle: { screen: 'today', kind: 'heading' },
+  todayWeekLabel: { screen: 'today', kind: 'heading' },
+  todayWeekRecorded: { screen: 'today', kind: 'status' },
+  todayWeekToday: { screen: 'today', kind: 'status' },
+  todayWeekNothing: { screen: 'today', kind: 'status' },
+  todayPaused: { screen: 'today', kind: 'status' },
 
   sessionBack: { screen: 'session', kind: 'action' },
   sessionEmpty: { screen: 'session', kind: 'statement', slot: 'statement' },
@@ -234,9 +247,19 @@ export function doorMetaFinisher(duration: string, sets: number, focus: string):
   return `${duration} · +${sets} sets ${focus}`;
 }
 
-/** `Resume · Upper A · 22 min in · set 3 of 18` — the only starting option. */
-export function resumeRow(title: string, minutes: number, set: number, setCount: number): string {
-  return `${copy.todayResumeLabel} · ${title} · ${minutes} min in · set ${set} of ${setCount}`;
+/**
+ * `Resume · Upper A · 22 min in · set 3 of 18` — the only starting option. The
+ * `· N min in` part is dropped when the session has no elapsed clock yet, so the
+ * row never prints a number it does not have.
+ */
+export function resumeRow(
+  title: string,
+  minutes: number | null,
+  set: number,
+  setCount: number,
+): string {
+  const elapsed = minutes === null ? '' : ` · ${minutes} min in`;
+  return `${copy.todayResumeLabel} · ${title}${elapsed} · set ${set} of ${setCount}`;
 }
 
 /** `If Sunday morning → Upper A` — a hint, not a plan. */
@@ -262,6 +285,53 @@ export function storedRom(mm: number): string {
 /** `12 in` — the range of motion as the owner reads it. */
 export function rangeOfMotion(inches: number): string {
   return `${inches} in`;
+}
+
+/** `Last trained 9 days ago · Wed 2 Dec · one set counts as a session` — the lapse line (§5.1). */
+export function lapseLine(days: number, stamp: string): string {
+  return `Last trained ${days} ${days === 1 ? 'day' : 'days'} ago · ${stamp} · one set counts as a session`;
+}
+
+/** `12 sessions` — the History row's value (a count, so zero is honest here). */
+export function sessionsMeta(count: number): string {
+  return `${count} ${count === 1 ? 'session' : 'sessions'}`;
+}
+
+/** `5 bands · 3 plates` — the Equipment row's value; `—` when there is nothing to count. */
+export function equipmentMeta(bands: number, plates: number): string {
+  const parts: string[] = [];
+  if (bands > 0) parts.push(`${bands} ${bands === 1 ? 'band' : 'bands'}`);
+  if (plates > 0) parts.push(`${plates} ${plates === 1 ? 'plate' : 'plates'}`);
+  return parts.length === 0 ? UNKNOWN_DURATION : parts.join(' · ');
+}
+
+/** `showing 18:04 · sets stay here` — the stale/offline status line (§6). */
+export function showingLine(clock: string): string {
+  return `showing ${clock} · sets stay here`;
+}
+
+/** The two name lists `dayStamp` reads; they live above it because it is called at module init. */
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
+
+/** `Sun 13 Dec` — a date stamp, TZ-independent: read the key's own parts, never a local Date. */
+export function dayStamp(key: string): string {
+  const [y, m, d] = key.split('-').map(Number) as [number, number, number];
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return `${WEEKDAYS[date.getUTCDay()]} ${d} ${MONTHS[m - 1]}`;
 }
 
 /** `8 reps · White single · 2 RIR` — a saved set's row, in that order. */
@@ -300,6 +370,10 @@ export const EXAMPLES = {
   loggedSetRow: loggedSetRow(8, 'White single', 2),
   offlineLine: offlineLine(2),
   staleRead: staleRead('3 h'),
+  sessionsMeta: sessionsMeta(12),
+  equipmentMeta: equipmentMeta(5, 3),
+  showingLine: showingLine('18:04'),
+  dayStamp: dayStamp('2026-12-13'),
 } as const;
 
 export type FormatterName = keyof typeof EXAMPLES;
@@ -319,4 +393,8 @@ export const FORMATTER_SCREENS: Record<FormatterName, CopyScreen> = {
   loggedSetRow: 'session',
   offlineLine: 'session',
   staleRead: 'history',
+  sessionsMeta: 'today',
+  equipmentMeta: 'today',
+  showingLine: 'today',
+  dayStamp: 'today',
 };
