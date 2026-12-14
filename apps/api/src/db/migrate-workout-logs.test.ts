@@ -22,7 +22,12 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import { createDb, type Db, migrateDb } from './client';
-import { legacySetDigest, migratedSetDigest, migrateWorkoutLogs } from './migrate-workout-logs';
+import {
+  hoistSetup,
+  legacySetDigest,
+  migratedSetDigest,
+  migrateWorkoutLogs,
+} from './migrate-workout-logs';
 
 const MIGRATIONS = new URL('./migrations', import.meta.url).pathname;
 
@@ -164,13 +169,19 @@ function seed(): Seeded {
             reps: 8,
             kg: 0,
             rpe: 6,
-            equipment: { stack: [{ equipmentId: white, doubled: false }], romMm: 300 },
+            equipment: {
+              stack: [{ equipmentId: white, doubled: false, attachment: 'bar' }],
+              romMm: 300,
+            },
           },
           {
             reps: 7,
             kg: 0,
             rpe: 7,
-            equipment: { stack: [{ equipmentId: white, doubled: false }], romMm: 300 },
+            equipment: {
+              stack: [{ equipmentId: white, doubled: false, attachment: 'bar' }],
+              romMm: 300,
+            },
           },
         ],
       },
@@ -285,7 +296,9 @@ describe('migrateWorkoutLogs (§8.5)', () => {
       exercises: 6, // 2 in log A + 4 in log B (one per JSON exercise)
       sets: 8, // 3 in log A + 5 in log B
       bands: 7, // 2 singles + doubled + two-band stack + 1 + 1; the ghost id is dropped
+      attachments: 2, // the two Z Press singles, whose only band named a bar
     });
+    expect(result.varianceSets).toBe(1); // log B's two-band stack disagrees with itself
     expect(result.droppedBandEntries).toBe(1);
     expect(result.forceBasis).toEqual({
       complete: 4,
@@ -403,10 +416,10 @@ describe('migrateWorkoutLogs (§8.5)', () => {
       'Vanished Band Press',
     ]);
 
-    // the stack keeps its order, its doubling bit and its routing fields
-    const doubled = db.$client
+    // the stack keeps its order and its band identity; the setup is the set's now
+    const stackRows = db.$client
       .prepare(
-        `SELECT b.position, b.equipment_id, b.doubled, b.orientation, b.attachment, b.spacers
+        `SELECT b.position, b.equipment_id
            FROM workout_set_bands b
            JOIN workout_sets t ON t.id = b.set_id
            JOIN workout_session_exercises e ON e.id = t.session_exercise_id
@@ -414,24 +427,135 @@ describe('migrateWorkoutLogs (§8.5)', () => {
           ORDER BY b.position`,
       )
       .all();
-    expect(doubled).toEqual([
-      {
-        position: 0,
-        equipment_id: expect.any(Number),
-        doubled: 0,
-        orientation: 'longways',
-        attachment: 'bar',
-        spacers: 2,
-      },
-      {
-        position: 1,
-        equipment_id: white,
-        doubled: 1,
-        orientation: null,
-        attachment: null,
-        spacers: null,
-      },
+    expect(stackRows).toEqual([
+      { position: 0, equipment_id: expect.any(Number) },
+      { position: 1, equipment_id: white },
     ]);
+
+    // …and because those two bands disagree, the set says so and keeps their setup
+    // verbatim instead of picking one band's answer (§13)
+    const contested = db.$client
+      .prepare(
+        `SELECT t.doubled, t.orientation, t.spacers, t.setup_variance, t.legacy_band_setup,
+                (SELECT COUNT(*) FROM workout_set_attachments a WHERE a.set_id = t.id) AS attachments
+           FROM workout_sets t
+           JOIN workout_session_exercises e ON e.id = t.session_exercise_id
+          WHERE e.name = 'Band Row' AND t.position = 1`,
+      )
+      .get() as Record<string, unknown>;
+    expect(contested).toMatchObject({
+      doubled: 0, // the NOT NULL default: a disagreement hoists no bit
+      orientation: null,
+      spacers: null,
+      setup_variance: 1,
+      attachments: 0, // the list would have to invent a choice; the JSON has the truth
+    });
+    const yellow = (
+      db.$client.prepare("SELECT id FROM equipment WHERE label = 'Yellow 38 in band'").get() as {
+        id: number;
+      }
+    ).id;
+    expect(contested.legacy_band_setup).toBe(
+      JSON.stringify([
+        { equipmentId: yellow, doubled: 0, orientation: 'longways', attachment: 'bar', spacers: 2 },
+        { equipmentId: white, doubled: 1, orientation: null, attachment: null, spacers: null },
+      ]),
+    );
+  });
+
+  it('hoists the setup to the set when every band agrees (§13)', () => {
+    const { db } = seed();
+    migrateWorkoutLogs(db);
+
+    const setupOf = (exerciseName: string, position: number) =>
+      db.$client
+        .prepare(
+          `SELECT t.doubled, t.orientation, t.spacers, t.platform_id, t.rope_loops,
+                  t.setup_variance, t.legacy_band_setup
+             FROM workout_sets t
+             JOIN workout_session_exercises e ON e.id = t.session_exercise_id
+            WHERE e.name = ? AND t.position = ?`,
+        )
+        .get(exerciseName, position) as Record<string, unknown>;
+
+    // a single band trivially agrees with itself: its attachment becomes the set's
+    expect(setupOf('Z Press', 0)).toEqual({
+      doubled: 0,
+      orientation: null,
+      spacers: null,
+      platform_id: null, // the legacy JSON recorded neither
+      rope_loops: null,
+      setup_variance: 0,
+      legacy_band_setup: null,
+    });
+    expect(
+      db.$client
+        .prepare(
+          `SELECT a.position, a.attachment, a.equipment_id, a.label
+             FROM workout_set_attachments a
+             JOIN workout_sets t ON t.id = a.set_id
+             JOIN workout_session_exercises e ON e.id = t.session_exercise_id
+            WHERE e.name = 'Z Press' AND t.position = 0`,
+        )
+        .all(),
+    ).toEqual([{ position: 0, attachment: 'bar', equipment_id: null, label: null }]);
+
+    // a doubled band hoists its doubling bit — the copy count belongs to the stack
+    expect(setupOf('Band Row', 0)).toMatchObject({ doubled: 1, setup_variance: 0 });
+    // a mass set has no stack, so there is nothing to hoist and no flag to set
+    expect(setupOf('Floor Press', 0)).toMatchObject({
+      doubled: 0,
+      orientation: null,
+      spacers: null,
+      setup_variance: 0,
+      legacy_band_setup: null,
+    });
+
+    // a stack of two different bands whose entries agree reads as one setup
+    expect(
+      hoistSetup([
+        {
+          equipmentId: 1,
+          doubled: true,
+          orientation: 'shortways',
+          attachment: 'handle',
+          spacers: 1,
+        },
+        {
+          equipmentId: 2,
+          doubled: true,
+          orientation: 'shortways',
+          attachment: 'handle',
+          spacers: 1,
+        },
+      ]),
+    ).toEqual({
+      doubled: 1,
+      orientation: 'shortways',
+      spacers: 1,
+      attachment: 'handle',
+      setupVariance: 0,
+      legacyBandSetup: null,
+    });
+
+    // one recorded value beside one blank is a disagreement, not an inference:
+    // nothing on the set may claim the blank band was routed the same way
+    expect(
+      hoistSetup([
+        { equipmentId: 1, doubled: false, orientation: 'longways', attachment: 'bar', spacers: 2 },
+        { equipmentId: 2, doubled: false, orientation: null, attachment: 'bar', spacers: 2 },
+      ]),
+    ).toMatchObject({ orientation: null, setupVariance: 1 });
+
+    // an empty stack (every entry dropped) hoists nothing at all
+    expect(hoistSetup([])).toEqual({
+      doubled: 0,
+      orientation: null,
+      spacers: null,
+      attachment: null,
+      setupVariance: 0,
+      legacyBandSetup: null,
+    });
   });
 
   it('recomputes the force interval from the current model, and names a missing basis', () => {
@@ -551,11 +675,19 @@ describe('migrateWorkoutLogs (§8.5)', () => {
       'workout_session_exercises',
       'workout_sets',
       'workout_set_bands',
+      'workout_set_attachments',
     ] as const;
     const before = tables.map((table) => rawDump(db, table));
 
     const second = migrateWorkoutLogs(db, 1_780_000_000_600);
-    expect(second.inserted).toEqual({ sessions: 0, exercises: 0, sets: 0, bands: 0 });
+    expect(second.inserted).toEqual({
+      sessions: 0,
+      exercises: 0,
+      sets: 0,
+      bands: 0,
+      attachments: 0,
+    });
+    expect(second.varianceSets).toBe(0);
     expect(second.skipped).toBe(2);
     expect(second.forceBasis).toEqual({
       complete: 0,
@@ -667,8 +799,14 @@ describe('migrateWorkoutLogs (§8.5)', () => {
         ],
       });
       const result = migrateWorkoutLogs(db);
-      expect(result.inserted).toEqual({ sessions: 1, exercises: 1, sets: 1, bands: 0 });
-      // an empty stack is not a band set: no force basis to name
+      expect(result.inserted).toEqual({
+        sessions: 1,
+        exercises: 1,
+        sets: 1,
+        bands: 0,
+        attachments: 0,
+      });
+      // an empty stack is not a band set: no force basis to name, no setup to hoist
       expect(db.$client.prepare('SELECT force_basis, kg FROM workout_sets').get()).toEqual({
         force_basis: null,
         kg: 0,

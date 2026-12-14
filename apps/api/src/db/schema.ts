@@ -463,6 +463,15 @@ export const workoutSessionExercises = sqliteTable(
  * load). The force columns are a snapshot of the model at compute time —
  * `force_method` versions it — and `force_basis` says why a band set has no
  * number instead of leaving a silent null.
+ *
+ * The stack setup is entered ONCE for the whole set (0018, plan §13): "when I'm
+ * stacking bars, I don't want to enter doubled, attachment, orientation, spacers
+ * for each band." Attachments are the plural list in `workoutSetAttachments`,
+ * not a column here. `setupVariance` is the one-way legacy flag: a set migrated
+ * from a stack whose entries disagreed keeps `setupVariance = 1` and every
+ * entry's setup verbatim in `legacyBandSetup`, because there is nowhere else for
+ * a per-band disagreement to live now. Read the flag before recomputing a force
+ * interval — a varianced set's per-band `doubled` is only in that JSON.
  */
 export const workoutSets = sqliteTable(
   'workout_sets',
@@ -482,6 +491,20 @@ export const workoutSets = sqliteTable(
     /** reps in reserve, 0 = failure; independent of rpe */
     rir: real('rir'),
     rpe: real('rpe'),
+    /** 1 = the whole stack is doubled (a copy count, never a second band row) */
+    doubled: integer('doubled').notNull().default(0),
+    /** 'longways' | 'shortways' | 'unknown' | 'not_applicable' — once per set */
+    orientation: text('orientation'),
+    /** spacer count 0–8, a count only — no geometry */
+    spacers: integer('spacers'),
+    /** the platform the stack is rigged on, when it is a catalog row */
+    platformId: integer('platform_id').references(() => equipment.id),
+    /** rope loops through the handle/bar, a count */
+    ropeLoops: integer('rope_loops'),
+    /** 1 = migrated from a disagreeing legacy stack; the truth is `legacyBandSetup` */
+    setupVariance: integer('setup_variance').notNull().default(0),
+    /** JSON: every stored band's (equipmentId, doubled, orientation, attachment, spacers) */
+    legacyBandSetup: text('legacy_band_setup'),
     /** tempo phases — independently recorded, never inferred from rpe */
     cadenceDownS: real('cadence_down_s'),
     cadencePauseS: real('cadence_pause_s'),
@@ -512,10 +535,11 @@ export const workoutSets = sqliteTable(
 );
 
 /**
- * One band of a set's stack. `equipment_id` is the equipment row — the identity
- * that is the truth, never the band's printed name. Two of the same band is
- * `doubled = 1`, not a second row; omitted/null routing fields mean "not
- * recorded" and are never inferred.
+ * One band of a set's stack — identity and order only (0018, plan §13). The
+ * setup lives once on the set, so there is nothing here but which band, in what
+ * order, and (through the unique rule) how many copies. `equipment_id` is the
+ * equipment row — the identity that is the truth, never the band's printed name.
+ * Two of the same band is the set's `doubled = 1`, not a second row.
  */
 export const workoutSetBands = sqliteTable(
   'workout_set_bands',
@@ -528,16 +552,39 @@ export const workoutSetBands = sqliteTable(
     equipmentId: integer('equipment_id')
       .notNull()
       .references(() => equipment.id),
-    /** 1 = the same band twice (a copy count, not a second row) */
-    doubled: integer('doubled').notNull().default(0),
-    /** 'longways' | 'shortways' | 'unknown' | 'not_applicable' */
-    orientation: text('orientation'),
-    /** 'bar' | 'handle' | 'plate' | 'foot' | 'door_anchor' | 'other' | … */
-    attachment: text('attachment'),
-    /** spacer count 0–8, a count only — no geometry */
-    spacers: integer('spacers'),
   },
   (t) => [uniqueIndex('workout_set_bands_equipment_unique').on(t.setId, t.equipmentId)],
+);
+
+/**
+ * What a set is attached to, as an ordered list (0018, plan §13): the owner can
+ * have "a bar plus a door anchor, or a handle plus a door anchor". One row is the
+ * common case and two must read as "bar + door anchor", so `position` is the
+ * reading order. `attachment` is the closed vocabulary
+ * `bar | handle | plate | foot | door_anchor | rope | other`; `label` carries the
+ * owner's own words for `other`, so the vocabulary can grow without another
+ * migration. `equipment_id` is optional and names the real catalog row when the
+ * implement has one (a specific bar becomes distinguishable later without
+ * changing shape again). Attachments add no force to the model — they change the
+ * geometry, which is why the ROM basis is remembered per combination.
+ */
+export const workoutSetAttachments = sqliteTable(
+  'workout_set_attachments',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    setId: integer('set_id')
+      .notNull()
+      .references(() => workoutSets.id, { onDelete: 'cascade' }),
+    /** 0-based reading order: 'bar' then 'door_anchor' renders "bar + door anchor" */
+    position: integer('position').notNull(),
+    /** 'bar' | 'handle' | 'plate' | 'foot' | 'door_anchor' | 'rope' | 'other' */
+    attachment: text('attachment').notNull(),
+    /** the catalog row, when the implement exists (K Bar, handles, plate) */
+    equipmentId: integer('equipment_id').references(() => equipment.id),
+    /** the owner's own words for 'other' */
+    label: text('label'),
+  },
+  (t) => [uniqueIndex('workout_set_attachments_position_unique').on(t.setId, t.position)],
 );
 
 // Health Connect sessions archived by the phone (0013, plan §6C). A session

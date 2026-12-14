@@ -31,7 +31,9 @@ effort/tonnage "score".
 
 ### D1 — Normalized tables, not a bigger JSON blob
 
-**Decision.** `workout_sessions`, `workout_session_exercises`, `workout_sets`, `workout_set_bands`.
+**Decision.** `workout_sessions`, `workout_session_exercises`, `workout_sets`, `workout_set_bands`,
+plus `workout_set_attachments` for the ordered list of what a set is attached to (§13: the setup belongs
+to the set, the band rows are identity only).
 **Why.** Partial state, idempotent set writes, per-set force snapshots and cross-set queries (comparable
 history, last performance) are all row operations. JSON made every one of them a whole-document rewrite
 and made "resume" impossible without inventing a side file.
