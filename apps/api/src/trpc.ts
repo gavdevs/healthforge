@@ -20,6 +20,7 @@ import { trackersRouter } from './features/trackers/router';
 import { weeklyRouter } from './features/weekly/router';
 import { weightRouter } from './features/weight/router';
 import { workoutsRouter } from './features/workouts/router';
+import { workoutSessionsRouter } from './features/workouts/session-reads-router';
 import { publicProcedure, router } from './trpcInit';
 
 // forge:feature-imports — the feature generator inserts router imports above this line
@@ -42,6 +43,8 @@ export const appRouter = router({
   progress: progressRouter,
   recipes: recipesRouter,
   workouts: workoutsRouter,
+  // the rebuilt session-tree reads (rebuild §5): Today, Session, History
+  workoutSessions: workoutSessionsRouter,
   // `health` is the liveness procedure below, so the archive mounts as `hc`.
   hc: healthRouter,
   equipment: equipmentRouter,
