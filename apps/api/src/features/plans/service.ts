@@ -7,9 +7,11 @@ import type {
   MacroTargets,
   NutritionPlanView,
   PerDayTargets,
+  PlanCompletionReason,
   PlanPushSource,
   PushNutritionPlanInput,
 } from '@healthforge/shared/schemas';
+import { PLAN_COMPLETION_REASONS } from '@healthforge/shared/schemas';
 import {
   type AdherenceRow,
   addDays,
@@ -37,6 +39,7 @@ interface PlanRow {
   // raw better-sqlite3 reads return epoch ms; drizzle's typed selects give
   // Dates — rowToView accepts both
   completed_at: number | Date | null;
+  completed_reason: string | null;
   created_at: number | Date;
 }
 
@@ -55,6 +58,18 @@ function parseJson<T>(value: unknown, fallback: T, planId: number): T {
 function asMs(value: number | Date | null): number | null {
   if (value === null) return null;
   return typeof value === 'number' ? value : value.getTime();
+}
+
+/**
+ * A stored reason is read back only if a writer could have written it. An
+ * unknown string means someone bypassed the service with raw SQL; the honest
+ * answer to "why" is then "not recorded", not the stray text.
+ */
+function asCompletionReason(value: string | null): PlanCompletionReason | null {
+  if (value === null) return null;
+  const known = (PLAN_COMPLETION_REASONS as readonly string[]).includes(value);
+  if (!known) console.warn(`[plans] unknown completed_reason "${value}" — reporting no reason`);
+  return known ? (value as PlanCompletionReason) : null;
 }
 
 function rowToView(row: PlanRow): NutritionPlanView {
@@ -77,11 +92,12 @@ function rowToView(row: PlanRow): NutritionPlanView {
     pushedBy: row.pushed_by as PlanPushSource,
     createdAt: asMs(row.created_at) ?? 0,
     completedAt: asMs(row.completed_at),
+    completedReason: asCompletionReason(row.completed_reason),
   };
 }
 
 const PLAN_COLUMNS =
-  'id, name, status, week_start, targets, per_day, protein_floor_g, rate_goal_kg_per_week, rationale, pushed_by, completed_at, created_at';
+  'id, name, status, week_start, targets, per_day, protein_floor_g, rate_goal_kg_per_week, rationale, pushed_by, completed_at, completed_reason, created_at';
 
 function planRows(
   db: Db,
@@ -97,6 +113,24 @@ function planRows(
 
 export function getActiveNutritionPlan(db: Db): NutritionPlanView | null {
   const rows = planRows(db, `status = 'active'`, [], 'created_at DESC', 1);
+  const row = rows[0];
+  return row !== undefined ? rowToView(row) : null;
+}
+
+/**
+ * The most recently archived plan — what the diary names when no plan is
+ * active and the day falls back to settings goals. Ordered by the completion
+ * stamp (rows completed before 0019 have one), then by creation so a NULL
+ * `completed_at` never wins the tie.
+ */
+export function getLastCompletedPlan(db: Db): NutritionPlanView | null {
+  const rows = planRows(
+    db,
+    `status = 'completed'`,
+    [],
+    'completed_at IS NULL, completed_at DESC, created_at DESC',
+    1,
+  );
   const row = rows[0];
   return row !== undefined ? rowToView(row) : null;
 }
@@ -130,8 +164,14 @@ export async function pushNutritionPlan(
   const now = new Date();
   const newId = db.transaction((tx) => {
     if (prior !== null) {
+      // reason: this archive is the push's own doing, never an explicit close
       tx.update(nutritionPlans)
-        .set({ status: 'completed', completedAt: now, updatedAt: now })
+        .set({
+          status: 'completed',
+          completedAt: now,
+          completedReason: 'push',
+          updatedAt: now,
+        })
         .where(and(eq(nutritionPlans.id, prior.id), eq(nutritionPlans.status, 'active')))
         .run();
     }
@@ -165,11 +205,14 @@ export async function pushNutritionPlan(
 /**
  * Close out a plan week (FR-8). Omitted id resolves to the active plan;
  * completing an already-completed plan is an explicit error, not a no-op —
- * Coach should push the next plan instead.
+ * Coach should push the next plan instead. `reason` names the surface that
+ * asked ('manual' from the web, 'mcp' from Coach) and is stored with the row,
+ * so "no active plan" always answers *why* and *from where*.
  */
 export async function completeNutritionPlan(
   db: Db,
   id: number | null | undefined,
+  reason: PlanCompletionReason,
 ): Promise<NutritionPlanView> {
   const plan =
     id !== null && id !== undefined ? await getPlanById(db, id) : getActiveNutritionPlan(db);
@@ -189,7 +232,7 @@ export async function completeNutritionPlan(
   const now = new Date();
   await db
     .update(nutritionPlans)
-    .set({ status: 'completed', completedAt: now, updatedAt: now })
+    .set({ status: 'completed', completedAt: now, completedReason: reason, updatedAt: now })
     .where(eq(nutritionPlans.id, plan.id));
   const completed = await getPlanById(db, plan.id);
   if (completed === null) {

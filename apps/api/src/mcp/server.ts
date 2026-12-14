@@ -474,7 +474,8 @@ export function createMcpServer(
     (args) =>
       toolCall(() => {
         requireCompletionConfirmation(args.confirm, 'complete_nutrition_plan');
-        return completeNutritionPlan(db, args.id);
+        // 'mcp' keeps Coach's close-outs distinguishable from the web's
+        return completeNutritionPlan(db, args.id, 'mcp');
       }),
   );
 

@@ -75,14 +75,22 @@ function trackPosition(value: number, target: number): string {
   return `${Math.min(100, (value / target / 1.3) * 100)}%`;
 }
 
+/** A goal counts as a denominator only when it is a positive number. */
+export function countsAsTarget(value: number | null | undefined): boolean {
+  return value != null && value > 0;
+}
+
 export function TargetLine({
   day,
   goals,
   meal,
+  onSetGoals,
 }: {
   day: NutritionRead | undefined;
   goals: Goals | undefined;
   meal: NutritionRead | undefined;
+  /** opens the goals editor; rendered only in the no-goals state */
+  onSetGoals?: (() => void) | undefined;
 }): React.ReactElement {
   const metrics = [
     { key: 'kcal', name: 'Calories' },
@@ -92,6 +100,30 @@ export function TargetLine({
     { key: 'netCarbs', name: 'Net carbs' },
     { key: 'fatG', name: 'Fat' },
   ] as const;
+
+  // No denominator anywhere means the table has nothing to compare against.
+  // Say so in one row and draw no scale: an empty track reads as zero
+  // progress, and a missing goal is not a zero (2026-12-14, owner's blank
+  // diary). Partial goals stay on the table — a row without a target says
+  // "No target" on its own.
+  if (![goals?.kcal, goals?.proteinG, goals?.carbsG, goals?.fatG].some(countsAsTarget)) {
+    return (
+      <table id="target-line-chart" aria-label="Daily nutrition comparison">
+        <tbody>
+          <tr className="target-row target-row-empty">
+            <td colSpan={5}>
+              <p className="target-no-goals">No active goals — set them</p>
+              {onSetGoals && (
+                <button type="button" className="target-button" onClick={onSetGoals}>
+                  Set goals
+                </button>
+              )}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    );
+  }
 
   return (
     <table id="target-line-chart" aria-label="Daily nutrition comparison">

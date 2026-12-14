@@ -32,7 +32,7 @@ import { refFor } from '../../db/refs';
 import { deviceDeletedRefs, diaryEntries, type EntrySnapshot } from '../../db/schema';
 
 import { bumpUsage, type FoodProvenance, type FoodRow, getFoodRow } from '../foods/service';
-import { getActiveNutritionPlan, planTargetsForDate } from '../plans/service';
+import { getActiveNutritionPlan, getLastCompletedPlan, planTargetsForDate } from '../plans/service';
 import { getGoals } from '../settings/service';
 
 type MealTotalsMap = Record<MealType, MacroTotals>;
@@ -80,9 +80,22 @@ interface DiaryNutritionEntryView extends DiaryEntryView {
 export interface DayView {
   date: string;
   goals: Goals;
-  /** where the day's goals came from — the active plan wins (FR-8) */
-  goalSource: 'plan' | 'settings';
+  /**
+   * where the day's goals came from — the active plan wins (FR-8), then the
+   * settings-level goals, and `none` when neither states a usable target. The
+   * target line must say so rather than draw an empty scale: a missing
+   * denominator is stated, never rendered as zero progress.
+   */
+  goalSource: 'plan' | 'settings' | 'none';
   planName: string | null;
+  /** the most recently archived plan — named when the day falls back to settings */
+  lastPlan: {
+    id: number;
+    name: string;
+    weekStart: string;
+    completedAt: number | null;
+    completedReason: string | null;
+  } | null;
   meals: Record<MealType, DiaryNutritionEntryView[]>;
   totals: MacroTotals;
   mealTotals: MealTotalsMap;
@@ -126,6 +139,17 @@ function entryRows(db: Db, where: string, params: unknown[]): EntryRow[] {
     .all(...params) as Array<EntryRow & { snapshot: unknown }>;
   // raw better-sqlite3 reads do not apply drizzle's JSON-mode parsing
   return raw.map((r) => ({ ...r, snapshot: parseSnapshot(r.snapshot) }));
+}
+
+/**
+ * Does this goals object state any usable target? Zero and null both mean
+ * "no target" here (a 0 kcal goal is not a denominator), so a day whose only
+ * goals are absent reads as having none — which the target line states.
+ */
+function hasAnyTarget(goals: Goals): boolean {
+  return [goals.kcal, goals.proteinG, goals.carbsG, goals.fatG].some(
+    (value) => value != null && value > 0,
+  );
 }
 
 function parseSnapshot(value: unknown): EntrySnapshot {
@@ -351,7 +375,10 @@ export async function getDay(db: Db, date: string): Promise<DayView> {
   }
 
   // the day's bar: the active plan's targets when it covers the date (FR-8),
-  // else the settings-level goals (the P1 fallback)
+  // else the settings-level goals (the P1 fallback). When neither states a
+  // target the day has no denominator at all, and it says so instead of
+  // drawing an empty scale — that silence is what hid the 2026-12-14 blank
+  // diary until the numbers were read from the database.
   const plan = getActiveNutritionPlan(db);
   const planTargets = planTargetsForDate(plan, date);
   const settingsGoals = await getGoals(db);
@@ -364,12 +391,25 @@ export async function getDay(db: Db, date: string): Promise<DayView> {
           fatG: planTargets.fatG,
         }
       : settingsGoals;
+  const goalSource =
+    planTargets !== null ? 'plan' : hasAnyTarget(settingsGoals) ? 'settings' : 'none';
+  const completedPlan = getLastCompletedPlan(db);
 
   return {
     date,
     goals,
-    goalSource: planTargets !== null ? 'plan' : 'settings',
+    goalSource,
     planName: planTargets !== null ? (plan?.name ?? `Plan ${plan?.id}`) : null,
+    lastPlan:
+      completedPlan === null
+        ? null
+        : {
+            id: completedPlan.id,
+            name: completedPlan.name ?? `Plan ${completedPlan.id}`,
+            weekStart: completedPlan.weekStart,
+            completedAt: completedPlan.completedAt,
+            completedReason: completedPlan.completedReason,
+          },
     meals,
     totals: sumTotals(Object.values(mealTotals)),
     mealTotals,

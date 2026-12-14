@@ -85,6 +85,18 @@ function PlanCard({
           : formatRateKgPerWeek(plan.rateGoalKgPerWeek, display)}
         {plan.proteinFloorG !== null && ` · protein floor ${Math.round(plan.proteinFloorG)} g`}
       </p>
+      {plan.status === 'completed' && (
+        // the audit trail (0019): why this plan stopped being the target line
+        <p className="mt-1 text-xs text-ink-soft">
+          {plan.completedAt === null
+            ? 'completed before the reason was recorded'
+            : `completed ${new Date(plan.completedAt).toLocaleDateString()}${
+                plan.completedReason === null
+                  ? ' (reason not recorded)'
+                  : ` · ${plan.completedReason}`
+              }`}
+        </p>
+      )}
 
       <div className="mt-3 grid grid-cols-4 gap-2 text-center">
         <div className="rounded-ui bg-ink-soft/10 p-2">

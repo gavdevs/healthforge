@@ -28,6 +28,12 @@ const dateFormat = new Intl.DateTimeFormat(undefined, {
   year: 'numeric',
 });
 const shareFormat = new Intl.NumberFormat(undefined, { style: 'percent' });
+const dayFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+
+/** epoch ms as a short local day, e.g. "Dec 14" — used for the plan audit line */
+function formatDay(epochMs: number): string {
+  return dayFormat.format(new Date(epochMs));
+}
 
 const MEAL_LABEL: Record<MealType, string> = {
   breakfast: 'Breakfast',
@@ -143,6 +149,8 @@ function DiaryDay({
   };
 
   const usingPlan = day.data?.goalSource === 'plan';
+  const noGoals = day.data?.goalSource === 'none';
+  const lastPlan = usingPlan ? null : day.data?.lastPlan;
   const settings = trpc.settings.getGoals.useQuery(undefined, { enabled: goalsOpen && usingPlan });
   const invalidateCoverage = (changedDate: string): void => {
     void utils.coverage.day.invalidate({ date: changedDate });
@@ -238,7 +246,12 @@ function DiaryDay({
               </span>
             </div>
           </div>
-          <TargetLine day={day.data} goals={day.data?.goals} meal={activeMeal} />
+          <TargetLine
+            day={day.data}
+            goals={day.data?.goals}
+            meal={activeMeal}
+            onSetGoals={() => setGoalsOpen(true)}
+          />
           <CarbBreakdown read={day.data} label="Day carbs" />
           <div className="target-selection">
             <p role="status" data-active={activeMeal !== undefined || undefined}>
@@ -253,13 +266,22 @@ function DiaryDay({
           </div>
           <div className="target-goals">
             {usingPlan && <span>Plan targets: {day.data?.planName}</span>}
+            {lastPlan && (
+              <span className="target-goal-fallback">
+                Last plan: {lastPlan.name} · week of {lastPlan.weekStart}
+                {lastPlan.completedAt != null && (
+                  <> · completed {formatDay(lastPlan.completedAt)}</>
+                )}
+                {lastPlan.completedReason != null && <> ({lastPlan.completedReason})</>}
+              </span>
+            )}
             <button
               type="button"
               className="target-button"
               onClick={() => setGoalsOpen(true)}
               disabled={!day.data}
             >
-              {usingPlan ? 'Edit fallback goals' : 'Edit daily goals'}
+              {usingPlan ? 'Edit fallback goals' : noGoals ? 'Set daily goals' : 'Edit daily goals'}
             </button>
           </div>
         </section>

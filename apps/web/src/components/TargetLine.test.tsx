@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { render, screen, within } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { CarbBreakdown, type NutritionRead, TargetLine } from './TargetLine';
 
@@ -35,8 +35,43 @@ it('compares the meal against the same target without replacing the full-day tot
   expect(calories.getByRole('cell', { name: '600 kcal' })).toBeTruthy();
 });
 
+it('states missing goals in one row and draws no empty zero tracks', () => {
+  const onSetGoals = vi.fn();
+  const { container, rerender } = render(
+    <TargetLine day={day} goals={undefined} meal={undefined} onSetGoals={onSetGoals} />,
+  );
+  expect(screen.getByText('No active goals — set them')).toBeTruthy();
+  expect(container.querySelectorAll('.target-bar')).toHaveLength(0);
+  expect(container.querySelectorAll('[data-has-scale]')).toHaveLength(0);
+  // the row carries the way out of the state
+  screen.getByRole('button', { name: 'Set goals' }).click();
+  expect(onSetGoals).toHaveBeenCalledTimes(1);
+
+  // zero is not a denominator either — `{kcal: 0}` sets no goal
+  rerender(
+    <TargetLine
+      day={day}
+      goals={{ kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 }}
+      meal={undefined}
+      onSetGoals={onSetGoals}
+    />,
+  );
+  expect(screen.getByText('No active goals — set them')).toBeTruthy();
+  expect(container.querySelectorAll('.target-bar')).toHaveLength(0);
+
+  // one real target brings the table back; rows without one keep saying so
+  rerender(<TargetLine day={day} goals={{ kcal: 800 }} meal={undefined} />);
+  expect(screen.queryByText('No active goals — set them')).toBeNull();
+  expect(container.querySelectorAll('.target-bar')).toHaveLength(1);
+  expect(
+    within(screen.getByRole('row', { name: /Protein/ })).getByRole('cell', { name: 'No target' }),
+  ).toBeTruthy();
+});
+
 it('distinguishes zero, legacy unknown amounts, and unavailable targets', () => {
-  const { rerender } = render(<TargetLine day={day} goals={{ proteinG: 0 }} meal={undefined} />);
+  const { rerender } = render(
+    <TargetLine day={day} goals={{ kcal: 2000, proteinG: 0 }} meal={undefined} />,
+  );
   const protein = within(screen.getByRole('row', { name: /Protein/ }));
   expect(protein.getAllByRole('cell', { name: '0 g' })).toHaveLength(3);
   expect(protein.getByRole('cell', { name: 'No percentage comparison' })).toBeTruthy();
@@ -64,7 +99,7 @@ const mixedDay: NutritionRead = {
 it('subtracts the displayed day operands in the chart and expanded breakdown', () => {
   render(
     <>
-      <TargetLine day={mixedDay} goals={undefined} meal={undefined} />
+      <TargetLine day={mixedDay} goals={{ kcal: 2000 }} meal={undefined} />
       <CarbBreakdown read={mixedDay} label="Day carbs" />
     </>,
   );
