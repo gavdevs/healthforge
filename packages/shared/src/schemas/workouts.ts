@@ -249,6 +249,10 @@ export const BandAttachmentSchema = z.enum([
   'plate',
   'foot',
   'door_anchor',
+  // §13's live vocabulary is bar | handle | plate | foot | door_anchor | rope |
+  // other; `rope` is the loop through a handle or bar, recorded by the live
+  // logger, so the enum that reads and writes the stack has to know it.
+  'rope',
   'other',
   'unknown',
   'not_applicable',

@@ -13,6 +13,7 @@ export * from './packs';
 export * from './plans';
 export * from './progress';
 export * from './recipes';
+export * from './sessions';
 export * from './settings';
 export * from './timeoff';
 export * from './trackers';
