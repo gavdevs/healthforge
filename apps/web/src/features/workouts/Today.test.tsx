@@ -166,6 +166,14 @@ it('renders at most three doors even when the read returns more', () => {
   const links = doorLinks();
   // sorted by rank, so a reordered read still opens with the smallest action
   expect(links[0]?.textContent).toContain('One set');
+  // and capped at three: the surface owns the cap, not the read (§5.1)
+  expect(links).toHaveLength(3);
+  // the three kept are the smallest actions first, whatever order they arrived in
+  expect(links.map((link) => link.querySelector('.tl-label')?.textContent)).toEqual([
+    'One set',
+    'Upper A',
+    'Lower A',
+  ]);
 });
 
 it('replaces the doors with the one resume row while a session is open', () => {

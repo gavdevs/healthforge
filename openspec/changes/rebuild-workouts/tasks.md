@@ -97,9 +97,12 @@ Node 22: `export PATH="/usr/sbin:/usr/bin:$PATH"`. Every card ends with a commit
 
 ## 4. Web screens (W5, W6, W7, W8)
 
-- [ ] 4.1 `routes/workouts.index.tsx`: Today per §5.1 — lapse line, three doors with honest durations,
+- [x] 4.1 `routes/workouts.tsx`: Today per §5.1 — lapse line, three doors with honest durations,
       resume row that hides the doors, week strip with marks, if–then row, History/Equipment rows. No
-      chart, no library list, no equipment form on this route.
+      chart, no library list, no equipment form on this route. (Shipped as a leaf route rather than a
+      layout + `index` pair: no parent `/workouts` layout exists, so `routes/workouts.tsx` is the page and
+      the screen itself lives in `features/workouts/Today.tsx`, which the token gate polices. The old page
+      moved to `/workouts/log` for W6 to replace and W12 to delete.)
 - [ ] 4.2 `routes/workouts.session.$ref.tsx`: Session per §5.2 — elapsed clock, honest time left,
       rest block with ±15 s, exercise groups with set rows, NEXT marker, per-row save state
       (`✓` / `kept here` / red `not saved`), close sheet with the felt 0–10 tap.
