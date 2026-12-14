@@ -117,6 +117,43 @@ export function hrLoad(
   return (durationMin * (avgHr - restingHr)) / (maxHr - restingHr);
 }
 
+/**
+ * The strength half on the index's own 0–100: effective reps against the
+ * session target, capped at 1. The caller decides whether the session has
+ * anything behind it — a session of no performed rep has no strength number,
+ * and this function must not be handed a 0 to mean "missing".
+ */
+export function normalizedStrength(strength: number, constants: EffortConstants = EFFORT): number {
+  return round1(100 * Math.min(1, strength / constants.effectiveRepsTarget));
+}
+
+/** The aerobic half on the same 0–100 scale; null in, null out. */
+export function normalizedHr(
+  load: number | null,
+  constants: EffortConstants = EFFORT,
+): number | null {
+  if (load === null) return null;
+  return round1(100 * Math.min(1, load / constants.hrLoadTarget));
+}
+
+/**
+ * The calibration delta: the owner's felt effort (0–10, as it was tapped) minus
+ * the strength estimate read on the same scale (0–100 ÷ 10). Signed, one
+ * decimal, and null exactly when either half is missing.
+ *
+ * HR, load and device strain are deliberately excluded: they are different
+ * measurements on different bases, so folding them in would make the delta
+ * unreadable as the one question it answers — does my sense of reserve match
+ * what I actually did? It is calibration, never a grade.
+ */
+export function calibrationDelta(
+  feltPoints: number | null,
+  strength: number | null,
+): number | null {
+  if (feltPoints === null || strength === null) return null;
+  return round1(feltPoints - strength / 10);
+}
+
 /** The 0–100 index and its basis — the number the comparison row carries. */
 export function effortIndex(
   sets: readonly EffortSet[],
@@ -157,11 +194,8 @@ export function comparisonRows(
   return rows.map((row) => {
     const effort = effortIndex(row.sets, row.hr, constants);
     const strength = effort.strengthLoad;
-    const measuredStrength = round1(100 * Math.min(1, strength / constants.effectiveRepsTarget));
-    const measuredHr =
-      effort.hrLoad === null
-        ? null
-        : round1(100 * Math.min(1, effort.hrLoad / constants.hrLoadTarget));
+    const measuredStrength = normalizedStrength(strength, constants);
+    const measuredHr = normalizedHr(effort.hrLoad, constants);
     let felt: number | null;
     if (row.sessionRpe != null) {
       felt = round1(row.sessionRpe * 10);

@@ -118,8 +118,21 @@ Node 22: `export PATH="/usr/sbin:/usr/bin:$PATH"`. Every card ends with a commit
       `equipment.forceList` or `not rated`, and its form takes lbf and inches and stores N and mm.
       Tests: `history.test.ts`, `history.screen.test.tsx`, `exercise.test.ts`, `exercise.screen.test.tsx`,
       `equipment.test.ts`, `equipment.screen.test.tsx`. The effort calibration block (4.5) is W8's.
-- [ ] 4.5 `components/workout/EffortCalibration.tsx`: felt · strength est. · HR · device strain · Δ and
+- [x] 4.5 `components/workout/EffortCalibration.tsx`: felt · strength est. · HR · device strain · Δ and
       the 28-day Δ line; `—` for missing; the words "calibration, not a score".
+      — `features/workouts/EffortCalibration.tsx` (beside the W7 screens rather than under
+      `components/workout/`, so the token gate's `features/workouts/**` scope covers it) over
+      `features/workouts/effort.ts`: six columns — session, felt 0–10, `Strength · est. 0–100`,
+      `HR · est. 0–100`, `Strain · device 0–21`, `Δ · calibration` — with one row per finished session
+      and an em dash for every missing input, plus three note rows replacing the old paragraph and the
+      `Δ · last 28 days` line (one series, a zero rule, withheld under five matched sessions with its
+      count stated). The read behind it is new: `workoutSessions.effort` →
+      `apps/api/src/features/workouts/effort-reads.ts`, one row per `status = 'complete'` session in the
+      window, `felt_rpe` taken as the owner's rating only (never derived from per-set RIR), the two
+      index halves from the shared model (`normalizedStrength`/`normalizedHr`/`calibrationDelta` in
+      `packages/shared/src/utils/effort.ts`), and device strain copied verbatim. Tests:
+      `effort.test.ts`, `effort.screen.test.tsx`, `effort-reads.test.ts`, plus the model's own cases in
+      `packages/shared/src/utils/effort.test.ts`.
 - [ ] 4.6 Component tests: doors ≤ 3 and fixed order; resume hides doors; week strip never renders
       "missed"; estimate line's three states; a reload mid-session restores the NEXT row; no toast
       component on the route; every row's accessible name carries its value.

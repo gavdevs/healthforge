@@ -122,6 +122,28 @@ export const copy = {
   /** a row migrated from the JSON archive — the receipt says so (§8.4) */
   historyLegacy: 'legacy',
 
+  // ── History: the calibration block (W8) ────────────────────────────────────
+  //
+  // The block's columns are separate measurements, not one score (§11: "no score
+  // for a session"). Its heads are 11 px uppercase column heads — the one place
+  // §4.2 allows that size — and each head carries the direction and range so a
+  // value can never be read on the wrong scale.
+  effortColSession: 'Session',
+  effortColFelt: 'Felt · yours 0–10',
+  effortColStrength: 'Strength · est. 0–100',
+  effortColHr: 'HR · est. 0–100',
+  effortColStrain: 'Strain · device 0–21',
+  effortColDelta: 'Δ · calibration',
+  /** the three notes under the table: rows, not the paragraphs they replace */
+  effortNoteDash: '— means the input does not exist',
+  effortNoteDelta: 'Δ is calibration, not a grade',
+  effortNoteStrain: 'device strain is never rescaled',
+  /** the 28-day Δ line's heading; the line draws one series and no second axis */
+  effortLineHeading: 'Δ · last 28 days',
+  /** nothing finished in the window — a gap, not a zero (§6) */
+  effortEmpty: 'No finished sessions in 28 days yet',
+  effortError: "Couldn't load the calibration · Retry",
+
   // ── Exercise (`/workouts/exercise/$exerciseId`) ────────────────────────────
   /** the h1 while the movement's own name is not known yet (loading, error) */
   exerciseHeading: 'Exercise',
@@ -224,6 +246,19 @@ export const REGISTER = {
   historyFilterUnfinished: { screen: 'history', kind: 'action' },
   historyNotLogged: { screen: 'history', kind: 'row' },
   historyLegacy: { screen: 'history', kind: 'status' },
+
+  effortColSession: { screen: 'history', kind: 'row' },
+  effortColFelt: { screen: 'history', kind: 'row' },
+  effortColStrength: { screen: 'history', kind: 'row' },
+  effortColHr: { screen: 'history', kind: 'row' },
+  effortColStrain: { screen: 'history', kind: 'row' },
+  effortColDelta: { screen: 'history', kind: 'row' },
+  effortNoteDash: { screen: 'history', kind: 'row' },
+  effortNoteDelta: { screen: 'history', kind: 'row' },
+  effortNoteStrain: { screen: 'history', kind: 'row' },
+  effortLineHeading: { screen: 'history', kind: 'heading' },
+  effortEmpty: { screen: 'history', kind: 'statement', slot: 'statement' },
+  effortError: { screen: 'history', kind: 'error' },
 
   exerciseHeading: { screen: 'exercise', kind: 'heading' },
   exerciseEmpty: { screen: 'exercise', kind: 'statement', slot: 'statement' },
@@ -426,6 +461,16 @@ export function dimensions(lengthIn: number | null, thicknessIn: number | null):
   return parts.length === 0 ? UNKNOWN_DURATION : parts.join(' · ');
 }
 
+/**
+ * `Δ line needs five matched sessions · 2 so far` — the calibration line's
+ * withheld state (W8). It says the count rather than leaving a blank panel: a
+ * line through two points is a slope, not a trend, and the note is how the
+ * block stays honest while the felt half is still accumulating.
+ */
+export function effortLineNote(matched: number): string {
+  return `Δ line needs five matched sessions · ${matched} so far`;
+}
+
 /** `Band` / `Free weight` — an equipment kind in the owner's words, not the schema's. */
 export function kindLabel(kind: EquipmentKind): string {
   switch (kind) {
@@ -471,6 +516,7 @@ export const EXAMPLES = {
   chartCaption: chartCaption('24 lb', 4),
   dimensions: dimensions(41, 0.5),
   kindLabel: kindLabel('free_weight'),
+  effortLineNote: effortLineNote(2),
 } as const;
 
 export type FormatterName = keyof typeof EXAMPLES;
@@ -501,4 +547,5 @@ export const FORMATTER_SCREENS: Record<FormatterName, CopyScreen> = {
   chartCaption: 'exercise',
   dimensions: 'equipment',
   kindLabel: 'equipment',
+  effortLineNote: 'history',
 };

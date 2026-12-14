@@ -412,6 +412,120 @@
   color: var(--ink-soft);
 }
 
+/* ── the calibration block (W8) ───────────────────────────────────────────────
+   Felt and the measured halves kept in separate columns, a signed Δ, and one
+   line over 28 days. The table is the appliance's own row: 11 px uppercase
+   column heads (the only place §4.2 allows that size), 46 px rows, one rule
+   weight, tabular numerals — and no cell coloured by whether a value is "good",
+   because a Δ of +0.8 and a Δ of -0.8 are the same fact about the owner's own
+   sense of reserve. At ≤ 640 px a session becomes a stacked block whose cells
+   carry their column head, so six columns never scroll sideways. */
+
+.tl-cal {
+  width: 100%;
+  margin-block: var(--tl-s2) 0;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.tl-cal-head {
+  padding-block: var(--tl-s2);
+  border-bottom: var(--tl-rule) solid var(--line);
+  font-size: var(--tl-t11);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--tl-faint);
+  text-align: right;
+  white-space: nowrap;
+}
+.tl-cal-head:first-child {
+  text-align: left;
+}
+.tl-cal-row {
+  height: var(--tl-row-h);
+}
+.tl-cal-row > * {
+  border-bottom: var(--tl-rule) solid var(--line);
+}
+.tl-cal-session {
+  padding-inline-end: var(--tl-s3);
+  font-size: var(--tl-t15);
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+.tl-cal-value {
+  padding-inline-start: var(--tl-s3);
+  font-size: var(--tl-t15);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* the three notes: rows, not the paragraph the old block carried */
+.tl-notes {
+  display: grid;
+  gap: var(--tl-s1);
+  margin: 0;
+  padding-inline: 0;
+  padding-block: var(--tl-s3);
+  list-style: none;
+}
+.tl-note {
+  font-size: var(--tl-t13);
+  color: var(--ink-soft);
+}
+
+/* the 28-day line: one series, a zero rule, no second axis and no legend */
+.tl-line {
+  padding-block: 0 var(--tl-s2);
+}
+.tl-line-head {
+  margin: 0;
+  padding-block: var(--tl-s2) 0;
+  font-size: var(--tl-t13);
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+@media (max-width: 640px) {
+  .tl-cal,
+  .tl-cal tbody,
+  .tl-cal-row,
+  .tl-cal-session,
+  .tl-cal-value {
+    display: block;
+  }
+  .tl-cal thead {
+    display: none;
+  }
+  .tl-cal-row {
+    height: auto;
+    padding-block: var(--tl-s2);
+    border-bottom: var(--tl-rule) solid var(--line);
+  }
+  .tl-cal-row > * {
+    border-bottom: 0;
+  }
+  .tl-cal-session {
+    padding-block: 0 var(--tl-s1);
+    font-weight: 600;
+  }
+  .tl-cal-value {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--tl-s3);
+    padding-block: var(--tl-s1);
+    padding-inline-start: 0;
+    text-align: right;
+  }
+  .tl-cal-value::before {
+    content: attr(data-label);
+    font-size: var(--tl-t13);
+    color: var(--ink-soft);
+    text-align: left;
+  }
+}
+
 @media (max-width: 640px) {
   .tl-work {
     /* a row is still a touch target at 390: 52 >= 44 */

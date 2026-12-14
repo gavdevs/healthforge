@@ -13,6 +13,8 @@ import type {
   EquipmentView,
   ExerciseDetailView,
   ExerciseHistoryView,
+  WorkoutEffortRowView,
+  WorkoutEffortView,
   WorkoutExerciseView,
   WorkoutHistoryView,
   WorkoutLastPerformanceView,
@@ -287,4 +289,52 @@ export function equipmentForce(overrides: Partial<EquipmentForceView> = {}): Equ
     notes: null,
     ...overrides,
   };
+}
+
+/**
+ * One calibration row (W8). The default is the plan's own worked example: eight
+ * reps at 2 in reserve is 16 on the 0–100 strength scale, the owner rated the
+ * session 7.0, so the calibration Δ is +5.4. No linked health session, no
+ * device export — those cells are dashes until the owner's Edge has data.
+ */
+export function effortRow(overrides: Partial<WorkoutEffortRowView> = {}): WorkoutEffortRowView {
+  return {
+    ref: 'ref-upper-a',
+    date: '2026-12-02',
+    title: 'Upper A',
+    felt: 7,
+    strength: 16,
+    hr: null,
+    strain: null,
+    delta: 5.4,
+    ...overrides,
+  };
+}
+
+/** The calibration read: rows newest first, and the window it applied. */
+export function effortView(
+  rows: WorkoutEffortRowView[] = [effortRow()],
+  days = 28,
+): WorkoutEffortView {
+  return { days, rows };
+}
+
+/** Six matched sessions, newest first — enough for the Δ line to be drawn. */
+export function matchedEffortRows(): WorkoutEffortRowView[] {
+  return [
+    effortRow({ ref: 's1', date: '2026-12-02', felt: 7, strength: 62, delta: 0.8, hr: 48 }),
+    effortRow({ ref: 's2', date: '2026-11-30', felt: 6, strength: 60, delta: 0, hr: 40 }),
+    effortRow({ ref: 's3', date: '2026-11-27', felt: 6.5, strength: 61, delta: 0.4, hr: 55 }),
+    effortRow({ ref: 's4', date: '2026-11-24', felt: 8, strength: 75, delta: 0.5, hr: 60 }),
+    effortRow({ ref: 's5', date: '2026-11-21', felt: 5, strength: 52, delta: -0.2, hr: 30 }),
+    effortRow({
+      ref: 's6',
+      date: '2026-11-18',
+      felt: 7.5,
+      strength: 70,
+      delta: 0.5,
+      hr: null,
+      strain: 11,
+    }),
+  ];
 }

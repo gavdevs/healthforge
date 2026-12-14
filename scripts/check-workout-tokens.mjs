@@ -121,6 +121,16 @@ const KNOWN_CLASSES = new Set([
   'tl-actions',
   'tl-btn',
   'tl-status',
+  // the calibration block (W8): five separate measurements and one Δ line
+  'tl-cal',
+  'tl-cal-head',
+  'tl-cal-row',
+  'tl-cal-session',
+  'tl-cal-value',
+  'tl-notes',
+  'tl-note',
+  'tl-line',
+  'tl-line-head',
 ]);
 
 /** Tailwind's font-size utilities — none of them is on the scale. */

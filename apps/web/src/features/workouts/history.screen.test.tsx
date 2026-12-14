@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { WorkoutHistoryView } from '@healthforge/shared/schemas';
+import type { WorkoutEffortView, WorkoutHistoryView } from '@healthforge/shared/schemas';
 import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -8,6 +8,7 @@ import { renderWithRouter } from '../../lib/testRouter';
 import { copy } from './copy';
 import {
   bandSet,
+  effortView,
   historyView,
   massSet,
   pendingSet,
@@ -42,6 +43,7 @@ interface QueryState<T> {
 
 const h = vi.hoisted(() => ({
   history: vi.fn<(input?: unknown) => QueryState<WorkoutHistoryView>>(),
+  effort: vi.fn<(input?: unknown) => QueryState<WorkoutEffortView>>(),
   refetch: vi.fn(),
 }));
 
@@ -51,6 +53,18 @@ vi.mock('../../lib/trpc', () => ({
       history: {
         useQuery: (input?: unknown) => ({
           ...h.history(input),
+          refetch: h.refetch,
+        }),
+      },
+      // W8's calibration block has its own read; the History tests below are
+      // about the receipts, so it answers with its own default and stays out of
+      // their way
+      effort: {
+        useQuery: () => ({
+          data: effortView(),
+          isPending: false,
+          isError: false,
+          dataUpdatedAt: Date.now(),
           refetch: h.refetch,
         }),
       },

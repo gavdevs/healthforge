@@ -16,6 +16,7 @@ import { useState } from 'react';
 import { Icon } from '../../components/workouts/Icon';
 import { trpc } from '../../lib/trpc';
 import { copy } from './copy';
+import { EffortCalibration } from './EffortCalibration';
 import { HISTORY_FILTERS, HISTORY_LIMIT, type HistoryRow, historyRows } from './history';
 import { ErrorRow, PageHead, SkeletonRows, staleLine } from './states';
 
@@ -28,6 +29,10 @@ export function HistoryScreen(): React.ReactElement {
   const rows = historyRows(history.data);
   const stale = staleLine(history.isError, history.dataUpdatedAt);
   const failed = history.isError && history.data === undefined;
+  // §9.2 allows one page-level statement per screen: while the session read is
+  // in flight or empty the screen states that fact alone, and the calibration
+  // block joins it once there is a session to calibrate (W8)
+  const showCalibration = !history.isPending && !failed && rows.length > 0;
 
   return (
     <div>
@@ -75,6 +80,11 @@ export function HistoryScreen(): React.ReactElement {
           ))}
         </ul>
       )}
+
+      {/* §5's order: chips, the receipts, then the effort calibration block —
+          which is its own read, so a slow or failed calibration never hides the
+          sessions (W8) */}
+      {showCalibration ? <EffortCalibration /> : null}
     </div>
   );
 }
