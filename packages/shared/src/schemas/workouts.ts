@@ -1179,6 +1179,12 @@ export interface WorkoutLastPerformanceView {
   kg: number | null;
   /** a band set's load in words; null on a mass set */
   bandSummary: string | null;
+  /**
+   * the sweep that set was recorded at, mm — and therefore what the *next* set
+   * of this movement is estimated at (§12: ROM is remembered, not typed). Null
+   * when that set never recorded one, which is a state and not a zero.
+   */
+  romMm: number | null;
   /** the stored interval, i.e. the estimate the surface prints with its `est.` */
   force: WorkoutSetForceView | null;
   forceBasis: ForceBasis | null;

@@ -99,6 +99,9 @@ const KNOWN_CLASSES = new Set([
   'tl-heading',
   'tl-rule',
   'tl-skeleton',
+  'tl-field',
+  'tl-step',
+  'tl-pin',
 ]);
 
 /** Tailwind's font-size utilities — none of them is on the scale. */
