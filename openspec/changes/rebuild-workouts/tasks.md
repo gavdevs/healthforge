@@ -108,8 +108,16 @@ Node 22: `export PATH="/usr/sbin:/usr/bin:$PATH"`. Every card ends with a commit
       as identity only (which band, remove/reorder) so a second band adds no controls, attachments as an
       ordered list with a `+` (one row is the common case), ROM in inches (`mm stored` secondary), reps,
       RIR, collapsed tempo, three-state estimate line, pinned Save.
-- [ ] 4.4 `routes/workouts.history.tsx`, `routes/workouts.exercise.$exerciseId.tsx`,
+- [x] 4.4 `routes/workouts.history.tsx`, `routes/workouts.exercise.$exerciseId.tsx`,
       `routes/workouts.equipment.tsx` per §5 and the mockups, with one chart mode at a time.
+      — `features/workouts/{HistoryScreen,ExerciseScreen,EquipmentScreen}.tsx` over
+      `history.ts` / `exercise.ts` / `equipment.ts`; the three leaves are now thin. Receipts render
+      straight from `workoutSessions.history` (a set row is reps · load · RIR · the stored interval, and a
+      band set with no basis says which piece is missing); Exercise plots `series[mode]` only, with the
+      mode's own unit in the caption; Equipment prints the modelled `est. 20–40 lbf` from
+      `equipment.forceList` or `not rated`, and its form takes lbf and inches and stores N and mm.
+      Tests: `history.test.ts`, `history.screen.test.tsx`, `exercise.test.ts`, `exercise.screen.test.tsx`,
+      `equipment.test.ts`, `equipment.screen.test.tsx`. The effort calibration block (4.5) is W8's.
 - [ ] 4.5 `components/workout/EffortCalibration.tsx`: felt · strength est. · HR · device strain · Δ and
       the 28-day Δ line; `—` for missing; the words "calibration, not a score".
 - [ ] 4.6 Component tests: doors ≤ 3 and fixed order; resume hides doors; week strip never renders

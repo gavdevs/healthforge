@@ -99,6 +99,28 @@ const KNOWN_CLASSES = new Set([
   'tl-heading',
   'tl-rule',
   'tl-skeleton',
+  // the three read screens (W7): a list, a receipt, a chart, a form
+  'tl-page-head',
+  'tl-list',
+  'tl-chips',
+  'tl-chip',
+  'tl-receipt',
+  'tl-receipt-ex',
+  'tl-subrow',
+  'tl-index',
+  'tl-tag',
+  'tl-steps',
+  'tl-step',
+  'tl-cue',
+  'tl-safety',
+  'tl-chart',
+  'tl-form',
+  'tl-field',
+  'tl-input',
+  'tl-field-error',
+  'tl-actions',
+  'tl-btn',
+  'tl-status',
 ]);
 
 /** Tailwind's font-size utilities — none of them is on the scale. */
