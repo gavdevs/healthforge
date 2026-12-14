@@ -15,8 +15,8 @@ Node 22: `export PATH="/usr/sbin:/usr/bin:$PATH"`. Every card ends with a commit
 - [ ] 0.3 The four approved mockups are on `main` (`docs/design/helios-web/*`, `docs/design/helios-lp3/*`);
       if they are not, copy them in first — they are the visual reference, not a dependency.
 - [ ] 0.4 Confirm no other workout-tracking delta is applied or archived in the same window:
-      `add-workout-instance-logging` and `redesign-healthforge-workflows` both MODIFY *Guided session
-      logging* with different text. `openspec validate` passes for each alone and says nothing about
+      `add-workout-instance-logging` and `redesign-healthforge-workflows` both MODIFY _Guided session
+      logging_ with different text. `openspec validate` passes for each alone and says nothing about
       composition; W13 reconciles them after acceptance.
 
 ## 1. Data (W1)

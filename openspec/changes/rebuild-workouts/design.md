@@ -116,14 +116,14 @@ below.
 
 ## Superseded mockup decisions
 
-| Mockup (`docs/design/helios-web/pages.md`) | Rebuild |
-| --- | --- |
-| `--maxw: 1280px` centring cap | diary shell: 1512 px max + 4 vw gutter |
-| Session opens in place on `/workouts` | own route `/workouts/session/$ref` |
-| History is a `#history` anchor only | own route `/workouts/history` (already on `factory/hl-web-fullbleed`) |
-| Band-work trend on Today | History only |
-| Week strip may read "missed" | never; marks only, "a gap is a gap" |
-| Charts on the exercise page share a panel | one chart mode at a time, separate units, never combined |
+| Mockup (`docs/design/helios-web/pages.md`) | Rebuild                                                               |
+| ------------------------------------------ | --------------------------------------------------------------------- |
+| `--maxw: 1280px` centring cap              | diary shell: 1512 px max + 4 vw gutter                                |
+| Session opens in place on `/workouts`      | own route `/workouts/session/$ref`                                    |
+| History is a `#history` anchor only        | own route `/workouts/history` (already on `factory/hl-web-fullbleed`) |
+| Band-work trend on Today                   | History only                                                          |
+| Week strip may read "missed"               | never; marks only, "a gap is a gap"                                   |
+| Charts on the exercise page share a panel  | one chart mode at a time, separate units, never combined              |
 
 The LP3 mockups keep their geometry (1080×1240, 1 u = 40 px, 3/4/2 u bars, three colours, 1 dp rules)
 and are redrawn for IA and copy.
@@ -139,13 +139,13 @@ the old route still reads it until W12.
 
 ## Risks
 
-| Risk | Response |
-| --- | --- |
-| Band-force migration renumbers/races | W1 waits for it and takes the next free migration number; nothing hardcodes `0016` |
-| Dual-write drift while both paths exist | Reads cut over in W3, writes in W2, and the digest test runs in the acceptance card too |
-| Duration medians from 5 logs | `est.` below n = 3, `—` with nothing; never a bare number |
+| Risk                                    | Response                                                                                     |
+| --------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Band-force migration renumbers/races    | W1 waits for it and takes the next free migration number; nothing hardcodes `0016`           |
+| Dual-write drift while both paths exist | Reads cut over in W3, writes in W2, and the digest test runs in the acceptance card too      |
+| Duration medians from 5 logs            | `est.` below n = 3, `—` with nothing; never a bare number                                    |
 | Token gate blocks legitimate odd values | Escape hatch is a one-line addition to the token table with a review, not an inline override |
-| Copy budget feels tight for error text | Error strings live in the exempt list (they are behaviour, not row copy) |
+| Copy budget feels tight for error text  | Error strings live in the exempt list (they are behaviour, not row copy)                     |
 
 ## Open questions
 

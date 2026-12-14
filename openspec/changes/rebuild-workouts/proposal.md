@@ -2,13 +2,13 @@
 
 ## Why
 
-The owner rejected the workout surface outright on 2026-12-13: *"I want to scratch everything we had
-before and build from the ground up the workouts because I just don't like the way it is right now."*
+The owner rejected the workout surface outright on 2026-12-13: _"I want to scratch everything we had
+before and build from the ground up the workouts because I just don't like the way it is right now."_
 The failure is measurable, not aesthetic:
 
 - Every workout page renders in the app's **672 px** phone column (`max-w-2xl` in `__root.tsx`) — 47 %
   of a 1440 viewport, while the diary next door uses 1 309.8 px. The owner's second sentence is the
-  same fact: *"Full screen — there's no reason to make it partial width of the page."*
+  same fact: _"Full screen — there's no reason to make it partial width of the page."_
 - **75 of 93** type uses are ≤ 12 px against a 15 px app body; **0** icons in 1 893 lines; **40**
   distinct spacing tokens with no scale; **10** rows carry more than eight words, longest 14.
 - A session has **no state between empty and whole**: the spec stores only sets with actual reps and
@@ -61,7 +61,7 @@ owner data.
 Five workout-related changes are already in `openspec/changes/` as spec-only candidates, none of them
 implemented: `add-workout-instance-logging`, `redesign-healthforge-workflows`, `add-lp3-guided-workouts`,
 `add-per-set-band-setup`, `add-workout-recall-reads`. Three of them (the first two and this one) modify
-the same requirement, *Guided session logging*, with different text.
+the same requirement, _Guided session logging_, with different text.
 
 This change absorbs the session-identity and partial-save intent of `add-workout-instance-logging` and
 `redesign-healthforge-workflows` — that intent is exactly what the owner asked for — and keeps their
