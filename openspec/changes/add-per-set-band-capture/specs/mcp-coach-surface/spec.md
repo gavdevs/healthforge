@@ -42,14 +42,23 @@ results.
 `log_workout` SHALL write actual sets through the same service function the web
 logger calls, accepting a date, the optional plan identity triple
 (`planId`/`weekIndex`/`sessionIndex`), a session title and exercises whose sets
-carry `reps`, `kg`, optional `rpe`/`rir` and an optional per-set equipment
-stack. With the plan triple it SHALL replace that slot's log; without it, it
-SHALL record an unplanned session.
+carry `reps`, `kg`, optional `rpe`/`rir`, optional `cadence` and an optional
+per-set equipment stack. With the plan triple it SHALL replace that slot's log;
+without it, it SHALL record an unplanned session.
 
 #### Scenario: an unplanned session logs
 
 - **WHEN** `log_workout` is called with a date and title and no plan triple
 - **THEN** the session is stored as an unplanned log with every set as given
+
+#### Scenario: a set tempo reaches the stored log
+
+- **WHEN** `log_workout` is called with a set carrying
+  `cadence: { downS: 2, pauseS: 1, upS: 2 }`, a set omitting the pause, and a
+  set with no cadence at all
+- **THEN** the tempo is stored on the set and echoed back by the write, the
+  omitted phase is stored `null`, and the set with no cadence stores `null`
+  rather than a default
 
 ### Requirement: log_workout previews and confirms before replacing
 

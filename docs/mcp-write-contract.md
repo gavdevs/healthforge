@@ -33,7 +33,7 @@ service, kept so an existing coach profile keeps working; new callers use
 | get_active_workout_plan   | read        | none         | safe to repeat                                                                                       | logs actual sets                                          |
 | get_last_exercise         | read        | none         | safe to repeat                                                                                       | fills a missing performance with a zero                   |
 | complete_workout_plan     | destructive | confirm      | archives the active plan, keeping history; a repeat refuses                                          | deletes block history                                     |
-| log_workout               | write       | confirm      | dry_run previews, then replaces the slot's log                                                       | invents reps, load or a force value                       |
+| log_workout               | write       | confirm      | dry_run previews, then replaces the slot's log                                                       | invents reps, load, tempo or a force value                |
 | get_comparable_sets       | read        | none         | safe to repeat                                                                                       | falls back to another setup or set index                  |
 | list_exercises            | read        | none         | safe to repeat                                                                                       | invents a movement, setup or equipment token              |
 | list_equipment            | read        | none         | safe to repeat                                                                                       | invents a stiffness for a band with no published rating   |
@@ -60,6 +60,17 @@ service, kept so an existing coach profile keeps working; new callers use
 | delete_diary_entry        | destructive | confirm      | repeat deletes nothing                                                                               | deletes a row the user has not seen                       |
 | log_water                 | write       | none         | NOT retry-safe; repeat adds a glass, confirm amount first                                            | guesses an amount or date                                 |
 | log_fast                  | write       | none         | start is idempotent; end errors with none open                                                       | invents a fast to end                                     |
+
+## The logged set
+
+`log_workout` takes sets exactly as the web logger records them: `reps`, `kg` (0 on a band set),
+optional `rpe`/`rir`, optional `cadence`, and an optional per-set band stack. `cadence` is the
+set's tempo in seconds — `{ downS, pauseS, upS }`, each phase independently optional and stored
+`null` when absent. The tool neither invents a tempo nor derives one from the plan, a neighbouring
+set or the session's duration: a call that omits it stores `null`, never a default, and a phase
+outside 0–30 s is refused by name. The write returns the stored sets, so the `log_workout` receipt
+and `workouts.logs` both report the tempo that was recorded. Cadence is not a comparability input,
+so `get_comparable_sets` never matches on it.
 
 ## Mealforge bridge
 

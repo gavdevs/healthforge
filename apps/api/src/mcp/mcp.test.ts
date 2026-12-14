@@ -25,7 +25,7 @@ import {
   updateCustomFood,
 } from '../features/foods/service';
 import { logWeight } from '../features/weight/service';
-import { pushWorkoutPlan } from '../features/workouts/service';
+import { pushWorkoutPlan, recentWorkoutLogs } from '../features/workouts/service';
 import { COACH_INSTRUCTIONS } from './server';
 
 const MCP_HEADERS = {
@@ -2121,6 +2121,62 @@ describe('per-set workout capture (MCP)', () => {
       ],
     });
     expect(stored[0]?.cadence).toBeNull();
+  });
+
+  it('stores a set tempo instead of silently dropping it', async () => {
+    const written = await callOk<{
+      log: { exercises: Array<{ sets: Array<Record<string, unknown>> }> };
+    }>(app, 'log_workout', {
+      date: '2026-12-07',
+      planId: plan.id,
+      weekIndex: 0,
+      sessionIndex: 0,
+      sessionTitle: 'Floor Press day',
+      exercises: floorPress([
+        { ...set1(), rir: 3, cadence: { downS: 2, pauseS: 1, upS: 2 } },
+        { ...set2(), cadence: { downS: 3, upS: 1 } },
+      ]),
+    });
+
+    const stored = written.log.exercises[0]?.sets ?? [];
+    // the full tempo crosses MCP exactly as it does over tRPC workouts.log
+    expect(stored[0]).toMatchObject({ setIndex: 0, reps: 20, rir: 3 });
+    expect(stored[0]?.cadence).toEqual({ downS: 2, pauseS: 1, upS: 2 });
+    // each phase is independently optional: an omitted phase stores null
+    expect(stored[1]?.cadence).toEqual({ downS: 3, pauseS: null, upS: 1 });
+
+    // the read path the web table uses echoes the same tempo, not a re-derivation
+    const [latest] = recentWorkoutLogs(db, 1);
+    expect(latest?.exercises[0]?.sets[0]?.cadence).toEqual({ downS: 2, pauseS: 1, upS: 2 });
+  });
+
+  it('stores an omitted set tempo as null rather than a default', async () => {
+    const written = await callOk<{
+      log: { exercises: Array<{ sets: Array<Record<string, unknown>> }> };
+    }>(app, 'log_workout', {
+      date: '2026-12-07',
+      sessionTitle: 'Tempo-free session',
+      exercises: floorPress([
+        { setIndex: 0, reps: 12, kg: 20 },
+        { setIndex: 1, reps: 10, kg: 20, rir: 2 },
+      ]),
+    });
+
+    const stored = written.log.exercises[0]?.sets ?? [];
+    // no tempo sent means no tempo stored — never a default, never inferred
+    expect(stored[0]?.cadence).toBeNull();
+    expect(stored[1]?.cadence).toBeNull();
+    expect(stored[1]).toMatchObject({ reps: 10, kg: 20, rir: 2 });
+  });
+
+  it('refuses a tempo phase outside the recorded range, naming cadence', async () => {
+    const refused = await callErr(app, 'log_workout', {
+      date: '2026-12-07',
+      sessionTitle: 'Bad tempo',
+      exercises: floorPress([{ ...set1(), cadence: { downS: 2, upS: 45 } }]),
+    });
+    expect(refused.toLowerCase()).toContain('cadence');
+    expect(logCount()).toBe(0);
   });
 
   it('refuses a blind replace naming the existing log, then replaces with confirm: true', async () => {
