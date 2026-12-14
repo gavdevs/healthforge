@@ -227,7 +227,7 @@ class HealthForgeClient(baseUrl: String) : AutoCloseable {
 
     // ---- transport ----
 
-    private suspend fun query(procedure: String, input: JsonObject? = null): JsonElement {
+    internal suspend fun query(procedure: String, input: JsonObject? = null): JsonElement {
         val response = http.get(base + TrpcProtocol.queryPath(procedure, input?.toString()))
         val body = response.bodyAsText()
         val data = TrpcProtocol.resultData(body)
@@ -235,7 +235,7 @@ class HealthForgeClient(baseUrl: String) : AutoCloseable {
         return data
     }
 
-    private suspend fun mutate(procedure: String, input: JsonObject): JsonElement {
+    internal suspend fun mutate(procedure: String, input: JsonObject): JsonElement {
         val response = http.post("$base/trpc/$procedure") {
             contentType(ContentType.Application.Json)
             setBody(input.toString())

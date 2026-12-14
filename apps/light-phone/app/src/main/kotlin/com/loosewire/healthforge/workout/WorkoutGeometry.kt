@@ -1,0 +1,392 @@
+package com.loosewire.healthforge.workout
+
+import com.loosewire.healthforge.TrpcProtocol
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/**
+ * The ROW-SPEC, as arithmetic (docs/plans/workouts-rebuild.md §7).
+ *
+ * Everything a screen renders that can be decided without a device lives here,
+ * because these are the values the tests can hold: row heights in whole grid
+ * units, the honest-duration rule, the estimate line's three states, and the
+ * wording of a stack or an attachment list. A number never appears without its
+ * unit, a missing value is an em dash and never a zero, and a model output is
+ * always prefixed `est.`.
+ */
+
+/** single-line row: 2 u */
+internal const val ROW_UNITS = 2
+
+/** a row carrying its 18 dp metadata line: 3 u */
+internal const val ROW_TWO_LINE_UNITS = 3
+
+/** the commit/primary row: 4 u */
+internal const val COMMIT_UNITS = 4
+
+/** the pinned status line: 2 u, outside the scroll pane */
+internal const val STATUS_UNITS = 2
+
+/** The three row heights are the only ones the phone has. */
+internal fun rowUnits(lines: Int): Int = if (lines <= 1) ROW_UNITS else ROW_TWO_LINE_UNITS
+
+// ---- durations (§5.4) ----
+
+/**
+ * The honest-duration rule: measured when the owner has three recorded sessions
+ * of that kind, estimated from the prescription otherwise, an em dash when there
+ * is nothing to defend. Never a bare number, never a zero.
+ */
+internal fun doorDuration(door: WorkoutDoorView): String {
+    val minutes = door.durationMin ?: return "—"
+    val text = minutesText(minutes) + " min"
+    return if (door.durationBasis == "estimated") "est. $text" else text
+}
+
+internal fun minutesText(minutes: Double): String {
+    val whole = minutes.roundToInt()
+    return when {
+        minutes == whole.toDouble() -> whole.toString()
+        else -> String.format(Locale.ROOT, "%.1f", minutes).trimEnd('0').trimEnd('.')
+    }
+}
+
+/** `<n> min left` measured, `est. <n> min left` below three, nothing to defend otherwise. */
+internal fun timeLeftLine(
+    history: List<WorkoutSessionTreeView>,
+    title: String,
+    setsTotal: Int,
+): String? {
+    val measured = history
+        .asSequence()
+        .filter { it.title == title }
+        .mapNotNull { it.durationMin }
+        .take(10)
+        .toList()
+    medianMinutes(measured)?.let { return "$it min left" }
+    val estimate = estimatedSessionMinutes(setsTotal) ?: return null
+    return "est. $estimate min left"
+}
+
+/** Median of the last 10, and null below three: the honest-duration rule's n = 3. */
+internal fun medianMinutes(values: List<Double>): Int? {
+    if (values.size < 3) return null
+    val sorted = values.sorted()
+    val middle = sorted.size / 2
+    return if (sorted.size % 2 == 1) {
+        sorted[middle].roundToInt()
+    } else {
+        ((sorted[middle - 1] + sorted[middle]) / 2.0).roundToInt()
+    }
+}
+
+/** sets × 2.5 min, rounded to the nearest 5, floored at 5. Null with no prescription. */
+internal fun estimatedSessionMinutes(sets: Int?): Int? {
+    if (sets == null || sets <= 0) return null
+    return maxOf(5, (sets * 2.5 / 5.0).roundToInt() * 5)
+}
+
+// ---- the clock (§5.2) ----
+
+/**
+ * A real clock, `mm:ss`, clamped at zero: an unsynced device with a start in the
+ * future reads `0:00` rather than a negative span, and there is always a colon,
+ * so the value is never a bare number.
+ */
+internal fun elapsedLine(startedAtMs: Long?, nowMs: Long): String {
+    val start = startedAtMs ?: return "0:00"
+    val seconds = ((nowMs - start) / 1000).coerceAtLeast(0)
+    return clockSpan(seconds)
+}
+
+internal fun clockSpan(seconds: Long): String {
+    val safe = seconds.coerceAtLeast(0)
+    return String.format(Locale.ROOT, "%d:%02d", safe / 60, safe % 60)
+}
+
+/** `1:12` — the rest block's remaining span. */
+internal fun restSpan(seconds: Int): String = clockSpan(seconds.toLong().coerceAtLeast(0))
+
+/** `Resume · Upper A · 22 min in · set 3 of 18` — the only row a resume day shows. */
+internal fun resumeValue(resume: WorkoutResumeView): String {
+    val parts = mutableListOf("Resume", resume.title)
+    resume.elapsedMin?.let { parts += "${minutesText(it)} min in" }
+    val total = resume.setsTotal
+    val next = resume.next?.setPosition?.plus(1) ?: (resume.setsLogged + 1)
+    val shown = if (total > 0) next.coerceAtMost(total) else next
+    parts += "set $shown of $total"
+    return parts.joinToString(" · ")
+}
+
+/** `Rest 1:12 · next: set 3, 8 reps` — the next set, named rather than counted abstractly. */
+internal fun restLine(remainingSeconds: Int, next: WorkoutNextSet?, session: WorkoutSessionTreeView): String {
+    val base = "Rest ${restSpan(remainingSeconds)}"
+    val nextSet = next ?: return base
+    val reps = session.setAt(nextSet.exercisePosition, nextSet.setPosition)?.reps
+        ?: repsFromTarget(session.exercises.firstOrNull { it.position == nextSet.exercisePosition }?.targetReps)
+    val setNumber = nextSet.setPosition + 1
+    return if (reps != null) {
+        "$base · next: set $setNumber, $reps reps"
+    } else {
+        "$base · next: set $setNumber"
+    }
+}
+
+/** The first whole number in a prescription's reps expression ("8–12" → 8). */
+internal fun repsFromTarget(targetReps: String?): Int? {
+    val match = Regex("\\d+").find(targetReps ?: return null) ?: return null
+    return match.value.toIntOrNull()
+}
+
+// ---- the door order (§5.1) ----
+
+/**
+ * At most three doors, smallest first: the one-set door always leads, the
+ * planned session follows, the finisher variant last. Ties keep the server's
+ * order (a stable sort), so two doors of one kind read as the plan gave them.
+ */
+internal fun doorOrder(doors: List<WorkoutDoorView>): List<WorkoutDoorView> {
+    val rank = mapOf("one-set" to 0, "planned" to 1, "finisher" to 2)
+    return doors
+        .sortedWith(
+            compareBy<WorkoutDoorView> { rank[it.kind] ?: 3 }
+                .thenBy { it.durationMin ?: Double.MAX_VALUE },
+        )
+        .take(3)
+}
+
+// ---- the estimate (§5.3) ----
+
+/** One in·lbf in joules. */
+internal const val JOULES_PER_IN_LBF = 0.1129848290276
+
+/**
+ * The estimate's own state: a whole model interval, or the one fact that is
+ * missing. There is deliberately no fourth state that shows a number without a
+ * basis.
+ */
+internal sealed interface Estimate {
+    data class Value(val loLbf: Int, val hiLbf: Int, val joules: Int) : Estimate
+    data object RomMissing : Estimate
+    data object SpecMissing : Estimate
+}
+
+internal fun estimateOf(force: BandForceRead?, romIn: Double?): Estimate = when {
+    force != null -> Estimate.Value(
+        loLbf = force.stackForceBottomLbf.roundToInt(),
+        hiLbf = force.stackForceTopLbf.roundToInt(),
+        joules = (force.workTotalInLbf * JOULES_PER_IN_LBF).roundToInt(),
+    )
+    romIn == null -> Estimate.RomMissing
+    else -> Estimate.SpecMissing
+}
+
+/**
+ * `est. 21–35 lbf · 208 J`; `no estimate — ROM missing`; `no estimate — band
+ * spec missing`. A remembered stroke says so — `· per 11.8 in stroke —
+ * remembered` — so the number's basis is never silent.
+ */
+internal fun estimateLine(
+    estimate: Estimate,
+    rememberedRomIn: Double? = null,
+    remembered: Boolean = false,
+): String = when (estimate) {
+    is Estimate.Value -> {
+        val base = "est. ${estimate.loLbf}–${estimate.hiLbf} lbf · ${estimate.joules} J"
+        if (remembered && rememberedRomIn != null && rememberedRomIn > 0) {
+            "$base · per ${inchesText(rememberedRomIn)} in stroke — remembered"
+        } else {
+            base
+        }
+    }
+    Estimate.RomMissing -> "no estimate — ROM missing"
+    Estimate.SpecMissing -> "no estimate — band spec missing"
+}
+
+/** `11.8 in` — inches carry one decimal only when they need it. */
+internal fun inchesText(inches: Double): String {
+    val whole = inches.roundToInt()
+    return if (Math.abs(inches - whole) < 0.0001) {
+        whole.toString()
+    } else {
+        String.format(Locale.ROOT, "%.1f", inches)
+    }
+}
+
+// ---- loads in words (§13) ----
+
+/**
+ * `White single`, `White + Yellow doubled` — the stack in the owner's words. The
+ * doubling is the set's, not a band's, so one suffix describes the whole stack.
+ */
+internal fun bandSummary(labels: List<String>, doubled: Boolean): String {
+    if (labels.isEmpty()) return "—"
+    return labels.joinToString(" + ") + if (doubled) " doubled" else " single"
+}
+
+/** `door_anchor` → `door anchor`: the reading form, never the token. */
+internal fun attachmentWord(attachment: String, label: String?): String = when (attachment) {
+    "other" -> label?.takeIf { it.isNotBlank() } ?: "other"
+    else -> attachment.replace('_', ' ')
+}
+
+/** `bar + door anchor` — the ordered list, in reading order; an em dash when empty. */
+internal fun attachmentSummary(attachments: List<Pair<String, String?>>): String {
+    if (attachments.isEmpty()) return "—"
+    return attachments.joinToString(" + ") { (attachment, label) -> attachmentWord(attachment, label) }
+}
+
+/** 1 kg → lb, the display conversion the phone owns. */
+internal const val LB_PER_KG = 2.2046226218487757
+
+internal fun lbFromKg(kg: Double): Double = kg * LB_PER_KG
+
+/** `45 lb` (no trailing `.0`). */
+internal fun poundText(lb: Double): String {
+    val whole = lb.roundToInt()
+    val text = if (Math.abs(lb - whole) < 0.0001) {
+        whole.toString()
+    } else {
+        String.format(Locale.ROOT, "%.1f", lb)
+    }
+    return "$text lb"
+}
+
+/**
+ * One logged set's row: `8 reps · White single · 2 RIR · est. 21–35 lbf`. Only
+ * what the set carries is printed; a null contributes nothing rather than a zero.
+ */
+internal fun setRowValue(
+    reps: Int,
+    bandSummary: String?,
+    kg: Double?,
+    rir: Double?,
+    forceLoLbf: Double? = null,
+    forceHiLbf: Double? = null,
+): String {
+    val parts = mutableListOf("$reps reps")
+    when {
+        bandSummary != null -> parts += bandSummary
+        kg != null && kg > 0 -> parts += poundText(lbFromKg(kg))
+        kg != null -> parts += "bodyweight"
+    }
+    if (rir != null) parts += "${minutesText(rir)} RIR"
+    if (forceLoLbf != null && forceHiLbf != null) {
+        parts += "est. ${forceLoLbf.roundToInt()}–${forceHiLbf.roundToInt()} lbf"
+    }
+    return parts.joinToString(" · ")
+}
+
+/** The interval in lbf from the stored newtons, rounded to whole pounds. */
+internal fun newtonsToLbf(newtons: Double): Double = newtons / 4.4482216152605
+
+/** A session row's value: its work, else its tonnage, else an em dash. */
+internal fun sessionWorkValue(session: WorkoutSessionTreeView): String {
+    session.workJ?.let { return "est. ${it.roundToInt()} J" }
+    session.tonnageKg?.let { if (it > 0) return poundText(lbFromKg(it)) }
+    return "—"
+}
+
+/** `8 reps · White single · 2 RIR · est. 21–35 lbf` for a receipt row. */
+internal fun receiptSetLine(set: WorkoutSetView): String = setRowValue(
+    reps = set.reps ?: return "—",
+    bandSummary = set.bandSummary,
+    kg = set.kg,
+    rir = set.rir,
+    forceLoLbf = set.force?.loN?.let(::newtonsToLbf),
+    forceHiLbf = set.force?.hiN?.let(::newtonsToLbf),
+)
+
+/**
+ * The session's measured half of the calibration: the mean modelled force of its
+ * logged band sets, lbf. Null when no set carried a basis — never zero.
+ */
+internal fun meanModelledForceLbf(session: WorkoutSessionTreeView): Double? {
+    val forces = session.exercises
+        .flatMap { it.sets }
+        .mapNotNull { it.force }
+        .map { (newtonsToLbf(it.loN) + newtonsToLbf(it.hiN)) / 2.0 }
+    if (forces.isEmpty()) return null
+    return forces.average()
+}
+
+/** `Δ +0.8` — felt minus strength/10; `Δ —` when either half is missing. */
+internal fun calibrationDelta(feltRpe: Double?, meanForceLbf: Double?): String {
+    if (feltRpe == null || meanForceLbf == null) return "Δ —"
+    val delta = feltRpe - meanForceLbf / 10.0
+    val rounded = (Math.round(delta * 10.0) / 10.0)
+    val sign = if (rounded >= 0) "+" else ""
+    return "Δ $sign" + String.format(Locale.ROOT, "%.1f", rounded)
+}
+
+/**
+ * `Calibration, not a score · Δ +0.8` — the History footer. `Δ —` when either
+ * the felt answer or the measured half is missing, and just the words when no
+ * receipt is open.
+ */
+internal fun effortLine(session: WorkoutSessionTreeView?): String {
+    val words = "Calibration, not a score"
+    if (session == null) return words
+    return "$words · ${calibrationDelta(session.feltRpe, meanModelledForceLbf(session))}"
+}
+
+/** `showing 18:04 · sets stay here` — the offline line names the read's time. */
+internal fun showingLine(savedAtMs: Long): String {
+    val clock = java.time.Instant.ofEpochMilli(savedAtMs)
+        .atZone(java.time.ZoneId.systemDefault())
+        .toLocalTime()
+    return String.format(Locale.ROOT, "showing %02d:%02d · sets stay here", clock.hour, clock.minute)
+}
+
+// ---- Today's own lines (§5.1, Appendix C) ----
+
+/** `Last trained 9 days ago · Wed 2 Dec · one set counts as a session` — ≤ 16 words. */
+internal fun lapseLine(lapse: WorkoutLapse): String {
+    val days = lapse.days
+    val ago = if (days == 1) "1 day ago" else "$days days ago"
+    return "Last trained $ago · ${prettyDate(lapse.date)} · one set counts as a session"
+}
+
+/** §6's empty line — the one statement the screen is allowed. */
+internal fun todayEmptyLine(): String = "No plan yet — log one set and the week starts here"
+
+/** A mark, never a verdict: `●` recorded, `○` today, `—` nothing. */
+internal fun weekMark(state: String): String = when (state) {
+    "recorded" -> "●"
+    "today" -> "○"
+    else -> "—"
+}
+
+/** `If Sunday morning → Upper A` — a hint, not a plan. */
+internal fun ifThenLine(weekday: String, title: String): String = "If $weekday morning → $title"
+
+/** The resume row split into the ROW-SPEC's two facts: identity and where you are. */
+internal fun resumeLabel(resume: WorkoutResumeView): String = "Resume · ${resume.title}"
+
+internal fun resumeMeta(resume: WorkoutResumeView): String {
+    val parts = mutableListOf<String>()
+    resume.elapsedMin?.let { parts += "${minutesText(it)} min in" }
+    val next = resume.next?.setPosition?.plus(1) ?: (resume.setsLogged + 1)
+    val shown = if (resume.setsTotal > 0) next.coerceAtMost(resume.setsTotal) else next
+    parts += "set $shown of ${resume.setsTotal}"
+    return parts.joinToString(" · ")
+}
+
+/**
+ * The Today status line: the read's age when it is a cached one, the failed
+ * retry when the network refused, and nothing at all when the read is fresh.
+ */
+internal fun todayStatusLine(fromCache: Boolean, savedAt: Long?, failed: Boolean): String? = when {
+    failed -> "Couldn't load today · Retry"
+    fromCache && savedAt != null -> showingLine(savedAt)
+    else -> null
+}
+
+/** `read is 3 h old` — the age words the History footer uses. */
+internal fun readAgeLine(savedAtMs: Long, nowMs: Long): String {
+    val ago = TrpcProtocol.ago(savedAtMs, nowMs)
+    if (ago == "just now") return "read is just now"
+    return "read is ${ago.removeSuffix(" ago")} old"
+}
+
+private fun prettyDate(dateKey: String): String = com.loosewire.healthforge.prettyDate(dateKey)

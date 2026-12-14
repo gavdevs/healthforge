@@ -1,0 +1,225 @@
+package com.loosewire.healthforge.workout
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * The ROW-SPEC as arithmetic: row heights in whole units, the honest-duration
+ * rule, the estimate's three states, and the words a stack or an attachment list
+ * reads in. Each assertion is a line the screen renders.
+ */
+class WorkoutGeometryTest {
+
+    @Test
+    fun rowHeightsAreWholeUnitsAndLinesDecideTheHeight() {
+        assertEquals(2, ROW_UNITS)
+        assertEquals(3, ROW_TWO_LINE_UNITS)
+        assertEquals(4, COMMIT_UNITS)
+        assertEquals(2, STATUS_UNITS)
+
+        assertEquals(2, rowUnits(1))
+        assertEquals(3, rowUnits(2))
+        assertEquals(3, rowUnits(5), "a third line never makes a fourth unit")
+    }
+
+    private fun door(kind: String, minutes: Double?, basis: String?) = WorkoutDoorView(
+        kind = kind,
+        title = kind,
+        durationMin = minutes,
+        durationBasis = basis,
+    )
+
+    @Test
+    fun doorDurationsAreHonestAndTheOrderIsSmallestFirst() {
+        assertEquals("42 min", doorDuration(door("planned", 42.0, "measured")))
+        assertEquals("est. 42 min", doorDuration(door("planned", 42.0, "estimated")))
+        assertEquals("—", doorDuration(door("planned", null, null)))
+
+        val ordered = doorOrder(
+            listOf(
+                door("finisher", 52.0, "estimated"),
+                door("planned", 42.0, "measured"),
+                door("one-set", 5.0, "estimated"),
+            ),
+        )
+        assertEquals(listOf("one-set", "planned", "finisher"), ordered.map { it.kind })
+
+        val many = doorOrder(
+            listOf(
+                door("finisher", 52.0, "estimated"),
+                door("planned", 60.0, "measured"),
+                door("one-set", 5.0, "estimated"),
+                door("planned", 42.0, "measured"),
+            ),
+        )
+        assertEquals(3, many.size, "at most three doors")
+        assertEquals(42.0, many[1].durationMin, "a tie on kind puts the shorter door first")
+    }
+
+    @Test
+    fun estimateLineHasItsThreeStatesAndSaysWhenTheStrokeWasRemembered() {
+        val value = estimateLine(Estimate.Value(21, 35, 208))
+        assertEquals("est. 21–35 lbf · 208 J", value)
+        assertEquals(
+            "est. 21–35 lbf · 208 J · per 11.8 in stroke — remembered",
+            estimateLine(Estimate.Value(21, 35, 208), rememberedRomIn = 11.8, remembered = true),
+        )
+        assertEquals("no estimate — ROM missing", estimateLine(Estimate.RomMissing))
+        assertEquals("no estimate — band spec missing", estimateLine(Estimate.SpecMissing))
+    }
+
+    @Test
+    fun estimateOfConvertsTheWireIntervalAndItsWork() {
+        val read = BandForceRead(
+            forceModel = "neo_hookean_v1",
+            romIn = 20.0,
+            reps = 8,
+            stackForceBottomLbf = 20.6,
+            stackForceTopLbf = 35.4,
+            meanForceLbf = 28.0,
+            workPerSetInLbf = 230.0,
+            workTotalInLbf = 1840.0,
+            estimated = true,
+            note = "estimated",
+        )
+        val estimate = estimateOf(read, 20.0)
+        assertTrue(estimate is Estimate.Value)
+        estimate as Estimate.Value
+        assertEquals(21, estimate.loLbf)
+        assertEquals(35, estimate.hiLbf)
+        assertEquals(208, estimate.joules)
+
+        assertEquals(Estimate.RomMissing, estimateOf(null, null))
+        assertEquals(Estimate.SpecMissing, estimateOf(null, 20.0))
+    }
+
+    @Test
+    fun aStackAndAnAttachmentListReadInTheOwnersWords() {
+        assertEquals("White single", bandSummary(listOf("White"), doubled = false))
+        assertEquals("White + Yellow doubled", bandSummary(listOf("White", "Yellow"), doubled = true))
+        assertEquals("—", bandSummary(emptyList(), doubled = false))
+
+        assertEquals(
+            "bar + door anchor",
+            attachmentSummary(listOf("bar" to null, "door_anchor" to null)),
+        )
+        assertEquals("mat", attachmentSummary(listOf("other" to "mat")))
+        assertEquals("—", attachmentSummary(emptyList()))
+    }
+
+    @Test
+    fun elapsedFormattingNeverShowsANegativeOrABareNumber() {
+        val start = 1_700_000_000_000L
+        assertEquals("22:41", elapsedLine(start, start + 22 * 60_000 + 41_000))
+        assertEquals("0:00", elapsedLine(start, start - 90_000), "a future start clamps at zero")
+        assertEquals("0:00", elapsedLine(null, start))
+        assertTrue(elapsedLine(start, start + 5_000).contains(":"))
+    }
+
+    @Test
+    fun setRowValuePrintsOnlyWhatTheSetCarries() {
+        assertEquals(
+            "8 reps · White single · 2 RIR · est. 21–35 lbf",
+            setRowValue(reps = 8, bandSummary = "White single", kg = null, rir = 2.0, forceLoLbf = 21.2, forceHiLbf = 35.4),
+        )
+        assertEquals("8 reps · bodyweight", setRowValue(reps = 8, bandSummary = null, kg = 0.0, rir = null))
+        assertEquals("5 reps · 45 lb", setRowValue(reps = 5, bandSummary = null, kg = 20.41165665, rir = null))
+    }
+
+    @Test
+    fun resumeLineNamesThePlaceInTheSession() {
+        val resume = WorkoutResumeView(
+            ref = "ref-1",
+            title = "Upper A",
+            status = "active",
+            elapsedMin = 22.0,
+            setsLogged = 2,
+            setsTotal = 18,
+            next = WorkoutNextSet(0, 2),
+        )
+        assertEquals("Resume · Upper A · 22 min in · set 3 of 18", resumeValue(resume))
+    }
+
+    @Test
+    fun theTimeLeftIsMeasuredOnlyWithThreeSessionsOfThatTitle() {
+        fun session(title: String, minutes: Double?) = WorkoutSessionTreeView(
+            ref = "r",
+            date = "2026-12-01",
+            title = title,
+            status = "complete",
+            version = 0,
+            durationMin = minutes,
+            legacy = false,
+            setsLogged = 3,
+            setsTotal = 3,
+        )
+        assertTrue(timeLeftLine(emptyList(), "Upper A", 18)!!.startsWith("est. "))
+        assertEquals(
+            "42 min left",
+            timeLeftLine(
+                listOf(session("Upper A", 42.0), session("Upper A", 40.0), session("Upper A", 44.0)),
+                "Upper A",
+                18,
+            ),
+        )
+        assertNull(timeLeftLine(emptyList(), "Upper A", 0), "no prescription, nothing to defend")
+    }
+
+    @Test
+    fun theWeekIsAMarkAndNotAVerdict() {
+        assertEquals("●", weekMark("recorded"))
+        assertEquals("○", weekMark("today"))
+        assertEquals("—", weekMark("nothing"))
+        assertEquals(16, lapseLine(WorkoutLapse("2026-12-05", 9)).split(Regex("\\s+")).size.let { it })
+        assertTrue(lapseLine(WorkoutLapse("2026-12-05", 9)).startsWith("Last trained 9 days ago"))
+        assertEquals("If Sunday morning → Upper A", ifThenLine("Sunday", "Upper A"))
+    }
+
+    @Test
+    fun aStaleReadStatesItsAgeWithoutDuplicatingTheWord() {
+        val now = 1_700_000_000_000L
+        assertEquals("read is 3 h old", readAgeLine(now - 3 * 3_600_000, now))
+        assertEquals("read is 4 min old", readAgeLine(now - 4 * 60_000, now))
+        assertEquals("read is just now", readAgeLine(now - 1_000, now))
+        assertTrue(showingLine(now).startsWith("showing "))
+        assertTrue(showingLine(now).endsWith("sets stay here"))
+    }
+
+    @Test
+    fun calibrationDeltaIsFeltMinusStrengthOverTen() {
+        assertEquals("Δ +0.8", calibrationDelta(8.0, 72.0))
+        assertEquals("Δ -0.3", calibrationDelta(6.0, 63.0))
+        assertEquals("Δ —", calibrationDelta(null, 72.0))
+        assertEquals("Δ —", calibrationDelta(8.0, null))
+    }
+
+    @Test
+    fun aFivePoundStepStoresOneDecimalOfKg() {
+        val once = stepKg(null, 1)
+        assertEquals(2.3, once, 0.05, "5 lb stored as kg, one decimal")
+        assertEquals(0.0, stepKg(once, -1), 0.01)
+        assertEquals(0.0, stepKg(null, -1), 0.001)
+    }
+
+    @Test
+    fun entryValueIsResumeElseDoorCount() {
+        val base = WorkoutTodayView(
+            date = "2026-12-14",
+            sessionCount = 0,
+            equipment = WorkoutEquipmentCounts(0, 0, 0),
+            empty = false,
+        )
+        assertEquals(
+            "Resume · Upper A",
+            workoutEntryValue(
+                base.copy(
+                    resume = WorkoutResumeView("r", "Upper A", "active", 5.0, 1, 9, null),
+                ),
+            ),
+        )
+        assertEquals("2 doors", workoutEntryValue(base.copy(doors = listOf(door("one-set", 5.0, "estimated"), door("planned", 40.0, "measured")))))
+        assertEquals("—", workoutEntryValue(base))
+    }
+}
