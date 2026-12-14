@@ -16,8 +16,9 @@ import type {
   UnitsDisplay,
   WorkoutSessionView,
 } from '@healthforge/shared/schemas';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { renderWithRouter } from '../lib/testRouter';
 import { Route } from './workouts';
 
 // The seeded White 38 in band, exactly as the migration backfills it:
@@ -150,7 +151,7 @@ function renderWorkout(
       completedAt: null,
     },
   });
-  render(<WorkoutsPage />);
+  renderWithRouter(<WorkoutsPage />);
 }
 
 /** The seeded White, model-only: no P18 spec, so joule volume stays unavailable. */
