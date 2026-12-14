@@ -1,4 +1,9 @@
-import type { EquipmentView, WorkoutLogView } from '@healthforge/shared/schemas';
+import type {
+  EquipmentForceView,
+  EquipmentUsageView,
+  EquipmentView,
+  WorkoutLogView,
+} from '@healthforge/shared/schemas';
 import { formatNumber } from '@healthforge/shared/utils';
 import { useState } from 'react';
 import {
@@ -39,19 +44,46 @@ function swatchColour(label: string): string {
   return BAND_COLOURS[key] ?? 'white';
 }
 
-/** How many logged sets used each equipment row — a count, not a rating. */
-function usedBy(logs: readonly WorkoutLogView[]): Map<number, number> {
-  const counts = new Map<number, number>();
-  for (const log of logs) {
-    for (const exercise of log.exercises) {
-      for (const set of exercise.sets) {
-        for (const band of set.equipment?.stack ?? []) {
-          counts.set(band.equipmentId, (counts.get(band.equipmentId) ?? 0) + 1);
-        }
-      }
-    }
+/** How each stored λ_lo basis reads on screen — never as a rig measurement. */
+const LAMBDA_LO_BASIS_LABEL: Record<NonNullable<EquipmentForceView['lambdaLoBasis']>, string> = {
+  ratio_half_force: 'ratio-derived, not rig-measured',
+  rig_geometry: 'rig-measured',
+};
+
+/**
+ * The model's own numbers on a band row: the modelled range it computes, the
+ * calibrated C, the λ window, and how λ_lo was arrived at —
+ * `est. 20–40 lbf · C 13.85 lbf · λ 1.765–3.0 · λ_lo ratio-derived, not rig-measured`.
+ *
+ * The printed rating stays in the same cell above it: the rating is what the
+ * band's label says, this line is what the curve computes from it. A band with
+ * no published rating reports that gap instead of a number.
+ */
+function forceModelLabel(view: EquipmentForceView | null): string {
+  if (view === null || view.forceRangeLbf === null) {
+    return 'no published rating — no force model';
   }
-  return counts;
+  const parts = [
+    `est. ${formatNumber(view.forceRangeLbf.minLbf, 0)}–${formatNumber(view.forceRangeLbf.maxLbf, 0)} lbf`,
+  ];
+  if (view.stiffnessLbf != null) parts.push(`C ${formatNumber(view.stiffnessLbf, 2)} lbf`);
+  if (view.lambdaLo != null && view.lambdaHi != null) {
+    parts.push(`λ ${view.lambdaLo.toFixed(3)}–${view.lambdaHi.toFixed(1)}`);
+  }
+  if (view.lambdaLoBasis != null) {
+    parts.push(`λ_lo ${LAMBDA_LO_BASIS_LABEL[view.lambdaLoBasis]}`);
+  }
+  return parts.join(' · ');
+}
+
+/**
+ * USED BY, keyed by equipment id. The server does the walking (it reads every
+ * logged set entry that carries the row, once per set, across every log), so
+ * the number here cannot clip at the history page's page size and cannot be
+ * confused with a plan's prescription.
+ */
+function usageCounts(usage: readonly EquipmentUsageView[]): Map<number, number> {
+  return new Map(usage.map((row) => [row.equipmentId, row.sets] as const));
 }
 
 /** How many sets recorded at least one spacer — the only spacer fact the server keeps. */
@@ -101,6 +133,10 @@ function validate(form: BandForm): Record<string, string> {
 export function EquipmentPanel(): React.ReactElement {
   const utils = trpc.useUtils();
   const equipmentQuery = trpc.equipment.list.useQuery();
+  // the model's own read: range, C, λ window and basis per row
+  const forceQuery = trpc.equipment.forceList.useQuery();
+  // logged usage per row — counted over every log, by the server
+  const usageQuery = trpc.equipment.usage.useQuery();
   const logsQuery = trpc.workouts.logs.useQuery({ limit: 100 });
   const create = trpc.equipment.create.useMutation({
     onSuccess: () => void utils.equipment.list.invalidate(),
@@ -115,7 +151,9 @@ export function EquipmentPanel(): React.ReactElement {
 
   const items = equipmentQuery.data ?? [];
   const logs = logsQuery.data ?? [];
-  const counts = usedBy(logs);
+  const counts = usageCounts(usageQuery.data ?? []);
+  const forceById = new Map((forceQuery.data ?? []).map((row) => [row.equipmentId, row] as const));
+  const usedSets = [...counts.values()].reduce((total, sets) => total + sets, 0);
   const bands = items.filter((item) => item.kind === 'band');
   const platforms = items.filter((item) => item.kind === 'platform');
   const ropes = items.filter((item) => item.kind === 'free_weight' || item.kind === 'machine');
@@ -196,7 +234,8 @@ export function EquipmentPanel(): React.ReactElement {
           <h1>Equipment</h1>
           <p className="intro__sub">
             You type <strong>lbf</strong> and <strong>inches</strong>; the server keeps newtons and
-            millimetres. Ratings are what the band’s label says, not a measurement.
+            millimetres. Ratings are what the band’s label says, not a measurement — the{' '}
+            <strong>est.</strong> line is what the force model computes from that rating.
           </p>
         </div>
         <div className="intro__aside">
@@ -230,6 +269,7 @@ export function EquipmentPanel(): React.ReactElement {
                   band.bandSpec !== null && band.bandSpec !== undefined
                     ? specLbfRangeLabel(band.bandSpec)
                     : null;
+                const model = forceById.get(band.id) ?? null;
                 // the entered spec earns a second line only when it is not just the
                 // printed rating typed back in
                 const sameRange =
@@ -254,6 +294,10 @@ export function EquipmentPanel(): React.ReactElement {
                       {printed !== null && spec !== null && !sameRange && (
                         <span className="hint">· entered: {spec}</span>
                       )}
+                      {/* the model's own numbers, under the label's rating */}
+                      <span className="dtable__sub" data-model={model?.forceModel ?? 'none'}>
+                        {forceModelLabel(model)}
+                      </span>
                     </>,
                     band.bandSpec ? inchesLabel(band.bandSpec.restLengthMm) : '— not entered',
                     band.bandSpec ? inchesLabel(band.bandSpec.maxElongationMm) : '— not entered',
@@ -277,6 +321,10 @@ export function EquipmentPanel(): React.ReactElement {
               <span>
                 Correcting a rating changes future sets only — logged sets keep the numbers they
                 were saved with.
+              </span>
+              <span className="hint">
+                est. is the model’s own range — neo-Hookean v1 calibrated to the printed rating at
+                3× rest, no manufacturer force curve, and λ_lo is ratio-derived, not rig-measured.
               </span>
             </p>
           </section>
@@ -427,9 +475,10 @@ export function EquipmentPanel(): React.ReactElement {
             </div>
             <div className="panel__body stack">
               <p className="hint">
-                Force is read off a straight line between the two ratings. Work is that force across
-                the set’s range, times reps, times bands in the stack. Doubling a band counts as two
-                of it.
+                P18’s joule figure reads force off a straight line between the two ratings, across
+                the set’s range, times reps, times bands in the stack. The <b>est.</b> line is the
+                other model: F = C·(λ − 1/λ²), calibrated to the same rating at 3× rest, reported in
+                lbf and in·lbf. The two are kept apart on purpose and never added together.
               </p>
               <DTable
                 label="What you see and what is stored"
@@ -467,9 +516,9 @@ export function EquipmentPanel(): React.ReactElement {
         </div>
       </div>
       <p className="hint">
-        {logs.length > 0
-          ? `${logs.length} logged sessions read for the used-by counts`
-          : 'No logged sets yet'}
+        {usedSets > 0
+          ? `${usedSets} logged sets carry a band — the used-by counts read every log, not the active plan`
+          : 'No logged set has carried a band yet — the used-by counts read logged sets, not the plan'}
         {logs[0] !== undefined && durationLabel(logs[0]) !== null
           ? ` · latest ${durationLabel(logs[0])} session`
           : ''}

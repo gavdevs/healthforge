@@ -394,6 +394,20 @@ export interface EquipmentForceView {
   notes: string | null;
 }
 
+/**
+ * One equipment row's logged usage — the equipment card's USED BY column.
+ *
+ * `sets` counts logged set entries that carry this `equipmentId` anywhere in
+ * their stack, once per set (a band listed twice on one set is still one set),
+ * across every workout log. It is a fact about history, not about the active
+ * plan's prescription: editing or completing a plan cannot change it.
+ */
+export interface EquipmentUsageView {
+  equipmentId: number;
+  /** set entries that carried this row, deduplicated per set */
+  sets: number;
+}
+
 // ---- session logging (the guided log's write path) ----
 
 const ActualRepsSchema = z.number().int().min(0).max(500);

@@ -176,15 +176,50 @@ nothing crosses a unit boundary — no kg, no mm, no joules.
 
 ### Where the v2 code lives
 
-| Piece                                         | File                                                   |
-| --------------------------------------------- | ------------------------------------------------------ |
-| Pure model + calibration + Simpson work       | `packages/shared/src/utils/bandForce.ts`               |
-| Maths and the 127-row ladder fixture          | `packages/shared/src/utils/bandForce.test.ts`          |
-| Model reads (`forceBandFor`, `bandForceRead`) | `apps/api/src/features/equipment/service.ts`           |
-| tRPC (`equipment.forceList`, `.bandForce`)    | `apps/api/src/features/equipment/router.ts`            |
-| Migration 0016 (columns + backfill)           | `apps/api/src/db/migrations/0016_band_force_model.sql` |
-| API tier (backfill, reads, refusals)          | `apps/api/src/band-force-model.test.ts`                |
-| MCP (`list_equipment`, `band_force`)          | `apps/api/src/mcp/server.ts`                           |
+| Piece                                                | File                                                   |
+| ---------------------------------------------------- | ------------------------------------------------------ |
+| Pure model + calibration + Simpson work              | `packages/shared/src/utils/bandForce.ts`               |
+| Maths and the 127-row ladder fixture                 | `packages/shared/src/utils/bandForce.test.ts`          |
+| Model reads (`forceBandFor`, `bandForceRead`)        | `apps/api/src/features/equipment/service.ts`           |
+| tRPC (`equipment.forceList`, `.usage`, `.bandForce`) | `apps/api/src/features/equipment/router.ts`            |
+| Migration 0016 (columns + backfill)                  | `apps/api/src/db/migrations/0016_band_force_model.sql` |
+| API tier (backfill, reads, refusals)                 | `apps/api/src/band-force-model.test.ts`                |
+| MCP (`list_equipment`, `band_force`)                 | `apps/api/src/mcp/server.ts`                           |
+
+### Where it surfaces (the UI half)
+
+The web surfaces consume the reads, never re-derive a number of their own: the
+equipment card joins `equipment.list` with `equipment.forceList`, and the logger
+runs the same `bandForce.ts` module the server does, so a logger reading and a
+quoted Coach number cannot drift apart.
+
+- **Equipment card** (`apps/web/src/components/workouts/EquipmentPanel.tsx`, the
+  `/workouts/equipment` leaf): each band row keeps the printed rating in its Force
+  cell and adds the model's own line under it —
+  `est. 20–40 lbf · C 13.85 lbf · λ 1.765–3.0 · λ_lo ratio-derived, not rig-measured`.
+  A band with `forceRangeLbf: null` reads "no published rating — no force model".
+  The panel foot carries the one-line honesty note: the number is a model
+  calibrated to the rating, not a measured curve. P18's fence survives in shorter
+  words — "no measured spec yet — logged band volume (J) stays unavailable" —
+  because the derived curve is not a P18 spec either.
+- **Used-by column** (same file): the count comes from `equipment.usage`, which
+  walks **every** workout log and counts each logged set entry that carries the
+  row, once per set. It is deliberately not the history page's page of logs (a
+  clipped window understates a lifetime count) and not the active plan's
+  prescription (a prescribed stack is not usage) — that confusion is why the
+  column read "0 sets" against real history.
+- **Logger** (`apps/web/src/routes/workouts.tsx`): a band set row with a stack and
+  a ROM reads `est. mean 72.1 lbf · 14,412 in·lbf this set — v2 derived curve, not
+  the P18 spec`. The joule figure sits beside it, computed from the P18 spec; the
+  two are never added together, and the row's tooltip says so in full. No stroke
+  length means no estimate at all.
+- **Band picker** (same file): a band is offered when either basis exists — the
+  P18 spec or the derived model. Before v2 the picker filtered on
+  `bandSpec != null`, which quietly made the entire seeded inventory
+  unselectable; its line now reads `est. <min>–<max> lbf` when only the model
+  exists.
+- **Comparability is untouched**: identity + stack + doubled + ROM, never a derived
+  lbf. Two setups can read the same mean force and still not be comparable.
 
 ### The doubled-White worked example
 

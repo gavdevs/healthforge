@@ -26,6 +26,9 @@ export const equipmentRouter = router({
   /** every row with its force model and modelled range (est. 20–40 lbf) */
   forceList: publicProcedure.query(({ ctx }) => equipment.listEquipmentForce(ctx.db)),
 
+  /** logged usage per row: sets carrying it, once per set, across every log */
+  usage: publicProcedure.query(({ ctx }) => equipment.listEquipmentUsage(ctx.db)),
+
   /** a stack's force at both ends of a rep, its mean force, and the set's work */
   bandForce: publicProcedure
     .input(BandForceQuerySchema)

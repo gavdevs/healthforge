@@ -13,13 +13,18 @@ import type {
   WorkoutSessionView,
 } from '@healthforge/shared/schemas';
 import {
+  type BandForceBand,
   bandSetVolume,
+  type ForceStackBand,
   formatNumber,
   kgToLb,
   lbToKg,
   MUSCLE_FAMILIES,
   type MuscleFamily,
+  meanForceLbf,
   NEWTONS_PER_KG,
+  setWork,
+  stackRatedRangeLbf,
 } from '@healthforge/shared/utils';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
@@ -365,6 +370,115 @@ function previewLabel(set: SetDraft, equipmentList: EquipmentItem[]): string {
     : `≈${Math.round(preview * 100) / 100} J — estimate, from band specs`;
 }
 
+// ---- the v2 derived force model (docs/band-equipment.md § "v2") ----
+//
+// Imperial only: lbf, in, in·lbf. The curve and its calibration live in
+// packages/shared/src/utils/bandForce.ts — the identical module the server's
+// `equipment.bandForce` read and Coach's `band_force` tool run, so the logger
+// preview and a quoted number cannot drift apart.
+
+/** The stored ROM is millimetres; the model takes inches. One boundary, one place. */
+function romInFromMm(romMm: number): number {
+  return romMm / 25.4;
+}
+
+/**
+ * A row as the model sees it, or null when the band carries no published rating
+ * to calibrate C from (a hand-typed band) or is not a band at all.
+ */
+function modelledBand(item: EquipmentItem): BandForceBand | null {
+  if (item.kind !== 'band') return null;
+  const { stiffnessLbf, lambdaHi, lambdaLo, lengthIn } = item;
+  if (stiffnessLbf == null || lambdaHi == null || lambdaLo == null || lengthIn == null) return null;
+  return { stiffnessLbf, lambdaHi, lambdaLo, restLengthIn: lengthIn };
+}
+
+/**
+ * A band is pickable when either force basis exists: P18's owner-entered spec
+ * (joules) or the v2 curve (lbf). A seeded band has only the latter, and before
+ * v2 that made the whole inventory unselectable in the logger.
+ */
+function hasForceBasis(item: EquipmentItem): boolean {
+  return item.bandSpec != null || modelledBand(item) !== null;
+}
+
+/**
+ * The v2 estimate for one set: the stroke's mean force (lbf) and the set's work
+ * (in·lbf). Null unless the ROM is entered and every picked band is modelled —
+ * a partial stack would undercount, exactly as P18's preview refuses to.
+ */
+function bandForceEstimate(
+  equipment: BandStack | null | undefined,
+  equipmentList: EquipmentItem[],
+  reps: number,
+): { meanForceLbf: number; workTotalInLbf: number } | null {
+  if (equipment == null) return null;
+  const romMm = equipment.romMm;
+  if (romMm == null || romMm <= 0 || equipment.stack.length === 0) return null;
+  const byId = new Map(equipmentList.map((item) => [item.id, item] as const));
+  const stack: ForceStackBand[] = [];
+  for (const pick of equipment.stack) {
+    const item = byId.get(pick.equipmentId);
+    const band = item === undefined ? null : modelledBand(item);
+    if (band == null) return null;
+    stack.push({ band, doubled: pick.doubled });
+  }
+  const romIn = romInFromMm(romMm);
+  return {
+    meanForceLbf: meanForceLbf(stack, romIn),
+    workTotalInLbf: setWork(stack, romIn, Math.max(0, reps)),
+  };
+}
+
+/** The honesty sentence behind the `title` on every v2 number in the logger. */
+const BAND_FORCE_ESTIMATE_TITLE =
+  'Two models, kept apart: the joules figure comes from the P18 owner-entered spec. ' +
+  'lbf and in·lbf come from the v2 derived curve F = C·(λ − 1/λ²), calibrated to the ' +
+  'published rating at 3× rest — no manufacturer force curve exists. λ_lo 1.765 is the ' +
+  'ratio-derived half-force root, not a rig measurement.';
+
+/** "est. mean 72.1 lbf · 14,411 in·lbf this set — v2 derived curve, not the P18 spec" */
+function bandForceEstimateLabel(estimate: {
+  meanForceLbf: number;
+  workTotalInLbf: number;
+}): string {
+  const mean = formatNumber(estimate.meanForceLbf, 1);
+  const work = formatNumber(estimate.workTotalInLbf, 0);
+  return `est. mean ${mean} lbf · ${work} in·lbf this set — v2 derived curve, not the P18 spec`;
+}
+
+/** The picker's one-line range for a band: the P18 spec when entered, else the est. curve. */
+function pickerRangeLabel(item: EquipmentItem, display: UnitsDisplay): string {
+  const spec = item.bandSpec;
+  if (spec != null) return bandRange(spec, display);
+  const band = modelledBand(item);
+  if (band == null) return 'no force basis';
+  const range = stackRatedRangeLbf([{ band, doubled: false }]);
+  return `est. ${formatNumber(range.minLbf, 0)}–${formatNumber(range.maxLbf, 0)} lbf`;
+}
+
+/**
+ * The v2 readout under one band set row: the stroke's mean force and the set's
+ * work in in·lbf, beside the P18 joule estimate and never merged with it.
+ * Renders nothing until a stack and a ROM make the question answerable.
+ */
+function BandForceEstimateLine({
+  set,
+  equipmentList,
+}: {
+  set: SetDraft;
+  equipmentList: EquipmentItem[];
+}): React.ReactElement | null {
+  if (set.loadKind !== 'bands') return null;
+  const estimate = bandForceEstimate(draftStack(set), equipmentList, parseNum(set.reps) ?? 0);
+  if (estimate === null) return null;
+  return (
+    <p className="mt-0.5 pl-9 text-[0.55rem] text-ink-soft" title={BAND_FORCE_ESTIMATE_TITLE}>
+      {bandForceEstimateLabel(estimate)}
+    </p>
+  );
+}
+
 function SessionForm({
   session,
   planId,
@@ -644,6 +758,7 @@ function SessionForm({
                     />
                   </label>
                 </div>
+                <BandForceEstimateLine set={s} equipmentList={equipmentList} />
                 {/* a saved row's own stored setup, rendered read-only */}
                 {s.actual?.equipment != null && (
                   <p className="mt-0.5 pl-9 text-[0.55rem] text-ink-soft">
@@ -680,17 +795,17 @@ function SessionForm({
 
                     {s.loadKind === 'bands' && (
                       <>
-                        {equipmentList.length === 0 && (
+                        {equipmentList.filter((band) => band.kind === 'band' && hasForceBasis(band))
+                          .length === 0 && (
                           <p className="text-[0.65rem] text-ink-soft">
-                            no equipment yet — add bands in the equipment list below the charts
+                            no band with a force basis yet — add the band’s printed rating on the
+                            equipment page (/workouts/equipment)
                           </p>
                         )}
                         <div className="space-y-1">
                           {equipmentList
-                            .filter((band) => band.kind === 'band' && band.bandSpec != null)
+                            .filter((band) => band.kind === 'band' && hasForceBasis(band))
                             .map((band) => {
-                              const spec = band.bandSpec;
-                              if (spec == null) return null; // narrowed by the filter
                               const picked = s.stack.find((item) => item.equipmentId === band.id);
                               return (
                                 <div key={band.id} className="py-0.5">
@@ -703,7 +818,7 @@ function SessionForm({
                                     <span>
                                       {band.label}{' '}
                                       <span className="text-[0.6rem] text-ink-soft">
-                                        ({bandRange(spec, display)})
+                                        ({pickerRangeLabel(band, display)})
                                       </span>
                                     </span>
                                   </label>

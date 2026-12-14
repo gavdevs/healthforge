@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { WorkoutPlanView } from '../schemas/workouts';
+import type { SetupBandRef } from './workouts';
 import {
   bestSetByEpley,
   completionPct,
@@ -207,11 +208,7 @@ describe('completion math', () => {
 describe('per-set setup signature (comparable sets)', () => {
   const white = { equipmentId: 1, doubled: false };
   const yellow = { equipmentId: 2, doubled: true };
-  const floorPress = (
-    setIndex: number,
-    stack: Array<Record<string, unknown>>,
-    romMm?: number | null,
-  ) => ({
+  const floorPress = (setIndex: number, stack: SetupBandRef[], romMm?: number | null) => ({
     exerciseId: 42,
     name: 'Floor Press',
     setIndex,
@@ -289,7 +286,9 @@ describe('per-set setup signature (comparable sets)', () => {
 
   it('never compares an absent setIndex, a different index, or exercise', () => {
     const withIndex = floorPress(1, [white]);
-    expect(setsComparable({ ...withIndex, setIndex: undefined }, withIndex)).toBe(false);
+    // absent, not explicitly undefined: the type refuses the latter on purpose
+    const { setIndex: _absent, ...withoutIndex } = withIndex;
+    expect(setsComparable(withoutIndex, withIndex)).toBe(false);
     expect(setsComparable(withIndex, floorPress(2, [white]))).toBe(false);
     expect(setsComparable(withIndex, { ...withIndex, exerciseId: 7, name: 'Floor Press' })).toBe(
       false,
@@ -337,5 +336,37 @@ describe('per-set setup signature (comparable sets)', () => {
       date: '2026-12-08',
     };
     expect(setsComparable(a, b)).toBe(true);
+  });
+
+  it('never compares band sets by a derived lbf — identity, stack, doubled and ROM decide', () => {
+    // v2 gives every band set a modelled mean force and work in in·lbf. Those
+    // are estimates that different setups can land on together, so they are not
+    // comparison inputs: the setup is (spec §"Required honesty").
+    const doubledWhite = floorPress(1, [{ equipmentId: 1, doubled: true }], 300);
+    const singleYellow = floorPress(1, [{ equipmentId: 2, doubled: false }], 300);
+    expect(setsComparable(doubledWhite, singleYellow)).toBe(false);
+    expect(setupDifferences(doubledWhite.equipment, singleYellow.equipment)).toContain('stack');
+
+    // the same stack at a different doubling or ROM is not comparable either,
+    // even when the derived force happens to be close
+    expect(
+      setsComparable(
+        floorPress(1, [{ equipmentId: 1, doubled: true }], 300),
+        floorPress(1, [{ equipmentId: 1, doubled: true }], 250),
+      ),
+    ).toBe(false);
+    expect(
+      setsComparable(
+        floorPress(1, [{ equipmentId: 1, doubled: true }], 300),
+        floorPress(1, [{ equipmentId: 1, doubled: false }], 300),
+      ),
+    ).toBe(false);
+
+    // and a force figure smuggled onto the refs is not an input: only the
+    // setup signature is compared
+    const withForce = { ...doubledWhite, meanForceLbf: 72.06, workTotalInLbf: 14_411.58 };
+    const withOtherForce = { ...doubledWhite, meanForceLbf: 1, workTotalInLbf: 2 };
+    expect(setsComparable(withForce, withOtherForce)).toBe(true);
+    expect(setupSignature(withForce.equipment)).toBe(setupSignature(withOtherForce.equipment));
   });
 });

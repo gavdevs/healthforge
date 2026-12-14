@@ -11,6 +11,9 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    // Node 26's own `localStorage` global shadows jsdom's and breaks every DOM
+    // test that touches storage — see src/test-setup.ts.
+    setupFiles: ['src/test-setup.ts'],
     passWithNoTests: true,
   },
 });
