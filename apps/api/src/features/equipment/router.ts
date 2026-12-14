@@ -1,8 +1,17 @@
 // Equipment tRPC surface (P18): the owner's equipment list — bands with
 // their force specs, sorted by minimum force in every picker. No network,
 // no settings gate: the table is user-authored by design.
+//
+// v2 adds the read-only force model: `forceList` (every row with its modelled
+// band range) and `bandForce` (force and work at a range of motion). Both are
+// imperial — lbf and in·lbf — and both are estimates calibrated to the
+// published rating, never a measured trace.
 
-import { CreateEquipmentSchema, UpdateEquipmentSchema } from '@healthforge/shared/schemas';
+import {
+  BandForceQuerySchema,
+  CreateEquipmentSchema,
+  UpdateEquipmentSchema,
+} from '@healthforge/shared/schemas';
 import { z } from 'zod';
 
 import { publicProcedure, router } from '../../trpcInit';
@@ -13,6 +22,14 @@ const DeleteInput = z.object({ id: z.number().int().positive() });
 export const equipmentRouter = router({
   /** every row, picker order: bands by minForceN then label, then the rest */
   list: publicProcedure.query(({ ctx }) => equipment.listEquipment(ctx.db)),
+
+  /** every row with its force model and modelled range (est. 20–40 lbf) */
+  forceList: publicProcedure.query(({ ctx }) => equipment.listEquipmentForce(ctx.db)),
+
+  /** a stack's force at both ends of a rep, its mean force, and the set's work */
+  bandForce: publicProcedure
+    .input(BandForceQuerySchema)
+    .query(({ ctx, input }) => equipment.bandForceRead(ctx.db, input)),
 
   create: publicProcedure
     .input(CreateEquipmentSchema)

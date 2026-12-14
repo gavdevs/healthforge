@@ -58,6 +58,7 @@ import {
   logFood as diaryLogFood,
   logQuickAdd,
 } from '../features/diary/service';
+import { bandForceRead, listEquipment, listEquipmentForce } from '../features/equipment/service';
 import { getExerciseDetail, listExercises } from '../features/exercises/service';
 import type { FoodApi } from '../features/foodapi/types';
 import type { BundledPacks } from '../features/foods/bundled-loader';
@@ -131,11 +132,11 @@ DATES: local YYYY-MM-DD; trust today/nowLocal. Never log an unmentioned date.
 
 ${contractInstructions(TOOL_CONTRACTS)}
 
-REFUSALS: never invent kcal or macros; search first. Writes are per-100g; a label needs sourceUrl. Never edit history without confirmation. No medical advice. Photos: unreachable over MCP.
+REFUSALS: never invent kcal or macros; search first. Writes are per-100g; labels need sourceUrl. Never edit history without confirmation. No medical advice. Photos: unreachable over MCP.
 
 BARCODES: cache→pack→FatSecret→OFF. Pack hit: kcal-only quick entry. Miss: custom food or quick entry; never guess.
 
-REVIEW: get_weekly_summary returns adherence, trend/rate, targets, workout completion, water + fasting roll-ups. Thin data: ask.`;
+REVIEW: get_weekly_summary: adherence, trend/rate, targets, workout completion, water + fasting roll-ups. Thin data: ask.`;
 
 const COACH_INSTRUCTIONS_BRIDGE = `${COACH_INSTRUCTIONS_BASE}
 
@@ -750,6 +751,87 @@ export function createMcpServer(
             equipment: exercise.equipment,
           })),
         };
+      }),
+  );
+
+  // ---- the band force model (v2): what the bands are actually pulling ----
+  server.registerTool(
+    'list_equipment',
+    {
+      title: 'List equipment with its band force model',
+      description:
+        'Every equipment row — bands first, picker order — with its published rating, the force model calibrated from that rating (stiffnessLbf C, lambdaHi, lambdaLo, the lambda_lo_basis, the method tag), its modelled band range in lbf (est. min–max), and its notes line. A band with no published rating reports null model fields and null forceRangeLbf: that is a gap, not a zero — say so rather than inventing a number. Imperial only: lbf and in·lbf, never kg or mm.',
+      inputSchema: {},
+    },
+    () =>
+      toolCall(() => {
+        const rows = listEquipmentForce(db);
+        return {
+          count: rows.length,
+          bands: rows.filter((row) => row.forceRangeLbf !== null).length,
+          equipment: rows,
+        };
+      }),
+  );
+
+  server.registerTool(
+    'band_force',
+    {
+      title: 'Model-derived band force at a range of motion',
+      description:
+        "What a band or a stack is pulling, from the neo-Hookean model calibrated to the published Harambe rating. Pass a stack (each entry one band, by equipmentId or by label, with its doubled flag), romIn (inches of band travel in one rep) and optionally reps; topLambda overrides the stretch ratio the rep tops out at (default: the band's 3× ceiling). Returns force at the bottom and top of the stroke, the stroke's mean force, and work per set in in·lbf — per band and for the stack. Every number is an ESTIMATE derived from a rating, not a measured trace: quote it as such (\"est. 36 lbf\"), and never restate it as a measured load. Refuses a stretch past 3× rest length with the band manual's own limit. Imperial only: lbf, in, in·lbf — never kg or mm.",
+      inputSchema: {
+        stack: z
+          .array(
+            z.object({
+              equipmentId: z.number().int().positive().optional(),
+              label: z.string().trim().min(1).max(80).optional(),
+              doubled: z.boolean(),
+            }),
+          )
+          .min(1)
+          .max(8),
+        romIn: z.number().finite().positive().max(120),
+        reps: z.number().int().min(0).max(1_000).optional(),
+        topLambda: z.number().finite().gt(1).max(10).optional(),
+      },
+    },
+    (args) =>
+      toolCall(() => {
+        // a coach knows colours, not row ids: resolve a label the same way a
+        // picker does, and refuse an ambiguous or unknown name by name
+        const rows = listEquipment(db);
+        const stack = args.stack.map((entry) => {
+          if (entry.equipmentId !== undefined) {
+            return { equipmentId: entry.equipmentId, doubled: entry.doubled };
+          }
+          const wanted = entry.label?.toLowerCase() ?? '';
+          const exact = rows.filter((row) => row.label.toLowerCase() === wanted);
+          const loose = exact.length
+            ? exact
+            : rows.filter(
+                (row) =>
+                  row.kind === 'band' &&
+                  wanted.length > 0 &&
+                  row.label.toLowerCase().startsWith(wanted),
+              );
+          if (loose.length !== 1) {
+            throw new Error(
+              loose.length === 0
+                ? `no equipment matches "${entry.label}" — call list_equipment for the exact labels`
+                : `"${entry.label}" matches ${loose.length} equipment rows (${loose
+                    .map((row) => row.label)
+                    .join(', ')}) — pass the full label or an equipmentId`,
+            );
+          }
+          return { equipmentId: loose[0]?.id as number, doubled: entry.doubled };
+        });
+        return bandForceRead(db, {
+          stack,
+          romIn: args.romIn,
+          ...(args.reps !== undefined ? { reps: args.reps } : {}),
+          ...(args.topLambda !== undefined ? { topLambda: args.topLambda } : {}),
+        });
       }),
   );
 

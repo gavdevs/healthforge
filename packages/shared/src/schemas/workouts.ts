@@ -129,6 +129,16 @@ export const BandSpecSchema = z
   });
 export type BandSpec = z.infer<typeof BandSpecSchema>;
 
+/**
+ * How a band's `lambda_lo` was arrived at. `ratio_half_force` = solved from the
+ * published 2:1 rating (f(λ) = f(λ_hi)/2) — the only basis available, since no
+ * manual publishes platform height or hook offset; `rig_geometry` = derived
+ * from a measured rig's short position. Stored per row so the honesty travels
+ * with the number.
+ */
+export const LambdaLoBasisSchema = z.enum(['ratio_half_force', 'rig_geometry']);
+export type LambdaLoBasis = z.infer<typeof LambdaLoBasisSchema>;
+
 export const EquipmentSchema = z.object({
   id: z.number().int().positive(),
   label: z.string().trim().min(1).max(80),
@@ -142,6 +152,20 @@ export const EquipmentSchema = z.object({
   /** the published singled rating, lbf — a rating, never a curve point */
   ratedLbfMin: z.number().finite().positive().nullable(),
   ratedLbfMax: z.number().finite().positive().nullable(),
+  // ---- the band force model (v2, docs/research/band-force-model.md) ----
+  // F(λ) = C·(λ − 1/λ²), C calibrated so F(λ_hi) = ratedLbfMax. All four are
+  // null on a band the model has not been calibrated for (no published rating,
+  // or a hand-typed band) — a read reports that gap instead of inventing a C.
+  /** C, lbf — derived from the rating, never measured */
+  stiffnessLbf: z.number().finite().positive().nullable(),
+  /** the ratio the rated max applies at (3.0 = the manual's stretch ceiling) */
+  lambdaHi: z.number().finite().min(1).nullable(),
+  /** the bottom-of-range ratio; F(λ_lo) predicts the published minimum */
+  lambdaLo: z.number().finite().min(1).nullable(),
+  /** how λ_lo was arrived at — see LambdaLoBasisSchema */
+  lambdaLoBasis: LambdaLoBasisSchema.nullable(),
+  /** the method tag: 'neo_hookean_v1' today, a measured curve later */
+  forceModel: z.string().nullable(),
   /** platforms: the published working load, lb */
   workingLoadLbf: z.number().finite().positive().nullable(),
   /** platforms: how the band routes through the hardware */
@@ -267,6 +291,103 @@ export const BandStackSchema = z
     }
   });
 export type BandStack = z.infer<typeof BandStackSchema>;
+
+// ---- the band force model read (v2) ----
+//
+// Imperial only: force in lbf, lengths in in, work in in·lbf. The published
+// ladder and every Harambe manual are imperial, so nothing here crosses a unit
+// boundary — no kg, no mm, no joules.
+
+/**
+ * One band of a force query: the equipment row plus its doubling state. A
+ * doubled band is two copies of the same curve, exactly as the published
+ * "doubled" column composes.
+ */
+export const BandForceStackItemSchema = z.object({
+  equipmentId: z.number().int().positive(),
+  doubled: z.boolean(),
+});
+export type BandForceStackItem = z.infer<typeof BandForceStackItemSchema>;
+
+/**
+ * "What is a stack pulling at this range of motion?" — the band stack, the
+ * rep's travel in inches, and optionally the reps (for work per set) and the
+ * top stretch ratio (defaults to each band's calibrated ceiling). A rep is a
+ * length, not a ratio: λ sweeps `romIn / restLengthIn` wide.
+ */
+export const BandForceQuerySchema = z.object({
+  stack: z.array(BandForceStackItemSchema).min(1).max(8),
+  /** inches of band travel per rep (the rep's elongation range, imperial) */
+  romIn: z.number().finite().positive().max(120),
+  /** reps in the set; 0 is an honest missed set (zero work, real force) */
+  reps: z.number().int().min(0).max(1_000).optional(),
+  /**
+   * The stretch ratio the rep tops out at; omit for the band's own λ_hi (the
+   * manual's 3× ceiling). The domain refuses anything past the ceiling with
+   * the manual's own sentence — the bound here is deliberately loose so that
+   * refusal is the error a caller sees.
+   */
+  topLambda: z.number().finite().gt(1).max(10).optional(),
+});
+export type BandForceQuery = z.infer<typeof BandForceQuerySchema>;
+
+/** One band's contribution to a force read, with its own curve values. */
+export interface BandForceBandRead {
+  equipmentId: number;
+  label: string;
+  doubled: boolean;
+  /** C, lbf */
+  stiffnessLbf: number;
+  lambdaHi: number;
+  lambdaLo: number;
+  lambdaLoBasis: LambdaLoBasis | null;
+  forceModel: string;
+  /** the extension ratio at the bottom and top of this rep's stroke */
+  lambdaBottom: number;
+  lambdaTop: number;
+  /** stack contribution (× 2 when doubled), lbf */
+  forceBottomLbf: number;
+  forceTopLbf: number;
+  workPerSetInLbf: number;
+}
+
+/**
+ * The force read a coach quotes from: per-band curves, the stack's force at
+ * both ends of the stroke, the stroke's mean force and the set's work — all
+ * model estimates calibrated to a published rating, labelled `estimated`.
+ */
+export interface BandForceRead {
+  forceModel: string;
+  romIn: number;
+  reps: number;
+  bands: BandForceBandRead[];
+  stackForceBottomLbf: number;
+  stackForceTopLbf: number;
+  /** the stroke's mean force, lbf — one number to compare band sets by */
+  meanForceLbf: number;
+  /** ∫F·dL over one rep, in·lbf */
+  workPerSetInLbf: number;
+  /** per-rep work × reps, in·lbf */
+  workTotalInLbf: number;
+  /** true, always: this is a model output, not a measured trace */
+  estimated: true;
+  /** the honesty line the caller shows beside the number */
+  note: string;
+}
+
+/** One equipment row as the equipment card and the coach read it. */
+export interface EquipmentForceView {
+  equipmentId: number;
+  label: string;
+  /** the modelled range F(λ_lo)..F(λ_hi), lbf — null when no model is calibrated */
+  forceRangeLbf: { minLbf: number; maxLbf: number } | null;
+  stiffnessLbf: number | null;
+  lambdaHi: number | null;
+  lambdaLo: number | null;
+  lambdaLoBasis: LambdaLoBasis | null;
+  forceModel: string | null;
+  notes: string | null;
+}
 
 // ---- session logging (the guided log's write path) ----
 

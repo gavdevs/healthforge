@@ -5,8 +5,16 @@ model, labeled as an estimate. This is not a verified description of the
 original Harambe calculator. See the [Harambe setup evidence matrix](research/harambe-setup-evidence.md)
 for the original app, hardware and the proposed per-set workflow.
 
-A band's _force spec_ is still owner-entered: the migration seeds the owner's
-inventory with published dimensions and ratings, but no force curve. The
+Two models live here and they answer different questions. **P18** (below) is the
+owner-entered _force spec_: a linear curve between two numbers typed off a label or
+measured with a luggage scale, integrated for a set's stored volume. **v2** (after
+it) is the _derived_ model: `F(λ) = C·(λ − 1/λ²)` calibrated to the published
+Harambe rating — the read Coach quotes a force from. P18 keeps working unchanged
+and no logged set is rewritten; a seeded band still carries no P18 spec, so its
+logged sets still store no P18 volume.
+
+A band's _force spec_ is owner-entered: the migration seeds the owner's
+inventory with published dimensions and ratings, but no measured curve. The
 Workouts page lists those seeded rows as **"no force spec yet — band volume
 stays unavailable until you enter one"**, and the equipment form takes the
 numbers off the band's printed labeling (or a luggage scale).
@@ -95,8 +103,9 @@ band sets re-derive. Tests pin this.
   is absent. The UI says the force basis is missing; nothing is padded
   with a guess. A seeded band starts exactly here.
 - **A published rating is not a force spec.** The vendor's singled/doubled
-  lbf range describes a label, not force at a stated elongation. Band volume
-  stays unavailable until the owner enters a measured spec.
+  lbf range describes a label, not force at a stated elongation. P18 volume
+  stays unavailable until the owner enters a measured spec — the v2 model
+  reads a _derived_ force beside it instead of pretending the rating is one.
 - **Every band number renders as an estimate.** Wherever band volume or
   force appears — the logger's live preview, the session summary, the
   charts — it says **"estimate — from band specs."** These are tunable
@@ -133,3 +142,58 @@ A doubled band printed "15–35 kg" (1000 mm rest, 2500 mm max), logged with
 
 Both numbers are hand-checked in `apps/api/src/band-equipment.test.ts` and
 `packages/shared/src/utils/bands.test.ts`.
+
+## v2 — the derived force model (migration 0016)
+
+Full derivation and its honesty fences: [`research/band-force-model.md`](research/band-force-model.md).
+
+The published ladder fixes one point per band and the composition rules; the band
+manual fixes the ceiling. From those, an elastomer curve falls out:
+
+$$F(\lambda) = C \cdot (\lambda - 1/\lambda^2), \qquad C = \frac{\text{rated max}}{f(3.0)}$$
+
+`equipment` carries the model per band: `stiffness_lbf` (C), `lambda_hi` (3.0, the
+manual's _"never stretch a band more than 3x its original length"_), `lambda_lo`,
+`lambda_lo_basis`, `force_model` (`neo_hookean_v1`) — plus a one-line `notes` for the
+equipment card. The five published bands are backfilled from their singled rating
+(White 20–40 lbf → C = 13.846).
+
+**λ_lo is the ratio-derived root, and the row says so.** The model's own prediction
+for the bottom of a 2:1 rating is λ ≈ 1.765 (the card's 1.766). Deriving that from rig
+geometry needs a platform attachment height, a bar height at the bottom of a rep and a
+sling/hook offset — the bar, plate, T-plate and CyberPlate manuals publish none of
+them, so `lambda_lo_basis` reads `ratio_half_force` on every row today and would read
+`rig_geometry` only for a measured rig.
+
+**A rep is a length, not a ratio.** The stroke's top sits at the band's ceiling; its
+bottom is `romIn / restLengthIn` of λ earlier, so a 20 in rep on a 38 in band sweeps
+λ 2.474 → 3.0 and reads 32.0–40.0 lbf where the chart's full-range pair reads 20–40.
+`setWork` integrates `L0 · ∫F(λ)dλ` over that window by composite Simpson 1/3 (doubled
+bands ×2, × reps) in **in·lbf**.
+
+Imperial only: lbf, in·lbf. The published ladder and every manual are imperial, so
+nothing crosses a unit boundary — no kg, no mm, no joules.
+
+### Where the v2 code lives
+
+| Piece                                         | File                                                   |
+| --------------------------------------------- | ------------------------------------------------------ |
+| Pure model + calibration + Simpson work       | `packages/shared/src/utils/bandForce.ts`               |
+| Maths and the 127-row ladder fixture          | `packages/shared/src/utils/bandForce.test.ts`          |
+| Model reads (`forceBandFor`, `bandForceRead`) | `apps/api/src/features/equipment/service.ts`           |
+| tRPC (`equipment.forceList`, `.bandForce`)    | `apps/api/src/features/equipment/router.ts`            |
+| Migration 0016 (columns + backfill)           | `apps/api/src/db/migrations/0016_band_force_model.sql` |
+| API tier (backfill, reads, refusals)          | `apps/api/src/band-force-model.test.ts`                |
+| MCP (`list_equipment`, `band_force`)          | `apps/api/src/mcp/server.ts`                           |
+
+### The doubled-White worked example
+
+White singled is published 20–40 lbf and 38 in long, so C = 40 / (3 − 1/9) = 13.8462.
+A doubled White over a 20 in rep, 10 reps:
+
+- λ sweeps 20/38 = 0.5263: 2.4737 → 3.0
+- F(3.0) = 40 lbf, F(2.4737) = 31.988 lbf; doubled → **80** and **63.98 lbf**
+- work per rep = C·L0·[λ²/2 + 1/λ] over the stroke ≈ 720.58 in·lbf, doubled →
+  1,441.16; mean 72.06 lbf; × 10 reps → **14,411.58 in·lbf**
+
+Hand-checked in `apps/api/src/band-force-model.test.ts`.

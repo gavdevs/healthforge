@@ -564,8 +564,23 @@ export const equipment = sqliteTable(
     workingLoadLbf: real('working_load_lbf'),
     routing: text('routing'),
     handling: text('handling'),
-    // Seeded-row notes (latex layers, doubled rating, stretch ceiling).
+    // Seeded-row notes: latex layers, the published rating the model is
+    // calibrated to, the 3× stretch ceiling — one line the equipment card shows.
     notes: text('notes'),
+    // ---- band force model v2 (migration 0016) ----
+    // F(λ) = C·(λ − 1/λ²), C calibrated so F(λ_hi) = ratedLbfMax. C is derived,
+    // never measured; a future measured curve replaces forceModel wholesale.
+    stiffnessLbf: real('stiffness_lbf'),
+    // The extension ratio the rated max applies at — the manual's 3.0 ceiling.
+    lambdaHi: real('lambda_hi'),
+    // The bottom-of-range ratio: F(lambdaLo) is the model's prediction of the
+    // published rated minimum.
+    lambdaLo: real('lambda_lo'),
+    // How lambdaLo was arrived at: 'ratio_half_force' (solved from the 2:1
+    // rating — no manuals publish rig geometry) or 'rig_geometry' (measured).
+    lambdaLoBasis: text('lambda_lo_basis'),
+    // The method tag: 'neo_hookean_v1' today.
+    forceModel: text('force_model'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .notNull()
       .$defaultFn(() => new Date()),

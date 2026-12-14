@@ -10,13 +10,13 @@ From harambesystem.com (crawled 2026-12-12, raw captures under the factory scrat
 1. **Band stacking chart** — 127 combos, each with a singled range and a doubled range, in lb and kg.
    Committed as data: `band-ladder.json`. Structure is exactly additive and exactly proportional:
 
-   | band | singled (lb) | doubled (lb) |
-   |---|---|---|
-   | Orange | 5–10 | 10–20 |
-   | Yellow | 10–20 | 20–40 |
-   | White | 20–40 | 40–80 |
-   | Light Green | 40–80 | 80–160 |
-   | Heavy Green | 80–160 | 160–320 |
+   | band        | singled (lb) | doubled (lb) |
+   | ----------- | ------------ | ------------ |
+   | Orange      | 5–10         | 10–20        |
+   | Yellow      | 10–20        | 20–40        |
+   | White       | 20–40        | 40–80        |
+   | Light Green | 40–80        | 80–160       |
+   | Heavy Green | 80–160       | 160–320      |
 
    Every band's range is a factor of exactly 2 (min → max), every stack simply sums its components
    (White + Yellow + Orange = 35–70), and doubling multiplies by 2. So the published data fixes
@@ -26,7 +26,7 @@ From harambesystem.com (crawled 2026-12-12, raw captures under the factory scrat
    Yellow/White 25 layers at 0.25/0.25 in, Light/Heavy Green heaver stock). Layer count matters: it is
    the only published stiffness proxy beyond the rating itself.
 
-3. **Stretch limit** — band manual: *"Never stretch a band more than 3x its original length."*
+3. **Stretch limit** — band manual: _"Never stretch a band more than 3x its original length."_
    So the usable extension ratio ceiling is λ = 3.0.
 
 4. **What is NOT published** — no force-vs-elongation curve, no calibration table, no per-% tension
@@ -50,7 +50,7 @@ ad-hoc polynomial.
 - The rating max is the force at the reference rig's fully-stretched position, which the manual caps at
   3× rest → `λ_hi = 3.0`, `F(λ_hi) = rated_lbf_max`.
 - Therefore `C = rated_lbf_max / f(3.0)` and the whole curve for that band is determined.
-- The rating min is then a *prediction to check*: the model says min force occurs where f(λ) = f(3)/2,
+- The rating min is then a _prediction to check_: the model says min force occurs where f(λ) = f(3)/2,
   i.e. λ ≈ 1.766. The implementation must **derive λ_lo from the actual rig geometry** (platform height,
   bar hook offset, bar length — see `pdf__barmanualv1.ocr.txt`, `pdf__bar-manual`, platform docs) and
   report the modelled `F(λ_lo)` beside the published `rated_lbf_min`. If they disagree by more than ~15%,

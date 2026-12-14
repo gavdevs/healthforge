@@ -6,11 +6,26 @@
 // computed at log time in the workouts service, by design.
 
 import type {
+  BandForceBandRead,
+  BandForceQuery,
+  BandForceRead,
   CreateEquipmentInput,
+  EquipmentForceView,
   EquipmentView,
+  LambdaLoBasis,
   UpdateEquipmentInput,
 } from '@healthforge/shared/schemas';
-import type { StackBand } from '@healthforge/shared/utils';
+import {
+  BAND_FORCE_MODEL,
+  type BandForceBand,
+  bandForceAt,
+  type ForceStackBand,
+  meanForceLbf,
+  type StackBand,
+  setWork,
+  stackRatedRangeLbf,
+  strokeLambdas,
+} from '@healthforge/shared/utils';
 import { TRPCError } from '@trpc/server';
 import { eq } from 'drizzle-orm';
 
@@ -34,6 +49,11 @@ interface EquipmentRow {
   routing: string | null;
   handling: string | null;
   notes: string | null;
+  stiffness_lbf: number | null;
+  lambda_hi: number | null;
+  lambda_lo: number | null;
+  lambda_lo_basis: string | null;
+  force_model: string | null;
   created_at: number | Date;
   updated_at: number | Date;
 }
@@ -63,6 +83,11 @@ function rowToView(row: EquipmentRow): EquipmentView {
     thicknessIn: row.thickness_in,
     ratedLbfMin: row.rated_lbf_min,
     ratedLbfMax: row.rated_lbf_max,
+    stiffnessLbf: row.stiffness_lbf,
+    lambdaHi: row.lambda_hi,
+    lambdaLo: row.lambda_lo,
+    lambdaLoBasis: asLambdaLoBasis(row.lambda_lo_basis),
+    forceModel: row.force_model,
     workingLoadLbf: row.working_load_lbf,
     routing: row.routing,
     handling: row.handling,
@@ -70,6 +95,11 @@ function rowToView(row: EquipmentRow): EquipmentView {
     createdAt: asMs(row.created_at),
     updatedAt: asMs(row.updated_at),
   };
+}
+
+/** The stored basis tag, typed — an unexpected string reads as "unrecorded". */
+function asLambdaLoBasis(value: string | null): LambdaLoBasis | null {
+  return value === 'ratio_half_force' || value === 'rig_geometry' ? value : null;
 }
 
 /**
@@ -221,4 +251,165 @@ export function resolveStack(
     bands.push({ band: row.bandSpec, doubled: item.doubled });
   }
   return { bands, missingIds, unknownIds };
+}
+
+// ---- band force model v2 (docs/research/band-force-model.md) ----
+//
+// The stored curve, not the P18 spec: F(λ) = C·(λ − 1/λ²) with C calibrated to
+// the published rating. Read-only by design — the numbers a set stores at log
+// time stay the P18 snapshot, and nothing here rewrites logged history.
+
+/** The modelled band behind a row, or null when no C has been calibrated. */
+export function forceBandFor(item: EquipmentView): BandForceBand | null {
+  if (item.kind !== 'band') return null;
+  const { stiffnessLbf, lambdaHi, lambdaLo, lengthIn } = item;
+  if (stiffnessLbf == null || lambdaHi == null || lambdaLo == null || lengthIn == null) return null;
+  return { stiffnessLbf, lambdaHi, lambdaLo, restLengthIn: lengthIn };
+}
+
+/**
+ * Resolve a query's stack to modelled bands, refusing by name rather than
+ * guessing: an unknown id, a non-band row, or a band with no published rating
+ * each get their own sentence instead of a silently missing force.
+ */
+function resolveForceStack(
+  db: Db,
+  stack: ReadonlyArray<{ equipmentId: number; doubled: boolean }>,
+): Array<{ item: EquipmentView; band: BandForceBand }> {
+  const byId = new Map(listEquipment(db).map((row) => [row.id, row]));
+  const resolved: Array<{ item: EquipmentView; band: BandForceBand }> = [];
+  for (const entry of stack) {
+    const item = byId.get(entry.equipmentId);
+    if (item === undefined) {
+      throw new TRPCError({
+        code: 'NOT_FOUND',
+        message: `equipment ${entry.equipmentId} not found — pass an id from equipment.list`,
+      });
+    }
+    if (item.kind !== 'band') {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: `${item.label} is a ${item.kind}, not a band — a force read needs bands`,
+      });
+    }
+    const band = forceBandFor(item);
+    if (band === null) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message:
+          `${item.label} has no force model: it carries no published rating (or no rest length) ` +
+          'to calibrate C from, so there is no number to report — add the printed rating first',
+      });
+    }
+    resolved.push({ item, band });
+  }
+  return resolved;
+}
+
+/** Two decimals: anything finer on a derived lbf is noise pretending to be precision. */
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function round4(value: number): number {
+  return Math.round(value * 10_000) / 10_000;
+}
+
+/** The honesty line that travels with every force number. */
+function forceNote(bases: ReadonlySet<LambdaLoBasis | null>): string {
+  const rigMeasured = bases.has('rig_geometry');
+  const basis = rigMeasured
+    ? 'λ_lo comes from measured rig geometry'
+    : 'λ_lo 1.765 is the half-force ratio, not a rig measurement';
+  return (
+    `ESTIMATE — neo-Hookean v1 calibrated to the published Harambe rating at 3× rest; ` +
+    `no manufacturer force curve exists. ${basis}. Imperial only: lbf and in·lbf.`
+  );
+}
+
+/**
+ * Force at a range of motion — the read Coach quotes a number from. A rep is a
+ * length, not a ratio: the stroke's top is the band's calibrated ceiling
+ * (or `topLambda`) and its bottom sits `romIn / restLengthIn` of λ earlier, so
+ * a short ROM reads a higher bottom force than the chart's minimum.
+ */
+export function bandForceRead(db: Db, query: BandForceQuery): BandForceRead {
+  const resolved = resolveForceStack(db, query.stack);
+  const reps = query.reps ?? 1;
+  const topLambda = query.topLambda;
+  const bands: BandForceBandRead[] = [];
+  const stack: ForceStackBand[] = [];
+  const bases = new Set<LambdaLoBasis | null>();
+  let stackBottom = 0;
+  let stackTop = 0;
+  for (const [index, entry] of resolved.entries()) {
+    const doubled = query.stack[index]?.doubled ?? false;
+    const copies = doubled ? 2 : 1;
+    const { bottom, top } = strokeLambdas(entry.band, query.romIn, topLambda);
+    const forceBottom = bandForceAt(entry.band, bottom) * copies;
+    const forceTop = bandForceAt(entry.band, top) * copies;
+    stackBottom += forceBottom;
+    stackTop += forceTop;
+    stack.push({ band: entry.band, doubled });
+    bases.add(entry.item.lambdaLoBasis);
+    bands.push({
+      equipmentId: entry.item.id,
+      label: entry.item.label,
+      doubled,
+      stiffnessLbf: round4(entry.band.stiffnessLbf),
+      lambdaHi: entry.band.lambdaHi,
+      lambdaLo: round4(entry.band.lambdaLo),
+      lambdaLoBasis: entry.item.lambdaLoBasis,
+      forceModel: entry.item.forceModel ?? BAND_FORCE_MODEL,
+      lambdaBottom: round4(bottom),
+      lambdaTop: round4(top),
+      forceBottomLbf: round2(forceBottom),
+      forceTopLbf: round2(forceTop),
+      workPerSetInLbf: round2(
+        setWork([{ band: entry.band, doubled }], query.romIn, reps, topLambda),
+      ),
+    });
+  }
+  const workPerSet = setWork(stack, query.romIn, reps, topLambda);
+  return {
+    forceModel: BAND_FORCE_MODEL,
+    romIn: query.romIn,
+    reps,
+    bands,
+    stackForceBottomLbf: round2(stackBottom),
+    stackForceTopLbf: round2(stackTop),
+    meanForceLbf: round2(meanForceLbf(stack, query.romIn, topLambda)),
+    workPerSetInLbf: round2(setWork(stack, query.romIn, 1, topLambda)),
+    workTotalInLbf: round2(workPerSet),
+    estimated: true,
+    note: forceNote(bases),
+  };
+}
+
+/**
+ * The equipment card's read: every row with its model fields and the modelled
+ * band range ("est. 20–40 lbf"). Bands without a calibrated model report null
+ * rather than a number — the gap is the honest answer.
+ */
+export function listEquipmentForce(db: Db): EquipmentForceView[] {
+  return listEquipment(db).map((item) => {
+    const band = forceBandFor(item);
+    return {
+      equipmentId: item.id,
+      label: item.label,
+      forceRangeLbf:
+        band === null
+          ? null
+          : (() => {
+              const range = stackRatedRangeLbf([{ band, doubled: false }]);
+              return { minLbf: round2(range.minLbf), maxLbf: round2(range.maxLbf) };
+            })(),
+      stiffnessLbf: item.stiffnessLbf,
+      lambdaHi: item.lambdaHi,
+      lambdaLo: item.lambdaLo,
+      lambdaLoBasis: item.lambdaLoBasis,
+      forceModel: item.forceModel,
+      notes: item.notes,
+    };
+  });
 }
