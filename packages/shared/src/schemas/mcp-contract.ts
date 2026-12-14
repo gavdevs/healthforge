@@ -98,6 +98,20 @@ export const TOOL_CONTRACTS: readonly ToolContractRow[] = [
     neverDoes: 'invents a movement, setup or equipment token',
   },
   {
+    tool: 'list_equipment',
+    effectClass: 'read',
+    confirmation: 'none',
+    retry: READ,
+    neverDoes: 'invents a stiffness for a band with no published rating',
+  },
+  {
+    tool: 'band_force',
+    effectClass: 'read',
+    confirmation: 'none',
+    retry: READ,
+    neverDoes: 'measures a band, extrapolates past 3× rest, or reports kg',
+  },
+  {
     tool: 'get_exercise',
     effectClass: 'read',
     confirmation: 'none',

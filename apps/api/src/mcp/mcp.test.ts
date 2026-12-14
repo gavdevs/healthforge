@@ -97,6 +97,8 @@ const V1_TOOLS = [
   'log_workout',
   'get_comparable_sets',
   'list_exercises',
+  'list_equipment',
+  'band_force',
   'get_exercise',
   'set_if_then_plan',
   'coach_note',
@@ -2200,5 +2202,92 @@ describe('per-set workout capture (MCP)', () => {
       equipment: set1().equipment,
     });
     expect(indexOneOnly.matches).toEqual([]);
+  });
+});
+
+describe('band force model (MCP)', () => {
+  let db: Db;
+  let app: Hono;
+
+  beforeEach(async () => {
+    db = createDb(':memory:');
+    migrateDb(db, new URL('../db/migrations', import.meta.url).pathname);
+    app = buildApp(db);
+  });
+
+  it('list_equipment reports the calibrated model and each band’s modelled range', async () => {
+    const payload = await callOk<{
+      count: number;
+      bands: number;
+      equipment: Array<{
+        label: string;
+        stiffnessLbf: number | null;
+        lambdaHi: number | null;
+        lambdaLo: number | null;
+        lambdaLoBasis: string | null;
+        forceModel: string | null;
+        forceRangeLbf: { minLbf: number; maxLbf: number } | null;
+        notes: string | null;
+      }>;
+    }>(app, 'list_equipment', {});
+
+    expect(payload.count).toBe(8);
+    expect(payload.bands).toBe(5);
+    const white = payload.equipment.find((row) => row.label === 'White 38 in band');
+    expect(white).toMatchObject({
+      lambdaHi: 3,
+      lambdaLoBasis: 'ratio_half_force',
+      forceModel: 'neo_hookean_v1',
+      forceRangeLbf: { minLbf: 20, maxLbf: 40 },
+    });
+    expect(white?.stiffnessLbf).toBeCloseTo(13.846_153_8, 6);
+    expect(white?.notes).toContain('no manufacturer force curve exists');
+    // a platform is not modelled and says so with nulls, not zeros
+    const plate = payload.equipment.find((row) => row.label === 'CyberPlate');
+    expect(plate?.forceRangeLbf).toBeNull();
+    expect(plate?.stiffnessLbf).toBeNull();
+  });
+
+  it('band_force answers by band colour, in lbf and in·lbf', async () => {
+    const read = await callOk<{
+      stackForceTopLbf: number;
+      stackForceBottomLbf: number;
+      meanForceLbf: number;
+      workTotalInLbf: number;
+      estimated: boolean;
+      note: string;
+      bands: Array<{ label: string; forceTopLbf: number; workPerSetInLbf: number }>;
+    }>(app, 'band_force', {
+      stack: [{ label: 'White', doubled: true }],
+      romIn: 20,
+      reps: 10,
+    });
+
+    // the published max at the 3× ceiling, doubled; the model's bottom for a
+    // 20 in rep sits higher than the chart's 20 lbf floor
+    expect(read.stackForceTopLbf).toBe(80);
+    expect(read.stackForceBottomLbf).toBe(63.98);
+    expect(read.meanForceLbf).toBeCloseTo(72.06, 2);
+    expect(read.workTotalInLbf).toBeCloseTo(14_411.58, 2);
+    expect(read.bands[0]?.label).toBe('White 38 in band');
+    expect(read.estimated).toBe(true);
+    expect(read.note).toContain('ESTIMATE');
+    expect(JSON.stringify(read).toLowerCase()).not.toMatch(/kg|mm|joule/);
+  });
+
+  it('band_force refuses an unknown band and a stretch past the manual’s limit', async () => {
+    const missing = await callErr(app, 'band_force', {
+      stack: [{ label: 'Chartreuse', doubled: false }],
+      romIn: 20,
+    });
+    expect(missing).toContain('no equipment matches');
+    expect(missing).toContain('list_equipment');
+
+    const stretched = await callErr(app, 'band_force', {
+      stack: [{ label: 'White', doubled: false }],
+      romIn: 20,
+      topLambda: 3.4,
+    });
+    expect(stretched).toContain('Never stretch a band more than 3x its original length');
   });
 });

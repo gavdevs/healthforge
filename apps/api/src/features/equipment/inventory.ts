@@ -1,14 +1,24 @@
 // The owner's equipment inventory (card t_a90b41c1, D5), seeded by migration
-// 0012. Five 38 in bands (Orange through Heavy Green — Black and Blue Kong are
-// not the owner's) and the three platforms he owns.
+// 0012 and calibrated by 0016. Five 38 in bands (Orange through Heavy Green —
+// Black and Blue Kong are not the owner's) and the three platforms he owns.
 //
 // The bands' lengths/widths/thicknesses are the vendor's published dimensions;
 // `ratedLbfMin/Max` is the published SINGLED rating, a label value — never a
-// force-curve point. The force-spec columns stay NULL on every seeded band:
-// band volume remains unavailable until the owner measures/enters a spec.
+// measured curve point. Since migration 0016 each band also carries the force
+// model: `stiffnessLbf` (C) calibrated so F(3.0) = the rated max, `lambdaHi`
+// (the manual's 3× ceiling), `lambdaLo` (the ratio-derived bottom of the
+// published 2:1 range) and the method tag. Both C and λ_lo are *derived* —
+// this file must produce byte-identical values to the migration's SQL.
+//
 // The plates publish no dimensions, so none are stored.
 
-import type { EquipmentKind, EquipmentView } from '@healthforge/shared/schemas';
+import type { EquipmentKind, EquipmentView, LambdaLoBasis } from '@healthforge/shared/schemas';
+import {
+  BAND_FORCE_MODEL,
+  BAND_STRETCH_LIMIT,
+  lambdaAtHalfForce,
+  stiffnessForRatedMax,
+} from '@healthforge/shared/utils';
 
 export interface InventoryEquipmentRow {
   label: string;
@@ -22,6 +32,11 @@ export interface InventoryEquipmentRow {
   routing: string | null;
   handling: string | null;
   notes: string | null;
+  stiffnessLbf: number | null;
+  lambdaHi: number | null;
+  lambdaLo: number | null;
+  lambdaLoBasis: LambdaLoBasis | null;
+  forceModel: string | null;
 }
 
 function band(
@@ -43,7 +58,17 @@ function band(
     workingLoadLbf: null,
     routing: null,
     handling: null,
-    notes: `${layers} latex layers; doubled rating ${ratedLbfMin * 2}–${ratedLbfMax * 2} lbf; 3× rest = 114 in stretch ceiling; no measured force curve — band volume stays unavailable until the spec is entered`,
+    // Keep this sentence identical to migration 0016's CASE — the drift test
+    // compares the seeded row against this row verbatim.
+    notes:
+      `${layers} latex layers; model estimate from the published ` +
+      `${ratedLbfMin}–${ratedLbfMax} lbf rating (no manufacturer force curve exists); ` +
+      'stretch caps at 3× = 114 in',
+    stiffnessLbf: stiffnessForRatedMax(ratedLbfMax, BAND_STRETCH_LIMIT),
+    lambdaHi: BAND_STRETCH_LIMIT,
+    lambdaLo: lambdaAtHalfForce(BAND_STRETCH_LIMIT),
+    lambdaLoBasis: 'ratio_half_force',
+    forceModel: BAND_FORCE_MODEL,
   };
 }
 
@@ -60,6 +85,11 @@ export function platform(label: string, routing: string, handling: string): Inve
     routing,
     handling,
     notes: null,
+    stiffnessLbf: null,
+    lambdaHi: null,
+    lambdaLo: null,
+    lambdaLoBasis: null,
+    forceModel: null,
   };
 }
 
@@ -98,6 +128,11 @@ export function inventoryView(
     thicknessIn: row.thicknessIn,
     ratedLbfMin: row.ratedLbfMin,
     ratedLbfMax: row.ratedLbfMax,
+    stiffnessLbf: row.stiffnessLbf,
+    lambdaHi: row.lambdaHi,
+    lambdaLo: row.lambdaLo,
+    lambdaLoBasis: row.lambdaLoBasis,
+    forceModel: row.forceModel,
     workingLoadLbf: row.workingLoadLbf,
     routing: row.routing,
     handling: row.handling,
