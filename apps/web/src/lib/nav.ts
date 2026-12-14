@@ -14,15 +14,24 @@ export const NAV_PAGES = [
 ] as const;
 
 /**
- * Which container a shell route draws, and therefore what the root layout owes
- * it. `self` pages bring their own capped column; `appliance` pages get the
- * shell's `.tl-work` container (target-line.css tokens + tl-work.css).
+ * Which container the root layout owes a route, and therefore what the shell
+ * draws around the page.
+ *
+ * - **`frame`** — the page brings its own full-width frame (`.page-frame` in
+ *   `index.css`) and the shell supplies only the masthead and the app's palette.
+ *   This is the default for every route not listed in `SHELL_ROUTES`, so a page
+ *   cannot be handed a capped column by falling off a list: there is no capped
+ *   branch left in the layout to fall into.
+ * - **`self`** — the diary: its own frame (`.target-dashboard`) *and* its own
+ *   forced palette (`.target-line-shell`).
+ * - **`appliance`** — the workout family: the shell supplies the container
+ *   itself (`.tl-work`), so those pages carry no gutter of their own.
  */
-export type ShellContainer = 'self' | 'appliance';
+export type ShellContainer = 'frame' | 'self' | 'appliance';
 
 /**
  * The routes that render inside the diary's shell — the palette, the masthead
- * and the diary's own container numbers.
+ * and (for the workout family) a container of the shell's own.
  *
  * This is a **prefix list**, not a set of route ids, and that is a decision
  * rather than a shortcut: the owner's brief is that the whole workout family
@@ -33,7 +42,8 @@ export type ShellContainer = 'self' | 'appliance';
  *
  * A prefix is matched on a segment boundary (`/workouts`, `/workouts/…`,
  * `/workouts_/…`), never on a bare string prefix, so `/workoutsomething` is not
- * a workout route. Everything not listed here keeps the phone-first column.
+ * a workout route. Everything not listed here gets the `frame` container, which
+ * is full width and owned by the page.
  *
  * Route ids are TanStack's, so a nested leaf under the pathless `workouts_`
  * parent reads `/workouts_/equipment` and the session routes the rebuild adds
@@ -50,11 +60,14 @@ function underPrefix(id: string, prefix: string): boolean {
 }
 
 /**
- * The container owed to the deepest shell route among the matched ids, or `null`
- * when the route is not a shell route at all.
+ * The container owed to the deepest shell route among the matched ids, or
+ * `frame` — the page's own full-width frame — when no shell route matches.
+ *
+ * Never `null`: the root layout has no narrow container to fall back to
+ * (owner decision, 2026-12-14 — the `max-w-2xl` phone column is gone).
  */
-export function shellFor(routeIds: readonly string[]): ShellContainer | null {
-  let found: ShellContainer | null = null;
+export function shellFor(routeIds: readonly string[]): ShellContainer {
+  let found: ShellContainer = 'frame';
   for (const { prefix, container } of SHELL_ROUTES) {
     if (routeIds.some((id) => underPrefix(id, prefix))) found = container;
   }

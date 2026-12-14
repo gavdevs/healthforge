@@ -253,371 +253,385 @@ function ProgressPage(): React.ReactElement {
   }
 
   return (
-    <div className="px-5 pt-6 pb-4">
+    <div className="page-frame">
       <h1 className="font-display text-xl font-semibold">Progress</h1>
-      <p className="mt-1 text-xs text-ink-soft">
+      <p className="page-measure mt-1 text-xs text-ink-soft">
         weight trend + dated progress photos · monthly cadence, same time of day, beats frequency
       </p>
 
-      {/* weigh-in */}
-      <div className="mt-4 rounded-ui border border-line bg-card p-4">
-        <div className="flex items-baseline justify-between">
-          <span className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
-            today's weigh-in
-          </span>
-          <fieldset className="flex gap-1 text-xs">
-            <legend className="sr-only">Body-weight units</legend>
-            {(['us', 'metric'] as const).map((d) => (
+      <div className="page-split">
+        <div className="page-main">
+          {/* weigh-in */}
+          <div className="rounded-ui border border-line bg-card p-4">
+            <div className="flex items-baseline justify-between">
+              <span className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
+                today's weigh-in
+              </span>
+              <fieldset className="flex gap-1 text-xs">
+                <legend className="sr-only">Body-weight units</legend>
+                {(['us', 'metric'] as const).map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    aria-pressed={display === d}
+                    disabled={display === undefined || setDisplay.isPending}
+                    onClick={() => {
+                      if (d !== display) setDisplay.mutate({ display: d });
+                    }}
+                    className={`rounded-ui border px-2.5 py-0.5 ${
+                      display === d
+                        ? 'border-pulse bg-pulse/10 text-pulse-deep'
+                        : 'border-line text-ink-soft'
+                    } disabled:opacity-60`}
+                  >
+                    {d === 'us' ? 'Imperial' : 'Metric'}
+                  </button>
+                ))}
+              </fieldset>
+            </div>
+            {setDisplay.isError && (
+              <p role="alert" className="mt-1 text-xs text-rose">
+                Could not save body-weight units: {setDisplay.error.message}
+              </p>
+            )}
+            {display === undefined && units.isError && (
+              <p role="alert" className="mt-1 text-xs text-rose">
+                Could not load body-weight units: {units.error.message}
+              </p>
+            )}
+            <div className="mt-2 flex gap-2">
+              <label className="relative flex min-w-0 flex-1 items-center">
+                <span className="sr-only">
+                  Weight{draftUnit === undefined ? '' : ` (${draftUnit})`}
+                </span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={draftUnit === undefined ? undefined : inWeightUnit(MIN_WEIGHT_KG, draftUnit)}
+                  max={draftUnit === undefined ? undefined : inWeightUnit(MAX_WEIGHT_KG, draftUnit)}
+                  step="any"
+                  aria-invalid={weightDraft !== null && weightKg === null}
+                  disabled={draftUnit === undefined || logWeight.isPending}
+                  placeholder={
+                    draftUnit === undefined
+                      ? undefined
+                      : latest
+                        ? inWeightUnit(latest.kg, draftUnit).toFixed(1)
+                        : draftUnit === 'lb'
+                          ? '176'
+                          : '80'
+                  }
+                  value={weightDraft?.text ?? ''}
+                  onChange={(e) => {
+                    if (draftUnit === undefined) return;
+                    const { value, validity } = e.currentTarget;
+                    setWeightDraft(
+                      value === '' && !validity.badInput ? null : { text: value, unit: draftUnit },
+                    );
+                  }}
+                  className="w-full rounded-ui border border-line bg-paper py-2.5 pr-10 pl-3 text-right font-quant text-lg focus:border-pulse focus:outline-none"
+                />
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute right-2 text-sm text-ink-soft"
+                >
+                  {draftUnit}
+                </span>
+              </label>
+              {weightDraft !== null && (
+                <button
+                  type="button"
+                  aria-label="Clear weigh-in"
+                  disabled={logWeight.isPending}
+                  onClick={() => setWeightDraft(null)}
+                  className="px-2 text-sm text-ink-soft"
+                >
+                  Clear
+                </button>
+              )}
               <button
-                key={d}
                 type="button"
-                aria-pressed={display === d}
-                disabled={display === undefined || setDisplay.isPending}
+                disabled={weightKg === null || logWeight.isPending}
                 onClick={() => {
-                  if (d !== display) setDisplay.mutate({ display: d });
+                  if (weightKg !== null) logWeight.mutate({ date: todayLocal(), kg: weightKg });
                 }}
-                className={`rounded-ui border px-2.5 py-0.5 ${
-                  display === d
-                    ? 'border-pulse bg-pulse/10 text-pulse-deep'
-                    : 'border-line text-ink-soft'
-                } disabled:opacity-60`}
+                className="shrink-0 rounded-ui bg-pulse px-4 font-medium text-white disabled:opacity-40"
               >
-                {d === 'us' ? 'Imperial' : 'Metric'}
+                {logWeight.isPending ? '…' : 'Log'}
               </button>
-            ))}
-          </fieldset>
-        </div>
-        {setDisplay.isError && (
-          <p role="alert" className="mt-1 text-xs text-rose">
-            Could not save body-weight units: {setDisplay.error.message}
-          </p>
-        )}
-        {display === undefined && units.isError && (
-          <p role="alert" className="mt-1 text-xs text-rose">
-            Could not load body-weight units: {units.error.message}
-          </p>
-        )}
-        <div className="mt-2 flex gap-2">
-          <label className="relative flex min-w-0 flex-1 items-center">
-            <span className="sr-only">
-              Weight{draftUnit === undefined ? '' : ` (${draftUnit})`}
-            </span>
-            <input
-              type="number"
-              inputMode="decimal"
-              min={draftUnit === undefined ? undefined : inWeightUnit(MIN_WEIGHT_KG, draftUnit)}
-              max={draftUnit === undefined ? undefined : inWeightUnit(MAX_WEIGHT_KG, draftUnit)}
-              step="any"
-              aria-invalid={weightDraft !== null && weightKg === null}
-              disabled={draftUnit === undefined || logWeight.isPending}
-              placeholder={
-                draftUnit === undefined
-                  ? undefined
-                  : latest
-                    ? inWeightUnit(latest.kg, draftUnit).toFixed(1)
-                    : draftUnit === 'lb'
-                      ? '176'
-                      : '80'
-              }
-              value={weightDraft?.text ?? ''}
-              onChange={(e) => {
-                if (draftUnit === undefined) return;
-                const { value, validity } = e.currentTarget;
-                setWeightDraft(
-                  value === '' && !validity.badInput ? null : { text: value, unit: draftUnit },
-                );
-              }}
-              className="w-full rounded-ui border border-line bg-paper py-2.5 pr-10 pl-3 text-right font-quant text-lg focus:border-pulse focus:outline-none"
-            />
-            <span
-              aria-hidden
-              className="pointer-events-none absolute right-2 text-sm text-ink-soft"
-            >
-              {draftUnit}
-            </span>
-          </label>
-          {weightDraft !== null && (
+            </div>
+            {weightDraft !== null && weightKg === null && (
+              <p className="mt-1 text-xs text-rose">
+                Enter a weight between{' '}
+                {weightDraft.unit === 'lb' ? 'approximately 44.1 and 881.8 lb' : '20 and 400 kg'}.
+              </p>
+            )}
+            {logWeight.isError && (
+              <p className="mt-1 text-xs text-rose">{logWeight.error.message}</p>
+            )}
+            {latest && display !== undefined && (
+              <p className="mt-2 text-xs text-ink-soft">
+                last: {formatWeightKg(latest.kg, display)} on {latest.date}
+              </p>
+            )}
+          </div>
+
+          {/* raw vs trend */}
+          <div className="rounded-ui border border-line bg-card p-2 pt-4">
+            {unit === undefined ? null : points.length === 0 ? (
+              <p className="px-3 py-6 text-center text-sm text-ink-soft">
+                No weigh-ins yet — log one above and the trend starts building.
+              </p>
+            ) : (
+              <div className="h-56 w-full">
+                <ResponsiveContainer>
+                  <LineChart data={points} margin={{ top: 4, right: 12, bottom: 0, left: -14 }}>
+                    <CartesianGrid stroke="var(--line)" strokeDasharray="2 4" vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fontSize: 10, fill: 'var(--ink-soft)' }}
+                      interval="preserveStartEnd"
+                    />
+                    <YAxis
+                      domain={['dataMin - 1', 'dataMax + 1']}
+                      tickFormatter={(value: number) => formatNumber(value)}
+                      tick={{ fontSize: 10, fill: 'var(--ink-soft)' }}
+                      width={44}
+                    />
+                    <Tooltip
+                      formatter={(value) =>
+                        typeof value === 'number' ? formatNumber(value) : value
+                      }
+                      contentStyle={{
+                        background: 'var(--card)',
+                        border: '1px solid var(--line)',
+                        borderRadius: 'var(--radius-ui)',
+                        fontSize: 12,
+                      }}
+                      labelStyle={{ color: 'var(--ink-soft)' }}
+                    />
+                    <Line
+                      name={`raw (${unit})`}
+                      dataKey="raw"
+                      stroke="var(--check)"
+                      strokeWidth={1.5}
+                      dot={{ r: 2, fill: 'var(--check)' }}
+                      connectNulls={false}
+                      isAnimationActive={false}
+                    />
+                    <Line
+                      name={`trend (${unit})`}
+                      dataKey="trend"
+                      stroke="var(--pulse)"
+                      strokeWidth={2.5}
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+            <div className="flex justify-center gap-4 pb-2 text-[0.65rem] text-ink-soft">
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-0.5 w-4 bg-check" aria-hidden /> raw
+                {unit && ` (${unit})`}
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-0.5 w-4 bg-pulse" aria-hidden /> trend
+                {unit && ` (${unit})`}
+              </span>
+            </div>
+          </div>
+
+          {/* new progress entry */}
+          <div className="rounded-ui border border-line bg-card p-4">
+            <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
+              new progress entry
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <input
+                type="date"
+                value={entryDate}
+                onChange={(e) => setEntryDate(e.target.value)}
+                className="rounded-ui border border-line bg-paper px-3 py-2 text-sm"
+              />
+              <input
+                type="text"
+                placeholder="notes (optional) — morning light, empty stomach…"
+                value={notesText}
+                onChange={(e) => setNotesText(e.target.value)}
+                className="min-w-40 flex-1 rounded-ui border border-line bg-paper px-3 py-2 text-sm focus:border-pulse focus:outline-none"
+              />
+            </div>
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              {(['front', 'side', 'back'] as const).map((pose) => (
+                <label
+                  key={pose}
+                  className={`flex cursor-pointer flex-col items-center gap-1 rounded-ui border border-dashed p-3 text-center text-xs ${
+                    pickedFiles[pose] ? 'border-pulse bg-pulse/5' : 'border-line'
+                  }`}
+                >
+                  <span
+                    className={`rounded-ui px-2 py-0.5 font-semibold uppercase ${POSE_COLORS[pose]}`}
+                  >
+                    {pose}
+                  </span>
+                  <span className="truncate text-[0.65rem] text-ink-soft">
+                    {pickedFiles[pose]?.name ?? 'choose photo'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file !== undefined) {
+                        setPickedFiles((prev) => ({ ...prev, [pose]: file }));
+                      }
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
             <button
               type="button"
-              aria-label="Clear weigh-in"
-              disabled={logWeight.isPending}
-              onClick={() => setWeightDraft(null)}
-              className="px-2 text-sm text-ink-soft"
+              disabled={uploadBusy || (posesEmpty(pickedFiles) && notesText.trim() === '')}
+              onClick={() => {
+                void submitPhotos();
+              }}
+              className="mt-2 w-full rounded-ui bg-pulse px-4 py-2 font-medium text-white disabled:opacity-40"
             >
-              Clear
+              {uploadBusy ? 'storing…' : 'Save entry'}
             </button>
-          )}
-          <button
-            type="button"
-            disabled={weightKg === null || logWeight.isPending}
-            onClick={() => {
-              if (weightKg !== null) logWeight.mutate({ date: todayLocal(), kg: weightKg });
-            }}
-            className="shrink-0 rounded-ui bg-pulse px-4 font-medium text-white disabled:opacity-40"
-          >
-            {logWeight.isPending ? '…' : 'Log'}
-          </button>
-        </div>
-        {weightDraft !== null && weightKg === null && (
-          <p className="mt-1 text-xs text-rose">
-            Enter a weight between{' '}
-            {weightDraft.unit === 'lb' ? 'approximately 44.1 and 881.8 lb' : '20 and 400 kg'}.
-          </p>
-        )}
-        {logWeight.isError && <p className="mt-1 text-xs text-rose">{logWeight.error.message}</p>}
-        {latest && display !== undefined && (
-          <p className="mt-2 text-xs text-ink-soft">
-            last: {formatWeightKg(latest.kg, display)} on {latest.date}
-          </p>
-        )}
-      </div>
-
-      {/* readouts */}
-      <div className="mt-3 grid grid-cols-2 gap-3">
-        <div className="rounded-ui border border-line bg-card p-4">
-          <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">trend now</p>
-          <p className="mt-1 font-quant text-2xl font-semibold">
-            {latestTrend != null ? formatNumber(latestTrend, 1) : '—'}
-            <span className="ml-1 text-sm font-normal text-ink-soft">{unit}</span>
-          </p>
-        </div>
-        <div className="rounded-ui border border-line bg-card p-4">
-          <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">rate</p>
-          <p
-            className={`mt-1 font-quant text-2xl font-semibold ${
-              rate != null && rate < 0
-                ? 'text-pulse-deep'
-                : rate != null && rate > 0
-                  ? 'text-ember'
-                  : ''
-            }`}
-          >
-            {display === undefined ? '—' : fmtRate(rate, display)}
-          </p>
-          <p className="text-[0.65rem] text-ink-soft">trailing 14 days of trend</p>
-        </div>
-      </div>
-
-      {/* raw vs trend */}
-      <div className="mt-3 rounded-ui border border-line bg-card p-2 pt-4">
-        {unit === undefined ? null : points.length === 0 ? (
-          <p className="px-3 py-6 text-center text-sm text-ink-soft">
-            No weigh-ins yet — log one above and the trend starts building.
-          </p>
-        ) : (
-          <div className="h-56 w-full">
-            <ResponsiveContainer>
-              <LineChart data={points} margin={{ top: 4, right: 12, bottom: 0, left: -14 }}>
-                <CartesianGrid stroke="var(--line)" strokeDasharray="2 4" vertical={false} />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fontSize: 10, fill: 'var(--ink-soft)' }}
-                  interval="preserveStartEnd"
-                />
-                <YAxis
-                  domain={['dataMin - 1', 'dataMax + 1']}
-                  tickFormatter={(value: number) => formatNumber(value)}
-                  tick={{ fontSize: 10, fill: 'var(--ink-soft)' }}
-                  width={44}
-                />
-                <Tooltip
-                  formatter={(value) => (typeof value === 'number' ? formatNumber(value) : value)}
-                  contentStyle={{
-                    background: 'var(--card)',
-                    border: '1px solid var(--line)',
-                    borderRadius: 'var(--radius-ui)',
-                    fontSize: 12,
-                  }}
-                  labelStyle={{ color: 'var(--ink-soft)' }}
-                />
-                <Line
-                  name={`raw (${unit})`}
-                  dataKey="raw"
-                  stroke="var(--check)"
-                  strokeWidth={1.5}
-                  dot={{ r: 2, fill: 'var(--check)' }}
-                  connectNulls={false}
-                  isAnimationActive={false}
-                />
-                <Line
-                  name={`trend (${unit})`}
-                  dataKey="trend"
-                  stroke="var(--pulse)"
-                  strokeWidth={2.5}
-                  dot={false}
-                  isAnimationActive={false}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+            {uploadResults.length > 0 && (
+              <ul className="mt-2 space-y-1 text-xs">
+                {uploadResults.map((r) => (
+                  <li key={r.pose} className={r.ok ? 'text-check' : 'text-rose'}>
+                    {r.pose}: {r.message}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="mt-2 text-[0.65rem] leading-relaxed text-ink-soft">
+              stored on this server only — metadata stripped at ingest, thumbnails generated here;
+              photos never leave the data dir and are unreachable from chat.
+            </p>
           </div>
-        )}
-        <div className="flex justify-center gap-4 pb-2 text-[0.65rem] text-ink-soft">
-          <span className="flex items-center gap-1">
-            <span className="inline-block h-0.5 w-4 bg-check" aria-hidden /> raw
-            {unit && ` (${unit})`}
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="inline-block h-0.5 w-4 bg-pulse" aria-hidden /> trend
-            {unit && ` (${unit})`}
-          </span>
-        </div>
-      </div>
 
-      {/* new progress entry */}
-      <div className="mt-5 rounded-ui border border-line bg-card p-4">
-        <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
-          new progress entry
-        </p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          <input
-            type="date"
-            value={entryDate}
-            onChange={(e) => setEntryDate(e.target.value)}
-            className="rounded-ui border border-line bg-paper px-3 py-2 text-sm"
-          />
-          <input
-            type="text"
-            placeholder="notes (optional) — morning light, empty stomach…"
-            value={notesText}
-            onChange={(e) => setNotesText(e.target.value)}
-            className="min-w-40 flex-1 rounded-ui border border-line bg-paper px-3 py-2 text-sm focus:border-pulse focus:outline-none"
-          />
-        </div>
-        <div className="mt-2 grid grid-cols-3 gap-2">
-          {(['front', 'side', 'back'] as const).map((pose) => (
-            <label
-              key={pose}
-              className={`flex cursor-pointer flex-col items-center gap-1 rounded-ui border border-dashed p-3 text-center text-xs ${
-                pickedFiles[pose] ? 'border-pulse bg-pulse/5' : 'border-line'
-              }`}
-            >
-              <span
-                className={`rounded-ui px-2 py-0.5 font-semibold uppercase ${POSE_COLORS[pose]}`}
+          {/* tape metric editor */}
+          <div className="rounded-ui border border-line bg-card p-4">
+            <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
+              tape metric for this date
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <select
+                value={metricDraft.metric}
+                onChange={(e) => setMetricDraft((d) => ({ ...d, metric: e.target.value }))}
+                className="rounded-ui border border-line bg-paper px-3 py-2 text-sm"
               >
-                {pose}
-              </span>
-              <span className="truncate text-[0.65rem] text-ink-soft">
-                {pickedFiles[pose]?.name ?? 'choose photo'}
-              </span>
+                {BODY_METRICS.map((m) => (
+                  <option key={m.key} value={m.key}>
+                    {m.label} ({m.unit})
+                  </option>
+                ))}
+              </select>
               <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file !== undefined) {
-                    setPickedFiles((prev) => ({ ...prev, [pose]: file }));
-                  }
-                  e.target.value = '';
-                }}
+                type="number"
+                inputMode="decimal"
+                step="any"
+                min={0}
+                placeholder={metricDraft.metric === 'bodyFatPct' ? '18.2' : '96.5'}
+                value={metricDraft.value}
+                onChange={(e) => setMetricDraft((d) => ({ ...d, value: e.target.value }))}
+                className="w-28 rounded-ui border border-line bg-paper px-3 py-2 text-right text-sm focus:border-pulse focus:outline-none"
               />
-            </label>
-          ))}
+              <button
+                type="button"
+                disabled={
+                  !(Number(metricDraft.value) > 0) ||
+                  !/^\d{4}-\d{2}-\d{2}$/.test(entryDate) ||
+                  setMetric.isPending
+                }
+                onClick={() => {
+                  setMetric.mutate({
+                    date: entryDate,
+                    metric: metricDraft.metric as (typeof BODY_METRICS)[number]['key'],
+                    value: Number(metricDraft.value),
+                  });
+                }}
+                className="rounded-ui bg-pulse px-4 py-2 font-medium text-white disabled:opacity-40"
+              >
+                {setMetric.isPending ? '…' : 'Save metric'}
+              </button>
+            </div>
+            {setMetric.isError && (
+              <p className="mt-1 text-xs text-rose">{setMetric.error.message}</p>
+            )}
+          </div>
         </div>
-        <button
-          type="button"
-          disabled={uploadBusy || (posesEmpty(pickedFiles) && notesText.trim() === '')}
-          onClick={() => {
-            void submitPhotos();
-          }}
-          className="mt-2 w-full rounded-ui bg-pulse px-4 py-2 font-medium text-white disabled:opacity-40"
-        >
-          {uploadBusy ? 'storing…' : 'Save entry'}
-        </button>
-        {uploadResults.length > 0 && (
-          <ul className="mt-2 space-y-1 text-xs">
-            {uploadResults.map((r) => (
-              <li key={r.pose} className={r.ok ? 'text-check' : 'text-rose'}>
-                {r.pose}: {r.message}
-              </li>
+
+        <aside className="page-rail" aria-label="the readings and the photo timeline">
+          {/* readouts */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-ui border border-line bg-card p-4">
+              <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
+                trend now
+              </p>
+              <p className="mt-1 font-quant text-2xl font-semibold">
+                {latestTrend != null ? formatNumber(latestTrend, 1) : '—'}
+                <span className="ml-1 text-sm font-normal text-ink-soft">{unit}</span>
+              </p>
+            </div>
+            <div className="rounded-ui border border-line bg-card p-4">
+              <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">rate</p>
+              <p
+                className={`mt-1 font-quant text-2xl font-semibold ${
+                  rate != null && rate < 0
+                    ? 'text-pulse-deep'
+                    : rate != null && rate > 0
+                      ? 'text-ember'
+                      : ''
+                }`}
+              >
+                {display === undefined ? '—' : fmtRate(rate, display)}
+              </p>
+              <p className="text-[0.65rem] text-ink-soft">trailing 14 days of trend</p>
+            </div>
+          </div>
+
+          {/* the photo timeline */}
+          <h2 className="font-display text-lg font-semibold">Photo timeline</h2>
+          {entries.isLoading && <p className="mt-2 text-sm text-ink-soft">loading…</p>}
+          {list.length === 0 && !entries.isLoading && (
+            <p className="mt-2 rounded-ui border border-line bg-card p-6 text-center text-sm text-ink-soft">
+              No progress entries yet — upload front/side/back above and they land here, newest
+              first.
+            </p>
+          )}
+          <div className="space-y-3">
+            {list.map((entry) => (
+              <EntryCard
+                key={entry.date}
+                entry={entry}
+                display={tapeDisplay}
+                onDeleteMetric={(metric) => removeMetric.mutate({ date: entry.date, metric })}
+                onDeletePhoto={(pose) => removePhoto.mutate({ date: entry.date, pose })}
+                onDeleteEntry={() => {
+                  if (confirmDelete === entry.date) {
+                    removeEntry.mutate({ date: entry.date });
+                    setConfirmDelete(null);
+                  } else {
+                    setConfirmDelete(entry.date);
+                  }
+                }}
+                confirmDelete={confirmDelete === entry.date}
+                onOpen={(src, alt) => setLightbox({ src, alt })}
+              />
             ))}
-          </ul>
-        )}
-        <p className="mt-2 text-[0.65rem] leading-relaxed text-ink-soft">
-          stored on this server only — metadata stripped at ingest, thumbnails generated here;
-          photos never leave the data dir and are unreachable from chat.
-        </p>
+          </div>
+        </aside>
       </div>
-
-      {/* tape metric editor */}
-      <div className="mt-3 rounded-ui border border-line bg-card p-4">
-        <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
-          tape metric for this date
-        </p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          <select
-            value={metricDraft.metric}
-            onChange={(e) => setMetricDraft((d) => ({ ...d, metric: e.target.value }))}
-            className="rounded-ui border border-line bg-paper px-3 py-2 text-sm"
-          >
-            {BODY_METRICS.map((m) => (
-              <option key={m.key} value={m.key}>
-                {m.label} ({m.unit})
-              </option>
-            ))}
-          </select>
-          <input
-            type="number"
-            inputMode="decimal"
-            step="any"
-            min={0}
-            placeholder={metricDraft.metric === 'bodyFatPct' ? '18.2' : '96.5'}
-            value={metricDraft.value}
-            onChange={(e) => setMetricDraft((d) => ({ ...d, value: e.target.value }))}
-            className="w-28 rounded-ui border border-line bg-paper px-3 py-2 text-right text-sm focus:border-pulse focus:outline-none"
-          />
-          <button
-            type="button"
-            disabled={
-              !(Number(metricDraft.value) > 0) ||
-              !/^\d{4}-\d{2}-\d{2}$/.test(entryDate) ||
-              setMetric.isPending
-            }
-            onClick={() => {
-              setMetric.mutate({
-                date: entryDate,
-                metric: metricDraft.metric as (typeof BODY_METRICS)[number]['key'],
-                value: Number(metricDraft.value),
-              });
-            }}
-            className="rounded-ui bg-pulse px-4 py-2 font-medium text-white disabled:opacity-40"
-          >
-            {setMetric.isPending ? '…' : 'Save metric'}
-          </button>
-        </div>
-        {setMetric.isError && <p className="mt-1 text-xs text-rose">{setMetric.error.message}</p>}
-      </div>
-
-      {/* the photo timeline */}
-      <h2 className="mt-6 font-display text-lg font-semibold">Photo timeline</h2>
-      {entries.isLoading && <p className="mt-2 text-sm text-ink-soft">loading…</p>}
-      {list.length === 0 && !entries.isLoading && (
-        <p className="mt-2 rounded-ui border border-line bg-card p-6 text-center text-sm text-ink-soft">
-          No progress entries yet — upload front/side/back above and they land here, newest first.
-        </p>
-      )}
-      <div className="mt-3 space-y-3">
-        {list.map((entry) => (
-          <EntryCard
-            key={entry.date}
-            entry={entry}
-            display={tapeDisplay}
-            onDeleteMetric={(metric) => removeMetric.mutate({ date: entry.date, metric })}
-            onDeletePhoto={(pose) => removePhoto.mutate({ date: entry.date, pose })}
-            onDeleteEntry={() => {
-              if (confirmDelete === entry.date) {
-                removeEntry.mutate({ date: entry.date });
-                setConfirmDelete(null);
-              } else {
-                setConfirmDelete(entry.date);
-              }
-            }}
-            confirmDelete={confirmDelete === entry.date}
-            onOpen={(src, alt) => setLightbox({ src, alt })}
-          />
-        ))}
-      </div>
-
       {/* the compare view */}
       <h2 className="mt-6 font-display text-lg font-semibold">Compare two dates</h2>
       {dates.length < 2 ? (
@@ -703,7 +717,7 @@ function ProgressPage(): React.ReactElement {
         </div>
       )}
 
-      <p className="mt-4 px-1 text-xs text-ink-soft">
+      <p className="page-measure mt-4 px-1 text-xs text-ink-soft">
         Missing weigh-in days are linearly interpolated before smoothing; the mealforge bridge and
         macro history charts arrive with P5/P6.
       </p>

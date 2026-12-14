@@ -16,7 +16,7 @@ describe('dashboard navigation', () => {
   });
 });
 
-describe('the diary shell', () => {
+describe('the app shell', () => {
   it('is two prefixes: the diary, which draws its own column, and the workout family', () => {
     expect(SHELL_ROUTES).toEqual([
       { prefix: '/diary', container: 'self' },
@@ -42,17 +42,23 @@ describe('the diary shell', () => {
     expect(shellFor(['/', '/workouts_/plan-editor'])).toBe('appliance');
   });
 
-  it('leaves every other page on the phone-first 2xl column', () => {
+  it('gives every other page its own full-width frame — never a capped column', () => {
+    // The shell has no narrow container at all (owner decision, 2026-12-14): a
+    // route that is neither the diary nor the workout family brings
+    // `.page-frame` itself, and the shell only draws the masthead around it.
     for (const page of NAV_PAGES) {
       if (page.to === '/workouts') continue;
-      expect(shellFor(['/', page.to]), page.to).toBe(page.to === '/diary' ? 'self' : null);
+      expect(shellFor(['/', page.to]), page.to).toBe(page.to === '/diary' ? 'self' : 'frame');
     }
+    expect(shellFor(['/', '/'])).toBe('frame');
   });
 
   it('matches on a segment boundary, not on a string prefix', () => {
     // a sibling whose name merely starts with a shell route's is not that shell
-    expect(shellFor(['/', '/workoutsomething'])).toBe(null);
-    expect(shellFor(['/', '/diaryx'])).toBe(null);
-    expect(shellFor(['/'])).toBe(null);
+    expect(shellFor(['/', '/workoutsomething'])).toBe('frame');
+    expect(shellFor(['/', '/diaryx'])).toBe('frame');
+    expect(shellFor(['/'])).toBe('frame');
+    // and the decision is total: the layout has no `null` to fall back into
+    expect(shellFor([])).toBe('frame');
   });
 });

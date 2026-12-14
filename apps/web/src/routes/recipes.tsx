@@ -48,7 +48,7 @@ function RecipesPage(): React.ReactElement {
   const [mappingId, setMappingId] = useState<number | null>(null);
 
   if (bridge.isLoading) {
-    return <div className="px-5 pt-6 text-sm text-ink-soft">checking the bridge…</div>;
+    return <div className="page-frame text-sm text-ink-soft">checking the bridge…</div>;
   }
 
   // FR-11's config gate: no MEALFORGE_URL, no bridge — the whole surface
@@ -64,14 +64,18 @@ function RecipesPage(): React.ReactElement {
   }
 
   return (
-    <div className="px-5 pt-6 pb-4">
+    <div className="page-frame">
       <h1 className="font-display text-xl font-semibold">Recipes</h1>
-      <p className="mt-1 text-xs text-ink-soft">
+      <p className="page-measure mt-1 text-xs text-ink-soft">
         chef recipes from mealforge · map ingredients once · log by scale
       </p>
 
-      <ChefRecipes onOpenMapping={setMappingId} />
-      <MirrorList onOpenMapping={setMappingId} />
+      {/* two lists side by side at 1440 — the bridge's catalogue and the local
+          mirror it imports into — one column at 390 */}
+      <div className="page-split page-split--even">
+        <ChefRecipes onOpenMapping={setMappingId} />
+        <MirrorList onOpenMapping={setMappingId} />
+      </div>
 
       {/* key: a recipe switch (import with a sheet open, a keyboard tab past
           the backdrop) must remount the sheet — the previous instance would
@@ -104,7 +108,7 @@ function ChefRecipes({
   });
 
   return (
-    <section className="mt-5">
+    <section>
       <h2 className="font-display text-base font-semibold">Chef recipes</h2>
       {chef.isFetching && <p className="mt-2 text-xs text-ink-soft">asking mealforge…</p>}
       {chef.isError && (
@@ -174,7 +178,7 @@ function MirrorList({
   const display = useUnitsDisplay();
 
   return (
-    <section className="mt-6">
+    <section>
       <h2 className="font-display text-base font-semibold">Your recipes</h2>
       {mirrors.data && mirrors.data.recipes.length === 0 && (
         <p className="mt-2 text-xs text-ink-soft">

@@ -195,7 +195,8 @@ it('has deleted the fixed bottom bar, not hidden it', async () => {
  * shell, so it must be the shell — not each page — that decides the width).
  *
  * `self` pages bring `.target-dashboard`; the appliance gives every `/workouts*`
- * page exactly one `.tl-work` column; everything else stays in the phone column.
+ * page exactly one `.tl-work` column; every other page brings its own
+ * `.page-frame` and gets no container from the shell at all.
  */
 it('puts the whole workout family in one appliance column, and the diary in its own', async () => {
   const workouts = [
@@ -228,10 +229,49 @@ it('puts the whole workout family in one appliance column, and the diary in its 
   expect(diary.querySelector('.tl-work')).toBeNull();
   cleanup();
 
-  // and a page outside the shell keeps the phone-first column
+  // and a page outside the diary/workouts shells is not given a container at
+  // all: it brings its own `.page-frame` and the shell only draws the masthead
   const progress = await renderAt(ROUTES.find((r) => r.path === '/progress') as RouteUnderTest);
   expect(progress.firstElementChild?.className).toBe('flex min-h-dvh w-full flex-col');
   expect(progress.querySelector('.tl-work')).toBeNull();
-  expect(progress.querySelector('.max-w-2xl')).toBeTruthy();
+  expect(progress.querySelector('.max-w-2xl')).toBeNull();
+  expect(progress.querySelector('main')?.firstElementChild?.getAttribute('data-testid')).toBe(
+    'page',
+  );
   cleanup();
+});
+
+/**
+ * The shell never caps a page (owner decision, 2026-12-14).
+ *
+ * It used to wrap every route that was not the diary or the workout family in
+ * `mx-auto w-full max-w-2xl` — a 672 px column at 1440. That branch is gone, so
+ * this test asserts the *absence*: no capped wrapper anywhere, and the outlet is
+ * `main`'s only child on every route (inside `.tl-work` for the workout family,
+ * bare for the pages that own their own frame).
+ *
+ * jsdom computes no layout, so the widths are measured in a real browser; what
+ * is asserted here is the thing that made the widths wrong — the wrapper.
+ */
+it('never caps a page in the old max-w-2xl column', async () => {
+  for (const route of ROUTES) {
+    const container = await renderAt(route);
+
+    expect(container.querySelector('.max-w-2xl'), route.path).toBeNull();
+    expect(container.querySelector('.mx-auto'), route.path).toBeNull();
+    expect(container.querySelector('[class*="max-w-"]'), route.path).toBeNull();
+
+    const main = container.querySelector('main');
+    expect(main?.children.length, route.path).toBe(1);
+
+    if (route.path.startsWith('/workouts')) {
+      // the appliance supplies the container itself, and it is the only one
+      expect(main?.firstElementChild?.className, route.path).toBe('tl-work');
+    } else {
+      // the page is `main`'s direct child: it owns its own full-width frame
+      expect(main?.firstElementChild?.getAttribute('data-testid'), route.path).toBe('page');
+    }
+
+    cleanup();
+  }
 });
