@@ -28,6 +28,7 @@
 
 import {
   type BandAttachment,
+  type BandOrientation,
   type DurationBasis,
   EXERCISE_HISTORY_UNITS,
   type ExerciseHistoryKind,
@@ -35,6 +36,7 @@ import {
   type ExerciseHistoryView,
   type ExerciseSelector,
   type ForceBasis,
+  type PlannedExercise,
   RECENT_PERFORMANCES_LIMIT,
   type WorkoutDoorView,
   type WorkoutExerciseView,
@@ -43,6 +45,7 @@ import {
   type WorkoutHistoryView,
   type WorkoutLastPerformanceView,
   type WorkoutNextSetView,
+  type WorkoutPlanView,
   type WorkoutRecentPerformancesView,
   type WorkoutResumeView,
   type WorkoutSessionStatus,
@@ -52,7 +55,11 @@ import {
   type WorkoutSetForceView,
   type WorkoutSetState,
   type WorkoutSetView,
+  type WorkoutTodayFirstView,
+  type WorkoutTodayRecallView,
+  type WorkoutTodaySetView,
   type WorkoutTodayView,
+  type WorkoutTodayWorkView,
   type WorkoutWeekCellView,
 } from '@healthforge/shared/schemas';
 import {
@@ -63,6 +70,7 @@ import {
   estimatedDurationMin,
   MEASURED_DURATION_WINDOW,
   medianDurationMin,
+  NEWTONS_PER_LBF,
   planSessionDate,
   planWeekIndex,
   todayKey,
@@ -163,15 +171,6 @@ const SET_COLUMNS =
   'force_basis, computed_at';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
-const WEEKDAY_NAMES = [
-  'Sunday',
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-] as const;
 
 /** Page size for a History read when the caller names none. */
 const HISTORY_PAGE = 20;
@@ -307,6 +306,22 @@ function groupBy<T>(rows: ReadonlyArray<T>, key: (row: T) => number): Map<number
     const bucket = map.get(id);
     if (bucket === undefined) map.set(id, [row]);
     else bucket.push(row);
+  }
+  return map;
+}
+
+/** `groupBy`, mapping each row to the value the caller wants to keep. */
+function groupInto<TRow, TValue>(
+  rows: ReadonlyArray<TRow>,
+  key: (row: TRow) => number,
+  value: (row: TRow) => TValue,
+): Map<number, TValue[]> {
+  const map = new Map<number, TValue[]>();
+  for (const row of rows) {
+    const id = key(row);
+    const bucket = map.get(id);
+    if (bucket === undefined) map.set(id, [value(row)]);
+    else bucket.push(value(row));
   }
   return map;
 }
@@ -551,13 +566,18 @@ interface PerformanceRow {
   date: string;
   title: string;
   exercise_position: number;
+  exercise: string;
   set_id: number;
   set_position: number;
+  state: string;
   reps: number;
   rir: number | null;
   rpe: number | null;
   kg: number | null;
   doubled: number;
+  orientation: string | null;
+  spacers: number | null;
+  rom_mm: number | null;
   force_lo_n: number | null;
   force_hi_n: number | null;
   work_j: number | null;
@@ -587,9 +607,10 @@ function performanceRows(db: Db, target: SelectorTarget): PerformanceRow[] {
   return db.$client
     .prepare(
       `SELECT s.id AS session_id, s.ref AS ref, s.date AS date, s.title AS title,
-              se.position AS exercise_position,
-              ws.id AS set_id, ws.position AS set_position,
+              se.position AS exercise_position, se.name AS exercise,
+              ws.id AS set_id, ws.position AS set_position, ws.state AS state,
               ws.reps AS reps, ws.rir AS rir, ws.rpe AS rpe, ws.kg AS kg, ws.doubled AS doubled,
+              ws.orientation AS orientation, ws.spacers AS spacers, ws.rom_mm AS rom_mm,
               ws.force_lo_n AS force_lo_n, ws.force_hi_n AS force_hi_n, ws.work_j AS work_j,
               ws.lambda_lo AS lambda_lo, ws.lambda_hi AS lambda_hi,
               ws.force_method AS force_method, ws.force_basis AS force_basis,
@@ -669,6 +690,24 @@ export function recentPerformances(
 ): WorkoutRecentPerformancesView {
   const target = resolveSelector(db, selector);
   const labels = equipmentLabels(db);
+  const recalled = recalledRows(db, target, limit);
+  const extras = setExtras(
+    db,
+    recalled.map((row) => row.set_id),
+    labels,
+  );
+  return {
+    exercise: { exerciseId: target.exerciseId, name: target.name },
+    performances: recalled.map((row) => toPerformance(row, extras.bands.get(row.set_id) ?? [])),
+  };
+}
+
+/**
+ * One recalled set per session, newest session first, capped at `limit` — the
+ * rule `recentPerformances`, `lastPerformance` and Today's next-up detail all
+ * read through, so "last time" cannot mean two different sets on two screens.
+ */
+function recalledRows(db: Db, target: SelectorTarget, limit: number): PerformanceRow[] {
   const bySession = new Map<number, PerformanceRow[]>();
   for (const row of performanceRows(db, target)) {
     const bucket = bySession.get(row.session_id);
@@ -681,29 +720,53 @@ export function recentPerformances(
     if (pick !== undefined) recalled.push(pick);
     if (recalled.length >= limit) break;
   }
-  const setIds = recalled.map((row) => row.set_id);
-  const bandRows =
-    setIds.length === 0
-      ? []
-      : (db.$client
-          .prepare(
-            `SELECT set_id, equipment_id, position FROM workout_set_bands WHERE set_id IN (${
-              inClause(setIds).sql
-            }) ORDER BY set_id, position`,
-          )
-          .all(...setIds) as BandRow[]);
-  const bandsBySet = groupBy(bandRows, (row) => row.set_id);
+  return recalled;
+}
+
+/**
+ * The stack and the attachments of a batch of sets, in reading order — one
+ * query per table, never one per set. A set with no rows in either table simply
+ * has no entry, which is not an empty stack.
+ */
+function setExtras(
+  db: Db,
+  setIds: ReadonlyArray<number>,
+  labels: Map<number, string>,
+): {
+  bands: Map<number, WorkoutSetBandView[]>;
+  attachments: Map<number, WorkoutSetAttachmentView[]>;
+} {
+  if (setIds.length === 0) return { bands: new Map(), attachments: new Map() };
+  const scope = inClause(setIds);
+  const bandRows = db.$client
+    .prepare(
+      `SELECT set_id, equipment_id, position FROM workout_set_bands WHERE set_id IN (${scope.sql}) ORDER BY set_id, position`,
+    )
+    .all(...scope.params) as BandRow[];
+  const attachmentRows = db.$client
+    .prepare(
+      `SELECT set_id, position, attachment, equipment_id, label FROM workout_set_attachments WHERE set_id IN (${scope.sql}) ORDER BY set_id, position`,
+    )
+    .all(...scope.params) as AttachmentRow[];
   return {
-    exercise: { exerciseId: target.exerciseId, name: target.name },
-    performances: recalled.map((row) =>
-      toPerformance(
-        row,
-        (bandsBySet.get(row.set_id) ?? []).map((band) => ({
-          equipmentId: band.equipment_id,
-          label: labels.get(band.equipment_id) ?? null,
-          position: band.position,
-        })),
-      ),
+    bands: groupInto(
+      bandRows,
+      (band) => band.set_id,
+      (band) => ({
+        equipmentId: band.equipment_id,
+        label: labels.get(band.equipment_id) ?? null,
+        position: band.position,
+      }),
+    ),
+    attachments: groupInto(
+      attachmentRows,
+      (row) => row.set_id,
+      (row) => ({
+        attachment: row.attachment as BandAttachment,
+        equipmentId: row.equipment_id,
+        label: row.label,
+        position: row.position,
+      }),
     ),
   };
 }
@@ -806,10 +869,6 @@ function weekdayLabel(date: string): string {
   return WEEKDAYS[(new Date(dateKeyToUtcMs(date)).getUTCDay() + 6) % 7] ?? 'Mon';
 }
 
-function weekdayName(date: string): string {
-  return WEEKDAY_NAMES[new Date(dateKeyToUtcMs(date)).getUTCDay()] ?? 'Sunday';
-}
-
 /** The last few recorded durations of one kind of session, newest first. */
 function durationSamples(db: Db, title: string): number[] {
   const rows = db.$client
@@ -876,10 +935,365 @@ function equipmentCounts(db: Db): { bands: number; plates: number; other: number
 }
 
 /**
- * Today (§5.1): the plan's slot, the three doors (or the one resume row that
- * replaces them), the week strip, the if–then row, the lapse line and the footer
- * counts. Every duration is honest, every mark is a mark and not a verdict, and
- * a screen with nothing in it says so with `empty` rather than with zeroes.
+ * Each band's rated ceiling in newtons — the force the model is calibrated to at
+ * the manual's stretch limit. The published lbf rating wins (the v2 model is
+ * calibrated so F(λ_hi) equals it); a band entered as a two-point spec falls back
+ * to its own maximum. A band with neither has no ceiling, and a load index over
+ * half a stack would be a guess, so the caller drops the index instead.
+ */
+function bandCeilingsN(db: Db): Map<number, number> {
+  const rows = db.$client
+    .prepare(`SELECT id, kind, max_force_n, rated_lbf_max FROM equipment WHERE kind = 'band'`)
+    .all() as Array<{
+    id: number;
+    kind: string;
+    max_force_n: number | null;
+    rated_lbf_max: number | null;
+  }>;
+  const ceilings = new Map<number, number>();
+  for (const row of rows) {
+    if (row.rated_lbf_max !== null && row.rated_lbf_max > 0) {
+      ceilings.set(row.id, row.rated_lbf_max * NEWTONS_PER_LBF);
+    } else if (row.max_force_n !== null && row.max_force_n > 0) {
+      ceilings.set(row.id, row.max_force_n);
+    }
+  }
+  return ceilings;
+}
+
+/**
+ * The band rows that appear in at least one logged set — "used", which is a
+ * different fact from "owned": five bands on the wall and three of them in the
+ * stack that actually got pulled.
+ */
+function equipmentUsed(db: Db): number {
+  const row = db.$client
+    .prepare(
+      `SELECT COUNT(DISTINCT wsb.equipment_id) AS n
+         FROM workout_set_bands wsb
+         JOIN workout_sets ws ON ws.id = wsb.set_id
+         JOIN workout_session_exercises se ON se.id = ws.session_exercise_id
+         JOIN workout_sessions s ON s.id = se.session_id
+        WHERE ws.state = 'logged' AND s.status <> 'abandoned'`,
+    )
+    .get() as { n: number } | undefined;
+  return row?.n ?? 0;
+}
+
+// ---- Today: sets, work, and the planned movement's own detail ---------------
+
+/** One tree set as Today states it: the movement, the actuals, the setup. */
+function todaySetView(exercise: WorkoutExerciseView, set: WorkoutSetView): WorkoutTodaySetView {
+  return {
+    position: set.position,
+    exercisePosition: exercise.position,
+    exercise: exercise.name,
+    state: set.state,
+    reps: set.reps,
+    rir: set.rir,
+    rpe: set.rpe,
+    kg: set.kg,
+    romMm: set.romMm,
+    bands: set.bands.map((band) => band.label ?? `equipment ${band.equipmentId}`),
+    orientation: set.setup.orientation,
+    attachmentSummary: set.attachmentSummary,
+    spacers: set.setup.spacers,
+    doubled: set.setup.doubled,
+    force: set.force,
+    forceBasis: set.forceBasis,
+  };
+}
+
+/** A recalled performance row's stored interval, whole or absent. */
+function performanceForce(row: PerformanceRow): WorkoutSetForceView | null {
+  if (basisOf(row.force_basis) !== 'complete') return null;
+  if (row.force_lo_n === null || row.force_hi_n === null || row.work_j === null) return null;
+  return {
+    loN: row.force_lo_n,
+    hiN: row.force_hi_n,
+    workJ: row.work_j,
+    lambdaLo: row.lambda_lo,
+    lambdaHi: row.lambda_hi,
+    method: row.force_method ?? 'unknown',
+    computedAt: row.computed_at,
+  };
+}
+
+/** One recalled set with its setup and its day — the "last:" line's source. */
+function recallView(
+  row: PerformanceRow,
+  bands: ReadonlyArray<WorkoutSetBandView>,
+  attachments: ReadonlyArray<WorkoutSetAttachmentView>,
+): WorkoutTodayRecallView {
+  const state = stateOf(row.state);
+  const logged = state === 'logged';
+  return {
+    position: row.set_position,
+    exercisePosition: row.exercise_position,
+    exercise: row.exercise,
+    state,
+    reps: logged ? row.reps : null,
+    rir: logged ? row.rir : null,
+    rpe: logged ? row.rpe : null,
+    kg: logged ? row.kg : null,
+    romMm: row.rom_mm,
+    bands: bands.map((band) => band.label ?? `equipment ${band.equipmentId}`),
+    orientation: (row.orientation ?? null) as BandOrientation | null,
+    attachmentSummary: attachmentSummaryOf(attachments),
+    spacers: row.spacers,
+    doubled: row.doubled !== 0,
+    force: performanceForce(row),
+    forceBasis: basisOf(row.force_basis),
+    date: row.date,
+    sessionRef: row.ref,
+  };
+}
+
+/** The session Today's visible rows and accordions are about. */
+function workSessionRow(db: Db, date: string): SessionRow | undefined {
+  // the anchor day's own session first — an open one included, because that is
+  // the work in progress; then the most recent session there is, so the rows
+  // still carry values on a day with nothing logged yet
+  const onDay = db.$client
+    .prepare(
+      `SELECT ${SESSION_COLUMNS} FROM workout_sessions
+        WHERE date = ? AND status <> 'abandoned'
+        ORDER BY COALESCE(started_at, created_at) DESC, id DESC LIMIT 1`,
+    )
+    .get(date) as SessionRow | undefined;
+  if (onDay !== undefined) return onDay;
+  return db.$client
+    .prepare(
+      `SELECT ${SESSION_COLUMNS} FROM workout_sessions
+        WHERE status <> 'abandoned'
+        ORDER BY date DESC, COALESCE(started_at, created_at) DESC, id DESC LIMIT 1`,
+    )
+    .get() as SessionRow | undefined;
+}
+
+/** Round to one decimal without the float dust (`Math.round(x*10)/10`). */
+function oneDecimal(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+/**
+ * The day's work, summarised for the visible rows and itemised for the
+ * accordions. Every total is a sum over the logged band sets that have a stored
+ * interval; with none, the total is null and the surface says so rather than
+ * printing a confident zero.
+ */
+function todayWork(db: Db, date: string): WorkoutTodayWorkView | null {
+  const row = workSessionRow(db, date);
+  if (row === undefined) return null;
+  const tree = loadTrees(db, [row])[0];
+  if (tree === undefined) return null;
+
+  const rated = bandCeilingsN(db);
+  const allSets = tree.exercises.flatMap((exercise) => exercise.sets);
+  const logged = allSets.filter((set) => set.state === 'logged');
+  const withBands = logged.filter((set) => set.bands.length > 0);
+  const estimated = withBands.filter((set) => set.force !== null);
+
+  let workJ: number | null = null;
+  let forceLoN: number | null = null;
+  let forceHiN: number | null = null;
+  let meanSum = 0;
+  let ratedSum = 0;
+  let ratedKnown = true;
+  for (const set of estimated) {
+    const force = set.force as WorkoutSetForceView;
+    workJ = (workJ ?? 0) + force.workJ;
+    meanSum += (force.loN + force.hiN) / 2;
+    forceLoN = forceLoN === null ? force.loN : Math.min(forceLoN, force.loN);
+    forceHiN = forceHiN === null ? force.hiN : Math.max(forceHiN, force.hiN);
+    for (const band of set.bands) {
+      const max = rated.get(band.equipmentId);
+      if (max === undefined) {
+        // a stack whose band row carries no spec has no ceiling to divide by; the
+        // index is then null rather than computed from half a stack
+        ratedKnown = false;
+        continue;
+      }
+      ratedSum += max * (set.setup.doubled ? 2 : 1);
+    }
+  }
+  const meanForceN = estimated.length === 0 ? null : meanSum / estimated.length;
+
+  return {
+    ref: tree.ref,
+    date: tree.date,
+    title: tree.title,
+    status: tree.status,
+    setsLogged: tree.setsLogged,
+    setsTotal: tree.setsTotal,
+    setsSkipped: allSets.filter((set) => set.state === 'skipped').length,
+    setsWithBands: withBands.length,
+    workJ,
+    forceLoN,
+    forceHiN,
+    meanForceN,
+    // the modelled load on felt effort's own 0–10 scale: the mean force as a
+    // share of what the same stacks are rated to hold at full stretch
+    loadIndex:
+      ratedKnown && ratedSum > 0 && meanForceN !== null
+        ? oneDecimal((10 * meanSum) / ratedSum)
+        : null,
+    feltRpe: tree.feltRpe,
+    notes: tree.notes,
+    sets: tree.exercises.flatMap((exercise) =>
+      exercise.sets
+        .filter((set) => set.state !== 'pending')
+        .map((set) => todaySetView(exercise, set)),
+    ),
+  };
+}
+
+/** The movement a plan row names, resolved the way the recall reads resolve it. */
+function movementTarget(db: Db, prescription: PlannedExercise): SelectorTarget {
+  const id = prescription.exerciseId ?? null;
+  if (id !== null) {
+    // a plan may name a library id that has since been retired; the name is then
+    // the honest match rather than a read that throws on Today's first paint
+    const known = db.$client.prepare('SELECT id FROM exercises WHERE id = ?').get(id);
+    if (known !== undefined) return resolveSelector(db, { exerciseId: id });
+  }
+  return resolveSelector(db, { name: prescription.name });
+}
+
+/** How many sessions performed this movement, and the best reps among them. */
+function movementTotals(
+  db: Db,
+  target: SelectorTarget,
+): { sessions: number; bestReps: number | null } {
+  // the legacy fence exactly, as `performanceRows` draws it
+  const match =
+    target.exerciseId !== null
+      ? { sql: 'se.exercise_id = ?', params: [target.exerciseId] as unknown[] }
+      : { sql: 'lower(trim(se.name)) = lower(?)', params: [target.name] as unknown[] };
+  const row = db.$client
+    .prepare(
+      `SELECT COUNT(DISTINCT s.id) AS sessions, MAX(ws.reps) AS best
+         FROM workout_sets ws
+         JOIN workout_session_exercises se ON se.id = ws.session_exercise_id
+         JOIN workout_sessions s ON s.id = se.session_id
+        WHERE ws.state = 'logged' AND s.status <> 'abandoned' AND ${match.sql}`,
+    )
+    .get(...match.params) as { sessions: number; best: number | null };
+  return { sessions: row.sessions, bestReps: row.best };
+}
+
+/**
+ * The movement a planned session starts with: the prescription, its last
+ * performance with the setup that produced it, and the few before it. Null-free
+ * where the data allows it — `last` is null only when the movement was never
+ * performed, and `bestReps` only then too.
+ */
+function movementDetail(
+  db: Db,
+  prescription: PlannedExercise,
+  labels: Map<number, string>,
+): WorkoutTodayFirstView {
+  const target = movementTarget(db, prescription);
+  const recalled = recalledRows(db, target, RECENT_PERFORMANCES_LIMIT);
+  const extras = setExtras(
+    db,
+    recalled.map((row) => row.set_id),
+    labels,
+  );
+  const recent = recalled.map((row) =>
+    recallView(row, extras.bands.get(row.set_id) ?? [], extras.attachments.get(row.set_id) ?? []),
+  );
+  const totals = movementTotals(db, target);
+  return {
+    name: prescription.name,
+    exerciseId: prescription.exerciseId ?? target.exerciseId,
+    sets: prescription.sets,
+    repTarget: prescription.repTarget,
+    loadScheme: prescription.loadScheme ?? null,
+    last: recent[0] ?? null,
+    sessions: totals.sessions,
+    bestReps: totals.bestReps,
+    recent,
+  };
+}
+
+/**
+ * The most recent logged set anywhere — what door 01 offers to repeat, and the
+ * only place a "last:" line on the smallest door can come from.
+ */
+function lastLoggedSet(db: Db, labels: Map<number, string>): WorkoutTodayRecallView | null {
+  const row = db.$client
+    .prepare(
+      `SELECT s.id AS session_id, s.ref AS ref, s.date AS date, s.title AS title,
+              se.position AS exercise_position, se.name AS exercise,
+              ws.id AS set_id, ws.position AS set_position, ws.state AS state,
+              ws.reps AS reps, ws.rir AS rir, ws.rpe AS rpe, ws.kg AS kg, ws.doubled AS doubled,
+              ws.orientation AS orientation, ws.spacers AS spacers, ws.rom_mm AS rom_mm,
+              ws.force_lo_n AS force_lo_n, ws.force_hi_n AS force_hi_n, ws.work_j AS work_j,
+              ws.lambda_lo AS lambda_lo, ws.lambda_hi AS lambda_hi,
+              ws.force_method AS force_method, ws.force_basis AS force_basis,
+              ws.computed_at AS computed_at
+         FROM workout_sets ws
+         JOIN workout_session_exercises se ON se.id = ws.session_exercise_id
+         JOIN workout_sessions s ON s.id = se.session_id
+        WHERE ws.state = 'logged' AND s.status <> 'abandoned'
+        ORDER BY s.date DESC, COALESCE(s.started_at, s.created_at) DESC, s.id DESC,
+                 se.position DESC, ws.position DESC
+        LIMIT 1`,
+    )
+    .get() as PerformanceRow | undefined;
+  if (row === undefined) return null;
+  const extras = setExtras(db, [row.set_id], labels);
+  return recallView(
+    row,
+    extras.bands.get(row.set_id) ?? [],
+    extras.attachments.get(row.set_id) ?? [],
+  );
+}
+
+/** The plan's session title on each day of a window, where the plan has one. */
+function plannedTitles(
+  plan: WorkoutPlanView | null,
+  from: string,
+  to: string,
+): Map<string, string> {
+  const titles = new Map<string, string>();
+  if (plan === null) return titles;
+  for (const [weekIndex, week] of plan.weeks.entries()) {
+    for (const session of week.sessions) {
+      const date = planSessionDate(plan.startDate, weekIndex, session.dayOffset);
+      // first writer wins: a week that names the same day twice still reads once
+      if (date >= from && date <= to && !titles.has(date)) titles.set(date, session.title);
+    }
+  }
+  return titles;
+}
+
+/** The title of the session on record for each day of a window. */
+function recordedTitles(db: Db, from: string, to: string): Map<string, string> {
+  const rows = db.$client
+    .prepare(
+      `SELECT date, title FROM workout_sessions
+        WHERE date BETWEEN ? AND ? AND status <> 'abandoned'
+        ORDER BY date, COALESCE(started_at, created_at), id`,
+    )
+    .all(from, to) as Array<{ date: string; title: string }>;
+  const titles = new Map<string, string>();
+  for (const row of rows) if (!titles.has(row.date)) titles.set(row.date, row.title);
+  return titles;
+}
+
+/**
+ * Today (§5.1): information first. The plan's slot and the three doors — each
+ * door carrying the movement it opens with, that movement's setup and the last
+ * time it was done — the week strip with the plan's own titles, the day's band
+ * work and effort as visible rows, the lapse line and the footer counts.
+ *
+ * Every duration is honest, every mark is a mark and not a verdict, every total
+ * is null when nothing qualifies, and a screen with nothing in it says so with
+ * `empty` rather than with zeroes. The if–then row is gone from the read as well
+ * as from the surface (owner decision, 2026-12-14): the plan itself is the
+ * promise, and the week strip already names the session on each day.
  */
 export function todayView(db: Db, date: string = todayKey()): WorkoutTodayView {
   const plan = getActiveWorkoutPlan(db);
@@ -890,21 +1304,16 @@ export function todayView(db: Db, date: string = todayKey()): WorkoutTodayView {
   // else is `nothing` — there is no "missed", by design (§9.1, §11)
   const weekStart = mondayOf(date);
   const weekEnd = addDays(weekStart, 6);
-  const recordedDates = new Set(
-    (
-      db.$client
-        .prepare(
-          "SELECT DISTINCT date FROM workout_sessions WHERE date BETWEEN ? AND ? AND status <> 'abandoned'",
-        )
-        .all(weekStart, weekEnd) as Array<{ date: string }>
-    ).map((row) => row.date),
-  );
+  const recorded = recordedTitles(db, weekStart, weekEnd);
+  const planned = plannedTitles(plan, weekStart, weekEnd);
   const week: WorkoutWeekCellView[] = Array.from({ length: 7 }, (_, index) => {
     const cell = addDays(weekStart, index);
     return {
       date: cell,
       weekday: weekdayLabel(cell),
-      state: recordedDates.has(cell) ? 'recorded' : cell === date ? 'today' : 'nothing',
+      state: recorded.has(cell) ? 'recorded' : cell === date ? 'today' : 'nothing',
+      planned: planned.get(cell) ?? null,
+      recorded: recorded.get(cell) ?? null,
     };
   });
 
@@ -938,7 +1347,7 @@ export function todayView(db: Db, date: string = todayKey()): WorkoutTodayView {
       .all(plan.id) as Array<{ week_index: number; session_index: number }>;
     for (const row of rows) occupied.add(`${row.week_index}:${row.session_index}`);
   }
-  const planned = (planWeek?.sessions ?? [])
+  const plannedSession = (planWeek?.sessions ?? [])
     .map((session, sessionIndex) => ({
       session,
       sessionIndex,
@@ -954,7 +1363,10 @@ export function todayView(db: Db, date: string = todayKey()): WorkoutTodayView {
   let resume: WorkoutResumeView | null = null;
 
   if (open === undefined) {
-    // door 01 — one set, the smallest action, always first
+    const labels = equipmentLabels(db);
+
+    // door 01 — one set, the smallest action, always first. Its "last:" line is
+    // the last set actually logged, so the door offers a repeat rather than a name
     const oneSetDuration = honestDuration(db, 'One set', 1);
     doors.push({
       kind: 'one-set',
@@ -964,38 +1376,50 @@ export function todayView(db: Db, date: string = todayKey()): WorkoutTodayView {
       exercises: 1,
       sets: 1,
       ...oneSetDuration,
+      first: null,
+      last: lastLoggedSet(db, labels),
     });
 
-    if (planned !== undefined) {
-      const main = planned.session.exercises.filter((exercise) => exercise.role !== 'finisher');
-      const finisher = planned.session.exercises.filter((exercise) => exercise.role === 'finisher');
+    if (plannedSession !== undefined) {
+      const main = plannedSession.session.exercises.filter(
+        (exercise) => exercise.role !== 'finisher',
+      );
+      const finisher = plannedSession.session.exercises.filter(
+        (exercise) => exercise.role === 'finisher',
+      );
       const sumSets = (exercises: ReadonlyArray<{ sets: number }>) =>
         exercises.reduce((total, exercise) => total + exercise.sets, 0);
+      const firstOf = (exercises: ReadonlyArray<PlannedExercise>) =>
+        exercises[0] === undefined ? null : movementDetail(db, exercises[0], labels);
 
       doors.push({
         kind: 'planned',
-        title: planned.session.title,
+        title: plannedSession.session.title,
         weekIndex,
-        sessionIndex: planned.sessionIndex,
+        sessionIndex: plannedSession.sessionIndex,
         exercises: main.length,
         sets: sumSets(main),
-        ...honestDuration(db, planned.session.title, sumSets(main)),
+        ...honestDuration(db, plannedSession.session.title, sumSets(main)),
+        first: firstOf(main),
+        last: null,
       });
 
       // door 03 exists only when the plan itself splits off finisher work; a
       // plan that never says so gets no finisher door (§5.1, PlannedExercise.role)
       if (finisher.length > 0) {
-        const title = `${planned.session.title} + finisher`;
+        const title = `${plannedSession.session.title} + finisher`;
         doors.push({
           kind: 'finisher',
           title,
           weekIndex,
-          sessionIndex: planned.sessionIndex,
-          exercises: planned.session.exercises.length,
-          sets: sumSets(planned.session.exercises),
+          sessionIndex: plannedSession.sessionIndex,
+          exercises: plannedSession.session.exercises.length,
+          sets: sumSets(plannedSession.session.exercises),
           // no logged session carries that title, so this is a prescription
           // estimate and says so rather than borrowing the plain door's median
-          ...honestDuration(db, title, sumSets(planned.session.exercises)),
+          ...honestDuration(db, title, sumSets(plannedSession.session.exercises)),
+          first: firstOf(finisher),
+          last: null,
         });
       }
     }
@@ -1028,17 +1452,11 @@ export function todayView(db: Db, date: string = todayKey()): WorkoutTodayView {
     resume,
     doors,
     week,
-    ifThen:
-      planned === undefined
-        ? null
-        : {
-            date: planned.date,
-            weekday: weekdayName(planned.date),
-            title: planned.session.title,
-          },
     lapse,
+    work: todayWork(db, date),
     sessionCount,
-    equipment: equipmentCounts(db),
+    lastSessionDate: lastTrained,
+    equipment: { ...equipmentCounts(db), used: equipmentUsed(db) },
     empty: plan === null && sessionCount === 0,
   };
 }

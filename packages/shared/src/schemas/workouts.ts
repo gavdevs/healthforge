@@ -1066,6 +1066,101 @@ export interface WorkoutSessionTreeView {
 
 // ---- Today ----
 
+/**
+ * One logged set as Today prints it: the movement, what was done, and the setup
+ * the force estimate came from. `force` is null when the model had no complete
+ * basis, and `forceBasis` names the missing piece — a set with no interval is
+ * stated, never filled with a zero.
+ */
+export interface WorkoutTodaySetView {
+  position: number;
+  exercisePosition: number;
+  /** the movement's name as it was logged */
+  exercise: string;
+  state: WorkoutSetState;
+  reps: number | null;
+  rir: number | null;
+  rpe: number | null;
+  /** the mass in kg; null on a band set, whose load is not a mass */
+  kg: number | null;
+  /** the sweep the estimate was taken at, mm; null when none was recorded */
+  romMm: number | null;
+  /** the bands in stack order, in the owner's own labels */
+  bands: string[];
+  /** how the stack was rigged, as recorded; null when nothing was recorded */
+  orientation: BandOrientation | null;
+  /** `bar + door anchor`; null when the set carried no attachments */
+  attachmentSummary: string | null;
+  spacers: number | null;
+  /** the set's own doubling — a copy count on the stack, not a second band */
+  doubled: boolean;
+  force: WorkoutSetForceView | null;
+  forceBasis: ForceBasis | null;
+}
+
+/** One recalled set with the day it happened — door 01's and next-up's detail. */
+export interface WorkoutTodayRecallView extends WorkoutTodaySetView {
+  date: string;
+  sessionRef: string;
+}
+
+/**
+ * A session's work, as Today's visible rows and its accordions state it. The
+ * totals are sums over the logged band sets that have a basis; every one of them
+ * is null when no set qualifies, because a total over no contribution is not
+ * "0 work done", it is a number with no basis.
+ */
+export interface WorkoutTodayWorkView {
+  ref: string;
+  date: string;
+  title: string;
+  status: WorkoutSessionStatus;
+  setsLogged: number;
+  setsTotal: number;
+  setsSkipped: number;
+  /** logged sets that carried a band stack */
+  setsWithBands: number;
+  /** Σ modelled work over the logged band sets that have a basis, joules */
+  workJ: number | null;
+  /** the lowest interval end and the highest, across the sets that have one, newtons */
+  forceLoN: number | null;
+  forceHiN: number | null;
+  /** the mean of the per-set mean forces, newtons — the session's one force number */
+  meanForceN: number | null;
+  /**
+   * 10 × mean force ÷ the stacks' rated maximum, 0–10: the modelled load on the
+   * same scale as felt effort, so the two can be subtracted. Null without both.
+   */
+  loadIndex: number | null;
+  /** the felt half of the calibration, 0–10; null when the question was skipped */
+  feltRpe: number | null;
+  notes: string | null;
+  /** the logged and skipped sets, in exercise-then-set order */
+  sets: WorkoutTodaySetView[];
+}
+
+/**
+ * The movement a planned session starts with, and the last time it was done.
+ * `last` is null when the movement has never been performed: there is no
+ * zero-filled stand-in for "never", and `sessions` is 0 rather than missing.
+ */
+export interface WorkoutTodayFirstView {
+  name: string;
+  exerciseId: number | null;
+  sets: number;
+  /** the prescription's reps expression, verbatim */
+  repTarget: string;
+  loadScheme: string | null;
+  /** the recalled set of the most recent performance */
+  last: WorkoutTodayRecallView | null;
+  /** sessions that performed this movement */
+  sessions: number;
+  /** the best reps on record for it; null when never performed */
+  bestReps: number | null;
+  /** the last five performances, newest first — the Exercise-history accordion */
+  recent: WorkoutTodayRecallView[];
+}
+
 /** One starting door of §5.1 — at most three, always smallest first. */
 export interface WorkoutDoorView {
   kind: 'one-set' | 'planned' | 'finisher';
@@ -1080,6 +1175,14 @@ export interface WorkoutDoorView {
   durationMin: number | null;
   /** how `durationMin` was arrived at; null exactly when `durationMin` is null */
   durationBasis: DurationBasis | null;
+  /**
+   * The movement the door opens with, its setup and its last performance — what
+   * turns a label into information. Null on a door with no prescription (the
+   * one-set door) and on one whose first movement cannot be identified.
+   */
+  first: WorkoutTodayFirstView | null;
+  /** the most recent set of this door's own work; null when it was never done */
+  last: WorkoutTodayRecallView | null;
 }
 
 /** The open session row that replaces the doors. */
@@ -1103,6 +1206,10 @@ export interface WorkoutWeekCellView {
   /** 'Mon' … 'Sun' */
   weekday: string;
   state: 'recorded' | 'today' | 'nothing';
+  /** the plan's session on this day; null when the plan has nothing planned */
+  planned: string | null;
+  /** the title of the session on record that day; null when nothing is recorded */
+  recorded: string | null;
 }
 
 /** The lapse line — only when there is one, and stated once, never as a debt. */
@@ -1127,16 +1234,19 @@ export interface WorkoutTodayView {
   resume: WorkoutResumeView | null;
   doors: WorkoutDoorView[];
   week: WorkoutWeekCellView[];
-  /**
-   * The if–then row (§5.1). No stored rule exists yet — this is the plan's next
-   * due session, which is what the row promises; the surface renders it as
-   * "If <weekday> morning → <title>".
-   */
-  ifThen: { date: string; weekday: string; title: string } | null;
   lapse: WorkoutLapseView | null;
+  /**
+   * The day's work — the anchor day's session, else the most recent one — as the
+   * visible band-work and effort rows and the accordions state it. Null only when
+   * nothing has ever been logged.
+   */
+  work: WorkoutTodayWorkView | null;
   /** completed sessions on record — a count, so 0 is the honest empty answer */
   sessionCount: number;
-  equipment: { bands: number; plates: number; other: number };
+  /** the day of the most recent completed session; null when there is none */
+  lastSessionDate: string | null;
+  /** `used` counts the band rows that appear in at least one logged set */
+  equipment: { bands: number; plates: number; other: number; used: number };
   /** true when nothing has ever been logged and no plan exists — the empty state */
   empty: boolean;
 }

@@ -129,3 +129,99 @@ than as a verdict.
 
 - **WHEN** the workout surface is searched for streak, chain, badge or points semantics
 - **THEN** no such element exists in any state, including the empty state
+
+### Requirement: No starting door renders as a bare label
+
+Today SHALL be progressively disclosed but never progressively withheld. No starting door SHALL render as
+a bare label: each SHALL state the session's name, its exercise count and honest duration, and the
+movement the session opens with — the setup that movement was last rigged in, and the last performance of
+it (reps, the estimated mean force, and the stroke the estimate was taken at). A movement that was never
+performed SHALL say so in words rather than showing a zero.
+
+#### Scenario: a door states its movement and that movement's last set
+
+- **WHEN** Today renders a planned door whose first movement has been logged before
+- **THEN** the door shows that movement's name, its recorded setup (stack, orientation, attachments,
+  spacers) and the last set's reps, estimated mean force and stroke, all without interaction
+
+#### Scenario: a missing value is stated, never zeroed
+
+- **WHEN** a movement has never been performed, or a band set has no stored interval
+- **THEN** the line says so in words (`never logged — no last performance`, `no estimate — stroke not
+  recorded`) and no zero stands in for the missing value
+
+### Requirement: The week strip names the plan on each day it has one
+
+The week strip SHALL name the plan's session on each day that has one, show a dash only where nothing is
+planned, and mark today. It SHALL carry no verdict language: no text SHALL call a day missed or a week
+behind.
+
+#### Scenario: the strip is the plan, not a score
+
+- **WHEN** a day of the strip has a planned session
+- **THEN** the cell names that session, a day with nothing planned reads as a dash, and no text calls the
+  day missed or the week behind
+
+### Requirement: Band work and effort are visible rows, not hidden sections
+
+The day's band work SHALL be a visible row stating the sets that used bands, the modelled work in
+inch-pounds-force and the modelled mean force, with `est.` on every model output. Felt effort SHALL be a
+visible row pairing the felt rating with the modelled load and the signed delta between them, labelled
+calibration rather than a score.
+
+#### Scenario: a total with no basis is stated
+
+- **WHEN** no logged band set carries a stored interval
+- **THEN** the band-work row and the force section say `no band sets` (or the reason the estimate is
+  missing) and print no total
+
+#### Scenario: felt and modelled stay separate columns
+
+- **WHEN** a session has a felt rating and a band set with a stored interval
+- **THEN** the row shows the felt number, the estimated mean force and their signed delta, and calls the
+  delta calibration
+
+### Requirement: Today's first paint shows at least eight values
+
+With zero interaction, Today SHALL show at least eight numeric values, including at least one force or
+load number and one last-performance number. The History and Equipment rows SHALL keep their counts and
+add the most useful single fact each — the most recent session's day, and how many bands a logged set has
+actually used.
+
+#### Scenario: the first paint carries values
+
+- **WHEN** Today renders with a plan and any recorded session at a 1440 px viewport, with no interaction
+- **THEN** at least eight numeric values are visible, including a force or load number and a last
+  performance, and both the band-work and effort rows are present without opening anything
+
+### Requirement: Every collapsed section carries its own summary values
+
+Anything deeper than the visible rows SHALL be an accordion, closed on first paint, and **every collapsed
+section header SHALL carry a one-line summary containing real values** — a chevron beside a bare noun is a
+defect. Expanding a section SHALL render that section's table or list only, never another section's
+content and never the whole page's. A section with nothing to state SHALL say so in its summary line
+(`no band sets`, `no note`) instead of opening onto emptiness.
+
+#### Scenario: the summary lines hold values
+
+- **WHEN** Today's collapsed sections are read without opening any of them
+- **THEN** each summary line carries the section's own values, e.g. `8 sets · 3 with bands · 2 skipped`,
+  `est. 36→46 lbf · 1,841 in·lbf`, `Z Press · 7 sessions · best 12 reps`, and the note's own words
+
+#### Scenario: one section, one table
+
+- **WHEN** a single section is expanded
+- **THEN** its own rows are rendered, every other section stays collapsed, and no section contains
+  another section's content
+
+### Requirement: Today does not render the if–then plan or a "Start here" heading
+
+Today SHALL NOT render the if–then row, a `Change` control pointing at the plan, or a "Start here"
+heading. The plan and Coach's write path SHALL be unchanged; only their rendering on Today is removed,
+because the week strip already states the planned session on each day.
+
+#### Scenario: neither is present
+
+- **WHEN** Today is searched for if–then markup, an arrow sentence, a link to `/plans`, or the text
+  "Start here"
+- **THEN** none of them exists in any state, including the empty and offline states

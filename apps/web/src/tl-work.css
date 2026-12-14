@@ -230,11 +230,92 @@
   font-size: var(--tl-t19);
   color: var(--tl-faint);
 }
+/* the plan's session for the day, or the session on record — a value, not a mark */
+.tl-week-title {
+  font-size: var(--tl-t11);
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
 .tl-week-cell[data-state="recorded"] .tl-week-mark {
   color: var(--tl-white);
 }
 .tl-week-cell[data-state="today"] .tl-week-mark {
   color: var(--pulse-deep);
+}
+.tl-week-cell[data-state="today"] .tl-week-title {
+  color: var(--tl-white);
+}
+
+/* ── a door's own information lines ──────────────────────────────────────────
+   Under the door row, not inside it: the row is the control and must stay one
+   target, while the lines are the values the door carries (§5.1, 2026-12-14). */
+
+.tl-door-block {
+  border-bottom: var(--tl-rule) solid var(--line);
+}
+.tl-door-block .tl-door {
+  border-bottom: none;
+}
+.tl-sub {
+  margin: 0;
+  padding-block: var(--tl-s1);
+  padding-inline: var(--tl-s4) var(--tl-s4);
+  font-size: var(--tl-t13);
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+.tl-sub:last-child {
+  padding-block-end: var(--tl-s3);
+}
+
+/* ── the accordions (§5.1 corrected): a summary line with values in it ──────
+   Collapsed is a line, expanded is that section's table and nothing else. The
+   chevron is drawn here so a section cannot open with a bare noun. */
+
+.tl-fold {
+  border-bottom: var(--tl-rule) solid var(--line);
+}
+.tl-fold-head {
+  display: grid;
+  grid-template-columns: var(--tl-icon) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--tl-s3);
+  min-height: var(--tl-row-h);
+  padding-block: var(--tl-s2);
+  cursor: pointer;
+  list-style: none;
+}
+.tl-fold-head::-webkit-details-marker {
+  display: none;
+}
+.tl-fold-mark::before {
+  content: "▸";
+  color: var(--tl-faint);
+  font-size: var(--tl-t13);
+}
+.tl-fold[open] > .tl-fold-head .tl-fold-mark::before {
+  content: "▾";
+}
+.tl-fold-facts {
+  font-size: var(--tl-t13);
+  color: var(--ink-soft);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.tl-fold-body {
+  display: grid;
+  gap: var(--tl-s1);
+  padding-block: var(--tl-s2) var(--tl-s4);
+  padding-inline-start: var(--tl-s8);
+}
+
+/* A value long enough to wrap (a band-work total) keeps its unit on the line. */
+.tl-figures {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* ── states (§6): skeleton rows at the final height, no spinner anywhere ─── */
