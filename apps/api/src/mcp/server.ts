@@ -22,6 +22,7 @@ import {
   BandAttachmentSchema,
   BandOrientationSchema,
   BRIDGE_TOOL_CONTRACTS,
+  CadenceSchema,
   CoachNoteSchema,
   ComparableSetsQuerySchema,
   CustomFoodInputSchema,
@@ -287,6 +288,10 @@ const LoggedSetShape = z.object({
     .describe('kg; a band set logs 0 (a stack plus a nonzero kg is refused)'),
   rpe: z.number().finite().min(1).max(10).optional(),
   rir: z.number().finite().min(0).max(10).optional(),
+  // The shared schema's field, not a re-typed copy: zod strips an undeclared
+  // key without a word, so a coach sending tempo used to get a stored set with
+  // cadence null and no complaint while the same payload over tRPC stored it.
+  cadence: CadenceSchema,
   equipment: BandStackShape.optional(),
 });
 
@@ -646,7 +651,7 @@ export function createMcpServer(
     {
       title: 'Log a workout session',
       description:
-        "Write actual sets through the same service the web logger uses: a date, an optional plan triple (planId/weekIndex/sessionIndex), a session title, and exercises whose sets carry reps, kg (0 for band sets), optional rpe/rir, and an optional per-set band stack. With the triple it replaces that slot's log; without it the session is unplanned and appends. A preview with dry_run: true returns the sets and which existing log would be replaced, writing nothing. An occupied slot needs confirm: true; a first write does not. A stack plus a nonzero kg is refused.",
+        "Write actual sets through the same service the web logger uses: a date, an optional plan triple (planId/weekIndex/sessionIndex), a session title, and exercises whose sets carry reps, kg (0 for band sets), optional rpe/rir, an optional cadence tempo ({downS, pauseS, upS} in seconds — each phase independently optional, an absent phase stores null), and an optional per-set band stack. With the triple it replaces that slot's log; without it the session is unplanned and appends. A preview with dry_run: true returns the sets and which existing log would be replaced, writing nothing. An occupied slot needs confirm: true; a first write does not. A stack plus a nonzero kg is refused.",
       inputSchema: LogWorkoutShape,
     },
     (args) =>

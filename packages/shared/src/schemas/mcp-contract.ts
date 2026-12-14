@@ -81,7 +81,7 @@ export const TOOL_CONTRACTS: readonly ToolContractRow[] = [
     effectClass: 'write',
     confirmation: 'confirm',
     retry: "dry_run previews, then replaces the slot's log",
-    neverDoes: 'invents reps, load or a force value',
+    neverDoes: 'invents reps, load, tempo or a force value',
   },
   {
     tool: 'get_comparable_sets',
