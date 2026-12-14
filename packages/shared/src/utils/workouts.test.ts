@@ -6,7 +6,10 @@ import {
   bestSetByEpley,
   completionPct,
   epley1RM,
+  estimatedDurationMin,
   flattenWeek,
+  MEASURED_DURATION_MIN_SESSIONS,
+  medianDurationMin,
   planSessionDate,
   planWeekIndex,
   sessionKey,
@@ -368,5 +371,38 @@ describe('per-set setup signature (comparable sets)', () => {
     const withOtherForce = { ...doubledWhite, meanForceLbf: 1, workTotalInLbf: 2 };
     expect(setsComparable(withForce, withOtherForce)).toBe(true);
     expect(setupSignature(withForce.equipment)).toBe(setupSignature(withOtherForce.equipment));
+  });
+});
+// The honest-duration rule (rebuild §5.4): a printed duration is measured only
+// with enough sessions to make a median, estimated from the prescription
+// otherwise, and absent when there is nothing to defend. Zero is never one of
+// the three answers.
+describe('honest durations', () => {
+  it('needs three sessions before it will call a duration measured', () => {
+    expect(MEASURED_DURATION_MIN_SESSIONS).toBe(3);
+    expect(medianDurationMin([])).toBeNull();
+    expect(medianDurationMin([42])).toBeNull();
+    expect(medianDurationMin([40, 44])).toBeNull();
+  });
+
+  it('takes the median of an odd and an even window, in whole minutes', () => {
+    expect(medianDurationMin([40, 42, 44])).toBe(42);
+    expect(medianDurationMin([40, 41, 43, 44])).toBe(42); // (41 + 43) / 2
+    // unsorted input is not an assumption the caller has to keep
+    expect(medianDurationMin([44, 40, 42])).toBe(42);
+  });
+
+  it('estimates the prescription at 2.5 min a set, rounded to five, floored at five', () => {
+    expect(estimatedDurationMin(1)).toBe(5);
+    expect(estimatedDurationMin(2)).toBe(5);
+    expect(estimatedDurationMin(4)).toBe(10);
+    expect(estimatedDurationMin(6)).toBe(15);
+    expect(estimatedDurationMin(18)).toBe(45);
+  });
+
+  it('returns null — never 0 — when there is no prescription to estimate from', () => {
+    expect(estimatedDurationMin(0)).toBeNull();
+    expect(estimatedDurationMin(null)).toBeNull();
+    expect(estimatedDurationMin(Number.NaN)).toBeNull();
   });
 });

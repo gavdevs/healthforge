@@ -65,9 +65,13 @@ Node 22: `export PATH="/usr/sbin:/usr/bin:$PATH"`. Every card ends with a commit
       `pauseSession`, `abandonSession`. All writes go through one service; no whole-session replace.
 - [ ] 2.3 CAS: a stale `version` on close/pause/abandon returns 409 with the current session; the client
       re-reads. Test: two closes, second is refused, no double `ended_at`.
-- [ ] 2.4 Reads: `today({date})` (plan slot, three doors, resume row, week strip, lapse), `session({ref})`,
+- [x] 2.4 Reads: `today({date})` (plan slot, three doors, resume row, week strip, lapse), `session({ref})`,
       `history({filter?, limit})` (receipts + effort columns), `lastPerformance({exerciseId|name})`,
       `exerciseHistory` (mass / band-work / reps, never mixed). Missing data returns `null`, never 0.
+      — `apps/api/src/features/workouts/session-reads.ts`, mounted as
+      `workoutSessions.{today,session,history,lastPerformance,recentPerformances,exerciseHistory}`; the
+      honest-duration rule (§5.4) is `medianDurationMin` / `estimatedDurationMin` in
+      `packages/shared/src/utils/workouts.ts`. Fences in `session-reads.test.ts`.
 - [ ] 2.5 Tests: a set write retried three times writes one row; a paused session resumes by `ref`;
       a set with `kg>0` and bands is refused; bands + no ROM stores null force with
       `force_basis='rom_missing'`; `abandoned` frees the plan slot so a new session can take it.
