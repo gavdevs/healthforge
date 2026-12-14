@@ -440,6 +440,20 @@ CMP_EXCLUDED=$(calltool get_comparable_sets "{\"exerciseId\":2,\"setIndex\":1,\"
 assert_json "$CMP_EXCLUDED" "d['matches'] == [] and d['none'] is not None and '$SESSION_REF' in d['none']['message']" \
   "excluding today's own session leaves no match, and the answer says the only set is the one excluded"
 
+echo "==> get_weekly_summary counts the session just logged (the session tables, not the archive)"
+# card t_3b88d2d8: workout_logs stopped taking writes in W10, so a summary that
+# still counted it would report this session as "0 of 1 done"
+SUMMARY_W=$(calltool get_weekly_summary '{}')
+assert_json "$SUMMARY_W" "d['workouts']['sessionsPlanned'] == 1 and d['workouts']['sessionsDone'] == 1 and d['workouts']['completionPct'] == 100" \
+  "the summary counts a session logged through log_workout as done (1 of 1, 100%)"
+assert_json "$SUMMARY_W" "d['workouts']['setsDone'] == 3 and d['workouts']['tonnageKg'] == 1400" \
+  "the week's logged sets total 1400 kg (5+5+4 at 100 kg) — mass only"
+assert_json "$SUMMARY_W" "d['workouts']['bandWorkJ'] is None and '3 sets logged' in d['workouts']['note']" \
+  "no band work is invented for a mass-only week, and the note names the sets"
+EX_W=$(calltool get_exercise '{"name":"Barbell Back Squat"}')
+assert_json "$EX_W" "d['lastPerformance']['sessionRef'] == '$SESSION_REF' and d['lastPerformance']['logId'] is None and d['lastPerformance']['date'] == '$TODAY' and len(d['lastPerformance']['sets']) == 3" \
+  "get_exercise's last performance is the same session tree row (logId null: no archive row)"
+
 WORKOUT_REFUSAL=$(rpc tools/call '{"name":"complete_workout_plan","arguments":{"confirm":false}}')
 assert_json "$WORKOUT_REFUSAL" "d['isError'] is True and 'archives the active plan (history preserved)' in d['content'][0]['text']" \
   "unconfirmed workout completion refused with the effect"

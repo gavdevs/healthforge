@@ -164,7 +164,13 @@ export interface ExerciseGuideView {
  * workouts' `LastPerformanceView`, which is the single set a "last time" strip
  * recalls; this one carries the whole session's sets for the exercise detail. */
 export interface ExerciseLastSessionView {
-  logId: number;
+  /**
+   * the `workout_logs` row this session was migrated from; null for a session
+   * logged after the rebuild (the archive stopped taking writes in W10)
+   */
+  logId: number | null;
+  /** the session's own address — always present, migrated or live */
+  sessionRef: string | null;
   date: string;
   sessionTitle: string;
   exerciseName: string;

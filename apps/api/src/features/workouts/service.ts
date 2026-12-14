@@ -61,6 +61,7 @@ import { and, eq } from 'drizzle-orm';
 import type { Db } from '../../db/client';
 import { workoutLogs, workoutPlans } from '../../db/schema';
 import { listEquipment, resolveStack } from '../equipment/service';
+import { completedSessionKeys, planWeekWork } from './session-summary';
 
 interface PlanRow {
   id: number;
@@ -345,7 +346,14 @@ export function completeWorkoutPlan(db: Db, id: number | null | undefined): Work
   return completed;
 }
 
-/** Every log row keyed by its planned-session identity, newest first. */
+/**
+ * Every log row keyed by its planned-session identity, newest first.
+ *
+ * The archive is read-only since W10: nothing writes `workout_logs` any more, so
+ * completion can never be answered from it alone. Keep this for the receipt the
+ * legacy surfaces still show, and take the done-keys from the session tree (see
+ * `doneSessionKeys`).
+ */
 function logsBySessionKey(db: Db, planId: number): Map<string, WorkoutLogView> {
   const rows = logRows(db, 'plan_id = ?', [planId], 'created_at DESC', 500);
   const map = new Map<string, WorkoutLogView>();
@@ -356,6 +364,21 @@ function logsBySessionKey(db: Db, planId: number): Map<string, WorkoutLogView> {
     if (!map.has(key)) map.set(key, rowToLog(row));
   }
   return map;
+}
+
+/**
+ * The plan slots that are done — a `complete` session in the tree, unioned with
+ * the migrated archive so a slot logged before the rebuild still reads done.
+ * A paused session is not done and an abandoned one frees its slot.
+ */
+function doneSessionKeys(
+  db: Db,
+  planId: number,
+  archive: Map<string, WorkoutLogView>,
+): Set<string> {
+  const keys = completedSessionKeys(db, planId);
+  for (const key of archive.keys()) keys.add(key);
+  return keys;
 }
 
 /** Dated sessions and current-week completion, even when returning the whole plan. */
@@ -375,7 +398,7 @@ export function activeWorkoutView(
     };
   }
   const logByKey = logsBySessionKey(db, plan.id);
-  const doneKeys = new Set(logByKey.keys());
+  const doneKeys = doneSessionKeys(db, plan.id, logByKey);
   const currentWeek =
     weekIndex === null ? [] : flattenWeek(plan, weekIndex, today, doneKeys, logByKey);
   const completion: WorkoutCompletionView = { weekIndex, ...weekCompletion(currentWeek) };
@@ -1361,8 +1384,13 @@ export function exerciseHistory(db: Db, selector: ExerciseSelector): ExerciseHis
 
 /**
  * Completion for the plan week containing today — the same numbers the web
- * view and the MCP summary report. Summary-surface assembly only; nothing
+ * check-in and the MCP summary report. Summary-surface assembly only; nothing
  * here touches the engine's intake/weight inputs.
+ *
+ * Both halves read the session tree, never `workout_logs`: completion is a plan
+ * fact (a `complete` session on the slot) and the work is a date fact (logged sets
+ * of non-abandoned sessions dated inside the plan week). The archive still counts
+ * for completion so a slot logged before the rebuild keeps reading done.
  */
 export function workoutsSummaryBlock(db: Db, today: string = todayKey()): WorkoutsSummaryBlock {
   const plan = getActiveWorkoutPlan(db);
@@ -1374,6 +1402,9 @@ export function workoutsSummaryBlock(db: Db, today: string = todayKey()): Workou
       sessionsPlanned: 0,
       sessionsDone: 0,
       completionPct: null,
+      setsDone: 0,
+      tonnageKg: null,
+      bandWorkJ: null,
       note: 'no active workout plan',
     };
   }
@@ -1388,14 +1419,31 @@ export function workoutsSummaryBlock(db: Db, today: string = todayKey()): Workou
       sessionsPlanned: 0,
       sessionsDone: 0,
       completionPct: null,
+      setsDone: 0,
+      tonnageKg: null,
+      bandWorkJ: null,
       note: notStarted
         ? `plan starts ${plan.startDate} — nothing due yet`
         : `plan ended (started ${plan.startDate}) — push the next block`,
     };
   }
   const logByKey = logsBySessionKey(db, plan.id);
-  const sessions = flattenWeek(plan, weekIndex, today, new Set(logByKey.keys()), logByKey);
+  const sessions = flattenWeek(
+    plan,
+    weekIndex,
+    today,
+    doneSessionKeys(db, plan.id, logByKey),
+    logByKey,
+  );
   const { planned, done, pct } = weekCompletion(sessions);
+  // the plan week's own seven days: work is dated, so a one-set session that no
+  // slot owns still lands in the week it happened in
+  const weekStart = addDays(plan.startDate, weekIndex * 7);
+  const work = planWeekWork(db, weekStart, addDays(weekStart, 6));
+  const setsLine =
+    work.setsDone === 0
+      ? 'no sets logged'
+      : `${work.setsDone} ${work.setsDone === 1 ? 'set' : 'sets'} logged`;
   return {
     planId: plan.id,
     planName,
@@ -1403,11 +1451,16 @@ export function workoutsSummaryBlock(db: Db, today: string = todayKey()): Workou
     sessionsPlanned: planned,
     sessionsDone: done,
     completionPct: pct,
+    setsDone: work.setsDone,
+    tonnageKg: work.tonnageKg,
+    bandWorkJ: work.bandWorkJ,
     note:
       planned === 0
-        ? `no sessions due yet in week ${weekIndex + 1} of ${plan.weeks.length}`
+        ? `no sessions due yet in week ${weekIndex + 1} of ${plan.weeks.length}${
+            work.setsDone > 0 ? ` — ${setsLine}` : ''
+          }`
         : `${done} of ${planned} sessions done in week ${weekIndex + 1} of ${plan.weeks.length}${
             pct !== null ? ` — ${pct}%` : ''
-          }`,
+          } · ${setsLine}`,
   };
 }

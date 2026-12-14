@@ -912,22 +912,35 @@ describe('MCP v1 surface', () => {
     // never logged → null, never an invented performance
     expect(zpress.lastPerformance).toBeNull();
 
-    // one logged session is enough for the last performance to resolve
-    const log = db
-      .insert(workoutLogs)
-      .values({
-        date: '2026-12-08',
-        sessionTitle: 'Push A',
-        exercises: [
-          { exerciseIndex: 0, name: 'Z Press', sets: [{ setIndex: 0, reps: 6, kg: 20 }] },
-        ],
-      })
-      .returning({ id: workoutLogs.id })
-      .get();
+    // one logged session is enough for the last performance to resolve — and it
+    // goes in through the session write path, with no archive row (W10 follow-up)
+    const { openSession, upsertSet, closeSession } = await import('../features/workouts/sessions');
+    const opened = openSession(db, {
+      ref: 'mcp:test:zpress',
+      date: '2026-12-08',
+      title: 'Push A',
+      exercises: [{ position: 0, name: 'Z Press', exerciseId: zpress.id, targetSets: 1 }],
+    });
+    const written = upsertSet(db, {
+      ref: opened.ref,
+      exercise: { position: 0, name: 'Z Press', exerciseId: zpress.id },
+      position: 0,
+      state: 'logged',
+      reps: 6,
+      kg: 20,
+    });
+    closeSession(db, { ref: opened.ref, version: written.version, durationMin: 30 });
     const logged = await callOk<{
-      lastPerformance: { logId: number; date: string; sets: Array<{ reps: number; kg: number }> };
+      lastPerformance: {
+        logId: number | null;
+        sessionRef: string | null;
+        date: string;
+        sets: Array<{ reps: number; kg: number }>;
+      };
     }>(app, 'get_exercise', { exerciseId: zpress.id });
-    expect(logged.lastPerformance.logId).toBe(log.id);
+    // a live session has no workout_logs row to point at — the ref is the address
+    expect(logged.lastPerformance.logId).toBeNull();
+    expect(logged.lastPerformance.sessionRef).toBe('mcp:test:zpress');
     expect(logged.lastPerformance.date).toBe('2026-12-08');
     expect(logged.lastPerformance.sets).toEqual([
       { setIndex: 0, reps: 6, kg: 20, rpe: null, banded: false },
@@ -1277,6 +1290,9 @@ describe('MCP v1 surface', () => {
         sessionsPlanned: number;
         sessionsDone: number;
         completionPct: number | null;
+        setsDone: number;
+        tonnageKg: number | null;
+        bandWorkJ: number | null;
         note: string;
       };
     }>(app, 'get_weekly_summary', {});
@@ -1287,6 +1303,44 @@ describe('MCP v1 surface', () => {
     expect(summary.workouts.sessionsDone).toBe(2);
     expect(summary.workouts.completionPct).toBe(50);
     expect(summary.workouts.note).toContain('2 of 4');
+    // the two archived logs carry no set rows this block can total, so no work
+    // is invented for them — null, never 0 (card t_3b88d2d8)
+    expect(summary.workouts.setsDone).toBe(0);
+    expect(summary.workouts.tonnageKg).toBeNull();
+    expect(summary.workouts.bandWorkJ).toBeNull();
+    expect(summary.workouts.note).toContain('no sets logged');
+
+    // the third session goes in through the Coach's own write path — the session
+    // tree, with no archive row — and must show up as done with its work
+    await callOk(app, 'log_workout', {
+      date: addDays(monday, 4),
+      planId,
+      weekIndex: 0,
+      sessionIndex: 2,
+      sessionTitle: 'Leg day',
+      exercises: [
+        {
+          name: 'Barbell Back Squat',
+          exerciseId: 2,
+          sets: [
+            { setIndex: 0, reps: 5, kg: 100 },
+            { setIndex: 1, reps: 5, kg: 100 },
+            { setIndex: 2, reps: 4, kg: 100 },
+          ],
+        },
+      ],
+    });
+    expect(
+      (db.$client.prepare('SELECT COUNT(*) AS n FROM workout_logs').get() as { n: number }).n,
+    ).toBe(2); // the archive is untouched by log_workout
+
+    const after = await callOk<typeof summary>(app, 'get_weekly_summary', {});
+    expect(after.workouts.sessionsDone).toBe(3);
+    expect(after.workouts.completionPct).toBe(75);
+    expect(after.workouts.note).toContain('3 of 4');
+    expect(after.workouts.setsDone).toBe(3);
+    expect(after.workouts.tonnageKg).toBe(1_400);
+    expect(after.workouts.bandWorkJ).toBeNull();
   });
 
   it('get_last_exercise reads the newest performance and answers null when there is none', async () => {

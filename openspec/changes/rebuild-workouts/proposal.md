@@ -52,9 +52,10 @@ owner data.
 ### Modified Capabilities
 
 - `workout-tracking`: guided session logging becomes a session→exercise→set tree with resume; history
-  reads the new tables and carries a model-derived force interval beside tonnage; two requirements are
-  added for migration preservation and force-basis honesty. The plan lifecycle, the seeded library and
-  the weekly completion requirement are untouched.
+  reads the new tables and carries a model-derived force interval beside tonnage; the weekly summary's
+  completion and work totals read the same tables, so a session logged after the archive closed is not
+  invisible to the Coach; two requirements are added for migration preservation and force-basis honesty.
+  The plan lifecycle and the seeded library are untouched.
 
 ## Relationship to pending, unarchived changes
 
