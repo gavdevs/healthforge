@@ -1,0 +1,127 @@
+# Tasks
+
+Plan-only change. Nothing here is implemented; each block maps to one card in
+`docs/plans/workouts-rebuild.md` §10. Synthetic fixtures and a **copy** of the owner database only —
+never the live file, never an owner row in a document or a model.
+
+Node 22: `export PATH="/usr/sbin:/usr/bin:$PATH"`. Every card ends with a commit and its own test run.
+
+## 0. Preconditions (checked, not done here)
+
+- [ ] 0.1 `t_730b7505` (band force model v2) is merged and its migration is on `main`; note the first
+      free migration number for `0016_workout_sessions.sql`.
+- [ ] 0.2 A copy of the owner database exists at a path the W1 card states; the copy is deleted after
+      the digest proof.
+- [ ] 0.3 The four approved mockups are on `main` (`docs/design/helios-web/*`, `docs/design/helios-lp3/*`);
+      if they are not, copy them in first — they are the visual reference, not a dependency.
+- [ ] 0.4 Confirm no other workout-tracking delta is applied or archived in the same window:
+      `add-workout-instance-logging` and `redesign-healthforge-workflows` both MODIFY *Guided session
+      logging* with different text. `openspec validate` passes for each alone and says nothing about
+      composition; W13 reconciles them after acceptance.
+
+## 1. Data (W1)
+
+- [ ] 1.1 `apps/api/src/db/migrations/0016_workout_sessions.sql`: the four tables and indexes from
+      `docs/plans/workouts-rebuild.md` §8.2 — including `workout_sessions_ref` unique, the partial
+      `workout_sessions_slot` unique (excludes `abandoned`), and `UNIQUE(session_exercise_id, position)`
+      / `UNIQUE(set_id, equipment_id)`. Assert `workout_logs` is not mentioned in the file.
+- [ ] 1.2 Bump the applied-count assertion in `apps/api/src/db/migrations.test.ts` by one; leave
+      `user_version` alone (it is a backfill generation marker, see migration `0010`).
+- [ ] 1.3 `apps/api/src/db/migrate-workout-logs.ts`: idempotent backfill (§8.5) — session per log,
+      exercise per JSON exercise, set per JSON set, band per stack entry, `ref = 'legacy:<id>'`,
+      `status='complete'`, `legacy_log_id=id`; force interval recomputed only when ROM + spec resolve.
+- [ ] 1.4 Test `apps/api/src/db/migrate-workout-logs.test.ts` on a **synthetic** fixture that mirrors
+      the real shapes (weight-only set, singles, doubled stack, setup with no ROM, legacy set without
+      `setIndex`) plus the five/six production-shaped rows anonymised: digest equality, idempotence
+      (second run writes 0), and `workout_logs` byte-identical after the run.
+- [ ] 1.5 Run the same module against the **copy** of the owner DB and record: sessions = 5, sets with
+      ≥ 1 band = 28, band rows = 28, digest equal, second run = 0 writes. Numbers go in the card's
+      verdict, never the rows.
+- [ ] 1.6 Commit `feat(db): normalized workout session tables and the additive history backfill`.
+
+## 2. API (W2, W3)
+
+- [ ] 2.1 `packages/shared/src/schemas/sessions.ts`: zod for session/exercise/set/band views and inputs,
+      reusing `BandOrientationSchema` / `BandAttachmentSchema` / `CadenceSchema`; the one-kind-of-load
+      refine; `force_basis` enum.
+- [ ] 2.2 `apps/api/src/features/workouts/sessions.ts`: `openSession({ref, date, plan?, title})`,
+      `upsertSet({ref, exercise, position, …})`, `closeSession({ref, version, feltRpe?})`,
+      `pauseSession`, `abandonSession`. All writes go through one service; no whole-session replace.
+- [ ] 2.3 CAS: a stale `version` on close/pause/abandon returns 409 with the current session; the client
+      re-reads. Test: two closes, second is refused, no double `ended_at`.
+- [ ] 2.4 Reads: `today({date})` (plan slot, three doors, resume row, week strip, lapse), `session({ref})`,
+      `history({filter?, limit})` (receipts + effort columns), `lastPerformance({exerciseId|name})`,
+      `exerciseHistory` (mass / band-work / reps, never mixed). Missing data returns `null`, never 0.
+- [ ] 2.5 Tests: a set write retried three times writes one row; a paused session resumes by `ref`;
+      a set with `kg>0` and bands is refused; bands + no ROM stores null force with
+      `force_basis='rom_missing'`; `abandoned` frees the plan slot so a new session can take it.
+- [ ] 2.6 Commit `feat(api): session tree with idempotent set writes, resume and CAS`.
+
+## 3. Web appliance (W4)
+
+- [ ] 3.1 `apps/web/src/tl-work.css`: the token table from §4.2 as custom properties plus the row
+      primitives (`.tl-row`, `.tl-label`, `.tl-value`, `.tl-door`, `.tl-rule`). Import once from
+      `main.tsx`; do not touch `target-line.css`.
+- [ ] 3.2 `apps/web/src/routes/__root.tsx`: replace the `/diary` boolean with a shell list
+      (`/diary`, `/workouts*`) so the mast, nav and 1512 px/gutter container apply to both.
+- [ ] 3.3 `apps/web/src/components/workout/Icon.tsx`: the 12 icons of Appendix B, one component, one
+      switch, `aria-hidden`.
+- [ ] 3.4 `apps/web/src/features/workouts/copy.ts` + `copy.test.ts`: the strings from Appendix C, the
+      ≤ 10-word row budget and the ≤ 16-word page-statement budget, with the error-string exemptions.
+- [ ] 3.5 `scripts/check-workout-tokens.mjs`: fails on any type/spacing/radius/row-height utility
+      outside the table, any literal `border-radius`, any `text-[…]`. Wire it into the same place
+      `check-web-corners.mjs` runs.
+- [ ] 3.6 Measure in Chromium at 1440 and 390: content 1 309.8 / 358 px, `scrollWidth === clientWidth`,
+      rows 46 / 52 px, touch targets ≥ 44 px at 390. Record the numbers in the card.
+- [ ] 3.7 Commit `feat(web): the workout appliance — diary shell, token set, icons, copy module`.
+
+## 4. Web screens (W5, W6, W7, W8)
+
+- [ ] 4.1 `routes/workouts.index.tsx`: Today per §5.1 — lapse line, three doors with honest durations,
+      resume row that hides the doors, week strip with marks, if–then row, History/Equipment rows. No
+      chart, no library list, no equipment form on this route.
+- [ ] 4.2 `routes/workouts.session.$ref.tsx`: Session per §5.2 — elapsed clock, honest time left,
+      rest block with ±15 s, exercise groups with set rows, NEXT marker, per-row save state
+      (`✓` / `kept here` / red `not saved`), close sheet with the felt 0–10 tap.
+- [ ] 4.3 `routes/workouts.session.$ref.set.$position.tsx`: Set per §5.3 — load kind, band stack with
+      per-band doubled/routing/spacers, platform, ropes, ROM in inches (`mm stored` secondary), reps,
+      RIR, collapsed tempo, three-state estimate line, pinned Save.
+- [ ] 4.4 `routes/workouts.history.tsx`, `routes/workouts.exercise.$exerciseId.tsx`,
+      `routes/workouts.equipment.tsx` per §5 and the mockups, with one chart mode at a time.
+- [ ] 4.5 `components/workout/EffortCalibration.tsx`: felt · strength est. · HR · device strain · Δ and
+      the 28-day Δ line; `—` for missing; the words "calibration, not a score".
+- [ ] 4.6 Component tests: doors ≤ 3 and fixed order; resume hides doors; week strip never renders
+      "missed"; estimate line's three states; a reload mid-session restores the NEXT row; no toast
+      component on the route; every row's accessible name carries its value.
+- [ ] 4.7 Commit per screen, `feat(web): …`.
+
+## 5. Phone (W9)
+
+- [ ] 5.1 `helios` repo: Today, Session, Set, History on the ROW-SPEC of §7 — whole-unit heights, one
+      scroll pane, status line outside it, three colours, 4 u commit rule.
+- [ ] 5.2 Input: wheel turn scrolls (150 px/notch); **no action requires press or hold** — every action
+      also reachable by touch; the camera key is inert on History.
+- [ ] 5.3 Offline: draft persisted on every set, `kept here` / `unsent` before the server confirms, queue
+      drains in order, replayed batch is not duplicated (assert `ref` + position).
+- [ ] 5.4 JVM tests for the DTOs and the draft serialise/restore cycle; device evidence = screenshot
+      **and** `uiautomator` XML for any geometry claim.
+- [ ] 5.5 Commit in the `helios` repo; nothing pushed to `main` without the owner's word.
+
+## 6. MCP (W10)
+
+- [ ] 6.1 `log_workout` writes the new tables through the same service (dry_run preview, `confirm: true`,
+      refusal when the slot is occupied) — no second write path.
+- [ ] 6.2 `get_comparable_sets` and a sessions read return the new shape; tool count pinned in the test.
+- [ ] 6.3 Update `docs/mcp-write-contract.md` rows; tests for preview-writes-nothing and
+      confirm-writes-once.
+
+## 7. Acceptance and retirement (W11, W12, W13)
+
+- [ ] 7.1 Cross-surface fixture: one disposable DB, a plan with a 3-exercise session, log it half on web,
+      close, resume on the phone, finish; both surfaces read identical sets, reps, load, RIR and work.
+- [ ] 7.2 Gates: `nx run-many --target=test --all --skip-nx-cache`, `biome check .`, both `tsc --noEmit`,
+      `check-workout-tokens.mjs`, `check-web-corners.mjs`, `openspec validate --all --strict`.
+- [ ] 7.3 Owner verdict, then — and only then — W12 deletes the old `/workouts` route and the old phone
+      guided screens in their own card, after `t_70203bfb` has moved the tonnage/e1RM charts.
+- [ ] 7.4 W13 archives the superseded change `add-lp3-guided-workouts` and updates
+      `docs/design/helios-web/pages.md` to point at the shipped IA rather than the mockups.

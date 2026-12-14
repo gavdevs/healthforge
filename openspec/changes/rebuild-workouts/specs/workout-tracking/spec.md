@@ -1,0 +1,137 @@
+# workout-tracking — rebuild delta
+
+## MODIFIED Requirements
+
+### Requirement: Guided session logging
+
+A session SHALL be stored as one row with ordered exercise slots and ordered sets, each set written by
+its stable position through an idempotent upsert. A set SHALL be one kind of load — positive mass or a
+band stack, never both — and SHALL be `pending`, `logged` or `skipped`; only `logged` carries actual
+reps, and empty rows SHALL NOT be filled from targets. Re-logging a planned session SHALL update the
+same session after checking its revision, never replace it.
+
+#### Scenario: a full session logs from the web
+
+- **WHEN** every prescribed set is recorded with actual reps and any known load or reserve, and the
+  session is explicitly finished
+- **THEN** one session row holds every set at its position, completion survives a reload on web and on
+  the phone, and repeating the same save creates no additional session or set
+
+#### Scenario: partial sets are honest
+
+- **WHEN** sets one and three are recorded and set two is left empty
+- **THEN** the session persists as `active` or `paused` with sets one and three logged and set two
+  `pending`, and it is not counted as completed
+- **AND** the stored session keeps only what was confirmed, and a later save fills set two without
+  replacing sets one and three
+
+#### Scenario: a set is one kind of load
+
+- **WHEN** a set arrives with positive `kg` and a band stack
+- **THEN** the write is refused with an error naming the set, and nothing is stored
+
+### Requirement: Volume and rep-max history
+
+History SHALL read the session, exercise and set tables and SHALL present three read-outs that are never
+combined: mass tonnage and Epley rep-max over sets with positive mass; modelled band work in joules over
+band sets with a complete basis; and repetitions per setup signature. A band set SHALL never receive a
+mass value or a rep-max, a mass set SHALL never receive joules, and an incomplete basis SHALL render as
+a stated gap rather than a zero.
+
+#### Scenario: seeded history matches the hand-check
+
+- **WHEN** three weeks of synthetic logs with known sets are seeded
+- **THEN** the volume bars per muscle group and each exercise's e1RM points equal the hand-derived table
+  (progression visible, bodyweight-only sets contributing zero tonnage and no e1RM point), and band
+  sets appear in none of those numbers
+
+#### Scenario: the two kinds never mix
+
+- **WHEN** a session contains both mass sets and band sets
+- **THEN** the mass series contains only `kg`-bearing sets, the band-work series only band sets, and
+  each series carries its own unit label
+
+#### Scenario: a missing basis is a gap
+
+- **WHEN** a band set records its stack but no range of motion
+- **THEN** its band work is null with the reason recorded, it contributes to no total, and the history
+  row states that the estimate is unavailable for that set
+
+## ADDED Requirements
+
+### Requirement: A session resumes without duplicating sets
+
+A session SHALL carry a client-minted `ref` unique per profile, a status of `active`, `paused`,
+`complete` or `abandoned`, and a monotonic `version`. Opening an existing `ref` SHALL return that
+session instead of creating another. Status transitions SHALL compare and set the version, and a stale
+transition SHALL be refused with the current session. At most one non-abandoned session SHALL occupy a
+plan slot, and abandoning SHALL free it without deleting the sets it recorded.
+
+#### Scenario: opening twice is one session
+
+- **WHEN** a client opens a session with a `ref` it already used, or the same open request is retried
+  after a lost response
+- **THEN** exactly one session row exists and the second call returns it with its current sets
+
+#### Scenario: resume after a pause on another surface
+
+- **WHEN** a session is paused on the web and the same `ref` is opened on the phone
+- **THEN** the phone reads the same sets at the same positions, the pending set is the next one, and
+  writing it does not alter the sets already logged
+
+#### Scenario: a stale close is refused
+
+- **WHEN** two clients close the same session with different expected versions
+- **THEN** the first wins, the second receives a conflict carrying the current session, and the session
+  has one end time
+
+#### Scenario: abandoning frees the slot
+
+- **WHEN** the owner discards a session and starts the same planned slot again
+- **THEN** the discarded session keeps its sets with status `abandoned` and the new session occupies the
+  slot, so exactly one non-abandoned session matches the slot
+
+### Requirement: Every band set carries a model-derived force interval with a stated basis
+
+A band set with a complete basis SHALL store the force at both ends of its range of motion, the modelled
+work, both elongation ratios, the model identifier and a basis of `complete`. A set missing its range of
+motion, its band spec or the model SHALL store null force and work with that reason instead. Modelled
+force SHALL be displayed as an estimate and SHALL NOT be stored as measured, and recomputation SHALL be
+an explicit operation that records its method and time.
+
+#### Scenario: the interval is stored with its method
+
+- **WHEN** a two-band stack with a recorded range of motion is saved
+- **THEN** the set stores a low and high force, work, both elongation ratios and `neo_hookean_v1`, and
+  the surface labels the values as estimated
+
+#### Scenario: no basis is stated, not guessed
+
+- **WHEN** a band set is saved without a range of motion
+- **THEN** force and work are null, `force_basis` is `rom_missing`, and no number is invented from the
+  band's printed rating
+
+#### Scenario: a model change does not rewrite history
+
+- **WHEN** a newer force model becomes available
+- **THEN** existing sets keep their stored interval and method until an explicit recompute is run, and
+  the two methods remain distinguishable in the data
+
+### Requirement: Logged history is migrated and never dropped
+
+Existing `workout_logs` rows SHALL be copied into the session tree by an idempotent backfill that
+preserves date, title, duration, notes, the plan triple, exercise identity, set positions, reps, mass,
+RPE, RIR, cadence, range of motion and every stack entry with its band identity, doubled state, routing
+and spacers, linked to its source row. `workout_logs` SHALL NOT be altered or dropped, and a second run
+SHALL write nothing.
+
+#### Scenario: the owner's history is preserved exactly
+
+- **WHEN** the backfill runs against a database holding the owner's logged sessions
+- **THEN** the session, set and band counts match the source, and a per-set digest of date, title,
+  exercise, position, reps, mass, RIR, range of motion and band tuple is identical before and after
+
+#### Scenario: the backfill is idempotent and non-destructive
+
+- **WHEN** the backfill runs a second time
+- **THEN** it writes no rows and every `workout_logs` row is byte-identical to before the first run
