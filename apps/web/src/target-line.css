@@ -41,16 +41,69 @@
   background: var(--tl-logged);
   color: var(--paper);
 }
-.target-line-shell :is(.target-mast-inner, .target-dashboard) {
+.target-line-shell .target-dashboard {
   max-width: 1512px;
   margin-inline: auto;
   padding-inline: var(--tl-gutter);
+  padding-bottom: 32px;
 }
 
-.target-line-shell .target-mast {
+/*
+ * The app masthead — the one navigation chrome, drawn by the root layout on
+ * every route (components/AppMasthead.tsx).
+ *
+ * These rules are deliberately NOT scoped to `.target-line-shell`: the diary's
+ * shell redefines the palette under the bar (forge night), every other route
+ * carries the app's own tokens from index.css, and the `--mast-*` indirection
+ * below is what lets one rule set read correctly in both. The bar declares its
+ * own typography for the same reason — it is the same bar on the diary (Segoe
+ * UI) and on the pages that use the app's sans stack.
+ */
+.target-mast {
+  --mast-gutter: clamp(16px, 4vw, 64px);
+  --mast-field: var(--tl-field, color-mix(in srgb, var(--ink) 12%, var(--card)));
+  --mast-mark: var(--tl-logged, var(--pulse));
+  --mast-hover: var(--tl-hover, color-mix(in srgb, var(--ink) 8%, var(--paper)));
+  --mast-active-ink: var(--tl-white, var(--ink));
+  --mast-active-bg: var(--tl-selected, color-mix(in srgb, var(--pulse) 22%, var(--card)));
+  position: relative;
   border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
 }
-.target-line-shell .target-mast-inner {
+.target-mast :is(a, button):focus-visible {
+  outline: 2px solid var(--pulse-deep);
+  outline-offset: 2px;
+}
+
+/* First focusable thing on the page, and out of the flow until it is focused:
+   the bar's height does not move when it appears. Its target is `#main` in the
+   root layout, which is the one <main> every route renders into. */
+.target-skip {
+  position: absolute;
+  z-index: 10;
+  top: 6px;
+  left: var(--mast-gutter);
+  padding: 6px 10px;
+  transform: translateY(-200%);
+  background: var(--mast-active-bg);
+  color: var(--mast-active-ink);
+  font-size: 13px;
+}
+.target-skip:focus {
+  transform: translateY(0);
+}
+/* The skip link's landing point, not an interactive control: it takes focus
+   without taking a focus ring that would outline the whole page body. */
+#main:focus {
+  outline: none;
+}
+
+.target-mast-inner {
+  max-width: 1512px;
+  margin-inline: auto;
+  padding-inline: var(--mast-gutter);
   min-height: 65px;
   display: flex;
   align-items: center;
@@ -58,34 +111,85 @@
   gap: 8px 20px;
   flex-wrap: wrap;
 }
-.target-line-shell .target-brand {
+.target-brand {
   display: inline-flex;
   align-items: center;
   gap: 12px;
   font-size: 19px;
   font-weight: 650;
+  white-space: nowrap;
 }
-.target-line-shell .target-nav-links {
+.target-brand-mark {
+  flex: none;
+}
+.target-brand-mark rect {
+  fill: var(--mast-field);
+}
+.target-brand-mark path {
+  fill: none;
+  stroke: var(--mast-mark);
+  stroke-width: 1.5;
+}
+.target-nav-links {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 5px;
 }
-.target-line-shell .target-nav-link {
+.target-nav-link {
   padding: 6px 9px;
   color: var(--ink-soft);
   font-size: 13px;
+  white-space: nowrap;
+  text-decoration: none;
 }
-.target-line-shell .target-nav-link:hover {
-  background: var(--tl-hover);
+.target-nav-link:hover {
+  background: var(--mast-hover);
 }
-.target-line-shell .target-nav-active {
-  color: var(--tl-white);
-  background: var(--tl-selected);
+.target-nav-active {
+  color: var(--mast-active-ink);
+  background: var(--mast-active-bg);
 }
 
-.target-line-shell .target-dashboard {
-  padding-bottom: 32px;
+/*
+ * One row at every width. The wordmark gives way to its mark when the full bar
+ * stops fitting comfortably, then the links tighten twice; nothing is allowed to
+ * wrap to a second line, scroll horizontally or clip a label (see the measured
+ * widths in the card: 1440 full bar, 390 mark + 11px links, one row).
+ */
+@media (max-width: 720px) {
+  .target-mast-inner {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding-block: 9px;
+  }
+  .target-brand-word {
+    display: none;
+  }
+  .target-nav-links {
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+  .target-nav-link {
+    padding: 6px 4px;
+    font-size: 12px;
+  }
 }
+@media (max-width: 430px) {
+  .target-nav-link {
+    padding: 6px 3px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 380px) {
+  .target-mast-inner {
+    gap: 4px;
+  }
+  .target-nav-link {
+    padding: 6px 2px;
+    font-size: 10px;
+  }
+}
+
 .target-line-shell .target-intro {
   display: flex;
   align-items: end;
@@ -592,16 +696,6 @@
 }
 
 @media (max-width: 520px) {
-  .target-line-shell .target-mast-inner {
-    padding-block: 9px 5px;
-  }
-  .target-line-shell .target-nav-links {
-    gap: 0 4px;
-  }
-  .target-line-shell .target-nav-link {
-    padding: 5px 3px;
-    font-size: 12px;
-  }
   .target-line-shell .target-intro {
     margin-block: 16px 14px;
   }

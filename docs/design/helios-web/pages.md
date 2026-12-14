@@ -24,8 +24,9 @@ buttons switch the page state so every empty/error case is reviewable without a 
 
 ## Routes
 
-No new top-level navigation entries. The seven-tab masthead is unchanged (Today, Workouts, Plans,
-Check-in, Progress, Recipes, Data) and Workouts stays the active tab on all five surfaces.
+No new top-level navigation entries. One masthead — the diary's own, drawn by the root layout — sits
+at the top of every route (Diary, Check-in, Workouts, Plans, Progress, Recipes, Data), and Workouts
+stays the active tab on all five surfaces.
 
 | Route | File | What the page shows | Deliberately absent |
 | --- | --- | --- | --- |
@@ -54,11 +55,16 @@ centring cap is therefore **superseded** (the mockup HTML is left as drawn, as a
   horizontal gutter** (`--tl-gutter`, `clamp(16px, 4vw, 64px)`), with **no centring cap**. In
   `apps/web` that is `.hw` / `.hw-page` in `helios-workouts.css`; the shell in `__root.tsx` spans the
   viewport on `/workouts*` and the page supplies the gutter.
-- The bottom nav on those routes is full-bleed with the same gutter (`.hw-nav-row`), not the
-  `max-w-2xl` phone column the other pages keep.
-- Measured: at a 1440 viewport `main` is 1425 px (**99.0 %**, identical to the diary) and `.hw-page`
-  content starts at 57.6 px; at 390 it is 390 px (100 %), gutter 16 px. No horizontal scrollbar at
-  either width (`scrollWidth === clientWidth`).
+- The masthead is the same bar on every route: the diary's own, drawn once by the root layout
+  (`apps/web/src/routes/__root.tsx` → `components/AppMasthead.tsx`), so a page cannot forget it. The
+  fixed bottom navigation these surfaces used to carry (`.hw-nav-row`, glued to the viewport bottom)
+  is deleted, along with the `pb-24` that existed only to clear it: the header is in normal flow, so
+  `main` starts below it by construction (header 66 px, `main` top 66; the diary's own 29 px intro
+  margin is why its `main` top reads 95).
+- Measured: at a 1440 viewport `main` is 1425 px (**99.0 %**, identical to the diary), the header is
+  1425 px and 66 px tall on every route, and `.hw-page` content starts at 57.6 px; at 390 the header
+  is the client width, one row of the same seven links at 11 px with 16 px insets. No horizontal
+  scrollbar at either width (`scrollWidth === clientWidth`).
 
 ## The ADHD rules (plan §4B) and where they are visible
 
