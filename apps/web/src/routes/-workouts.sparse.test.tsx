@@ -12,7 +12,7 @@ import { ownerLadder } from '@healthforge/shared/utils';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { renderWithRouter } from '../lib/testRouter';
-import { Route } from './workouts';
+import { Route } from './workouts_.log';
 
 const h = vi.hoisted(() => ({
   active: vi.fn<() => ActiveWorkoutView>(),

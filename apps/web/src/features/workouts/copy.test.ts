@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   type CopyKey,
   copy,
+  dayStamp,
   EXAMPLES,
   FORMATTER_SCREENS,
+  lapseLine,
   REGISTER,
   ROW_CHAR_CAP,
   ROW_WORD_CAP,
@@ -120,6 +122,15 @@ describe('the voice', () => {
 
   it('prints an em dash, never a zero, where a duration is unknown', () => {
     expect(UNKNOWN_DURATION).toBe('—');
+  });
+});
+
+describe('the lapse line', () => {
+  it('is a statement, not a row: within the statement cap and stating both facts', () => {
+    const line = lapseLine(9, dayStamp('2026-12-02'));
+    expect(words(line).length).toBeLessThanOrEqual(STATEMENT_WORD_CAP);
+    expect(line).toContain('Last trained 9 days ago');
+    expect(line).toContain('one set counts as a session');
   });
 });
 

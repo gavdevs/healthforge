@@ -10,7 +10,7 @@ import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { localToday } from '../lib/dates';
 import { renderWithRouter } from '../lib/testRouter';
-import { Route } from './workouts';
+import { Route } from './workouts_.log';
 
 const h = vi.hoisted(() => ({
   active: vi.fn<() => ActiveWorkoutView>(),

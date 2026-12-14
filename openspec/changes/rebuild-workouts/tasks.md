@@ -65,9 +65,13 @@ Node 22: `export PATH="/usr/sbin:/usr/bin:$PATH"`. Every card ends with a commit
       `pauseSession`, `abandonSession`. All writes go through one service; no whole-session replace.
 - [ ] 2.3 CAS: a stale `version` on close/pause/abandon returns 409 with the current session; the client
       re-reads. Test: two closes, second is refused, no double `ended_at`.
-- [ ] 2.4 Reads: `today({date})` (plan slot, three doors, resume row, week strip, lapse), `session({ref})`,
+- [x] 2.4 Reads: `today({date})` (plan slot, three doors, resume row, week strip, lapse), `session({ref})`,
       `history({filter?, limit})` (receipts + effort columns), `lastPerformance({exerciseId|name})`,
       `exerciseHistory` (mass / band-work / reps, never mixed). Missing data returns `null`, never 0.
+      — `apps/api/src/features/workouts/session-reads.ts`, mounted as
+      `workoutSessions.{today,session,history,lastPerformance,recentPerformances,exerciseHistory}`; the
+      honest-duration rule (§5.4) is `medianDurationMin` / `estimatedDurationMin` in
+      `packages/shared/src/utils/workouts.ts`. Fences in `session-reads.test.ts`.
 - [ ] 2.5 Tests: a set write retried three times writes one row; a paused session resumes by `ref`;
       a set with `kg>0` and bands is refused; bands + no ROM stores null force with
       `force_basis='rom_missing'`; `abandoned` frees the plan slot so a new session can take it.
@@ -93,9 +97,12 @@ Node 22: `export PATH="/usr/sbin:/usr/bin:$PATH"`. Every card ends with a commit
 
 ## 4. Web screens (W5, W6, W7, W8)
 
-- [ ] 4.1 `routes/workouts.index.tsx`: Today per §5.1 — lapse line, three doors with honest durations,
+- [x] 4.1 `routes/workouts.tsx`: Today per §5.1 — lapse line, three doors with honest durations,
       resume row that hides the doors, week strip with marks, if–then row, History/Equipment rows. No
-      chart, no library list, no equipment form on this route.
+      chart, no library list, no equipment form on this route. (Shipped as a leaf route rather than a
+      layout + `index` pair: no parent `/workouts` layout exists, so `routes/workouts.tsx` is the page and
+      the screen itself lives in `features/workouts/Today.tsx`, which the token gate polices. The old page
+      moved to `/workouts/log` for W6 to replace and W12 to delete.)
 - [ ] 4.2 `routes/workouts.session.$ref.tsx`: Session per §5.2 — elapsed clock, honest time left,
       rest block with ±15 s, exercise groups with set rows, NEXT marker, per-row save state
       (`✓` / `kept here` / red `not saved`), close sheet with the felt 0–10 tap.

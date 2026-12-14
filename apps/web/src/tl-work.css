@@ -161,7 +161,7 @@
 /* ── doors: exactly three, equal weight, only the first filled (§5.1) ────── */
 
 .tl-door {
-  grid-template-columns: var(--tl-t24) minmax(0, 1fr) auto var(--tl-icon);
+  grid-template-columns: var(--tl-icon) auto minmax(0, 1fr) auto var(--tl-icon);
   gap: var(--tl-s4);
   align-items: baseline;
   padding-inline: var(--tl-s3);
@@ -204,6 +204,39 @@
   border-top: var(--tl-rule) solid var(--line);
 }
 
+/* ── the week strip (§5.1): a mark per day, never a verdict ──────────────── */
+
+.tl-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--tl-s2);
+  margin-block: var(--tl-s3);
+  padding-inline: 0;
+  list-style: none;
+}
+.tl-week-cell {
+  display: grid;
+  justify-items: center;
+  gap: var(--tl-s1);
+  min-height: var(--tl-row-h);
+  padding-block: var(--tl-s2);
+  border-bottom: var(--tl-rule) solid var(--line);
+}
+.tl-week-day {
+  font-size: var(--tl-t13);
+  color: var(--ink-soft);
+}
+.tl-week-mark {
+  font-size: var(--tl-t19);
+  color: var(--tl-faint);
+}
+.tl-week-cell[data-state="recorded"] .tl-week-mark {
+  color: var(--tl-white);
+}
+.tl-week-cell[data-state="today"] .tl-week-mark {
+  color: var(--pulse-deep);
+}
+
 /* ── states (§6): skeleton rows at the final height, no spinner anywhere ─── */
 
 .tl-skeleton {
@@ -228,7 +261,10 @@
     --tl-row-h: 52px;
   }
   .tl-door {
-    grid-template-columns: var(--tl-t19) minmax(0, 1fr) auto;
+    /* five columns stay at 390: the chevron is the promise that the row opens,
+       so the gap tightens rather than the row wrapping */
+    grid-template-columns: var(--tl-icon) auto minmax(0, 1fr) auto var(--tl-icon);
+    gap: var(--tl-s2);
     padding-inline: 0;
   }
 }

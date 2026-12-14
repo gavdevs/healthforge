@@ -857,3 +857,331 @@ export interface ExerciseHistoryView {
   /** the same points split by kind — the only shape a chart should plot */
   series: Record<ExerciseHistoryKind, ExerciseHistoryPoint[]>;
 }
+
+// ---- the session-tree reads (rebuild §5, migration 0017/0018) --------------
+//
+// The normalized tree made three questions answerable that the JSON archive
+// could not: what is open right now, what is next inside it, and what a finished
+// session actually contains. These views are the read side of that — one shape
+// per screen, canonical units throughout (kg, N, mm, s — the web converts to
+// imperial for display, never the other way round), and every missing value
+// NULL.
+//
+// The rule this file exists to keep (rebuild §6, W3's acceptance): a read
+// returns null where the data is missing, never 0. Zero is a measurement — a
+// bodyweight set, a missed attempt, a stack that was done nothing with — while
+// absence is a different fact that a surface prints as an em dash. So: a
+// duration that was never recorded is null, not 0; a band set with no range of
+// motion stores no force and no work (null, with `forceBasis` naming what is
+// missing), and a session whose sets are all bodyweight has no tonnage total at
+// all rather than a confident 0 kg.
+
+export const WorkoutSessionStatusSchema = z.enum(['active', 'paused', 'complete', 'abandoned']);
+export type WorkoutSessionStatus = z.infer<typeof WorkoutSessionStatusSchema>;
+
+export const WorkoutSetStateSchema = z.enum(['pending', 'logged', 'skipped']);
+export type WorkoutSetState = z.infer<typeof WorkoutSetStateSchema>;
+
+/**
+ * Why a band set has no force interval, or `complete` when it has one. Stored on
+ * the set at compute time, so "no estimate" is always stated rather than silent.
+ */
+export const ForceBasisSchema = z.enum([
+  'complete',
+  'rom_missing',
+  'spec_missing',
+  'model_missing',
+]);
+export type ForceBasis = z.infer<typeof ForceBasisSchema>;
+
+/** How a printed duration was arrived at — the three cases of §5.4, and no other. */
+export const DurationBasisSchema = z.enum(['measured', 'estimated']);
+export type DurationBasis = z.infer<typeof DurationBasisSchema>;
+
+// ---- read inputs ----
+
+export const TodayInputSchema = z.object({
+  /** the anchor day, "YYYY-MM-DD"; the server's local today when omitted */
+  date: DateKeySchema.optional(),
+});
+export type TodayInput = z.infer<typeof TodayInputSchema>;
+
+export const SessionRefInputSchema = z.object({
+  /** the client-minted resume key — 'legacy:<id>' for a migrated session */
+  ref: z.string().trim().min(1).max(120),
+});
+export type SessionRefInput = z.infer<typeof SessionRefInputSchema>;
+
+export const WorkoutHistoryInputSchema = z.object({
+  /** `all` keeps unfinished sessions too; abandoned ones are never history */
+  filter: z.enum(['all', 'complete', 'unfinished']).optional(),
+  limit: z.number().int().positive().max(50).optional(),
+});
+export type WorkoutHistoryInput = z.infer<typeof WorkoutHistoryInputSchema>;
+export type WorkoutHistoryFilter = NonNullable<WorkoutHistoryInput['filter']>;
+
+/** The Exercise screen's "last 5" — five is the read's own budget, not the caller's. */
+export const RECENT_PERFORMANCES_LIMIT = 5;
+
+// ---- the set ----
+
+/** One band in a set's stack: which equipment row, in what reading order. */
+export interface WorkoutSetBandView {
+  equipmentId: number;
+  /** the equipment row's label; null when the row has vanished (never invented) */
+  label: string | null;
+  position: number;
+}
+
+/** One attachment in the ordered list — "bar + door anchor" is two of these. */
+export interface WorkoutSetAttachmentView {
+  attachment: BandAttachment;
+  /** the catalog implement when it exists (a specific bar, handles, a plate) */
+  equipmentId: number | null;
+  /** the owner's own words for `other` */
+  label: string | null;
+  position: number;
+}
+
+/**
+ * The stack setup, entered once for the whole set (§13): a stack shares its
+ * routing, spacers and platform, so the model has one answer per set and not one
+ * per band.
+ */
+export interface WorkoutSetSetupView {
+  doubled: boolean;
+  orientation: BandOrientation | null;
+  spacers: number | null;
+  platformId: number | null;
+  ropeLoops: number | null;
+}
+
+/**
+ * The stored force snapshot for a set with a complete basis: the model interval
+ * at both ends of the sweep, the modelled work, the elongation it was taken at,
+ * and the method that produced it. These are ESTIMATES — the surface labels them
+ * `est.` — and they are a snapshot: a later model does not rewrite them.
+ */
+export interface WorkoutSetForceView {
+  loN: number;
+  hiN: number;
+  workJ: number;
+  lambdaLo: number | null;
+  lambdaHi: number | null;
+  /** 'neo_hookean_v1' today; the tag is how two curves stay distinguishable */
+  method: string;
+  computedAt: number | null;
+}
+
+/** One set row. Pending sets are present but carry no actuals — never filled from targets. */
+export interface WorkoutSetView {
+  position: number;
+  state: WorkoutSetState;
+  /** actual reps; null unless the set is logged (0 is a legal recorded attempt) */
+  reps: number | null;
+  /** the mass in kg; null on a band set, 0 only for a logged bodyweight set */
+  kg: number | null;
+  rir: number | null;
+  rpe: number | null;
+  /** the sweep, mm — remembered from the last time, null when nothing is known */
+  romMm: number | null;
+  /** tempo phases, seconds — independently recorded, never inferred; null = not recorded */
+  cadence: { downS: number | null; pauseS: number | null; upS: number | null } | null;
+  setup: WorkoutSetSetupView;
+  attachments: WorkoutSetAttachmentView[];
+  bands: WorkoutSetBandView[];
+  /** a band set's load in words ("heavy band single"); null on a mass set */
+  bandSummary: string | null;
+  /** the attachments in words ("bar + door anchor"); null when there are none */
+  attachmentSummary: string | null;
+  /** null when there is no interval to show — `forceBasis` says why */
+  force: WorkoutSetForceView | null;
+  forceBasis: ForceBasis | null;
+  /** 1 means a migrated stack disagreed; the per-band truth is in `legacyBandSetup` */
+  setupVariance: boolean;
+  /** the original per-band setup, verbatim JSON, when `setupVariance` is set */
+  legacyBandSetup: string | null;
+}
+
+// ---- the exercise slot ----
+
+/** One exercise slot of a session, with its set rows in position order. */
+export interface WorkoutExerciseView {
+  position: number;
+  /** the library row when the movement was known; null for a typed-in name */
+  exerciseId: number | null;
+  /** the name as logged — never re-read from the library (a rename is not a rewrite) */
+  name: string;
+  targetSets: number | null;
+  /** the prescription's reps expression, verbatim ('8', '8–12') */
+  targetReps: string | null;
+  targetLoad: string | null;
+  targetRpe: number | null;
+  notes: string | null;
+  sets: WorkoutSetView[];
+  /** sets with state 'logged' — a real count, so 0 is honest here */
+  setsLogged: number;
+  setsTotal: number;
+}
+
+// ---- the session ----
+
+/** Where the owner is: the first set that still has nothing recorded on it. */
+export interface WorkoutNextSetView {
+  exercisePosition: number;
+  setPosition: number;
+}
+
+/** A whole session, as one read: the tree the session screen renders and History expands. */
+export interface WorkoutSessionTreeView {
+  ref: string;
+  date: string;
+  title: string;
+  status: WorkoutSessionStatus;
+  /** the CAS token the close/pause writes must carry */
+  version: number;
+  planId: number | null;
+  weekIndex: number | null;
+  sessionIndex: number | null;
+  startedAt: number | null;
+  endedAt: number | null;
+  /** the recorded duration; null when the session never recorded one */
+  durationMin: number | null;
+  /** minutes since `startedAt` for an open session; null once it is closed or never started */
+  elapsedMin: number | null;
+  /** the felt half of the calibration, 0–10; null when the question was skipped */
+  feltRpe: number | null;
+  notes: string | null;
+  /** true when the row was migrated from `workout_logs` — the receipt says so */
+  legacy: boolean;
+  exercises: WorkoutExerciseView[];
+  setsLogged: number;
+  setsTotal: number;
+  next: WorkoutNextSetView | null;
+  /** Σ modelled work over logged band sets with a basis; null when none has one */
+  workJ: number | null;
+  /** Σ reps × kg over logged mass sets; null when no set carried a positive mass */
+  tonnageKg: number | null;
+}
+
+// ---- Today ----
+
+/** One starting door of §5.1 — at most three, always smallest first. */
+export interface WorkoutDoorView {
+  kind: 'one-set' | 'planned' | 'finisher';
+  title: string;
+  /** the planned slot this door opens; null for the one-set door */
+  weekIndex: number | null;
+  sessionIndex: number | null;
+  /** exercises and sets behind the door; null when it has no prescription */
+  exercises: number | null;
+  sets: number | null;
+  /** the printed duration; null = nothing to defend, the row shows an em dash */
+  durationMin: number | null;
+  /** how `durationMin` was arrived at; null exactly when `durationMin` is null */
+  durationBasis: DurationBasis | null;
+}
+
+/** The open session row that replaces the doors. */
+export interface WorkoutResumeView {
+  ref: string;
+  title: string;
+  status: 'active' | 'paused';
+  elapsedMin: number | null;
+  setsLogged: number;
+  setsTotal: number;
+  next: WorkoutNextSetView | null;
+}
+
+/**
+ * One cell of the week strip: a mark, never a verdict. `recorded` = a session
+ * exists on that day, `today` = the anchor day with nothing yet on it, `nothing`
+ * = a gap. There is deliberately no `missed` state (§9.1, §11).
+ */
+export interface WorkoutWeekCellView {
+  date: string;
+  /** 'Mon' … 'Sun' */
+  weekday: string;
+  state: 'recorded' | 'today' | 'nothing';
+}
+
+/** The lapse line — only when there is one, and stated once, never as a debt. */
+export interface WorkoutLapseView {
+  /** the day of the last completed session */
+  date: string;
+  /** whole days between that day and the anchor */
+  days: number;
+}
+
+export interface WorkoutTodayView {
+  /** the anchor day the read was taken at */
+  date: string;
+  plan: {
+    id: number;
+    name: string | null;
+    /** the plan week containing the anchor; null before the start / after the end */
+    weekIndex: number | null;
+    weekLabel: string | null;
+  } | null;
+  /** the open session; when set, `doors` is empty — one decision at a time */
+  resume: WorkoutResumeView | null;
+  doors: WorkoutDoorView[];
+  week: WorkoutWeekCellView[];
+  /**
+   * The if–then row (§5.1). No stored rule exists yet — this is the plan's next
+   * due session, which is what the row promises; the surface renders it as
+   * "If <weekday> morning → <title>".
+   */
+  ifThen: { date: string; weekday: string; title: string } | null;
+  lapse: WorkoutLapseView | null;
+  /** completed sessions on record — a count, so 0 is the honest empty answer */
+  sessionCount: number;
+  equipment: { bands: number; plates: number; other: number };
+  /** true when nothing has ever been logged and no plan exists — the empty state */
+  empty: boolean;
+}
+
+// ---- History ----
+
+export interface WorkoutHistoryView {
+  /** the filter the read actually applied */
+  filter: WorkoutHistoryFilter;
+  /** newest first, capped by the limit */
+  rows: WorkoutSessionTreeView[];
+  /** sessions matching the filter, ignoring the limit */
+  total: number;
+}
+
+// ---- last performance, read from the session tree ----
+
+/**
+ * The last time a movement was performed, read from the session tree (the JSON
+ * archive's `LastPerformanceView` is the migration-era twin and keeps its shape
+ * until W12 retires that path). Null from the service means never performed:
+ * there is no zero-filled placeholder, because "no data" and "a bad set" are
+ * different facts.
+ */
+export interface WorkoutLastPerformanceView {
+  date: string;
+  sessionRef: string;
+  title: string;
+  exercisePosition: number;
+  /** the recalled set's position — the highest that actually happened */
+  setPosition: number;
+  reps: number;
+  rir: number | null;
+  rpe: number | null;
+  /** the mass in kg; null on a band set, whose load is not a mass */
+  kg: number | null;
+  /** a band set's load in words; null on a mass set */
+  bandSummary: string | null;
+  /** the stored interval, i.e. the estimate the surface prints with its `est.` */
+  force: WorkoutSetForceView | null;
+  forceBasis: ForceBasis | null;
+}
+
+/** The Exercise screen's "last 5": one recalled set per session, newest first. */
+export interface WorkoutRecentPerformancesView {
+  exercise: { exerciseId: number | null; name: string };
+  performances: WorkoutLastPerformanceView[];
+}

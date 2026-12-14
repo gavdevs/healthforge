@@ -240,6 +240,51 @@ export function sessionKey(planId: number, weekIndex: number, sessionIndex: numb
   return `${planId}:${weekIndex}:${sessionIndex}`;
 }
 
+// ---- the honest-duration rule (rebuild §5.4) ----
+//
+// A duration is printed only if it can be defended, and there are exactly three
+// cases: MEASURED (a median over the owner's own sessions of that kind, and only
+// with enough of them to be a median), ESTIMATED from the prescription (set
+// count × 2.5 min, rounded to the nearest five, and the surface prefixes it
+// `est.`), or ABSENT (null — the row prints an em dash and still opens). Zero is
+// never a duration, and neither is a bare number with no basis: a session that
+// never recorded one returns null.
+
+/** Below this many sessions there is no median worth printing — only `est.` */
+export const MEASURED_DURATION_MIN_SESSIONS = 3;
+
+/** The median is taken over the most recent N of that kind of session. */
+export const MEASURED_DURATION_WINDOW = 10;
+
+/** The plan's own estimate rate: a set is worth two and a half minutes. */
+export const MINUTES_PER_SET = 2.5;
+
+/**
+ * The measured duration for one kind of session: the median of the most recent
+ * `MEASURED_DURATION_WINDOW` recorded durations, and null until there are
+ * `MEASURED_DURATION_MIN_SESSIONS` of them. Rounded to whole minutes — a
+ * duration is read at a glance, not audited.
+ */
+export function medianDurationMin(values: ReadonlyArray<number>): number | null {
+  if (values.length < MEASURED_DURATION_MIN_SESSIONS) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  if (sorted.length % 2 === 1) return Math.round(sorted[(sorted.length - 1) / 2] ?? 0);
+  const upper = sorted[sorted.length / 2] ?? 0;
+  const lower = sorted[sorted.length / 2 - 1] ?? 0;
+  return Math.round((lower + upper) / 2);
+}
+
+/**
+ * The prescription's estimate for a session of `sets` sets: sets × 2.5 min
+ * rounded to the nearest five, floored at five. Null when there is no
+ * prescription at all — an estimate needs a set count, and a door with no plan
+ * has none.
+ */
+export function estimatedDurationMin(sets: number | null): number | null {
+  if (sets === null || !Number.isFinite(sets) || sets <= 0) return null;
+  return Math.max(5, Math.round((sets * MINUTES_PER_SET) / 5) * 5);
+}
+
 /**
  * Completion for the plan week containing today: planned = sessions of that
  * week with computed date <= today (a future session is not yet missed);
