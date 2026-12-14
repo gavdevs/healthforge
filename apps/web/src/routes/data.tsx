@@ -92,87 +92,96 @@ function DataPage(): React.ReactElement {
   }
 
   return (
-    <div className="px-5 pt-6 pb-4">
+    <div className="page-frame">
       <h1 className="font-display text-xl font-semibold">Data</h1>
-      <p className="mt-1 text-xs text-ink-soft">
+      <p className="page-measure mt-1 text-xs text-ink-soft">
         your data, your files — one JSON carries every table; photos ship as metadata only, so the
         backup story stays “copy the data dir”.
       </p>
 
-      {/* export */}
-      <section className="mt-4 rounded-ui border border-line bg-card p-4">
-        <h2 className="font-display text-base font-semibold">Export</h2>
-        <p className="mt-1 text-xs text-ink-soft">
-          foods, diary, weight, body metrics, plans, workouts, recipes + mappings, fasting, water,
-          settings — photo metadata, never photo bytes.
-        </p>
-        <button
-          type="button"
-          onClick={downloadExport}
-          disabled={exportQuery.isFetching}
-          className="mt-3 rounded-ui bg-pulse px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
-        >
-          {exportQuery.isFetching ? 'building…' : 'download export (JSON)'}
-        </button>
-        {fileError && <p className="mt-2 text-xs text-ember">{fileError}</p>}
-      </section>
-
-      {/* import */}
-      <section className="mt-4 rounded-ui border border-line bg-card p-4">
-        <h2 className="font-display text-base font-semibold">Import</h2>
-        <p className="mt-1 text-xs text-ink-soft">
-          restoring an export <span className="font-medium text-ember">replaces everything</span> in
-          this database — it is the “new phone, old data” move, not a merge.
-        </p>
-        <label className="mt-3 block">
-          <span className="text-xs text-ink-soft">an export file</span>
-          <input
-            type="file"
-            accept="application/json,.json"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file !== undefined) stageFile(file);
-              e.target.value = '';
-            }}
-            className="mt-1 w-full rounded-ui border border-line bg-card px-2 py-1.5 text-xs"
-          />
-        </label>
-
-        {staged !== null && (
-          <div className="mt-3 rounded-ui bg-ink-soft/10 p-3 text-xs">
-            <p>
-              <span className="font-medium">{staged.name}</span> — {staged.format} v{staged.version}
-              , exported {staged.exportedAt.slice(0, 10)}, {staged.totalRows.toLocaleString()} rows
-              across {staged.perTable.length} tables.
-            </p>
-            <p className="mt-1 text-ink-soft">
-              {staged.perTable
-                .filter((t) => t.rows > 0)
-                .map((t) => `${t.table}: ${t.rows}`)
-                .join(' · ')}
+      <div className="page-split">
+        <div className="page-main">
+          {/* export */}
+          <section className="rounded-ui border border-line bg-card p-4">
+            <h2 className="font-display text-base font-semibold">Export</h2>
+            <p className="page-measure mt-1 text-xs text-ink-soft">
+              foods, diary, weight, body metrics, plans, workouts, recipes + mappings, fasting,
+              water, settings — photo metadata, never photo bytes.
             </p>
             <button
               type="button"
-              onClick={() => runImport.mutate(staged.parsed)}
-              disabled={runImport.isPending}
-              className="mt-2 rounded-ui bg-ember px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
+              onClick={downloadExport}
+              disabled={exportQuery.isFetching}
+              className="mt-3 rounded-ui bg-pulse px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
             >
-              {runImport.isPending ? 'restoring…' : 'replace this database with the file'}
+              {exportQuery.isFetching ? 'building…' : 'download export (JSON)'}
             </button>
-          </div>
-        )}
+            {fileError && <p className="mt-2 text-xs text-ember">{fileError}</p>}
+          </section>
 
-        {runImport.error && <p className="mt-2 text-xs text-ember">{runImport.error.message}</p>}
-        {result !== null && (
-          <p className="mt-2 text-xs text-emerald-700">
-            restored {result.totalRows.toLocaleString()} rows — every page now reads the imported
-            data.
-          </p>
-        )}
-      </section>
+          {/* import */}
+          <section className="rounded-ui border border-line bg-card p-4">
+            <h2 className="font-display text-base font-semibold">Import</h2>
+            <p className="page-measure mt-1 text-xs text-ink-soft">
+              restoring an export{' '}
+              <span className="font-medium text-ember">replaces everything</span> in this database —
+              it is the “new phone, old data” move, not a merge.
+            </p>
+            <label className="mt-3 block">
+              <span className="text-xs text-ink-soft">an export file</span>
+              <input
+                type="file"
+                accept="application/json,.json"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file !== undefined) stageFile(file);
+                  e.target.value = '';
+                }}
+                className="mt-1 w-full rounded-ui border border-line bg-card px-2 py-1.5 text-xs"
+              />
+            </label>
 
-      <PackStatusPanel />
-      <DataSourcesNote />
+            {staged !== null && (
+              <div className="mt-3 rounded-ui bg-ink-soft/10 p-3 text-xs">
+                <p>
+                  <span className="font-medium">{staged.name}</span> — {staged.format} v
+                  {staged.version}, exported {staged.exportedAt.slice(0, 10)},{' '}
+                  {staged.totalRows.toLocaleString()} rows across {staged.perTable.length} tables.
+                </p>
+                <p className="mt-1 text-ink-soft">
+                  {staged.perTable
+                    .filter((t) => t.rows > 0)
+                    .map((t) => `${t.table}: ${t.rows}`)
+                    .join(' · ')}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => runImport.mutate(staged.parsed)}
+                  disabled={runImport.isPending}
+                  className="mt-2 rounded-ui bg-ember px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
+                >
+                  {runImport.isPending ? 'restoring…' : 'replace this database with the file'}
+                </button>
+              </div>
+            )}
+
+            {runImport.error && (
+              <p className="mt-2 text-xs text-ember">{runImport.error.message}</p>
+            )}
+            {result !== null && (
+              <p className="mt-2 text-xs text-emerald-700">
+                restored {result.totalRows.toLocaleString()} rows — every page now reads the
+                imported data.
+              </p>
+            )}
+          </section>
+        </div>
+
+        <aside className="page-rail" aria-label="sources and the offline food layer">
+          <PackStatusPanel />
+          <DataSourcesNote />
+        </aside>
+      </div>
     </div>
   );
 }
@@ -188,7 +197,7 @@ function PackStatusPanel(): React.ReactElement | null {
   if (data === null || data === undefined) {
     if (status.isLoading) return null;
     return (
-      <section className="mt-6 rounded-ui border border-line bg-card px-3 py-2.5">
+      <section className="rounded-ui border border-line bg-card px-3 py-2.5">
         <h2 className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
           Offline food layer
         </h2>
@@ -200,7 +209,7 @@ function PackStatusPanel(): React.ReactElement | null {
   }
   const artifacts = [data.foodIndex, data.gtins];
   return (
-    <section className="mt-6 rounded-ui border border-line bg-card px-3 py-2.5">
+    <section className="rounded-ui border border-line bg-card px-3 py-2.5">
       <h2 className="text-xs font-semibold tracking-wide text-ink-soft uppercase">
         Offline food layer
       </h2>

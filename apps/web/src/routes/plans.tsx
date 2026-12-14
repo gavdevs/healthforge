@@ -139,51 +139,55 @@ function PlansPage(): React.ReactElement {
   const past = (history.data?.plans ?? []).filter((p) => p.status !== 'active');
 
   return (
-    <div className="px-5 pt-6 pb-4">
+    <div className="page-frame">
       <h1 className="font-display text-xl font-semibold">Nutrition plans</h1>
-      <p className="mt-1 text-xs text-ink-soft">
+      <p className="page-measure mt-1 text-xs text-ink-soft">
         Coach pushes the week over MCP; exactly one plan is active and the diary measures against
         it. History keeps every push.
       </p>
 
       {active.isLoading && <p className="mt-6 text-sm text-ink-soft">loading…</p>}
 
-      {!active.isLoading && plan === null && (
-        <div className="mt-4 rounded-ui border border-dashed border-line bg-card p-6 text-center">
-          <p className="text-sm font-medium">No active plan</p>
-          <p className="mt-1 text-xs text-ink-soft">
-            Ask Coach in chat: “read my weekly summary and propose next week.” The push lands here
-            the moment Coach confirms it with you.
-          </p>
+      {!active.isLoading && (
+        <div className="page-split">
+          <div className="page-main">
+            {plan === null ? (
+              <div className="rounded-ui border border-dashed border-line bg-card p-6 text-center">
+                <p className="text-sm font-medium">No active plan</p>
+                <p className="page-measure mt-1 text-xs text-ink-soft">
+                  Ask Coach in chat: “read my weekly summary and propose next week.” The push lands
+                  here the moment Coach confirms it with you.
+                </p>
+              </div>
+            ) : (
+              <>
+                <PlanCard plan={plan} adherence={active.data?.adherence ?? []} display={display} />
+                <button
+                  type="button"
+                  onClick={() => complete.mutate({})}
+                  disabled={complete.isPending}
+                  className="w-full rounded-ui border border-line bg-card py-3 text-sm font-medium text-ink-soft disabled:opacity-50"
+                >
+                  {complete.isPending ? 'completing…' : 'Complete this plan week'}
+                </button>
+              </>
+            )}
+          </div>
+
+          <aside className="page-rail" aria-label="plan history">
+            <h2 className="font-display text-base font-semibold">History</h2>
+            {past.length === 0 && plan === null && (
+              <p className="text-xs text-ink-soft">previous plans appear here, preserved.</p>
+            )}
+            {history.data?.plans.map(
+              (p) =>
+                p.status === 'completed' && (
+                  <PlanCard key={p.id} plan={p} adherence={p.adherence} display={display} />
+                ),
+            )}
+          </aside>
         </div>
       )}
-
-      {plan !== null && (
-        <div className="mt-4 space-y-4">
-          <PlanCard plan={plan} adherence={active.data?.adherence ?? []} display={display} />
-          <button
-            type="button"
-            onClick={() => complete.mutate({})}
-            disabled={complete.isPending}
-            className="w-full rounded-ui border border-line bg-card py-3 text-sm font-medium text-ink-soft disabled:opacity-50"
-          >
-            {complete.isPending ? 'completing…' : 'Complete this plan week'}
-          </button>
-        </div>
-      )}
-
-      <h2 className="mt-8 font-display text-base font-semibold">History</h2>
-      {past.length === 0 && plan === null && (
-        <p className="mt-2 text-xs text-ink-soft">previous plans appear here, preserved.</p>
-      )}
-      <div className="mt-3 space-y-3">
-        {history.data?.plans.map(
-          (p) =>
-            p.status === 'completed' && (
-              <PlanCard key={p.id} plan={p} adherence={p.adherence} display={display} />
-            ),
-        )}
-      </div>
     </div>
   );
 }

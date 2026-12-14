@@ -687,6 +687,14 @@ Three decisions from the owner while using the live surface. They are binding on
    diary's shell: no centring cap, width = viewport minus the shell's own padding (99% of viewport at
    1440), and the phone breakpoint stays sane at 390 with no horizontal overflow.
 
+   _Landed 2026-12-14 (card `t_ba76bb61`)._ The cap was never a page's to remove: `__root.tsx` wrapped
+   every route that was neither `/diary` nor `/workouts*` in `mx-auto w-full max-w-2xl`. That branch is
+   deleted — `lib/nav`'s `shellFor` now returns `frame` for those routes, the shell renders the outlet
+   bare, and the page brings `.page-frame` (the diary's geometry: `max-width: 1512px`, gutter
+   `clamp(16px, 4vw, 64px)`) with `.page-split` for its readable two-column measure. There is no `null`
+   container left to fall back into, and `-root.shell.test.tsx` asserts the _absence_ of any capped
+   wrapper on all twelve addresses rather than the presence of the old column.
+
 Band entry itself stays as-is for now: owner said it is needed but "doesn't look very good", and will
 iterate on it later — no card should redesign it in this pass.
 

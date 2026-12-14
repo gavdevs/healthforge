@@ -87,3 +87,56 @@ label {
     transition-duration: 0.01ms !important;
   }
 }
+
+/*
+ * The full-width page frame.
+ *
+ * Owner decision, 2026-12-14: every page follows the diary's full-width design.
+ * The shell (`routes/__root.tsx`) gives a wide route a plain `w-full` wrapper,
+ * so the page itself owns its frame — this is the same geometry as the diary's
+ * `.target-dashboard` (max 1512, centred, one clamp gutter), which is what makes
+ * `main` measure 99% of a 1440 viewport on all of them.
+ *
+ * `.page-split` is the readable measure *inside* the frame: one column on a
+ * phone, and from 1100px the diary's 1.95fr / 1fr detail-and-rail split. Both
+ * sides are `minmax(0, …)` and `min-width: 0`, so a table or a chart shrinks
+ * with the frame instead of forcing a horizontal scroll.
+ */
+.page-frame {
+  width: 100%;
+  max-width: 1512px;
+  margin-inline: auto;
+  padding: 24px clamp(16px, 4vw, 64px) 32px;
+}
+
+.page-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.page-main,
+.page-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* prose inside a wide column keeps a reading measure instead of running the frame */
+.page-measure {
+  max-width: 72ch;
+}
+
+@media (min-width: 1100px) {
+  .page-split {
+    grid-template-columns: minmax(0, 1.95fr) minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  /* two equal columns where the page is two lists, not a detail and a rail */
+  .page-split--even {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
