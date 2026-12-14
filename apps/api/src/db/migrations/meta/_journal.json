@@ -120,6 +120,13 @@
       "when": 1797600000000,
       "tag": "0016_band_force_model",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797700000000,
+      "tag": "0017_workout_sessions",
+      "breakpoints": true
     }
   ]
 }

@@ -359,6 +359,187 @@ export const workoutLogs = sqliteTable(
   ],
 );
 
+// ---- the normalized workout session tree (migration 0017) ----
+//
+// docs/plans/workouts-rebuild.md §8. The old path stored a whole session as one
+// JSON column, so a half-finished session had nowhere to live and re-logging
+// replaced the row. These four tables replace that: a session that can be open,
+// an exercise slot, the set row the owner touches, and the band stack that is
+// the load.
+//
+// `workout_logs` is NOT replaced — it stays the untouched archive of what was
+// logged before this schema existed, and `legacy_log_id` links a migrated
+// session back to its row so the mapping is auditable both ways. Migration
+// `0017_workout_sessions.sql` creates these tables; the additive backfill lives
+// in `./migrate-workout-logs.ts`.
+
+/**
+ * One session. `ref` is a client-minted uuid and the resume key: opening the
+ * same ref twice upserts, so a reload or a retry never creates a second
+ * session. `status` walks active → paused → active → complete | abandoned, and
+ * `version` is the compare-and-set token those transitions carry.
+ */
+export const workoutSessions = sqliteTable(
+  'workout_sessions',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id').notNull().default(1),
+    /** client-minted uuid v4; 'legacy:<id>' for a row migrated from workout_logs */
+    ref: text('ref').notNull(),
+    /** user-local calendar date key, "YYYY-MM-DD" */
+    date: text('date').notNull(),
+    /** the planned session this fulfils (all three, or all null) */
+    planId: integer('plan_id').references(() => workoutPlans.id),
+    weekIndex: integer('week_index'),
+    sessionIndex: integer('session_index'),
+    /** 'Upper A' | 'One set' — the title the session was opened with */
+    title: text('title').notNull(),
+    /** 'active' | 'paused' | 'complete' | 'abandoned' */
+    status: text('status').notNull().default('active'),
+    /** CAS token for the status transitions; a stale write gets a 409 */
+    version: integer('version').notNull().default(0),
+    startedAt: integer('started_at', { mode: 'timestamp_ms' }),
+    endedAt: integer('ended_at', { mode: 'timestamp_ms' }),
+    durationMin: real('duration_min'),
+    /** the felt half of the effort calibration, 0–10; measured stays separate */
+    feltRpe: real('felt_rpe'),
+    notes: text('notes'),
+    /** the archived Health Connect session this matched (0013), if any */
+    healthSessionId: integer('health_session_id'),
+    /** the workout_logs row this session was migrated from (§8.5) */
+    legacyLogId: integer('legacy_log_id'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [
+    // the resume key: reopening by ref can never create a second session
+    uniqueIndex('workout_sessions_ref').on(t.ref),
+    // one live session per planned slot; abandoning frees it
+    uniqueIndex('workout_sessions_slot')
+      .on(t.planId, t.weekIndex, t.sessionIndex)
+      .where(sql`${t.planId} IS NOT NULL AND ${t.status} <> 'abandoned'`),
+  ],
+);
+
+/**
+ * The exercise slot inside a session. `name` is denormalised on purpose: the
+ * log must survive a library edit, so renaming an `exercises` row never rewrites
+ * history. `exerciseId` is the link when one existed, and NULL when the owner
+ * typed a movement the library did not hold.
+ */
+export const workoutSessionExercises = sqliteTable(
+  'workout_session_exercises',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    sessionId: integer('session_id')
+      .notNull()
+      .references(() => workoutSessions.id, { onDelete: 'cascade' }),
+    /** 0-based slot, stable for the session's lifetime */
+    position: integer('position').notNull(),
+    exerciseId: integer('exercise_id').references(() => exercises.id),
+    /** the movement's name as logged — never re-read from the library */
+    name: text('name').notNull(),
+    targetSets: integer('target_sets'),
+    /** the prescription's reps expression, kept verbatim ('8' | '8–12') */
+    targetReps: text('target_reps'),
+    targetLoad: text('target_load'),
+    targetRpe: real('target_rpe'),
+    notes: text('notes'),
+  },
+  (t) => [uniqueIndex('workout_session_exercises_position_unique').on(t.sessionId, t.position)],
+);
+
+/**
+ * The set — the row the owner touches. `(session_exercise_id, position)` is the
+ * idempotency key for the write path: a retry is a no-op, an edit is an update,
+ * and a logged set is corrected in place rather than deleted.
+ *
+ * A set is one kind of load: a positive `kg` OR a band stack, never both, and
+ * a bodyweight set records `kg = 0` (zero is never presented as a measured
+ * load). The force columns are a snapshot of the model at compute time —
+ * `force_method` versions it — and `force_basis` says why a band set has no
+ * number instead of leaving a silent null.
+ */
+export const workoutSets = sqliteTable(
+  'workout_sets',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    sessionExerciseId: integer('session_exercise_id')
+      .notNull()
+      .references(() => workoutSessionExercises.id, { onDelete: 'cascade' }),
+    /** 0-based position; stable across retries */
+    position: integer('position').notNull(),
+    /** 'pending' | 'logged' | 'skipped' */
+    state: text('state').notNull().default('pending'),
+    /** actual reps; 0 is a legal recorded attempt, null means not recorded */
+    reps: integer('reps'),
+    /** the mass, kg everywhere (bodyweight = 0, never negative) */
+    kg: real('kg'),
+    /** reps in reserve, 0 = failure; independent of rpe */
+    rir: real('rir'),
+    rpe: real('rpe'),
+    /** tempo phases — independently recorded, never inferred from rpe */
+    cadenceDownS: real('cadence_down_s'),
+    cadencePauseS: real('cadence_pause_s'),
+    cadenceUpS: real('cadence_up_s'),
+    /** the rep's sweep, mm — null when the basis is missing */
+    romMm: real('rom_mm'),
+    /** the model interval at the ROM ends, newtons (canonical units) */
+    forceLoN: real('force_lo_n'),
+    forceHiN: real('force_hi_n'),
+    /** reps × ∫F dλ·L0, joules */
+    workJ: real('work_j'),
+    /** the elongation the interval was taken at */
+    lambdaLo: real('lambda_lo'),
+    lambdaHi: real('lambda_hi'),
+    /** 'neo_hookean_v1' | null — a future measured curve gets its own tag */
+    forceMethod: text('force_method'),
+    /** 'complete' | 'rom_missing' | 'spec_missing' | 'model_missing' */
+    forceBasis: text('force_basis'),
+    computedAt: integer('computed_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [uniqueIndex('workout_sets_position_unique').on(t.sessionExerciseId, t.position)],
+);
+
+/**
+ * One band of a set's stack. `equipment_id` is the equipment row — the identity
+ * that is the truth, never the band's printed name. Two of the same band is
+ * `doubled = 1`, not a second row; omitted/null routing fields mean "not
+ * recorded" and are never inferred.
+ */
+export const workoutSetBands = sqliteTable(
+  'workout_set_bands',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    setId: integer('set_id')
+      .notNull()
+      .references(() => workoutSets.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    equipmentId: integer('equipment_id')
+      .notNull()
+      .references(() => equipment.id),
+    /** 1 = the same band twice (a copy count, not a second row) */
+    doubled: integer('doubled').notNull().default(0),
+    /** 'longways' | 'shortways' | 'unknown' | 'not_applicable' */
+    orientation: text('orientation'),
+    /** 'bar' | 'handle' | 'plate' | 'foot' | 'door_anchor' | 'other' | … */
+    attachment: text('attachment'),
+    /** spacer count 0–8, a count only — no geometry */
+    spacers: integer('spacers'),
+  },
+  (t) => [uniqueIndex('workout_set_bands_equipment_unique').on(t.setId, t.equipmentId)],
+);
+
 // Health Connect sessions archived by the phone (0013, plan §6C). A session
 // from the device is raw measured data: missing values stay NULL rather than
 // becoming 0, and `(source, start_at)` is the idempotency key. `strain` is
