@@ -22,14 +22,20 @@ import { BandOrientationSchema, CadenceSchema } from './workouts';
 
 // ---- enums the service and the tables share ----
 
-/** Why a band set has — or has not — a force interval. Never a silent null. */
-export const ForceBasisSchema = z.enum([
+/**
+ * Why a band set has — or has not — a force interval. Never a silent null.
+ *
+ * Named `SetForceBasis*` so it cannot collide with the read surface's own basis
+ * enum: both lanes describe the same stored column, and two `export *`s of one
+ * name would leave the merged package failing to typecheck.
+ */
+export const SetForceBasisSchema = z.enum([
   'complete',
   'rom_missing',
   'spec_missing',
   'model_missing',
 ]);
-export type ForceBasis = z.infer<typeof ForceBasisSchema>;
+export type SetForceBasis = z.infer<typeof SetForceBasisSchema>;
 
 /** The session's status. Only `complete` counts toward completion and totals. */
 export const SessionStatusSchema = z.enum(['active', 'paused', 'complete', 'abandoned']);
@@ -338,7 +344,7 @@ export const SetForceViewSchema = z.object({
   /** 'neo_hookean_v1' | null — a future measured curve gets its own tag */
   method: z.string().nullable(),
   /** why there is (or is not) a number; null only for a set with no stack */
-  basis: ForceBasisSchema.nullable(),
+  basis: SetForceBasisSchema.nullable(),
   /** epoch ms of the snapshot */
   computedAt: z.number().nullable(),
 });

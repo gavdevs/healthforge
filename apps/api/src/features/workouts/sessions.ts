@@ -33,7 +33,6 @@
 // is built from it.
 
 import type {
-  ForceBasis,
   SessionAbandonInput,
   SessionCloseInput,
   SessionExerciseView,
@@ -43,6 +42,7 @@ import type {
   SessionView,
   SetAttachmentView,
   SetBandView,
+  SetForceBasis,
   SetForceView,
   SetSetupInput,
   SetState,
@@ -253,7 +253,7 @@ function setToView(set: SetRow, bands: SetBandView[], attachments: SetAttachment
           lambdaLo: set.lambdaLo,
           lambdaHi: set.lambdaHi,
           method: set.forceMethod,
-          basis: set.forceBasis as ForceBasis,
+          basis: set.forceBasis as SetForceBasis,
           computedAt: ms(set.computedAt),
         };
   const hasCadence =
