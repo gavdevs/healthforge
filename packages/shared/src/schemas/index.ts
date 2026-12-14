@@ -9,6 +9,7 @@ export * from './engine';
 export * from './foods';
 export * from './health';
 export * from './mcp-contract';
+export * from './mcp-workouts';
 export * from './packs';
 export * from './plans';
 export * from './progress';

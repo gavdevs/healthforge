@@ -19,12 +19,8 @@ import type {
   WeightLogInput,
 } from '@healthforge/shared/schemas';
 import {
-  BandAttachmentSchema,
-  BandOrientationSchema,
   BRIDGE_TOOL_CONTRACTS,
-  CadenceSchema,
   CoachNoteSchema,
-  ComparableSetsQuerySchema,
   CustomFoodInputSchema,
   DateKeySchema,
   ExerciseSelectorSchema,
@@ -32,7 +28,8 @@ import {
   GetExerciseSchema,
   LocalIsoSchema,
   LogMealforgeRecipeSchema,
-  LogWorkoutSessionSchema,
+  McpComparableQuerySchema,
+  McpLogWorkoutInputSchema,
   MEAL_TYPES,
   type MealType,
   MealTypeSchema,
@@ -92,19 +89,16 @@ import { listTimeOffWindows } from '../features/timeoff/service';
 import { endFast, logWater, startFast } from '../features/trackers/service';
 import { dayStatus, nextBestAction, weeklySummary } from '../features/weekly/service';
 import { logWeight, weightSeries } from '../features/weight/service';
+import { previewBulkLog, writeBulkLog } from '../features/workouts/bulk-log';
+import { comparableSetsFromSessions } from '../features/workouts/comparables';
 import {
   activeWorkoutView,
   assertPlanReferences,
-  comparableSets,
-  comparableSetsForLog,
   completeWorkoutPlan,
-  findSessionLogView,
   getActiveWorkoutPlan,
-  lastExercisePerformance,
-  logWorkoutSession,
   pushWorkoutPlan,
-  requirePlannedSession,
 } from '../features/workouts/service';
+import { lastPerformance, sessionByRef } from '../features/workouts/session-reads';
 
 function appUrl(): string {
   return process.env.APP_URL ?? 'http://localhost:3000';
@@ -257,84 +251,29 @@ const MacroTargetsShape = {
 
 const Kgs = z.number().finite().positive().min(20).max(400);
 
-// The workout-log payload shapes: plain Zod for the MCP JSON schema, then a
-// re-parse through LogWorkoutSessionSchema (the shared load-kind fence and
-// duplicate-band refusal) before the one service write path runs.
-const BandStackItemShape = z.object({
-  equipmentId: z.number().int().positive(),
-  doubled: z.boolean().describe('false = single band, true = band doubled over'),
-  orientation: BandOrientationSchema.optional(),
-  attachment: BandAttachmentSchema.optional(),
-  spacers: z.number().int().min(0).max(8).optional(),
-});
-
-const BandStackShape = z.object({
-  stack: z.array(BandStackItemShape).min(1).max(8),
-  romMm: z
-    .number()
-    .finite()
-    .positive()
-    .max(5_000)
-    .optional()
-    .describe('rep sweep in mm — omit to record the setup without a force estimate'),
-});
-
-const LoggedSetShape = z.object({
-  setIndex: z.number().int().nonnegative().optional(),
-  reps: z.number().int().min(0).max(500),
-  kg: z
-    .number()
-    .finite()
-    .min(0)
-    .max(600)
-    .describe('kg; a band set logs 0 (a stack plus a nonzero kg is refused)'),
-  rpe: z.number().finite().min(1).max(10).optional(),
-  rir: z.number().finite().min(0).max(10).optional(),
-  // The shared schema's field, not a re-typed copy: zod strips an undeclared
-  // key without a word, so a coach sending tempo used to get a stored set with
-  // cadence null and no complaint while the same payload over tRPC stored it.
-  cadence: CadenceSchema,
-  equipment: BandStackShape.optional(),
-});
-
-const LoggedExerciseShape = z.object({
-  exerciseIndex: z.number().int().nonnegative().optional(),
-  name: z.string().trim().min(1).max(120),
-  exerciseId: z.number().int().positive().optional(),
-  sets: z.array(LoggedSetShape).min(1).max(30),
-});
-
+// The bulk-log payload: the session shape of the 0017/0018 tables (§13) — the
+// stack's setup ONCE per set, the bands as identity, and the attachments as an
+// ordered list. It is the shared schema, not a re-typed copy, so the coach's
+// payload is fenced by the same rules the web logger and the phone are.
 const LogWorkoutShape = {
-  date: DateKeySchema,
-  planId: z.number().int().positive().optional(),
-  weekIndex: z.number().int().min(0).max(11).optional(),
-  sessionIndex: z.number().int().min(0).max(9).optional(),
-  sessionTitle: z.string().trim().min(1).max(120),
-  exercises: z.array(LoggedExerciseShape).min(1).max(20),
-  durationMin: z.number().finite().positive().max(600).optional(),
-  notes: z.string().max(2_000).optional(),
+  ...McpLogWorkoutInputSchema.shape,
   dry_run: z
     .boolean()
     .optional()
-    .describe('Preview the exact sets and the existing log a real write would replace.'),
+    .describe(
+      'Preview exactly what would be written, the session it would correct, and the refusal a real write would raise — writes nothing.',
+    ),
   confirm: z
     .boolean()
     .optional()
-    .describe('Must be true to replace a log already occupying the plan slot.'),
+    .describe(
+      'Must be true to add sets to a session that already holds logged sets (a correction, never a replace).',
+    ),
 };
 
-const ComparableSetsShape = {
-  exerciseId: z.number().int().positive().optional(),
-  name: z.string().trim().min(1).max(120).optional(),
-  setIndex: z.number().int().nonnegative(),
-  equipment: BandStackShape.optional(),
-  excludeLogId: z
-    .number()
-    .int()
-    .positive()
-    .optional()
-    .describe('Drop this log from the answer — pass the logId log_workout just returned.'),
-};
+// The wire schema is the shared one, so the JSON schema the coach reads and the
+// fence the handler parses cannot drift apart.
+const ComparableSetsShape = McpComparableQuerySchema.shape;
 
 export interface CreateMcpServerOptions {
   /**
@@ -620,7 +559,7 @@ export function createMcpServer(
     {
       title: 'Get the last performance of an exercise',
       description:
-        "The most recent logged performance of one movement: date, the recalled top set's reps, RIR/RPE when recorded, a band set's setup in words, and the weight in kg when it was a free-weight set. Pass exerciseId from the plan/library or the exercise's name. Returns null when the exercise has never been logged — never a zero.",
+        "The most recent logged performance of one movement, read from the session tables: the session ref and title, the exercise and set positions, the recalled top set's reps, RIR/RPE when recorded, the load in kg when it was a free-weight set (null on a band set — a stack has no mass), the stack in words when there was one, and the est. force interval with the basis behind it. Pass exerciseId from the plan/library or the exercise's name. Returns null when the exercise has never been logged — never a zero.",
       inputSchema: {
         exerciseId: z
           .number()
@@ -637,7 +576,7 @@ export function createMcpServer(
           .describe('The exercise name when no library id is known.'),
       },
     },
-    (args) => toolCall(() => lastExercisePerformance(db, ExerciseSelectorSchema.parse(args))),
+    (args) => toolCall(() => lastPerformance(db, ExerciseSelectorSchema.parse(args))),
   );
 
   server.registerTool(
@@ -655,72 +594,31 @@ export function createMcpServer(
       }),
   );
 
-  // ---- per-set actuals + exact-setup readback (per-set capture) ----
+  // ---- the session tables: the bulk log, its exact-setup readback, its read ----
   server.registerTool(
     'log_workout',
     {
       title: 'Log a workout session',
       description:
-        "Write actual sets through the same service the web logger uses: a date, an optional plan triple (planId/weekIndex/sessionIndex), a session title, and exercises whose sets carry reps, kg (0 for band sets), optional rpe/rir, an optional cadence tempo ({downS, pauseS, upS} in seconds — each phase independently optional, an absent phase stores null), and an optional per-set band stack. With the triple it replaces that slot's log; without it the session is unplanned and appends. A preview with dry_run: true returns the sets and which existing log would be replaced, writing nothing. An occupied slot needs confirm: true; a first write does not. A stack plus a nonzero kg is refused. The write returns the stored log plus `comparable`: exact-setup history for each set it wrote, with this log already excluded — read it instead of asking for history that includes today's own set.",
+        "Bulk-log a whole session through the same service the web logger and the phone use — one session row, one row per set, no JSON blob and no second write path. A set carries reps, its load, and its rig: `kg` for a free-weight set (0 for bodyweight, omitted on a band set), `romMm` for the rep's sweep, `setup` ONCE for the whole stack ({doubled, orientation, spacers, platformId, ropeLoops}), `bands` as equipment ids, and `attachments` as an ordered list — a bar plus a door anchor is two entries, and the echo names the combination ('bar + door anchor'). Pass the plan triple (planId/weekIndex/sessionIndex) to fulfil a planned session, or a date and title alone for a free one. dry_run: true previews the exact rows, the session a real write would correct, and the refusal it would raise, writing nothing; confirm: true is required to add sets to a session that already holds logged sets. A plan slot held by another session is refused by name — this tool never replaces a session, because a logged set is corrected by update, never deleted. A retry is not a second session: the ref is the identity (yours via sessionRef, or derived for a planned slot), and an identical repeat returns the stored session with alreadyWritten: true. The response is the session read back in the new shape, with each set's exact-setup history beside it, already excluding the session just written.",
       inputSchema: LogWorkoutShape,
     },
     (args) =>
       toolCall(() => {
-        const input = LogWorkoutSessionSchema.parse({
+        const input = McpLogWorkoutInputSchema.parse({
           date: args.date,
           planId: args.planId ?? null,
           weekIndex: args.weekIndex ?? null,
           sessionIndex: args.sessionIndex ?? null,
           sessionTitle: args.sessionTitle,
+          ...(args.sessionRef === undefined ? {} : { sessionRef: args.sessionRef }),
           exercises: args.exercises,
           durationMin: args.durationMin ?? null,
+          feltRpe: args.feltRpe ?? null,
           notes: args.notes ?? null,
         });
-        const slot =
-          input.planId != null && input.weekIndex != null && input.sessionIndex != null
-            ? {
-                planId: input.planId,
-                weekIndex: input.weekIndex,
-                sessionIndex: input.sessionIndex,
-              }
-            : null;
-        if (slot !== null) {
-          // the preview validates the slot too — no phantom previews
-          requirePlannedSession(db, slot.planId, slot.weekIndex, slot.sessionIndex);
-        }
-        const existing =
-          slot === null
-            ? null
-            : findSessionLogView(db, slot.planId, slot.weekIndex, slot.sessionIndex);
-        const wouldWrite = {
-          date: input.date,
-          plan: slot,
-          sessionTitle: input.sessionTitle,
-          exercises: input.exercises,
-        };
-        if (args.dry_run === true) {
-          return {
-            dryRun: true,
-            wouldWrite,
-            wouldReplace:
-              existing === null
-                ? null
-                : { logId: existing.id, date: existing.date, sessionTitle: existing.sessionTitle },
-          };
-        }
-        if (existing !== null && args.confirm !== true) {
-          throw new Error(
-            `log_workout would replace existing log ${existing.id} (${existing.date}, "${existing.sessionTitle}") — pass confirm: true after the owner agrees, or dry_run: true to preview`,
-          );
-        }
-        const log = logWorkoutSession(db, input);
-        // the write answers its own comparison question: history for each set
-        // it just stored, with its own log id excluded (today is not history)
-        return {
-          log,
-          replacedLogId: existing?.id ?? null,
-          comparable: comparableSetsForLog(db, log),
-        };
+        if (args.dry_run === true) return previewBulkLog(db, input);
+        return writeBulkLog(db, input, args.confirm === true);
       }),
   );
 
@@ -729,22 +627,30 @@ export function createMcpServer(
     {
       title: 'Read exact-setup comparable sets',
       description:
-        "Read-only history for one exercise and one literal set index: returns only sets whose full recorded setup matches (band multiset, doubled, orientation, attachment, spacers, ROM), newest first, with date, reps, RIR/RPE, log id, set index, and equipment. Pass excludeLogId with the log_workout log id you just wrote — today's own set is not history. When none match it names the differing setup field(s) of the most recent same-index attempt — never a looser setup, another index, or exercise-wide history.",
+        "Read-only history for one exercise and one literal set position, read from the session tables: returns only sets whose whole rig matches — the stack as a multiset of equipment ids, the set's one setup object (doubled, orientation, spacers, platformId, ropeLoops), the ordered attachments, and the sweep (romMm) — newest first, with date, session ref and title, set position, reps, RIR/RPE, the load (kg on a mass set, null on a band set), the rig in words ('bar + door anchor', 'White + Yellow single') and the est. force interval with its basis. State the rig to compare, or omit it to compare against the newest stored attempt at that position (`comparedFrom` says which). Pass excludeSessionRef with the sessionRef log_workout returned — today's own set is not history. When nothing matches it names the differing rig field(s) of the most recent same-position attempt: never a looser rig, another position, or exercise-wide history.",
       inputSchema: ComparableSetsShape,
     },
-    (args) =>
-      toolCall(() =>
-        comparableSets(
-          db,
-          ComparableSetsQuerySchema.parse({
-            exerciseId: args.exerciseId ?? null,
-            name: args.name ?? null,
-            setIndex: args.setIndex,
-            equipment: args.equipment ?? null,
-            excludeLogId: args.excludeLogId ?? null,
-          }),
-        ),
-      ),
+    (args) => toolCall(() => comparableSetsFromSessions(db, McpComparableQuerySchema.parse(args))),
+  );
+
+  server.registerTool(
+    'get_workout_session',
+    {
+      title: 'Read a logged session',
+      description:
+        "One session by its ref, read from the session tables: status and the version a status write must carry, dates and the recorded duration (null when none was recorded, never 0), felt RPE, notes, and the whole tree — each exercise with its prescription, and each set with its state, reps, load (kg on a mass set, null on a band set), RIR/RPE, tempo, sweep, the one setup object, the ordered attachments, the bands, the rig in words, and the est. force interval with the basis that explains a null. Pass the ref log_workout returned (or the phone's ref). A ref that holds no session returns null — never an empty session.",
+      inputSchema: {
+        ref: z
+          .string()
+          .trim()
+          .min(1)
+          .max(120)
+          .describe(
+            "the session's ref (log_workout's sessionRef, or 'legacy:<id>' for a migrated session)",
+          ),
+      },
+    },
+    (args) => toolCall(() => sessionByRef(db, args.ref)),
   );
 
   server.registerTool(

@@ -131,11 +131,21 @@ Node 22: `export PATH="/usr/sbin:/usr/bin:$PATH"`. Every card ends with a commit
 
 ## 6. MCP (W10)
 
-- [ ] 6.1 `log_workout` writes the new tables through the same service (dry_run preview, `confirm: true`,
+- [x] 6.1 `log_workout` writes the new tables through the same service (dry_run preview, `confirm: true`,
       refusal when the slot is occupied) — no second write path.
-- [ ] 6.2 `get_comparable_sets` and a sessions read return the new shape; tool count pinned in the test.
-- [ ] 6.3 Update `docs/mcp-write-contract.md` rows; tests for preview-writes-nothing and
+      — `apps/api/src/features/workouts/bulk-log.ts` orchestrates `openSession` → `upsertSet` per row →
+      `closeSession` and writes nothing else; `workout_logs` is untouched. The input is the §13 shape
+      (`setup` once per set, `bands` as identity, `attachments` as an ordered list). An occupied plan slot
+      is refused by name; an identical repeat returns the stored session with `alreadyWritten: true`.
+- [x] 6.2 `get_comparable_sets` and a sessions read return the new shape; tool count pinned in the test.
+      — `apps/api/src/features/workouts/comparables.ts` compares the whole rig (bands as a multiset, the
+      set's one setup object, the ordered attachments, the sweep) read through `sessionByRef`, and
+      `get_workout_session` returns W3's session tree. The surface is 38 base / 40 with the bridge,
+      pinned in `mcp.test.ts` (`V1_TOOLS`, `TOOL_CONTRACTS`), `recipes.test.ts` and `scripts/verify-mcp.sh`.
+- [x] 6.3 Update `docs/mcp-write-contract.md` rows; tests for preview-writes-nothing and
       confirm-writes-once.
+      — doc rows + the "dry run, confirm, and the one write" section updated; `mcp.test.ts` counts every
+      table before and after the preview and re-counts after a repeat of the same call.
 
 ## 7. Acceptance and retirement (W11, W12, W13)
 
