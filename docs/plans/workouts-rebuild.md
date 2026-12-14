@@ -663,3 +663,29 @@ means a new row in this table and a review, not an inline path in a component.
 | Equipment empty   | `No equipment yet` + `Add a band`                                   |
 | Effort block      | `Calibration, not a score`                                          |
 | Today empty       | `No plan yet — log one set and the week starts here`                |
+
+---
+
+## 12. Owner iteration — 2026-12-14 (supersedes anything above that conflicts)
+
+Three decisions from the owner while using the live surface. They are binding on every remaining card.
+
+1. **Capture asks for too much. Remove ROM and cadence from set entry.** Owner: "the room and the
+   cadence: we don't need, so let's get rid of the room and the cadence … RIR: fine. RPE: fine."
+   - Keep: band stack (identity, singled/doubled), attachment, spacers, RIR, RPE.
+   - Remove: any cadence control (down/pause/up) and any per-set ROM control.
+   - ROM still exists as data — it is required by the band force model — but it is **remembered, not
+     typed**: the set uses the last ROM saved for that exercise/setup, falling back to the exercise's
+     stored setup, then the model default. The estimate line must say which stroke it used
+     (`est. per 11.8 in stroke — remembered`), so a number is never silently invented.
+   - Nothing else on the row grows: fewer inputs, not rearranged inputs.
+2. **The next step is hidden by default** — an accordion, closed on first paint, one summary row with a
+   chevron; opening it reveals the step. It must not auto-open on navigation, and the state must survive
+   a reload within the session. Same behaviour on Today and on Session.
+3. **Every page is full-width.** `/check-in`, `/plans`, `/progress`, `/recipes`, `/data` still centre
+   themselves in a narrow column while `/diary` and `/workouts*` are full-bleed. All routes use the
+   diary's shell: no centring cap, width = viewport minus the shell's own padding (99% of viewport at
+   1440), and the phone breakpoint stays sane at 390 with no horizontal overflow.
+
+Band entry itself stays as-is for now: owner said it is needed but "doesn't look very good", and will
+iterate on it later — no card should redesign it in this pass.
