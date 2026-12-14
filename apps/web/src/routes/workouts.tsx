@@ -8,6 +8,7 @@ import type {
   LoggedExercise,
   LoggedSet,
   PlannedExercise,
+  SessionDoor,
   UnitsDisplay,
   WorkoutSessionView,
 } from '@healthforge/shared/schemas';
@@ -20,32 +21,31 @@ import {
   type MuscleFamily,
   NEWTONS_PER_KG,
 } from '@healthforge/shared/utils';
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 
 import { EffortComparison } from '../components/EffortComparison';
 import { HistoryRegion } from '../components/workouts/HistoryRegion';
 import { TodayPanel } from '../components/workouts/TodayPanel';
+// the Helios grammar is owned by the surfaces that use it, not by __root
+import '../helios-workouts.css';
+import { localToday } from '../lib/dates';
+import { doorKeyOf, readDoorKeys, rememberDoorKey } from '../lib/doorLedger';
 import { trpc } from '../lib/trpc';
 import { useUnitsDisplay } from '../lib/units';
+import { type DoorKind, isFinisherExercise, type TodayDoor } from '../lib/workoutToday';
 
 // The workout half (FR-10): Today (the three doors, the week, the if–then rows,
 // band work) at the top of /workouts, the guided log as the #session region,
 // the History surface as #history, and the how-to library that links each
 // movement to its own card. Equipment moved to its own route (/workouts/equipment).
-// The chart sections below are the per-family tonnage and the per-exercise
-// Epley/band series; completion feeds the weekly summary.
+//
+// This page is the approved Today surface (docs/design/helios-web/today.html):
+// doors, week strip, if–then rows, band trend and where-things-are. The
+// per-family tonnage chart and the per-exercise Epley/band series that used to
+// sit under the guided log are not in that mockup and live nowhere else yet —
+// they move to Progress as their own card rather than staying here (pages.md:
+// /workouts shows doors, week, if–then, band trend, where-things-are).
 
 /**
  * One set's editable draft. Each row owns its load kind and, for a band row,
@@ -90,6 +90,19 @@ function firstNumber(text: string): string {
 
 function fmtDate(key: string): string {
   return key.slice(5).replace('-', '/');
+}
+
+/** The engagement door value the pressed door offered. */
+function sessionDoorFor(kind: DoorKind): SessionDoor {
+  switch (kind) {
+    case 'one-set':
+    case 'rest-set':
+      return 'one_set';
+    case 'session':
+      return 'planned';
+    case 'finisher':
+      return 'plan_plus_finisher';
+  }
 }
 
 const prescriptionLoad =
@@ -185,21 +198,31 @@ function matchSets(count: number, logged: LoggedSet[]): (LoggedSet | undefined)[
   return matched;
 }
 
-function draftsFor(session: WorkoutSessionView): ExerciseDraft[] {
+/**
+ * The form's starting values. A door prefill only ever touches a row with no
+ * stored actual: a saved row always shows what was performed. Without a door
+ * the prefill is the card's own — every row when the session is unlogged.
+ */
+function draftsFor(session: WorkoutSessionView, door: SessionDoor | null = null): ExerciseDraft[] {
   const matched = matchExercises(session);
   return session.exercises.map((target, i) => {
     const logged = matched[i];
     const actuals = matchSets(target.sets, logged?.sets ?? []);
-    const sets: SetDraft[] = actuals.map((actual) => {
+    const prefill = (setIndex: number): boolean => {
+      if (door === null) return session.log === null;
+      if (door === 'one_set') return i === 0 && setIndex === 0;
+      if (door === 'planned') return !isFinisherExercise(target);
+      return true;
+    };
+    const sets: SetDraft[] = actuals.map((actual, setIndex) => {
       const equipment = actual?.equipment ?? null;
       return {
         actual,
-        reps: actual
-          ? String(actual.reps)
-          : session.log === null
-            ? firstNumber(target.repTarget)
-            : '',
-        rpe: String(actual?.rpe ?? (session.log === null ? (target.rpeTarget ?? '') : '')),
+        reps: actual ? String(actual.reps) : prefill(setIndex) ? firstNumber(target.repTarget) : '',
+        rpe: String(
+          actual?.rpe ??
+            (actual === undefined && prefill(setIndex) ? (target.rpeTarget ?? '') : ''),
+        ),
         rir: actual?.rir != null ? String(actual.rir) : '',
         cadenceDown: actual?.cadence?.downS != null ? String(actual.cadence.downS) : '',
         cadencePause: actual?.cadence?.pauseS != null ? String(actual.cadence.pauseS) : '',
@@ -346,12 +369,15 @@ function SessionForm({
   session,
   planId,
   display,
+  door,
   onSaved,
   onLogged,
 }: {
   session: WorkoutSessionView;
   planId: number;
   display: UnitsDisplay;
+  /** the door the owner pressed, or null when the card was opened directly */
+  door: SessionDoor | null;
   onSaved: () => void;
   onLogged: (date: string, completedSets: number, wasLogged: boolean, wasDone: boolean) => void;
 }): React.ReactElement {
@@ -359,7 +385,6 @@ function SessionForm({
   const log = trpc.workouts.log.useMutation({
     onSuccess: (savedLog) => {
       void utils.workouts.active.invalidate();
-      void utils.workouts.stats.invalidate();
       void utils.workouts.logs.invalidate();
       void utils.weekly.summary.invalidate();
       onSaved();
@@ -373,7 +398,7 @@ function SessionForm({
       );
     },
   });
-  const [drafts, setDrafts] = useState<ExerciseDraft[]>(() => draftsFor(session));
+  const [drafts, setDrafts] = useState<ExerciseDraft[]>(() => draftsFor(session, door));
   const [duration, setDuration] = useState(
     session.log?.durationMin != null ? String(session.log.durationMin) : '',
   );
@@ -911,6 +936,7 @@ function SessionCard({
   session,
   planId,
   open,
+  door,
   onToggle,
   onLogged,
   display,
@@ -918,6 +944,8 @@ function SessionCard({
   session: WorkoutSessionView;
   planId: number;
   open: boolean;
+  /** the door that opened this session, null when the card itself did */
+  door: SessionDoor | null;
   onToggle: () => void;
   onLogged: (date: string, completedSets: number, wasLogged: boolean, wasDone: boolean) => void;
   display: UnitsDisplay;
@@ -963,10 +991,13 @@ function SessionCard({
       )}
 
       {open && (
+        // a door press starts a fresh draft set even when the form is open
         <SessionForm
+          key={door ?? 'manual'}
           session={session}
           planId={planId}
           display={display}
+          door={door}
           onSaved={onToggle}
           onLogged={onLogged}
         />
@@ -981,9 +1012,7 @@ export const Route = createFileRoute('/workouts')({
 
 function WorkoutsPage(): React.ReactElement {
   const display = useUnitsDisplay();
-  const massUnit = display === 'us' ? 'lb' : 'kg';
   const active = trpc.workouts.active.useQuery(undefined);
-  const stats = trpc.workouts.stats.useQuery({ days: 90 });
   const compare = trpc.hc.compare.useQuery({ days: 28 });
 
   // Local engagement instrumentation: an app open once per mount, and the
@@ -993,6 +1022,14 @@ function WorkoutsPage(): React.ReactElement {
   // wrote instead of waiting for a reload.
   const utils = trpc.useUtils();
   const engagement = trpc.engagement.record.useMutation({
+    onSuccess: () => {
+      void utils.engagement.rollup.invalidate();
+      void utils.engagement.recent.invalidate();
+    },
+  });
+  // A door press is the one door_chosen source: one event per press, and the
+  // debug panel's two reads refetch what it added.
+  const doorRecord = trpc.engagement.record.useMutation({
     onSuccess: () => {
       void utils.engagement.rollup.invalidate();
       void utils.engagement.recent.invalidate();
@@ -1010,16 +1047,49 @@ function WorkoutsPage(): React.ReactElement {
   }, [engagement]);
 
   const [openKey, setOpenKey] = useState<string | null>(null);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [doorChoice, setDoorChoice] = useState<{ key: string; door: SessionDoor } | null>(null);
+  // the day's recorded door choices — seeded lazily on the first press, so a
+  // visit without a press never touches the store
+  const doorLedger = useRef<{ date: string; keys: Set<string> } | null>(null);
 
   /**
    * A door opens the guided log in place (pages.md decision 2: the session is a
-   * region of this route, not its own page). Door 01 and door 02 open the same
-   * session — the difference is how much of it a person does.
+   * region of this route, not its own page). The press records the door it
+   * offered, and the form it opens prefills to that door's own scope. Door 01
+   * and door 02 open the same session — the difference is how much of it a
+   * person does.
+   *
+   * The event is recorded once per (session, door, local day): a double click or
+   * a re-press still opens and prefills the log, but adds no second
+   * door_chosen. See lib/doorLedger.
    */
-  const startSession = (sessionKey: string | null): void => {
-    if (sessionKey !== null) setOpenKey(sessionKey);
+  const startSession = (door: TodayDoor): void => {
+    const chosen = sessionDoorFor(door.kind);
+    const date = active.data?.today ?? localToday();
+    const key = doorKeyOf(door.sessionKey, door.kind, chosen);
+    const ledger = doorLedger.current?.date === date ? doorLedger.current : null;
+    const recorded = ledger ?? { date, keys: readDoorKeys(date) };
+    doorLedger.current = recorded;
+    if (!recorded.keys.has(key)) {
+      recorded.keys.add(key);
+      rememberDoorKey(date, key);
+      doorRecord.mutate({ device: 'web', at: Date.now(), kind: 'door_chosen', door: chosen });
+    }
+    if (door.sessionKey !== null) {
+      setOpenKey(door.sessionKey);
+      setDoorChoice({ key: door.sessionKey, door: chosen });
+    }
     document.getElementById('session')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  /** A card opened by hand has no door to prefill from. */
+  const toggleSession = (key: string): void => {
+    if (openKey === key) {
+      setOpenKey(null);
+      return;
+    }
+    setOpenKey(key);
+    setDoorChoice(null);
   };
 
   const view = active.data;
@@ -1065,30 +1135,6 @@ function WorkoutsPage(): React.ReactElement {
     }
   };
 
-  const volume = stats.data?.volumeByFamily ?? [];
-  const repMaxes = stats.data?.repMaxes ?? [];
-  const bandVolume = stats.data?.bandVolume ?? [];
-  // the picker lists weight-PR exercises and band-only exercises alike
-  const exerciseNames = [
-    ...new Set([...repMaxes.map((s) => s.exercise), ...bandVolume.map((s) => s.exercise)]),
-  ];
-  const pickedName = picked ?? exerciseNames[0];
-  const series = repMaxes.find((s) => s.exercise === pickedName);
-  const chartPoints =
-    series?.points.map((p) => ({
-      date: fmtDate(p.date),
-      e1rm: p.e1rm !== null ? Math.round(displayKg(p.e1rm, display) * 10) / 10 : null,
-      reps: p.reps,
-    })) ?? [];
-  const hasE1rm = chartPoints.some((p) => p.e1rm !== null);
-  const bandSeries = bandVolume.find((s) => s.exercise === pickedName);
-  const bandPoints =
-    bandSeries?.points.map((p) => ({
-      date: fmtDate(p.date),
-      volumeJ: p.volumeJ !== null ? Math.round(p.volumeJ * 10) / 10 : null,
-    })) ?? [];
-  const hasBandVolume = bandPoints.some((p) => p.volumeJ !== null);
-
   return (
     <div className="hw">
       <div className="hw-page stack">
@@ -1133,233 +1179,14 @@ function WorkoutsPage(): React.ReactElement {
                     session={s}
                     planId={view.plan?.id ?? 0}
                     open={openKey === key}
-                    onToggle={() => setOpenKey(openKey === key ? null : key)}
+                    door={doorChoice?.key === key ? doorChoice.door : null}
+                    onToggle={() => toggleSession(key)}
                     onLogged={handleLogged}
                     display={display}
                   />
                 );
               })}
           </div>
-
-          {/* history: volume by family (the fine tags' sum) */}
-          <h2 className="mt-6 font-display text-base font-semibold">Volume by family</h2>
-          <p className="mt-0.5 text-[0.65rem] text-ink-soft">
-            tonnage (reps × {massUnit}) over the trailing {stats.data?.window.days ?? 90} days — the
-            six-family roll-up of the fine tags, comparable with older history ·{' '}
-            {stats.data?.logCount ?? 0} sessions logged
-          </p>
-          <div className="mt-2 rounded-ui border border-line bg-card p-2 pt-4">
-            {volume.length === 0 || volume.every((v) => v.volumeKg === 0) ? (
-              <p className="px-3 py-6 text-center text-sm text-ink-soft">
-                No logged sets yet — log a session above and the history starts building.
-              </p>
-            ) : (
-              <div className="h-52 w-full">
-                <ResponsiveContainer>
-                  <BarChart data={volume} margin={{ top: 4, right: 8, bottom: 0, left: -8 }}>
-                    <CartesianGrid stroke="var(--line)" strokeDasharray="2 4" vertical={false} />
-                    <XAxis
-                      dataKey="family"
-                      tick={{ fontSize: 9, fill: 'var(--ink-soft)' }}
-                      interval={0}
-                      angle={-25}
-                      textAnchor="end"
-                      height={44}
-                    />
-                    <YAxis
-                      tick={{ fontSize: 9, fill: 'var(--ink-soft)' }}
-                      width={44}
-                      tickFormatter={(v: number) => `${Math.round(v / 1000)}k`}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        background: 'var(--card)',
-                        border: '1px solid var(--line)',
-                        borderRadius: 'var(--radius-ui)',
-                        fontSize: 12,
-                      }}
-                      labelStyle={{ color: 'var(--ink-soft)' }}
-                      formatter={(value) => [
-                        `${Math.round(Number(value)).toLocaleString()} ${massUnit}`,
-                        'volume',
-                      ]}
-                    />
-                    <Bar
-                      dataKey={(point: (typeof volume)[number]) =>
-                        displayKg(point.volumeKg, display)
-                      }
-                      name={`volume (${massUnit})`}
-                      fill="var(--pulse)"
-                      radius={[4, 4, 0, 0]}
-                      isAnimationActive={false}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
-
-          {/* history: rep-max per exercise */}
-          <h2 className="mt-6 font-display text-base font-semibold">Rep-max history</h2>
-          <p className="mt-0.5 text-[0.65rem] text-ink-soft">
-            best set per session, Epley e1RM = load × (1 + reps/30) — bodyweight-only work shows
-            reps, not an estimate
-          </p>
-          {exerciseNames.length > 0 && (
-            <>
-              <select
-                value={pickedName ?? ''}
-                onChange={(e) => setPicked(e.target.value)}
-                className="mt-2 w-full rounded-ui border border-line bg-card px-3 py-2 text-sm"
-                aria-label="exercise"
-              >
-                {exerciseNames.map((name) => {
-                  const weight = repMaxes.find((s) => s.exercise === name);
-                  return (
-                    <option key={name} value={name}>
-                      {name}
-                      {weight != null
-                        ? weight.bestE1rm !== null
-                          ? ` — best e1RM ${formatNumber(displayKg(weight.bestE1rm, display))} ${massUnit}`
-                          : ' — bodyweight'
-                        : ' — bands'}
-                    </option>
-                  );
-                })}
-              </select>
-              {series != null && (
-                <div className="mt-2 rounded-ui border border-line bg-card p-2 pt-4">
-                  <div className="flex gap-6 px-3">
-                    <div>
-                      <div className="text-xl font-semibold tabular-nums">
-                        {series.bestE1rm !== null
-                          ? formatNumber(displayKg(series.bestE1rm, display))
-                          : '—'}
-                        <span className="ml-1 text-xs font-normal text-ink-soft">
-                          {massUnit} best e1RM
-                        </span>
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-xl font-semibold tabular-nums">
-                        {series.bestKg !== null
-                          ? formatNumber(displayKg(series.bestKg, display))
-                          : '—'}
-                        <span className="ml-1 text-xs font-normal text-ink-soft">
-                          {massUnit} heaviest set
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                  {hasE1rm ? (
-                    <div className="h-44 w-full">
-                      <ResponsiveContainer>
-                        <LineChart
-                          data={chartPoints}
-                          margin={{ top: 4, right: 12, bottom: 0, left: -14 }}
-                        >
-                          <CartesianGrid
-                            stroke="var(--line)"
-                            strokeDasharray="2 4"
-                            vertical={false}
-                          />
-                          <XAxis dataKey="date" tick={{ fontSize: 10, fill: 'var(--ink-soft)' }} />
-                          <YAxis
-                            domain={['dataMin - 2', 'dataMax + 2']}
-                            tick={{ fontSize: 10, fill: 'var(--ink-soft)' }}
-                            width={44}
-                          />
-                          <Tooltip
-                            contentStyle={{
-                              background: 'var(--card)',
-                              border: '1px solid var(--line)',
-                              borderRadius: 'var(--radius-ui)',
-                              fontSize: 12,
-                            }}
-                            labelStyle={{ color: 'var(--ink-soft)' }}
-                          />
-                          <Line
-                            name={`e1RM (${massUnit})`}
-                            dataKey="e1rm"
-                            stroke="var(--pulse)"
-                            strokeWidth={2.5}
-                            dot={{ r: 3, fill: 'var(--pulse)' }}
-                            connectNulls={false}
-                            isAnimationActive={false}
-                          />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    </div>
-                  ) : (
-                    <div className="px-3 pb-3">
-                      <p className="text-xs text-ink-soft">
-                        bodyweight exercise — the rep counts, no weight to estimate from:
-                      </p>
-                      <ul className="mt-1 space-y-1">
-                        {chartPoints.map((p) => (
-                          <li key={p.date} className="flex justify-between text-xs tabular-nums">
-                            <span className="text-ink-soft">{p.date}</span>
-                            <span>{p.reps} reps</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {bandSeries != null && hasBandVolume && (
-                <div className="mt-2 rounded-ui border border-line bg-card p-2 pt-4">
-                  <div className="flex items-baseline justify-between gap-2 px-3">
-                    <span className="text-sm font-medium">band volume</span>
-                    <span className="text-[0.6rem] text-ink-soft">
-                      estimate — from band specs · band sets never enter the weight PRs above
-                    </span>
-                  </div>
-                  <div className="h-40 w-full">
-                    <ResponsiveContainer>
-                      <LineChart
-                        data={bandPoints}
-                        margin={{ top: 4, right: 12, bottom: 0, left: -14 }}
-                      >
-                        <CartesianGrid
-                          stroke="var(--line)"
-                          strokeDasharray="2 4"
-                          vertical={false}
-                        />
-                        <XAxis dataKey="date" tick={{ fontSize: 10, fill: 'var(--ink-soft)' }} />
-                        <YAxis tick={{ fontSize: 10, fill: 'var(--ink-soft)' }} width={44} />
-                        <Tooltip
-                          contentStyle={{
-                            background: 'var(--card)',
-                            border: '1px solid var(--line)',
-                            borderRadius: 'var(--radius-ui)',
-                            fontSize: 12,
-                          }}
-                          labelStyle={{ color: 'var(--ink-soft)' }}
-                        />
-                        <Line
-                          name="volume (J)"
-                          dataKey="volumeJ"
-                          stroke="var(--pulse)"
-                          strokeWidth={2.5}
-                          dot={{ r: 3, fill: 'var(--pulse)' }}
-                          connectNulls={false}
-                          isAnimationActive={false}
-                        />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
-                </div>
-              )}
-              {bandSeries != null && !hasBandVolume && (
-                <p className="mt-1 text-xs text-ink-soft">
-                  band sets logged, but the force basis is missing — add the band's spec to the
-                  equipment list and volume starts charting (old sets stay uncomputed)
-                </p>
-              )}
-            </>
-          )}
         </section>
 
         {/* the receipts — the History region of /workouts (pages.md decision 1) */}
@@ -1379,24 +1206,12 @@ function WorkoutsPage(): React.ReactElement {
 
 /**
  * Local engagement debug panel (instrumentation only, no redesign): the
- * 8-week rollup, the newest events and three manual door buttons. It is the
- * only surface that emits door_chosen until the doors UI lands.
+ * 8-week rollup and the newest events. Read-only — the doors above are the
+ * surface that records a door choice.
  */
 function EngagementDebugPanel(): React.ReactElement {
-  const utils = trpc.useUtils();
-  const record = trpc.engagement.record.useMutation({
-    onSuccess: () => {
-      void utils.engagement.rollup.invalidate();
-      void utils.engagement.recent.invalidate();
-    },
-  });
   const rollup = trpc.engagement.rollup.useQuery({ weeks: 8 });
   const recent = trpc.engagement.recent.useQuery({ limit: 20 });
-  const doors = [
-    ['one set', 'one_set'],
-    ['planned', 'planned'],
-    ['plan + finisher', 'plan_plus_finisher'],
-  ] as const;
   const weeks = rollup.data?.weeks ?? [];
 
   return (
@@ -1406,8 +1221,9 @@ function EngagementDebugPanel(): React.ReactElement {
       </summary>
 
       <p className="mt-2 text-[0.65rem] text-ink-soft">
-        weeks start Monday · starts count days with a logged set · ratio is the day&apos;s recorded
-        sets completed over planned · abandonment is one set with no finish that day
+        read-only — the doors above record the choice · weeks start Monday · starts count days with
+        a logged set · ratio is the day&apos;s recorded sets completed over planned · abandonment is
+        one set with no finish that day
       </p>
 
       <table className="mt-2 w-full text-right tabular-nums">
@@ -1448,21 +1264,6 @@ function EngagementDebugPanel(): React.ReactElement {
           )}
         </tbody>
       </table>
-
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {doors.map(([label, door]) => (
-          <button
-            key={door}
-            type="button"
-            onClick={() =>
-              record.mutate({ device: 'web', at: Date.now(), kind: 'door_chosen', door })
-            }
-            className="rounded-ui border border-line px-2 py-1 text-[0.65rem] text-ink-soft"
-          >
-            {label}
-          </button>
-        ))}
-      </div>
 
       <ul className="mt-2 space-y-1">
         {(recent.data ?? []).map((event) => (
@@ -1545,22 +1346,28 @@ function ExerciseLibrarySection(): React.ReactElement {
           <ul className="mt-2 space-y-1.5">
             {exercises.map((exercise) => (
               <li key={exercise.id} className="rounded-ui bg-ink-soft/10 p-2 text-xs">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-medium">{exercise.name}</span>
-                  <span className="shrink-0 rounded-ui bg-ink-soft/15 px-1.5 py-0.5 text-[0.55rem] font-semibold uppercase tracking-wide text-ink-soft">
-                    {exercise.setup === 'doubled'
-                      ? 'Doubled'
-                      : exercise.setup === 'singled'
-                        ? 'Singled'
-                        : 'No setup'}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-[0.65rem] text-ink-soft">
-                  {exercise.muscleGroups.join(' · ')}
-                </p>
-                {exercise.equipment.length > 0 && (
-                  <p className="text-[0.6rem] text-ink-soft">{exercise.equipment.join(' · ')}</p>
-                )}
+                <Link
+                  className="block"
+                  to="/workouts/exercise/$exerciseId"
+                  params={{ exerciseId: String(exercise.id) }}
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-medium">{exercise.name}</span>
+                    <span className="shrink-0 rounded-ui bg-ink-soft/15 px-1.5 py-0.5 text-[0.55rem] font-semibold uppercase tracking-wide text-ink-soft">
+                      {exercise.setup === 'doubled'
+                        ? 'Doubled'
+                        : exercise.setup === 'singled'
+                          ? 'Singled'
+                          : 'No setup'}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[0.65rem] text-ink-soft">
+                    {exercise.muscleGroups.join(' · ')}
+                  </p>
+                  {exercise.equipment.length > 0 && (
+                    <p className="text-[0.6rem] text-ink-soft">{exercise.equipment.join(' · ')}</p>
+                  )}
+                </Link>
               </li>
             ))}
             {exercises.length === 0 && (

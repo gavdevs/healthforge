@@ -1,8 +1,7 @@
 import { createRootRoute, Link, Outlet, useRouterState } from '@tanstack/react-router';
 
-import { NAV_PAGES, type NavPath } from '../lib/nav';
+import { isWideShellRoute, NAV_PAGES, type NavPath } from '../lib/nav';
 import '../target-line.css';
-import '../helios-workouts.css';
 
 export const Route = createRootRoute({
   component: RootLayout,
@@ -109,8 +108,10 @@ function RootLayout(): React.ReactElement {
   // The Helios workout surfaces are full-bleed like the diary: the shell spans
   // the viewport and the page supplies its own gutter (.hw-page), so there is
   // no centring cap anywhere on the route. The diary keeps its own shell.
+  // The match is an explicit route-id allowlist (lib/nav), not a path prefix, so
+  // a future sub-route under /workouts does not inherit the wide shell by accident.
   const wideShell = useRouterState({
-    select: ({ location }) => location.pathname.startsWith('/workouts'),
+    select: ({ matches }) => isWideShellRoute(matches.map((match) => match.routeId)),
   });
   const navigation = (
     <nav

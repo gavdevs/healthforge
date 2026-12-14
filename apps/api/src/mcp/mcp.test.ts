@@ -1431,6 +1431,70 @@ describe('MCP plan approval', () => {
     },
   );
 
+  it('keeps an authored finisher role through dry_run and the real push', async () => {
+    const withRole = {
+      startDate: TODAY,
+      weeks: [
+        {
+          sessions: [
+            {
+              title: 'Upper A',
+              dayOffset: 0,
+              exercises: [{ name: 'Face Pull', sets: 2, repTarget: '20', role: 'finisher' }],
+            },
+          ],
+        },
+      ],
+      rationale: 'the plan names its own finisher',
+    };
+    const preview = await callOk<{
+      incomingSummary: { sessions: Array<{ exercises: unknown[] }> };
+    }>(app, 'push_workout_plan', { ...withRole, dry_run: true });
+    expect(preview.incomingSummary.sessions[0]?.exercises[0]).toMatchObject({
+      role: 'finisher',
+    });
+
+    const pushed = await callOk<{
+      plan: { weeks: Array<{ sessions: Array<{ exercises: Array<{ role?: string }> }> }> };
+    }>(app, 'push_workout_plan', withRole);
+    expect(pushed.plan.weeks[0]?.sessions[0]?.exercises[0]?.role).toBe('finisher');
+  });
+
+  it('pushes a plan with no role as role-less, and names the role in the tool description', async () => {
+    // The other half of the role pin: the MCP input shape keeps `role` when it is
+    // sent (above) and invents nothing when it is not, so the web's read-side
+    // derivation is the only place a finisher is decided.
+    const roleless = {
+      startDate: TODAY,
+      weeks: [
+        {
+          sessions: [
+            {
+              title: 'Upper A',
+              dayOffset: 0,
+              exercises: [{ name: 'Face Pull finisher', sets: 2, repTarget: '20' }],
+            },
+          ],
+        },
+      ],
+      rationale: 'a plan that never named a role',
+    };
+    const pushed = await callOk<{
+      plan: { weeks: Array<{ sessions: Array<{ exercises: Array<{ role?: string }> }> }> };
+    }>(app, 'push_workout_plan', roleless);
+    expect(pushed.plan.weeks[0]?.sessions[0]?.exercises[0]?.role ?? null).toBeNull();
+
+    // A plan only carries a role if Coach knows to send one: the description is
+    // the only place that teaches the field, so it is pinned. Without it the
+    // third door exists in code and is never offered — the plateau this card pins.
+    const list = (await rpc(app, 'tools/list')) as {
+      tools: Array<{ name: string; description?: string }>;
+    };
+    const push = list.tools.find((tool) => tool.name === 'push_workout_plan');
+    expect(push?.description ?? '').toMatch(/role/i);
+    expect(push?.description ?? '').toMatch(/finisher/i);
+  });
+
   it.each([
     [
       'push_nutrition_plan',

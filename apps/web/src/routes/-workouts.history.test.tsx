@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 
 import type { EquipmentView, WorkoutLogView } from '@healthforge/shared/schemas';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { HistoryRegion } from '../components/workouts/HistoryRegion';
+import { renderWithRouter } from '../lib/testRouter';
 
 const h = vi.hoisted(() => ({
   logs: vi.fn<() => WorkoutLogView[]>(),
@@ -113,7 +114,7 @@ it('shows the sessions newest first with a receipt that keeps every set', () => 
   ]);
   h.equipment.mockReturnValue(equipment());
 
-  const { container } = render(<HistoryRegion />);
+  const { container } = renderWithRouter(<HistoryRegion />);
 
   const rows = [...container.querySelectorAll('details.hist')];
   expect(rows).toHaveLength(2);
@@ -136,7 +137,7 @@ it('filters by session type and counts what it filters', () => {
   ]);
   h.equipment.mockReturnValue(equipment());
 
-  const { container } = render(<HistoryRegion />);
+  const { container } = renderWithRouter(<HistoryRegion />);
 
   expect(screen.getByRole('button', { name: 'All · 3' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Lower A · 1' }));
@@ -148,7 +149,7 @@ it('keeps the effort columns apart and prints a dash where an input does not exi
   h.logs.mockReturnValue([log()]);
   h.equipment.mockReturnValue(equipment());
 
-  render(<HistoryRegion />);
+  renderWithRouter(<HistoryRegion />);
 
   expect(screen.getByText('Effort — three numbers, kept apart')).toBeTruthy();
   // felt is the session's mean RPE; HR, strain, strength and Δ have no input yet
@@ -169,7 +170,7 @@ it('counts per completed week and never counts the week in progress', () => {
   ]);
   h.equipment.mockReturnValue(equipment());
 
-  render(<HistoryRegion />);
+  renderWithRouter(<HistoryRegion />);
 
   const plot = screen.getByRole('img', { name: /Sessions per completed week/ });
   expect(plot.getAttribute('aria-label')).toContain('2 in the week of 16 Nov');
@@ -180,7 +181,7 @@ it('states the adherence rules and carries no streak, record board or deletion',
   h.logs.mockReturnValue([log()]);
   h.equipment.mockReturnValue(equipment());
 
-  const { container } = render(<HistoryRegion />);
+  const { container } = renderWithRouter(<HistoryRegion />);
   const text = (container.textContent ?? '').toLowerCase();
 
   expect(text).not.toContain('streak');
@@ -194,7 +195,7 @@ it('offers an honest empty state instead of a placeholder row', () => {
   h.logs.mockReturnValue([]);
   h.equipment.mockReturnValue([]);
 
-  render(<HistoryRegion />);
+  renderWithRouter(<HistoryRegion />);
 
   expect(screen.getByRole('heading', { name: 'No sessions yet' })).toBeTruthy();
   expect(
@@ -207,7 +208,7 @@ it('links a logged movement to its how-to card when the row carries an id', () =
   h.logs.mockReturnValue([log()]);
   h.equipment.mockReturnValue(equipment());
 
-  render(<HistoryRegion />);
+  renderWithRouter(<HistoryRegion />);
 
   expect(screen.getByRole('link', { name: 'Z Press' }).getAttribute('href')).toBe(
     '/workouts/exercise/12',

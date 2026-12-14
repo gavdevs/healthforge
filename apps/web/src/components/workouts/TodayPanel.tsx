@@ -1,5 +1,6 @@
 import type { WorkoutLogView } from '@healthforge/shared/schemas';
 import { formatNumber } from '@healthforge/shared/utils';
+import { Link } from '@tanstack/react-router';
 import { localToday } from '../../lib/dates';
 import { lbfLabel } from '../../lib/imperial';
 import { trpc } from '../../lib/trpc';
@@ -10,6 +11,7 @@ import {
   lapseNotice,
   longDateLabel,
   planLine,
+  type TodayDoor,
   todaysSession,
   totalSets,
   weekCells,
@@ -34,7 +36,7 @@ const WEEK_STATE_LABEL: Record<string, string> = {
 export function TodayPanel({
   onStart,
 }: {
-  onStart: (sessionKey: string | null) => void;
+  onStart: (door: TodayDoor) => void;
 }): React.ReactElement {
   const today = localToday();
   const active = trpc.workouts.active.useQuery(undefined);
@@ -96,7 +98,7 @@ export function TodayPanel({
 
       <div className="grid grid--split mt-16">
         <div className="stack">
-          <section className="panel" aria-labelledby="doors-title">
+          <section className="panel panel--doors" aria-labelledby="doors-title">
             <div className="panel__head">
               <h2 className="panel__title" id="doors-title">
                 {onRestDay ? 'Rest day' : 'Start here'}
@@ -111,7 +113,7 @@ export function TodayPanel({
                   key={door.n}
                   type="button"
                   className={door.primary ? 'door door--first' : 'door'}
-                  onClick={() => onStart(door.sessionKey)}
+                  onClick={() => onStart(door)}
                   aria-label={`${door.title}: ${door.note} About ${door.minutes} minutes.`}
                 >
                   <span className="door__n">{door.n}</span>
@@ -134,7 +136,7 @@ export function TodayPanel({
             </p>
           </section>
 
-          <section className="panel" aria-labelledby="week-title">
+          <section className="panel panel--week" aria-labelledby="week-title">
             <div className="panel__head">
               <h2 className="panel__title" id="week-title">
                 The week
@@ -171,7 +173,7 @@ export function TodayPanel({
             </p>
           </section>
 
-          <section className="panel" aria-labelledby="where-title">
+          <section className="panel panel--where" aria-labelledby="where-title">
             <div className="panel__head">
               <h2 className="panel__title" id="where-title">
                 Where things are
@@ -193,14 +195,14 @@ export function TodayPanel({
               </div>
               <div className="dtable__row">
                 <span className="dtable__cell">
-                  <a href="/workouts/equipment">
+                  <Link to="/workouts/equipment">
                     <strong>Equipment</strong> — bands, plates, ropes
-                  </a>
+                  </Link>
                 </span>
                 <span className="dtable__cell is-right">
-                  <a className="btn btn--quiet btn--sm" href="/workouts/equipment">
+                  <Link className="btn btn--quiet btn--sm" to="/workouts/equipment">
                     open →
-                  </a>
+                  </Link>
                 </span>
               </div>
               <div className="dtable__row">
@@ -220,7 +222,7 @@ export function TodayPanel({
         </div>
 
         <div className="stack">
-          <section className="panel" aria-labelledby="ifthen-title">
+          <section className="panel panel--ifthen" aria-labelledby="ifthen-title">
             <div className="panel__head">
               <h2 className="panel__title" id="ifthen-title">
                 Your if–then plan
@@ -276,7 +278,7 @@ export function TodayPanel({
             </div>
           </section>
 
-          <section className="panel" aria-labelledby="bandwork-title">
+          <section className="panel panel--bandwork" aria-labelledby="bandwork-title">
             <div className="panel__head">
               <h2 className="panel__title" id="bandwork-title">
                 Band work
