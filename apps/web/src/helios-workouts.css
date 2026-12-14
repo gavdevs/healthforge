@@ -680,6 +680,21 @@
   text-align: right;
 }
 
+/* A cell's own sub-line — the equipment card's `est.` model range sits under the
+   printed rating rather than beside it, so the label's number stays the first
+   thing read. It takes the full cell width and wraps on its own line(s). */
+.hw .dtable--bands .dtable__cell {
+  flex-wrap: wrap;
+}
+
+.hw .dtable--bands .dtable__sub {
+  flex: 1 0 100%;
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
 /* the mobile key that prefixes a cell once the columns stack */
 .hw .dtable__k {
   display: none;

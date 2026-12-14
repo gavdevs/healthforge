@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from './app';
 import { createDb, type Db, migrateDb } from './db/client';
+import { workoutLogs } from './db/schema';
 import { logWorkoutSession } from './features/workouts/service';
 
 const MIGRATIONS = new URL('./db/migrations', import.meta.url).pathname;
@@ -501,5 +502,107 @@ describe('P18 band equipment (tRPC)', () => {
     const set = log.exercises[0]?.sets[0];
     expect(set?.volumeJ).toBeUndefined();
     expect(set?.meanForceN).toBeUndefined();
+  });
+
+  // ---- the equipment card's USED BY column ----
+  //
+  // The card rendered "0 sets" for every band on production data while the
+  // logs named those bands 10 and 18 times: a count that reads prescription
+  // (or a clipped window) is the wrong question. These pin the answer that
+  // the page shows: logged set entries carrying the row, once per set, across
+  // every log.
+
+  it('counts a band’s logged sets across logs: two logs read 2, not 3 and not 0', async () => {
+    const heavy = await trpcMutate<{ id: number }>(app, 'equipment.create', HEAVY_BAND);
+    const never = await trpcMutate<{ id: number }>(app, 'equipment.create', LIGHT_BAND);
+    // a plan is open, and its prescription carries no equipment stack at all —
+    // usage is history, so the plan's existence must not move the count
+    const { plan } = await trpcPushPlan(app);
+
+    await logWorkoutSession(db, {
+      date: TODAY,
+      planId: plan.id,
+      weekIndex: 0,
+      sessionIndex: 0,
+      sessionTitle: 'Push day',
+      exercises: [
+        {
+          name: 'Band Pushdown',
+          sets: [
+            {
+              reps: 10,
+              kg: 0,
+              equipment: { romMm: 300, stack: [{ equipmentId: heavy.id, doubled: false }] },
+            },
+          ],
+        },
+      ],
+      durationMin: null,
+      notes: null,
+    });
+    // a second, free-standing log on the same day (no plan ref, so it appends)
+    // with the band DOUBLED — two copies of the band, still one set of history
+    await logWorkoutSession(db, {
+      date: TODAY,
+      sessionTitle: 'Push day, evening',
+      exercises: [
+        {
+          name: 'Band Pushdown',
+          sets: [
+            {
+              reps: 8,
+              kg: 0,
+              equipment: { romMm: 300, stack: [{ equipmentId: heavy.id, doubled: true }] },
+            },
+          ],
+        },
+      ],
+      durationMin: null,
+      notes: null,
+    });
+
+    const usage = await trpcQuery<Array<{ equipmentId: number; sets: number }>>(
+      app,
+      'equipment.usage',
+    );
+    expect(usage.find((row) => row.equipmentId === heavy.id)?.sets).toBe(2);
+    // a row nobody logged has no usage row at all — not a zero pretending to be a fact
+    expect(usage.find((row) => row.equipmentId === never.id)).toBeUndefined();
+  });
+
+  it('counts a set once even when its stored stack names the same row twice', async () => {
+    const heavy = await trpcMutate<{ id: number }>(app, 'equipment.create', HEAVY_BAND);
+    // Write the log row directly: the schema refuses a repeated equipmentId on
+    // one stack, and the count must not lean on that fence to stay right.
+    db.insert(workoutLogs)
+      .values({
+        date: TODAY,
+        sessionTitle: 'Hand-written log',
+        exercises: [
+          {
+            name: 'Band Pushdown',
+            sets: [
+              {
+                reps: 10,
+                kg: 0,
+                equipment: {
+                  romMm: 300,
+                  stack: [
+                    { equipmentId: heavy.id, doubled: false },
+                    { equipmentId: heavy.id, doubled: true },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      })
+      .run();
+
+    const usage = await trpcQuery<Array<{ equipmentId: number; sets: number }>>(
+      app,
+      'equipment.usage',
+    );
+    expect(usage.find((row) => row.equipmentId === heavy.id)?.sets).toBe(1);
   });
 });

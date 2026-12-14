@@ -1,7 +1,8 @@
 # Tasks: add-band-force-model
 
-Fixture and property driven; CI makes no live calls. Domain and data only — the surfaces are a
-separate card.
+Fixture and property driven; CI makes no live calls. Sections 1–5 are the domain and data tier
+(commit `2a7cae6`, merged to main); section 6 is the UI half, which landed separately so neither
+could hold the other up.
 
 ## 1. Migration + schema
 
@@ -51,3 +52,38 @@ separate card.
 
 - [x] `docs/mcp-write-contract.md` gains the two tool rows and a section on quoting a band number.
 - [x] `docs/band-equipment.md` points at the v2 model instead of promising volume never arrives.
+
+## 6. Surfaces (the UI half)
+
+The equipment surface moved to its own route while this half was in flight
+(`/workouts/equipment`, `apps/web/src/components/workouts/EquipmentPanel.tsx`), so the card work is
+there and the logger work stays in `apps/web/src/routes/workouts.tsx`.
+
+- [x] Equipment card: each band row keeps the printed rating and adds
+      `est. 20–40 lbf · C 13.85 lbf · λ 1.765–3.0 · λ_lo ratio-derived, not rig-measured` from
+      `equipment.forceList`, with the panel's one-line honesty note (a model calibrated to the
+      rating, not a measured curve). A band with `forceRangeLbf: null` reads "no published rating
+      — no force model". P18's own fence is kept in shorter words ("no measured spec yet — logged
+      band volume (J) stays unavailable").
+- [x] Used-by column: counts logged set entries carrying the row, once per set, over every log —
+      `equipment.usage` walks `workout_logs` on the server, so the number is neither the active
+      plan's prescription nor a page of history. Pinned by two logs → 2, and by a hand-written row
+      whose stack repeats one band (still 1).
+- [x] Logger: a band set row with a stack and a ROM shows `est. mean <n> lbf · <n> in·lbf this set
+      — v2 derived curve, not the P18 spec`, computed with the same shared module the server's
+      `equipment.bandForce` read runs; the P18 joule estimate stays beside it, unreconciled, and
+      the row's `title` spells out that the two numbers come from different models.
+- [x] Band picker: a seeded band with only the derived model is selectable (it was hidden behind
+      `bandSpec != null` before, which made the whole seeded inventory unusable); its picker line
+      reads `est. <min>–<max> lbf`.
+- [x] Comparability unchanged and pinned: identity + stack + doubled + ROM, never a derived lbf.
+- [x] Web vitest gate unblocked: `apps/web/src/test-setup.ts` restores a working `localStorage`
+      when Node 26's own global shadows jsdom's (the 11 failures in
+      `-workouts.{sparse,per-set,engagement}.test.tsx` were that, not app code).
+
+## 7. Gates
+
+- [x] `pnpm exec vitest run` (repo root)
+- [x] `pnpm biome check .` — no errors (warnings pre-existing)
+- [x] `pnpm exec tsc -p apps/api --noEmit` and `-p apps/web --noEmit` — clean
+- [x] `pnpm exec openspec validate --all --strict`

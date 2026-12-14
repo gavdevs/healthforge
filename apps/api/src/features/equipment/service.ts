@@ -11,8 +11,10 @@ import type {
   BandForceRead,
   CreateEquipmentInput,
   EquipmentForceView,
+  EquipmentUsageView,
   EquipmentView,
   LambdaLoBasis,
+  LoggedExercise,
   UpdateEquipmentInput,
 } from '@healthforge/shared/schemas';
 import {
@@ -412,4 +414,53 @@ export function listEquipmentForce(db: Db): EquipmentForceView[] {
       notes: item.notes,
     };
   });
+}
+
+/** A JSON column as stored: better-sqlite3 hands back text, drizzle may hand back objects. */
+function parseJsonColumn<T>(value: unknown, fallback: T): T {
+  if (typeof value === 'string') {
+    try {
+      return JSON.parse(value) as T;
+    } catch {
+      return fallback;
+    }
+  }
+  return (value ?? fallback) as T;
+}
+
+/**
+ * The equipment card's USED BY column: how many logged sets carried each
+ * equipment row, across every workout log.
+ *
+ * Three rules, each one a bug this replaces:
+ * - It reads `workout_logs`, never the active plan. A prescribed stack is not
+ *   usage, so a band that only appears in a plan's prescription counts zero.
+ * - It walks every log, not the newest N: a lifetime count that silently
+ *   clipped at the history page's limit would quietly understate a band.
+ * - A set counts once, however many entries of its stack name the same row.
+ *   The schema already refuses a repeated `equipmentId` on one stack; this
+ *   stays right if that ever loosens, and it is the same "one set" the
+ *   history surface reports.
+ *
+ * Rows that no longer exist are not invented here — the card looks each id up.
+ */
+export function listEquipmentUsage(db: Db): EquipmentUsageView[] {
+  const rows = db.$client.prepare('SELECT exercises FROM workout_logs').all() as Array<{
+    exercises: unknown;
+  }>;
+  const counts = new Map<number, number>();
+  for (const row of rows) {
+    for (const exercise of parseJsonColumn<LoggedExercise[]>(row.exercises, [])) {
+      for (const set of exercise.sets ?? []) {
+        const ids = new Set<number>();
+        for (const band of set.equipment?.stack ?? []) {
+          ids.add(band.equipmentId);
+        }
+        for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
+      }
+    }
+  }
+  return [...counts.entries()]
+    .map(([equipmentId, sets]) => ({ equipmentId, sets }))
+    .sort((a, b) => a.equipmentId - b.equipmentId);
 }

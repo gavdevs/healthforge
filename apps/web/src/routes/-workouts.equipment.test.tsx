@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 
-import type { EquipmentView, WorkoutLogView } from '@healthforge/shared/schemas';
+import type {
+  EquipmentForceView,
+  EquipmentUsageView,
+  EquipmentView,
+  WorkoutLogView,
+} from '@healthforge/shared/schemas';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -9,6 +14,8 @@ import { EquipmentPanel } from '../components/workouts/EquipmentPanel';
 const h = vi.hoisted(() => ({
   equipment: vi.fn<() => EquipmentView[]>(),
   logs: vi.fn<() => WorkoutLogView[]>(),
+  forces: vi.fn<() => EquipmentForceView[]>(),
+  usage: vi.fn<() => EquipmentUsageView[]>(),
   create: vi.fn(),
   update: vi.fn(),
 }));
@@ -20,6 +27,8 @@ vi.mock('../lib/trpc', () => ({
     }),
     equipment: {
       list: { useQuery: () => ({ data: h.equipment() }) },
+      forceList: { useQuery: () => ({ data: h.forces() }) },
+      usage: { useQuery: () => ({ data: h.usage() }) },
       create: { useMutation: () => ({ mutate: h.create }) },
       update: { useMutation: () => ({ mutate: h.update }) },
     },
@@ -115,6 +124,7 @@ function log(): WorkoutLogView {
 it('lists one row per band with the printed lbf rating and imperial lengths', () => {
   h.equipment.mockReturnValue([band()]);
   h.logs.mockReturnValue([log()]);
+  h.usage.mockReturnValue([{ equipmentId: 1, sets: 1 }]);
 
   const { container } = render(<EquipmentPanel />);
 
@@ -274,4 +284,91 @@ it('says there are no rope rows instead of inventing loop lengths', () => {
   expect(screen.getByText(/No rope rows are stored yet/)).toBeTruthy();
   expect(screen.getByText(/recorded with at least one spacer/).textContent).toContain('1 sets');
   expect(screen.getByText(/No calibration claim/)).toBeTruthy();
+});
+
+// ---- the model's own numbers, and the used-by count that reads history ----
+
+/** The seeded White's force-model read, as `equipment.forceList` serves it. */
+function force(overrides: Partial<EquipmentForceView> = {}): EquipmentForceView {
+  return {
+    equipmentId: 1,
+    label: 'White 38 in band',
+    forceRangeLbf: { minLbf: 20, maxLbf: 40 },
+    stiffnessLbf: 13.846153846153847,
+    lambdaHi: 3,
+    lambdaLo: 1.7653289317514997,
+    lambdaLoBasis: 'ratio_half_force',
+    forceModel: 'neo_hookean_v1',
+    notes: null,
+    ...overrides,
+  };
+}
+
+it('shows the model’s own range on the row, under the rating, with the honesty note', () => {
+  h.equipment.mockReturnValue([band()]);
+  h.forces.mockReturnValue([force()]);
+  h.usage.mockReturnValue([]);
+  h.logs.mockReturnValue([]);
+
+  const { container } = render(<EquipmentPanel />);
+
+  const row = container.querySelector('.dtable--bands .dtable__row');
+  // the rating is what the label says; the est. line is what we compute from it
+  expect(row?.textContent).toContain('20–40 lbf');
+  expect(row?.textContent).toContain(
+    'est. 20–40 lbf · C 13.85 lbf · λ 1.765–3.0 · λ_lo ratio-derived, not rig-measured',
+  );
+  // the one-line honesty note, once, and imperial throughout
+  const note = screen.getByText(/est\. is the model’s own range/);
+  expect(note.textContent).toContain('no manufacturer force curve');
+  expect(note.textContent).toContain('not rig-measured');
+  expect(row?.textContent).not.toMatch(/\bkg\b/);
+  expect(row?.textContent).not.toMatch(/\bmm\b/);
+});
+
+it('reports a band with no published rating as having no force model', () => {
+  h.equipment.mockReturnValue([
+    band({
+      ratedLbfMin: null,
+      ratedLbfMax: null,
+      stiffnessLbf: null,
+      lambdaHi: null,
+      lambdaLo: null,
+      lambdaLoBasis: null,
+      forceModel: null,
+    }),
+  ]);
+  h.forces.mockReturnValue([
+    force({
+      forceRangeLbf: null,
+      stiffnessLbf: null,
+      lambdaHi: null,
+      lambdaLo: null,
+      lambdaLoBasis: null,
+    }),
+  ]);
+  h.usage.mockReturnValue([]);
+  h.logs.mockReturnValue([]);
+
+  const { container } = render(<EquipmentPanel />);
+
+  const row = container.querySelector('.dtable--bands .dtable__row');
+  expect(row?.textContent).toContain('not rated');
+  expect(row?.textContent).toContain('no published rating — no force model');
+});
+
+it('counts two logs that used the same band as 2 sets, from the server’s usage read', () => {
+  h.equipment.mockReturnValue([band()]);
+  // the history read is a page (limit 100) and may be clipped; the used-by
+  // column must not be a second, quietly shorter copy of it
+  h.logs.mockReturnValue([log()]);
+  h.usage.mockReturnValue([{ equipmentId: 1, sets: 2 }]);
+
+  const { container } = render(<EquipmentPanel />);
+
+  const row = container.querySelector('.dtable--bands .dtable__row');
+  expect(row?.textContent).toContain('2 sets');
+  expect(row?.textContent).not.toContain('0 sets');
+  // and the footer says where that number came from
+  expect(screen.getByText(/2 logged sets carry a band/)).toBeTruthy();
 });
