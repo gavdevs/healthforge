@@ -689,3 +689,38 @@ Three decisions from the owner while using the live surface. They are binding on
 
 Band entry itself stays as-is for now: owner said it is needed but "doesn't look very good", and will
 iterate on it later — no card should redesign it in this pass.
+
+## 13. Owner iteration — 2026-12-14 (b): setup is stack-level, and attachments are plural
+
+Two corrections from using the logger. They supersede §8.2's per-band columns and every card that
+reproduces them.
+
+1. **Setup is entered once per set, not once per band.** Owner: "when I'm stacking bars, I don't want to
+   enter doubled, attachment, orientation, spacers for each band. That goes for the whole thing. If I'm
+   stacking, it's the same for each band, so I should only see that once."
+   - A set carries: `doubled`, `orientation`, `spacers`, `platform_id`, `rope_loops` — once.
+   - `workout_set_bands` shrinks to `(set_id, position, equipment_id)`. No per-band setup columns.
+   - The UI shows one **Stack setup** block above the band rows; the band rows are identity only
+     (which band, remove/reorder). Adding a second band must not double the number of controls.
+   - Legacy fidelity: the 28 already-logged set entries each carry per-band values. Migration hoists the
+     shared value when all bands agree; when they disagree it sets `setup_variance = 1` on the migrated
+     set and keeps the original per-band JSON in `legacy_band_setup` so nothing is lost or silently
+     rounded. New sets cannot create variance — the model has no place for it.
+2. **Attachments are plural.** Owner: "I can have multiple attachments … a bar plus a door anchor, or a
+   handle plus a door anchor."
+   - New table `workout_set_attachments (id, set_id, position, attachment text, equipment_id integer
+     NULL, label text NULL)` — a list, ordered, ≥ 0 rows per set.
+   - `attachment` is one of `bar | handle | plate | foot | door_anchor | rope | other` and `label` carries
+     whatever the owner typed for `other`, so the vocabulary can grow without a migration.
+   - `equipment_id` is optional and points at a real catalog row when the implement exists (K Bar,
+     handles, plate); it is how a specific bar becomes distinguishable later without changing shape again.
+   - One attachment is the common case and must look like one row with a `+` to add another; two rows must
+     read as "bar + door anchor" in the receipt and in the MCP echo.
+   - The band force numbers do not change: attachments do not add or remove force in the model (they do
+     change the geometry, which is why `rom_mm`'s basis is remembered per attachment combination — see
+     §12).
+
+Wire impact, for the cards that own it: shared schema (`BandStackItemSchema` loses the setup fields and a
+new `StackSetupSchema` holds them), `workout_sets` + `workout_set_attachments` + slimmer
+`workout_set_bands`, the service write/read paths, the MCP `log_workout` input (setup once, attachments as
+an array), the web logger, the phone logger, and the receipt/summary lines on every surface.
