@@ -106,8 +106,9 @@ function RootLayout(): React.ReactElement {
   const dashboard = useRouterState({
     select: ({ matches }) => matches.some((match) => match.routeId === '/diary'),
   });
-  // The Helios workout surfaces are drawn at 1440 with two columns; every other
-  // page keeps the phone-first 2xl column. The bottom nav stays centred at 2xl.
+  // The Helios workout surfaces are full-bleed like the diary: the shell spans
+  // the viewport and the page supplies its own gutter (.hw-page), so there is
+  // no centring cap anywhere on the route. The diary keeps its own shell.
   const wideShell = useRouterState({
     select: ({ location }) => location.pathname.startsWith('/workouts'),
   });
@@ -120,7 +121,11 @@ function RootLayout(): React.ReactElement {
           : 'fixed inset-x-0 bottom-0 border-t border-line bg-card pb-[env(safe-area-inset-bottom)]'
       }
     >
-      <div className={dashboard ? 'target-nav-links' : 'mx-auto flex max-w-2xl'}>
+      <div
+        className={
+          dashboard ? 'target-nav-links' : wideShell ? 'hw-nav-row' : 'mx-auto flex max-w-2xl'
+        }
+      >
         {NAV_PAGES.map((page) => (
           <Link
             key={page.to}

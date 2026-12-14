@@ -18,6 +18,7 @@ import { Route as ProgressRouteImport } from './routes/progress'
 import { Route as RecipesRouteImport } from './routes/recipes'
 import { Route as WorkoutsRouteImport } from './routes/workouts'
 import { Route as WorkoutsEquipmentRouteImport } from './routes/workouts_.equipment'
+import { Route as WorkoutsHistoryRouteImport } from './routes/workouts_.history'
 import { Route as WorkoutsExerciseExerciseIdRouteImport } from './routes/workouts_.exercise.$exerciseId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -65,6 +66,11 @@ const WorkoutsEquipmentRoute = WorkoutsEquipmentRouteImport.update({
   path: '/workouts/equipment',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WorkoutsHistoryRoute = WorkoutsHistoryRouteImport.update({
+  id: '/workouts_/history',
+  path: '/workouts/history',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WorkoutsExerciseExerciseIdRoute =
   WorkoutsExerciseExerciseIdRouteImport.update({
     id: '/workouts_/exercise/$exerciseId',
@@ -82,6 +88,7 @@ export interface FileRoutesByFullPath {
   '/recipes': typeof RecipesRoute
   '/workouts': typeof WorkoutsRoute
   '/workouts/equipment': typeof WorkoutsEquipmentRoute
+  '/workouts/history': typeof WorkoutsHistoryRoute
   '/workouts/exercise/$exerciseId': typeof WorkoutsExerciseExerciseIdRoute
 }
 export interface FileRoutesByTo {
@@ -94,6 +101,7 @@ export interface FileRoutesByTo {
   '/recipes': typeof RecipesRoute
   '/workouts': typeof WorkoutsRoute
   '/workouts/equipment': typeof WorkoutsEquipmentRoute
+  '/workouts/history': typeof WorkoutsHistoryRoute
   '/workouts/exercise/$exerciseId': typeof WorkoutsExerciseExerciseIdRoute
 }
 export interface FileRoutesById {
@@ -107,6 +115,7 @@ export interface FileRoutesById {
   '/recipes': typeof RecipesRoute
   '/workouts': typeof WorkoutsRoute
   '/workouts_/equipment': typeof WorkoutsEquipmentRoute
+  '/workouts_/history': typeof WorkoutsHistoryRoute
   '/workouts_/exercise/$exerciseId': typeof WorkoutsExerciseExerciseIdRoute
 }
 export interface FileRouteTypes {
@@ -121,6 +130,7 @@ export interface FileRouteTypes {
     | '/recipes'
     | '/workouts'
     | '/workouts/equipment'
+    | '/workouts/history'
     | '/workouts/exercise/$exerciseId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -133,6 +143,7 @@ export interface FileRouteTypes {
     | '/recipes'
     | '/workouts'
     | '/workouts/equipment'
+    | '/workouts/history'
     | '/workouts/exercise/$exerciseId'
   id:
     | '__root__'
@@ -145,6 +156,7 @@ export interface FileRouteTypes {
     | '/recipes'
     | '/workouts'
     | '/workouts_/equipment'
+    | '/workouts_/history'
     | '/workouts_/exercise/$exerciseId'
   fileRoutesById: FileRoutesById
 }
@@ -158,6 +170,7 @@ export interface RootRouteChildren {
   RecipesRoute: typeof RecipesRoute
   WorkoutsRoute: typeof WorkoutsRoute
   WorkoutsEquipmentRoute: typeof WorkoutsEquipmentRoute
+  WorkoutsHistoryRoute: typeof WorkoutsHistoryRoute
   WorkoutsExerciseExerciseIdRoute: typeof WorkoutsExerciseExerciseIdRoute
 }
 
@@ -226,6 +239,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkoutsEquipmentRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/workouts_/history': {
+      id: '/workouts_/history'
+      path: '/workouts/history'
+      fullPath: '/workouts/history'
+      preLoaderRoute: typeof WorkoutsHistoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/workouts_/exercise/$exerciseId': {
       id: '/workouts_/exercise/$exerciseId'
       path: '/workouts/exercise/$exerciseId'
@@ -246,6 +266,7 @@ const rootRouteChildren: RootRouteChildren = {
   RecipesRoute: RecipesRoute,
   WorkoutsRoute: WorkoutsRoute,
   WorkoutsEquipmentRoute: WorkoutsEquipmentRoute,
+  WorkoutsHistoryRoute: WorkoutsHistoryRoute,
   WorkoutsExerciseExerciseIdRoute: WorkoutsExerciseExerciseIdRoute,
 }
 export const routeTree = rootRouteImport

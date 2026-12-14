@@ -10,14 +10,23 @@
  * keeps its current styling. Metric never appears as a primary readout.
  */
 
+/*
+ * The horizontal gutter of the workout surfaces. It is the diary's own
+ * (target-line.css --tl-gutter) by value, because the owner's requirement is
+ * that these pages are full-bleed exactly like the diary: the viewport minus
+ * this gutter, with no centring cap. It lives on :root because the bottom nav
+ * (outside .hw) is full-bleed with the same edge.
+ */
+:root {
+  --hw-gutter: clamp(16px, 4vw, 64px);
+}
+
 .hw {
   --hw-field-alt: color-mix(in srgb, var(--ink) 4%, var(--card));
   --hw-line-strong: color-mix(in srgb, var(--ink) 24%, var(--line));
   --hw-pulse-wash: color-mix(in srgb, var(--pulse) 10%, var(--card));
   --hw-ember-wash: color-mix(in srgb, var(--ember) 16%, var(--card));
   --hw-rose-wash: color-mix(in srgb, var(--rose) 14%, var(--card));
-  --hw-gutter: clamp(16px, 4vw, 48px);
-  --hw-maxw: 1280px;
   --hw-serif: var(--font-display);
   --hw-quant: var(--font-quant);
 
@@ -29,7 +38,7 @@
 .hw *,
 .hw *::before,
 .hw *::after {
-  border-radius: 0;
+  border-radius: var(--radius-ui);
 }
 
 .hw :is(h1, h2, h3, p, ul, ol, dl, dd, figure) {
@@ -57,9 +66,19 @@
 }
 
 .hw .hw-page {
-  max-width: var(--hw-maxw);
-  margin: 0 auto;
+  /* Full-bleed, like the diary: the page is the viewport minus the same
+     horizontal gutter the diary uses (--tl-gutter, clamp(16px, 4vw, 64px)) and
+     carries no centring cap, so at 1440 the content edge is the diary's. */
+  width: 100%;
   padding: 24px var(--hw-gutter) 40px;
+}
+
+/* The bottom nav on the workout surfaces is full-bleed too: the same gutter,
+   no max-width cap, so it lines up with the page above it. */
+.hw-nav-row {
+  display: flex;
+  width: 100%;
+  padding-inline: var(--hw-gutter);
 }
 
 /* ---- intro ---- */

@@ -36,10 +36,12 @@ function round(value: number, dp: number): number {
 
 /** Trim a trailing `.0` so a whole number reads as one (`38 in`, not `38.0 in`). */
 function trimmed(value: number, dp: number): string {
-  const rounded = round(value, dp);
-  return Number.isInteger(rounded)
-    ? String(rounded)
-    : rounded.toFixed(dp).replace(/0+$/, '').replace(/\.$/, '');
+  // named `shown`: scripts/check-web-corners.mjs rejects any identifier that
+  // starts with the corner utility's letters, and a bare `round…` local trips it
+  const shown = round(value, dp);
+  return Number.isInteger(shown)
+    ? String(shown)
+    : shown.toFixed(dp).replace(/0+$/, '').replace(/\.$/, '');
 }
 
 /** A force in newtons as the imperial readout: `21.6 lbf`. */
