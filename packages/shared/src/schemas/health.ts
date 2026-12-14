@@ -67,12 +67,23 @@ export const HealthListInputSchema = z.object({
 });
 export type HealthListInput = z.infer<typeof HealthListInputSchema>;
 
-/** Explicit owner link between an archived session and a workout log. */
-export const HealthLinkInputSchema = z.object({
-  sessionId: z.number().int().positive(),
-  logId: z.number().int().positive(),
-  replace: z.boolean().optional(),
-});
+/**
+ * Explicit owner link between an archived recording and the session that did the
+ * work. Exactly one target: `sessionRef` (a `workout_sessions` row — the link's
+ * home, 0019) or `logId` (an archive row, written through its session when the
+ * backfill created one; the only home left for a log it did not).
+ */
+export const HealthLinkInputSchema = z
+  .object({
+    sessionId: z.number().int().positive(),
+    sessionRef: z.string().min(1).optional(),
+    logId: z.number().int().positive().optional(),
+    replace: z.boolean().optional(),
+  })
+  .refine((value) => (value.sessionRef === undefined) !== (value.logId === undefined), {
+    message: 'pass exactly one target: sessionRef (a workout session) or logId (an archive row)',
+    path: ['sessionRef'],
+  });
 export type HealthLinkInput = z.infer<typeof HealthLinkInputSchema>;
 
 export const HealthEffortInputSchema = z.object({
@@ -102,6 +113,12 @@ export interface HealthSessionView {
   zoneMinutes: number[] | null;
   hrSamplesRef: string | null;
   rawRef: string | null;
-  /** the workout log this session is linked to, if any */
+  /**
+   * the workout session this recording is linked to, if any. The link's home is
+   * `workout_sessions.health_session_id` (0019); a link written before that still
+   * lives on the archive row and resolves to the session it was migrated to.
+   */
+  workoutSessionRef: string | null;
+  /** the legacy `workout_logs` id the link reaches, if any — null for a live session */
   logId: number | null;
 }
