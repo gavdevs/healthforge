@@ -121,15 +121,26 @@ an explicit operation that records its method and time.
 
 Existing `workout_logs` rows SHALL be copied into the session tree by an idempotent backfill that
 preserves date, title, duration, notes, the plan triple, exercise identity, set positions, reps, mass,
-RPE, RIR, cadence, range of motion and every stack entry with its band identity, doubled state, routing
-and spacers, linked to its source row. `workout_logs` SHALL NOT be altered or dropped, and a second run
-SHALL write nothing.
+RPE, RIR, cadence, range of motion and every stack entry with its band identity, linked to its source
+row. `workout_logs` SHALL NOT be altered or dropped, and a second run SHALL write nothing.
 
 #### Scenario: the owner's history is preserved exactly
 
 - **WHEN** the backfill runs against a database holding the owner's logged sessions
 - **THEN** the session, set and band counts match the source, and a per-set digest of date, title,
   exercise, position, reps, mass, RIR, range of motion and band tuple is identical before and after
+
+### Requirement: Per-band setup is hoisted, and a disagreement is preserved
+
+The per-band setup recorded with a migrated stack SHALL be hoisted to the set when every entry agrees.
+When the entries disagree the set SHALL be marked as varianced and SHALL keep the original per-band setup
+verbatim, so no recorded value is rounded away or given a meaning it did not have.
+
+#### Scenario: a stack that disagreed keeps its answer
+
+- **WHEN** the entries of a migrated stack recorded different setup values
+- **THEN** the set is marked as varianced and holds every entry's setup unchanged, and no value from one
+  entry is presented as the whole stack's
 
 #### Scenario: the backfill is idempotent and non-destructive
 

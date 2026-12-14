@@ -74,11 +74,11 @@ write.
 
 ### Requirement: The set screen carries the same fields as the web, in phone order
 
-The phone set screen SHALL record the same fields as the web set screen — load kind, band stack with
-per-band single/doubled and routing, attachment, spacers, platform, rope loops, range of motion in
-inches with the stored millimetres shown second, repetitions, reserve in repetitions, and an optional
-tempo — ordered for one-handed use. It SHALL show the modelled estimate with its basis, or state that no
-estimate exists, and SHALL NOT invent a force figure when the basis is incomplete.
+The phone set screen SHALL record the same fields as the web set screen — load kind, the stack setup,
+the stack's bands, attachments, range of motion in inches with the stored millimetres shown second,
+repetitions, reserve in repetitions, and an optional tempo — ordered for one-handed use. It SHALL show
+the modelled estimate with its basis, or state that no estimate exists, and SHALL NOT invent a force
+figure when the basis is incomplete.
 
 #### Scenario: field parity
 
@@ -90,3 +90,15 @@ estimate exists, and SHALL NOT invent a force figure when the basis is incomplet
 
 - **WHEN** the band spec is missing for a selected band
 - **THEN** the estimate line says no estimate is available for that reason and the set still saves
+
+### Requirement: The stack setup is entered once, so a second band adds no controls
+
+The set screen SHALL record single/doubled, routing, spacers, platform and rope loops once for the whole
+set, and SHALL show each band as identity and order only. Attachments SHALL be an ordered list, with one
+attachment as the common case.
+
+#### Scenario: stacking a second band
+
+- **WHEN** a second band is added to a set's stack
+- **THEN** the number of setup controls on the screen does not change, and each attachment is a row in
+  the same list

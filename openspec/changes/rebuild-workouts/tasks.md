@@ -39,6 +39,22 @@ Node 22: `export PATH="/usr/sbin:/usr/bin:$PATH"`. Every card ends with a commit
       verdict, never the rows.
 - [ ] 1.6 Commit `feat(db): normalized workout session tables and the additive history backfill`.
 
+## 1b. Data reshape — setup at the set, attachments plural (W1b, §13)
+
+- [ ] 1b.1 `apps/api/src/db/migrations/0018_workout_set_setup.sql`: add the stack-level setup to
+      `workout_sets` (`doubled`, `orientation`, `spacers`, `platform_id`, `rope_loops`,
+      `setup_variance`, `legacy_band_setup`), create `workout_set_attachments` (ordered,
+      `unique(set_id, position)`, vocabulary `bar | handle | plate | foot | door_anchor | rope | other`
+      with `label` for `other`), hoist the per-band values that agree, flag the ones that do not, then
+      drop the four per-band setup columns. Do not rewrite 0017.
+- [ ] 1b.2 `apps/api/src/db/migrate-workout-logs.ts`: `hoistSetup()` applies the same rule to logs
+      migrated after 0018, writes the set-level setup and the one agreed attachment, and puts the
+      original per-band setup verbatim in `legacy_band_setup` when the entries disagree.
+- [ ] 1b.3 Tests: the upgrade path (0017 rows migrated, then 0018) and the production path (0017 →
+      0018 → backfill) both end at the same rows; a disagreeing stack keeps its JSON byte for byte and
+      the same answer the SQL hoist gives; two attachments read back in order as "bar + door anchor";
+      `workout_set_bands` has no setup columns left; set and band counts are unchanged.
+
 ## 2. API (W2, W3)
 
 - [ ] 2.1 `packages/shared/src/schemas/sessions.ts`: zod for session/exercise/set/band views and inputs,
@@ -83,8 +99,10 @@ Node 22: `export PATH="/usr/sbin:/usr/bin:$PATH"`. Every card ends with a commit
 - [ ] 4.2 `routes/workouts.session.$ref.tsx`: Session per §5.2 — elapsed clock, honest time left,
       rest block with ±15 s, exercise groups with set rows, NEXT marker, per-row save state
       (`✓` / `kept here` / red `not saved`), close sheet with the felt 0–10 tap.
-- [ ] 4.3 `routes/workouts.session.$ref.set.$position.tsx`: Set per §5.3 — load kind, band stack with
-      per-band doubled/routing/spacers, platform, ropes, ROM in inches (`mm stored` secondary), reps,
+- [ ] 4.3 `routes/workouts.session.$ref.set.$position.tsx`: Set per §5.3 and §13 — load kind, one
+      **Stack setup** block above the band rows (doubled, routing, spacers, platform, ropes), band rows
+      as identity only (which band, remove/reorder) so a second band adds no controls, attachments as an
+      ordered list with a `+` (one row is the common case), ROM in inches (`mm stored` secondary), reps,
       RIR, collapsed tempo, three-state estimate line, pinned Save.
 - [ ] 4.4 `routes/workouts.history.tsx`, `routes/workouts.exercise.$exerciseId.tsx`,
       `routes/workouts.equipment.tsx` per §5 and the mockups, with one chart mode at a time.

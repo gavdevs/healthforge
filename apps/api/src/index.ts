@@ -23,10 +23,13 @@ applyExerciseGuides(db);
 try {
   const migrated = migrateWorkoutLogs(db);
   if (migrated.inserted.sessions > 0) {
-    const { sessions, exercises, sets, bands } = migrated.inserted;
+    const { sessions, exercises, sets, bands, attachments } = migrated.inserted;
     console.log(
       `workout history → session tree: ${sessions} session(s), ${exercises} exercise slot(s), ` +
-        `${sets} set(s), ${bands} band(s)` +
+        `${sets} set(s), ${bands} band(s), ${attachments} attachment(s)` +
+        (migrated.varianceSets > 0
+          ? `; ${migrated.varianceSets} set(s) kept their per-band setup in legacy_band_setup`
+          : '') +
         (migrated.droppedBandEntries > 0
           ? `; ${migrated.droppedBandEntries} stack entr(y|ies) reference a deleted equipment row`
           : ''),

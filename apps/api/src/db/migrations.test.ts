@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { createDb, type Db, migrateDb } from './client';
+import { hoistSetup } from './migrate-workout-logs';
 import { CLIENT_REF_SQL, refFor } from './refs';
 import { foods } from './schema';
 
@@ -124,7 +125,7 @@ describe('domain migrations', () => {
     const applied = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
       c: number;
     };
-    expect(applied.c).toBe(18);
+    expect(applied.c).toBe(19);
 
     // the backfill generation marker (0010)
     expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
@@ -427,7 +428,7 @@ describe('domain migrations', () => {
 
       // the boot path of a real upgrade: same DB, the shipped folder
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(18);
+      expect(appliedCount(db)).toBe(19);
       expect(tableNames(db)).toContain('equipment');
       expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
     } finally {
@@ -554,7 +555,7 @@ describe('domain migrations', () => {
       // 0010 then makes that history addressable: the three rows that had no
       // ref gain one, and the hand-set ref above is left exactly as it was
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(18);
+      expect(appliedCount(db)).toBe(19);
       expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
       const after = db.$client
         .prepare('SELECT id, client_ref FROM diary_entries ORDER BY id')
@@ -612,7 +613,7 @@ describe('domain migrations', () => {
 
       // the boot path: same database, the shipped folder
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(18);
+      expect(appliedCount(db)).toBe(19);
       expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
 
       const rowsAfter = db.$client
@@ -834,7 +835,7 @@ describe('domain migrations', () => {
 
       // the boot path: same database, the shipped folder
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(18);
+      expect(appliedCount(db)).toBe(19);
       expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
 
       const collapsed = db.$client
@@ -970,7 +971,7 @@ describe('domain migrations', () => {
 
       // the boot path: same database, the shipped folder
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(18); // 0000–0013 + 0014 + 0015 + 0016 + 0017
+      expect(appliedCount(db)).toBe(19); // 0000–0013 + 0014 + 0015 + 0016 + 0017 + 0018
       expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
       expect(tableNames(db)).toContain('health_sessions');
 
@@ -1039,7 +1040,7 @@ describe('domain migrations', () => {
       expect(before).toHaveLength(65);
 
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(18);
+      expect(appliedCount(db)).toBe(19);
       // 0015 adds no generation marker of its own — 0014 is the latest mover
       expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
       expect(tableNames(db)).toContain('if_then_plans');
@@ -1165,7 +1166,7 @@ describe('domain migrations', () => {
       ).map((row) => row.name);
 
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(18);
+      expect(appliedCount(db)).toBe(19);
       // 0017 adds no generation marker of its own — 0014 is still the latest mover
       expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
       for (const table of [
@@ -1214,17 +1215,27 @@ describe('domain migrations', () => {
           'force_method',
           'force_basis',
           'computed_at',
+          // 0018's stack-level setup
+          'doubled',
+          'orientation',
+          'spacers',
+          'platform_id',
+          'rope_loops',
+          'setup_variance',
+          'legacy_band_setup',
         ]),
       );
-      expect(columns('workout_set_bands')).toEqual([
+      // 0018 then moves the setup up to the set and empties the band row, so the
+      // shipped folder ends with identity only here (see the 0018 test below for
+      // the hoist itself and for the varianced case).
+      expect(columns('workout_set_bands')).toEqual(['id', 'set_id', 'position', 'equipment_id']);
+      expect(columns('workout_set_attachments')).toEqual([
         'id',
         'set_id',
         'position',
-        'equipment_id',
-        'doubled',
-        'orientation',
         'attachment',
-        'spacers',
+        'equipment_id',
+        'label',
       ]);
 
       // the archive is untouched: same rows, same values, same column order
@@ -1300,16 +1311,301 @@ describe('domain migrations', () => {
     }
   });
 
+  it('applies 0018 on upgrade: the setup hoists to the set, and a disagreement keeps its JSON', () => {
+    // 0018 is the owner-iteration (b) reshape (§13). A database already migrated at
+    // 0017 holds per-band setup on every band row — the owner's 24 band sets came
+    // from 28 stack entries that way — so the migration has to move those values up
+    // BEFORE the columns go, without inventing a value for a stack that disagreed.
+    const tmp = mkdtempSync(join(tmpdir(), 'healthforge-upg-setup-'));
+    try {
+      const db = createDb(join(tmp, 'setup.db'));
+      migrateDb(db, folderThrough(tmp, '0017_workout_sessions'));
+      expect(appliedCount(db)).toBe(18);
+
+      const ts = 'unixepoch() * 1000';
+      const white = (
+        db.$client.prepare("SELECT id FROM equipment WHERE label = 'White 38 in band'").get() as {
+          id: number;
+        }
+      ).id;
+      const yellow = (
+        db.$client.prepare("SELECT id FROM equipment WHERE label = 'Yellow 38 in band'").get() as {
+          id: number;
+        }
+      ).id;
+      const sessionId = Number(
+        db.$client
+          .prepare(
+            `INSERT INTO workout_sessions (ref, date, title, status, created_at, updated_at)
+             VALUES ('legacy:1', '2026-12-12', 'C — Shoulders', 'complete', ${ts}, ${ts})`,
+          )
+          .run().lastInsertRowid,
+      );
+      const slotId = Number(
+        db.$client
+          .prepare(
+            `INSERT INTO workout_session_exercises (session_id, position, name)
+             VALUES (?, 0, 'Lateral Raise (handles)')`,
+          )
+          .run(sessionId).lastInsertRowid,
+      );
+
+      const insertSet17 = db.$client.prepare(
+        `INSERT INTO workout_sets (session_exercise_id, position, state, reps, kg, created_at, updated_at)
+         VALUES (?, ?, 'logged', 12, ?, 1, 1)`,
+      );
+      const insertBand17 = db.$client.prepare(
+        `INSERT INTO workout_set_bands
+           (set_id, position, equipment_id, doubled, orientation, attachment, spacers)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      );
+      const newSet = (position: number, kg: number | null): number =>
+        Number(insertSet17.run(slotId, position, kg).lastInsertRowid);
+
+      // agreeing: both bands say the same thing, so the set can speak for the stack
+      const agreement = newSet(0, null);
+      insertBand17.run(agreement, 0, yellow, 1, 'longways', 'bar', 2);
+      insertBand17.run(agreement, 1, white, 1, 'longways', 'bar', 2);
+
+      // disagreeing: different doubling, routing, attachment and spacers
+      const variance = newSet(1, null);
+      insertBand17.run(variance, 0, yellow, 1, 'longways', 'bar', 2);
+      insertBand17.run(variance, 1, white, 0, null, 'door_anchor', 0);
+
+      // one band, one attachment, nothing else recorded — hoisted, not variance
+      const single = newSet(2, null);
+      insertBand17.run(single, 0, white, 0, null, 'plate', null);
+
+      // a mass set has no stack at all: no hoist, no flag, explicit nulls
+      const mass = newSet(3, 24.5);
+
+      const countsBefore = {
+        sets: (db.$client.prepare('SELECT COUNT(*) AS c FROM workout_sets').get() as { c: number })
+          .c,
+        bands: (
+          db.$client.prepare('SELECT COUNT(*) AS c FROM workout_set_bands').get() as {
+            c: number;
+          }
+        ).c,
+        logs: (db.$client.prepare('SELECT COUNT(*) AS c FROM workout_logs').get() as { c: number })
+          .c,
+      };
+
+      migrateDb(db, MIGRATIONS);
+      expect(appliedCount(db)).toBe(19);
+      // 0018 moves no generation marker either — 0014 is still the latest mover
+      expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
+
+      const setup = (id: number) =>
+        db.$client
+          .prepare(
+            `SELECT doubled, orientation, spacers, platform_id, rope_loops,
+                    setup_variance, legacy_band_setup
+               FROM workout_sets WHERE id = ?`,
+          )
+          .get(id) as Record<string, unknown>;
+
+      expect(setup(agreement)).toEqual({
+        doubled: 1,
+        orientation: 'longways',
+        spacers: 2,
+        platform_id: null,
+        rope_loops: null,
+        setup_variance: 0,
+        legacy_band_setup: null,
+      });
+      expect(setup(single)).toEqual({
+        doubled: 0,
+        orientation: null,
+        spacers: null,
+        platform_id: null,
+        rope_loops: null,
+        setup_variance: 0,
+        legacy_band_setup: null,
+      });
+      expect(setup(mass)).toEqual({
+        doubled: 0,
+        orientation: null,
+        spacers: null,
+        platform_id: null,
+        rope_loops: null,
+        setup_variance: 0,
+        legacy_band_setup: null,
+      });
+
+      // the disagreement is flagged, and the per-band truth survives verbatim
+      const contested = setup(variance);
+      expect(contested.setup_variance).toBe(1);
+      expect(contested.doubled).toBe(0); // the NOT NULL default, not one band's bit
+      expect(contested.orientation).toBeNull();
+      expect(contested.spacers).toBeNull();
+      const expectedJson = JSON.stringify([
+        {
+          equipmentId: yellow,
+          doubled: 1,
+          orientation: 'longways',
+          attachment: 'bar',
+          spacers: 2,
+        },
+        {
+          equipmentId: white,
+          doubled: 0,
+          orientation: null,
+          attachment: 'door_anchor',
+          spacers: 0,
+        },
+      ]);
+      expect(contested.legacy_band_setup).toBe(expectedJson);
+
+      // …and it is the same decision the backfill's own hoist makes, byte for byte
+      // (the migration hoists in SQL, the module in TypeScript; one rule, two paths)
+      expect(
+        hoistSetup([
+          {
+            equipmentId: yellow,
+            doubled: true,
+            orientation: 'longways',
+            attachment: 'bar',
+            spacers: 2,
+          },
+          {
+            equipmentId: white,
+            doubled: false,
+            orientation: null,
+            attachment: 'door_anchor',
+            spacers: 0,
+          },
+        ]),
+      ).toEqual({
+        doubled: contested.doubled,
+        orientation: contested.orientation,
+        spacers: contested.spacers,
+        attachment: null,
+        setupVariance: contested.setup_variance,
+        legacyBandSetup: contested.legacy_band_setup,
+      });
+
+      // attachments: the agreed one becomes a single ordered row; a disagreement
+      // writes none, because the list would have to invent a choice
+      const attachments = (id: number) =>
+        db.$client
+          .prepare(
+            'SELECT position, attachment, equipment_id, label FROM workout_set_attachments WHERE set_id = ? ORDER BY position',
+          )
+          .all(id);
+      expect(attachments(agreement)).toEqual([
+        { position: 0, attachment: 'bar', equipment_id: null, label: null },
+      ]);
+      expect(attachments(single)).toEqual([
+        { position: 0, attachment: 'plate', equipment_id: null, label: null },
+      ]);
+      expect(attachments(variance)).toEqual([]);
+      expect(attachments(mass)).toEqual([]);
+
+      // the band rows lost every setup column, and kept their identity and order
+      const bandColumns = (
+        db.$client
+          .prepare("SELECT name FROM pragma_table_info('workout_set_bands')")
+          .all() as Array<{
+          name: string;
+        }>
+      ).map((row) => row.name);
+      expect(bandColumns).toEqual(['id', 'set_id', 'position', 'equipment_id']);
+      expect(
+        db.$client
+          .prepare(
+            'SELECT position, equipment_id FROM workout_set_bands WHERE set_id = ? ORDER BY position',
+          )
+          .all(variance),
+      ).toEqual([
+        { position: 0, equipment_id: yellow },
+        { position: 1, equipment_id: white },
+      ]);
+
+      // nothing was added or dropped on the way through: same set and band counts
+      expect({
+        sets: (db.$client.prepare('SELECT COUNT(*) AS c FROM workout_sets').get() as { c: number })
+          .c,
+        bands: (
+          db.$client.prepare('SELECT COUNT(*) AS c FROM workout_set_bands').get() as {
+            c: number;
+          }
+        ).c,
+        logs: (db.$client.prepare('SELECT COUNT(*) AS c FROM workout_logs').get() as { c: number })
+          .c,
+      }).toEqual(countsBefore);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps two attachments as an ordered list that reads "bar + door anchor" (0018)', () => {
+    const db = createDb(':memory:');
+    migrateDb(db, MIGRATIONS);
+    const sessionId = Number(
+      db.$client
+        .prepare(
+          `INSERT INTO workout_sessions (ref, date, title, created_at, updated_at)
+           VALUES ('ref-attach', '2026-12-14', 'One set', 1, 1)`,
+        )
+        .run().lastInsertRowid,
+    );
+    const slotId = Number(
+      db.$client
+        .prepare(
+          "INSERT INTO workout_session_exercises (session_id, position, name) VALUES (?, 0, 'Face Pull')",
+        )
+        .run(sessionId).lastInsertRowid,
+    );
+    const setId = Number(
+      db.$client
+        .prepare(
+          'INSERT INTO workout_sets (session_exercise_id, position, doubled, created_at, updated_at) VALUES (?, 0, 1, 1, 1)',
+        )
+        .run(slotId).lastInsertRowid,
+    );
+    const insertAttachment = db.$client.prepare(
+      `INSERT INTO workout_set_attachments (set_id, position, attachment, label)
+       VALUES (?, ?, ?, ?)`,
+    );
+    insertAttachment.run(setId, 0, 'bar', null);
+    insertAttachment.run(setId, 1, 'door_anchor', null);
+    // the same position twice is an update path, not a second row
+    expect(() => insertAttachment.run(setId, 1, 'rope', null)).toThrow(/UNIQUE/);
+
+    const rows = db.$client
+      .prepare(
+        'SELECT position, attachment FROM workout_set_attachments WHERE set_id = ? ORDER BY position',
+      )
+      .all(setId) as Array<{ position: number; attachment: string }>;
+    // stored vocabulary is `door_anchor`; the receipt reads the `_` as a space, so
+    // the ordered list is what makes "bar + door anchor" sayable at all
+    expect(rows.map((row) => row.attachment.replaceAll('_', ' ')).join(' + ')).toBe(
+      'bar + door anchor',
+    );
+    expect(rows.map((row) => row.position)).toEqual([0, 1]);
+
+    // the vocabulary's escape hatch: 'other' carries the owner's own words
+    insertAttachment.run(setId, 2, 'other', 'towel over the rail');
+    expect(
+      (
+        db.$client
+          .prepare('SELECT label FROM workout_set_attachments WHERE set_id = ? AND position = 2')
+          .get(setId) as { label: string }
+      ).label,
+    ).toBe('towel over the rail');
+  });
+
   it('a second migrateDb applies nothing new once the shipped folder is recorded', () => {
     const db = createDb(':memory:');
     migrateDb(db, MIGRATIONS);
-    expect(appliedCount(db)).toBe(18);
+    expect(appliedCount(db)).toBe(19);
     const countSessions = () =>
       (db.$client.prepare('SELECT COUNT(*) AS c FROM health_sessions').get() as { c: number }).c;
     expect(countSessions()).toBe(0);
 
     migrateDb(db, MIGRATIONS);
-    expect(appliedCount(db)).toBe(18);
+    expect(appliedCount(db)).toBe(19);
     expect(countSessions()).toBe(0);
     expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
   });
