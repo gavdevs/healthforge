@@ -15,7 +15,10 @@
       "!docs/research/harambe-catalogue/**",
       "!docs/design/target-line-rebuild/dashboard-dark.html",
       "!docs/design/target-line-rebuild/lp3-redesign-proposal.md",
-      "!docs/design/target-line-rebuild/lp3-today-net-carbs.html"
+      "!docs/design/target-line-rebuild/lp3-today-net-carbs.html",
+      "!docs/design/helios-web/**",
+      "!docs/design/helios-lp3/**",
+      "!.worktrees/**"
     ]
   },
   "assist": {
