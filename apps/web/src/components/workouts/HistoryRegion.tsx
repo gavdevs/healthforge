@@ -67,7 +67,9 @@ export function HistoryRegion(): React.ReactElement {
           </p>
         </div>
         <div className="intro__aside">
-          <b className="num">{logs.length} sessions</b>
+          <b className="num">
+            {logs.length} {logs.length === 1 ? 'session' : 'sessions'}
+          </b>
           {newest !== undefined
             ? `latest ${shortDateLabel(newest.date)}`
             : 'nothing summarised away'}
@@ -144,7 +146,10 @@ export function HistoryRegion(): React.ReactElement {
                         <span>
                           <span className="hist__title">{log.sessionTitle}</span>
                           <span className="hist__meta">
-                            {log.exercises.length} exercises · {sessionSets(log)} sets
+                            {log.exercises.length}{' '}
+                            {log.exercises.length === 1 ? 'exercise' : 'exercises'}
+                            {' · '}
+                            {sessionSets(log)} {sessionSets(log) === 1 ? 'set' : 'sets'}
                             {joules > 0 ? ` · ${formatNumber(joules, 0)} J band work, est.` : ''}
                           </span>
                         </span>

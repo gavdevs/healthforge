@@ -249,18 +249,20 @@
   gap: 12px;
   padding: 12px 16px;
   background: var(--hw-field-alt);
-  border-left: 3px solid var(--ink-soft);
+  /* the mockup draws the notice as a hairline box with an 8px mark, not as a
+     thick accent bar; the accent moves to the border colour */
+  border: 1px solid var(--line);
   font-size: 13.5px;
 }
 
 .hw .notice--accent {
   background: var(--hw-pulse-wash);
-  border-left-color: var(--pulse);
+  border-color: var(--pulse);
 }
 
 .hw .notice--alert {
   background: var(--hw-rose-wash);
-  border-left-color: var(--rose);
+  border-color: var(--rose);
 }
 
 .hw .notice__mark {
@@ -959,19 +961,22 @@
   background: var(--line-strong, var(--hw-line-strong));
 }
 
-/* ---- tabs ---- */
+/* ---- tabs (the mockup's segmented `switch`: a 1px box, rules between) ---- */
 
 .hw .tabs {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
-  border-bottom: 1px solid var(--line);
+  /* the mockup draws this as a bordered segment control, not an underlined tab
+     bar — 1px everywhere, so the surface never carries a heavier rule */
+  margin: 12px 16px 0;
+  border: 1px solid var(--hw-line-strong);
 }
 
 .hw .tabs [role="tab"] {
   min-height: 40px;
   padding: 0 14px;
   border: 0;
-  border-bottom: 2px solid transparent;
+  border-left: 1px solid var(--line);
   background: transparent;
   font-family: var(--hw-quant);
   font-size: 12px;
@@ -979,9 +984,14 @@
   cursor: pointer;
 }
 
+.hw .tabs [role="tab"]:first-child {
+  border-left: 0;
+}
+
 .hw .tabs [role="tab"][aria-selected="true"] {
-  border-bottom-color: var(--pulse);
+  background: var(--hw-pulse-wash);
   color: var(--ink);
+  font-weight: 600;
 }
 
 /* ---- forms ---- */
@@ -1064,4 +1074,45 @@
 
 .hw .band-swatch[data-colour="black"] {
   background: var(--ink);
+}
+
+/* ---- narrow order: the if–then plan follows the week strip ----
+   pages.md (decision 3) puts the plan in the right rail on desktop and directly
+   under the week strip at 390 px; the two wrapper columns flatten so the panels
+   can be ordered without duplicating markup. */
+@media (max-width: 1023px) {
+  .hw .grid--split > .stack {
+    display: contents;
+  }
+
+  .hw .panel--doors {
+    order: 1;
+  }
+
+  .hw .panel--week {
+    order: 2;
+  }
+
+  .hw .panel--ifthen {
+    order: 3;
+  }
+
+  .hw .panel--where {
+    order: 4;
+  }
+
+  .hw .panel--bandwork {
+    order: 5;
+  }
+}
+
+/* Touch targets: small controls grow where the pointer is a thumb, never below
+   40px (the mockup's own rule, declared last so it wins). */
+@media (max-width: 520px) {
+  .hw .btn--sm,
+  .hw .chip,
+  .hw .tabs [role="tab"],
+  .hw .input {
+    min-height: 40px;
+  }
 }

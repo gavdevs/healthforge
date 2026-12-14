@@ -13,3 +13,29 @@ export const NAV_PAGES = [
 
 export type NavPage = (typeof NAV_PAGES)[number];
 export type NavPath = NavPage['to'];
+
+/**
+ * The routes that draw the Helios workout surfaces at 1440 with two columns.
+ *
+ * This is an explicit allowlist, not a `/workouts` path prefix: a prefix would
+ * silently widen every future sub-route (a plan editor, a session deep link,
+ * anything someone adds under /workouts) with no one deciding that it should be
+ * wide. Adding a wide surface means adding its route id below — and the test in
+ * nav.test.ts fails for a route that is wide only by accident.
+ *
+ * Route ids are TanStack's file-route ids, so the `workouts_` segments are the
+ * pathless-parent escape from `workouts_.equipment.tsx` (path /workouts/equipment).
+ */
+export const WIDE_SHELL_ROUTE_IDS = [
+  '/workouts',
+  '/workouts_/equipment',
+  '/workouts_/exercise/$exerciseId',
+  // the #history region's own address (owner card, 2026-12-13): same surface,
+  // so it stays full-bleed with the page it belongs to
+  '/workouts_/history',
+] as const;
+
+/** Whether any matched route id draws a wide (1440, two-column) shell. */
+export function isWideShellRoute(routeIds: readonly string[]): boolean {
+  return routeIds.some((id) => (WIDE_SHELL_ROUTE_IDS as readonly string[]).includes(id));
+}

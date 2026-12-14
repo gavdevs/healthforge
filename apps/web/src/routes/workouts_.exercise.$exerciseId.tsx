@@ -1,6 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router';
 
 import { ExerciseDetail } from '../components/workouts/ExerciseDetail';
+// the Helios grammar is owned by the surfaces that use it, not by __root
+import '../helios-workouts.css';
 
 export const Route = createFileRoute('/workouts_/exercise/$exerciseId')({
   component: ExerciseDetailPage,

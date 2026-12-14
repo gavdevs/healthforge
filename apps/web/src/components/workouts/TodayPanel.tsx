@@ -98,7 +98,7 @@ export function TodayPanel({
 
       <div className="grid grid--split mt-16">
         <div className="stack">
-          <section className="panel" aria-labelledby="doors-title">
+          <section className="panel panel--doors" aria-labelledby="doors-title">
             <div className="panel__head">
               <h2 className="panel__title" id="doors-title">
                 {onRestDay ? 'Rest day' : 'Start here'}
@@ -136,7 +136,7 @@ export function TodayPanel({
             </p>
           </section>
 
-          <section className="panel" aria-labelledby="week-title">
+          <section className="panel panel--week" aria-labelledby="week-title">
             <div className="panel__head">
               <h2 className="panel__title" id="week-title">
                 The week
@@ -173,7 +173,7 @@ export function TodayPanel({
             </p>
           </section>
 
-          <section className="panel" aria-labelledby="where-title">
+          <section className="panel panel--where" aria-labelledby="where-title">
             <div className="panel__head">
               <h2 className="panel__title" id="where-title">
                 Where things are
@@ -222,7 +222,7 @@ export function TodayPanel({
         </div>
 
         <div className="stack">
-          <section className="panel" aria-labelledby="ifthen-title">
+          <section className="panel panel--ifthen" aria-labelledby="ifthen-title">
             <div className="panel__head">
               <h2 className="panel__title" id="ifthen-title">
                 Your if–then plan
@@ -278,7 +278,7 @@ export function TodayPanel({
             </div>
           </section>
 
-          <section className="panel" aria-labelledby="bandwork-title">
+          <section className="panel panel--bandwork" aria-labelledby="bandwork-title">
             <div className="panel__head">
               <h2 className="panel__title" id="bandwork-title">
                 Band work

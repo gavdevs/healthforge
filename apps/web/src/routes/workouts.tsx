@@ -38,6 +38,8 @@ import {
 import { EffortComparison } from '../components/EffortComparison';
 import { HistoryRegion } from '../components/workouts/HistoryRegion';
 import { TodayPanel } from '../components/workouts/TodayPanel';
+// the Helios grammar is owned by the surfaces that use it, not by __root
+import '../helios-workouts.css';
 import { trpc } from '../lib/trpc';
 import { useUnitsDisplay } from '../lib/units';
 import { type DoorKind, isFinisherExercise, type TodayDoor } from '../lib/workoutToday';
