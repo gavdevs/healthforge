@@ -21,11 +21,11 @@ unowned bands. It SHALL call the same service function as the web's `equipment.l
 
 ### Requirement: Pinned MCP surface counts
 
-The pinned MCP surface counts SHALL be 26 base tools and 28 with the Mealforge bridge, asserted by
+The pinned MCP surface counts SHALL be 37 base tools and 39 with the Mealforge bridge, asserted by
 the contract table, the tool-list test and `scripts/verify-mcp.sh`.
 
 #### Scenario: the count moves with the new tool
 
 - **WHEN** a client lists tools with no Mealforge bridge configured
-- **THEN** exactly 26 tools are registered, `get_band_ladder` among them, and the bridge-aware count
-  is 28 with both bridge tools present
+- **THEN** exactly 37 tools are registered, `get_band_ladder` among them, and the bridge-aware count
+  is 39 with both bridge tools present

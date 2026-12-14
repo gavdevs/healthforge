@@ -46,7 +46,7 @@ it, harness geometry, LP3, deployment.
 Shared data + utils (`packages/shared`), a read service in
 `apps/api/src/features/equipment`, one optional field on `PlannedExerciseSchema`
 (plans are JSON in a column, so no migration), the MCP contract table and its
-pinned counts (25 → 26 base, 27 → 28 with the Mealforge bridge), `scripts/verify-mcp.sh`,
+pinned counts (36 → 37 base, 38 → 39 with the Mealforge bridge), `scripts/verify-mcp.sh`,
 the Workouts route, and the route test's tRPC mock.
 
 ## Acceptance

@@ -130,7 +130,7 @@ fact, the prose stays Coach's own words.
 same input) both call it. `get_band_ladder` is a read tool: safe to repeat, no
 confirmation, and it never writes progression into a plan.
 
-Pinned MCP counts move 25 → 26 base and 27 → 28 with the bridge;
+Pinned MCP counts move 36 → 37 base and 38 → 39 with the bridge;
 `scripts/verify-mcp.sh`, `docs/mcp-write-contract.md`, `TOOL_CONTRACTS` and
 `V1_TOOLS` all carry that number and are updated together.
 
