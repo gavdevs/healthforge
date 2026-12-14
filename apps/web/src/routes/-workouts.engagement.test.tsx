@@ -113,14 +113,9 @@ function upperA(): WorkoutSessionView {
   };
 }
 
-const WorkoutsPage = Route.options.component as () => React.ReactElement;
-
-// jsdom has no layout; a door press scrolls to the #session region.
-Element.prototype.scrollIntoView = vi.fn();
-
-beforeEach(() => {
-  const session = upperA();
-  h.active.mockReturnValue({
+/** The active view the page reads: one plan week whose only session is `session`. */
+function activeViewFor(session: WorkoutSessionView): ActiveWorkoutView {
+  return {
     today: localToday(),
     completion: { weekIndex: 0, planned: 1, done: 0, pct: 0 },
     sessions: [session],
@@ -140,7 +135,16 @@ beforeEach(() => {
       createdAt: 0,
       completedAt: null,
     },
-  });
+  };
+}
+
+const WorkoutsPage = Route.options.component as () => React.ReactElement;
+
+// jsdom has no layout; a door press scrolls to the #session region.
+Element.prototype.scrollIntoView = vi.fn();
+
+beforeEach(() => {
+  h.active.mockReturnValue(activeViewFor(upperA()));
   renderWithRouter(<WorkoutsPage />);
 });
 
@@ -225,4 +229,88 @@ it('keeps the debug panel read-only: it has no manual door controls', () => {
   expect(screen.queryByRole('button', { name: 'planned' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'plan + finisher' })).toBeNull();
   expect(screen.getByText(/read-only — the doors above record the choice/)).toBeTruthy();
+});
+
+/**
+ * The review's double-emit risk: the door buttons are plain buttons on a page
+ * that stays mounted, so a double click, a second press, or a reload the same
+ * day must not add a second door_chosen for the same session and door.
+ */
+function press(label: RegExp): void {
+  fireEvent.click(screen.getByRole('button', { name: label }));
+}
+
+function doorsRecorded(): string[] {
+  return doorCalls().map((event) => (event as { door: string }).door);
+}
+
+it('a double click records one door_chosen, not two', () => {
+  const one = screen.getByRole('button', { name: /^One set:/ });
+  fireEvent.click(one);
+  fireEvent.click(one);
+  fireEvent.click(one);
+  expect(doorsRecorded()).toEqual(['one_set']);
+});
+
+it('re-pressing the same door still opens the log but records nothing more', () => {
+  // the page mounts with its own app_open mutation, whose onSuccess also
+  // invalidates the panel — measure the press's own refetches, not the mount's
+  const refetches = h.invalidateRollup.mock.calls.length;
+  press(/^One set:/);
+  press(/^One set:/);
+  expect(doorsRecorded()).toEqual(['one_set']);
+  // the second press is still a working control: the form is open and prefilled
+  expect(screen.getByRole('button', { name: /log this session/ })).toBeTruthy();
+  expect(repValues()).toEqual(['8', '', '', '', '']);
+  // the readout refetched once per recorded event, not once per click
+  expect(h.invalidateRollup.mock.calls.length - refetches).toBe(1);
+});
+
+it('a different door on the same session records its own choice', () => {
+  // the decision this pins: one event per (session, door, day). Pressing door
+  // 01 then door 02 is a change of scope, so the week's door counts show both.
+  press(/^One set:/);
+  press(/^Planned session:/);
+  expect(doorsRecorded()).toEqual(['one_set', 'planned']);
+});
+
+it('a fresh mount on the same day does not record the same door again', () => {
+  press(/^Plan \+ finisher:/);
+  expect(doorsRecorded()).toEqual(['plan_plus_finisher']);
+
+  // the owner reloads /workouts and presses the same door again
+  cleanup();
+  renderWithRouter(<WorkoutsPage />);
+  press(/^Plan \+ finisher:/);
+  expect(doorsRecorded()).toEqual(['plan_plus_finisher']);
+});
+
+it('a ledger from another day does not suppress today’s press', () => {
+  localStorage.setItem(
+    'hf.workouts.doorChoices',
+    JSON.stringify({ date: '2020-01-01', keys: ['0:0|one_set'] }),
+  );
+  press(/^One set:/);
+  expect(doorsRecorded()).toEqual(['one_set']);
+});
+
+it('a plan with no finisher role offers exactly two doors and records door 02', () => {
+  cleanup();
+  const roleless = upperA();
+  roleless.exercises = [
+    { name: 'Z Press', sets: 2, repTarget: '8-10', rpeTarget: 7 },
+    { name: 'Band Row', sets: 2, repTarget: '12', rpeTarget: 8 },
+    { name: 'Face Pull', sets: 1, repTarget: '20', rpeTarget: 9 },
+  ];
+  h.active.mockReturnValue(activeViewFor(roleless));
+  renderWithRouter(<WorkoutsPage />);
+
+  expect(screen.getByRole('button', { name: /^One set:/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Planned session:/ })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^Plan \+ finisher:/ })).toBeNull();
+
+  press(/^Planned session:/);
+  expect(doorsRecorded()).toEqual(['planned']);
+  // with no role to split on, door 02 prefills every row
+  expect(repValues()).toEqual(['8', '8', '12', '12', '20']);
 });

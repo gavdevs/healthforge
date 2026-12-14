@@ -298,9 +298,15 @@ export function buildDoors(args: {
   return doors;
 }
 
-/** The plan's own finisher statement, with a name fallback for older plans. */
+/**
+ * The plan's own finisher statement, with a name fallback for older plans.
+ * The role wins both ways: an explicit `main` is main even when the name says
+ * finisher, because the plan stating it is better evidence than a name.
+ */
 export function isFinisherExercise(exercise: Pick<PlannedExercise, 'name' | 'role'>): boolean {
-  return exercise.role === 'finisher' || /finisher/i.test(exercise.name);
+  if (exercise.role === 'finisher') return true;
+  if (exercise.role === 'main') return false;
+  return /finisher/i.test(exercise.name);
 }
 
 /** Whether the block carries a finisher for this session. */

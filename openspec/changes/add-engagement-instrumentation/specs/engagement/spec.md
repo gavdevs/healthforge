@@ -124,6 +124,8 @@ Pressing a door on `/workouts` SHALL emit exactly one `engagement.record` event 
 press offered: `one_set` for door 01, `planned` for door 02, `plan_plus_finisher` for door 03. The
 press SHALL emit no other kind, and on success the rollup and recent reads SHALL be invalidated.
 
+A door choice SHALL be recorded at most once per session, door and local day.
+
 #### Scenario: one press, one event
 
 - **WHEN** the Planned session door is pressed
@@ -134,12 +136,30 @@ press SHALL emit no other kind, and on success the rollup and recent reads SHALL
 - **WHEN** the door event is recorded successfully
 - **THEN** `engagement.rollup` and `engagement.recent` are invalidated
 
+### Requirement: A door choice is recorded once per session and day
+
+A second press of the same door SHALL NOT emit a second `door_chosen` for that session on that local
+day, and SHALL still open and prefill the guided log. A different door on the same session and day
+SHALL record its own `door_chosen`: a change of scope is not a repeat.
+
+#### Scenario: a second press records nothing
+
+- **WHEN** the same door is pressed twice for the same session on the same local day — a double
+  click, a re-press, or a press after reloading the page
+- **THEN** one `door_chosen` is recorded, and the log still opens with the door's prefill
+
+#### Scenario: a different door is its own choice
+
+- **WHEN** door 01 is pressed and then door 02 for the same session that day
+- **THEN** each door records one `door_chosen` of its own, because the scopes differ
+
 ### Requirement: Door 03 exists only when the plan carries a finisher
 
 A planned exercise SHALL carry an optional `role` of `main` or `finisher`; absent means main.
-`/workouts` SHALL offer door 03 (plan + finisher) only when the session has an exercise with
-`role: finisher` or a name matching `/finisher/i`. Door 03's estimate SHALL include the finisher's
-own sets, and a session with no finisher SHALL show only doors 01 and 02.
+`/workouts` SHALL offer door 03 (plan + finisher) only when the session has an exercise marked
+`role: finisher`, or with no `role` and a name matching `/finisher/i`; an explicit `role: main` is
+main work either way. Door 03's estimate SHALL include the finisher's own sets, and a session with
+no finisher SHALL show only doors 01 and 02.
 
 #### Scenario: a role ends the guesswork
 
@@ -149,7 +169,18 @@ own sets, and a session with no finisher SHALL show only doors 01 and 02.
 #### Scenario: no finisher, no door
 
 - **WHEN** no planned exercise carries `role: finisher` or a matching name
-- **THEN** only doors 01 and 02 are offered
+- **THEN** only doors 01 and 02 are offered, and door 02's estimate covers every exercise
+
+#### Scenario: a stated main outvotes a finisher name
+
+- **WHEN** an exercise carries `role: main` and its name contains "finisher"
+- **THEN** it counts as main work and is not offered as door 03's finisher
+
+#### Scenario: the derivation is read-side only
+
+- **WHEN** a plan is pushed without any `role` and read back through `workouts.active`
+- **THEN** its exercises still carry no `role`, and the MCP `push_workout_plan` description names
+  `role: finisher` so a plan can state one
 
 ### Requirement: Each door prefills the guided log for its own scope
 

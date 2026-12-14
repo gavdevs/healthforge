@@ -83,6 +83,24 @@ data, no deployment. Node 22: `PATH="/usr/sbin:/usr/bin:$PATH"`.
 - [x] 6.6 Spec delta: door-press, door-03, prefill and read-only-panel requirements added; the
       logger requirement's panel sentence and scenario describe the real doors.
 
+## 7. The two risks the auto-review named (this card)
+
+- [x] 7.1 An explicit `role: main` outvotes the `/finisher/i` name fallback: `isFinisherExercise`
+      reads finisher, then main, then the name. Pinned in `workoutToday.test.ts` (a `main` row
+      named "… finisher" keeps its sets in door 02).
+- [x] 7.2 A missing `role` is pinned as the two-door case, not a silent plateau: a role-less
+      session offers exactly doors 01 and 02, door 02's estimate and note cover every exercise,
+      and a name-only finisher derives door 03 with the same split as a role-authored one.
+- [x] 7.3 The derivation stays read-side: the API push invents no role (`workouts.test.ts`), the
+      MCP push keeps `role` when sent and nothing when not, and `push_workout_plan`'s description
+      names `role: finisher` so Coach can author one (`mcp.test.ts`).
+- [x] 7.4 One `door_chosen` per session, door and local day: `lib/doorLedger.ts` holds the day's
+      choices (localStorage, door names only), `startSession` consults it before mutating, and a
+      re-press still opens and prefills the log. Unit-pinned in `doorLedger.test.ts`; route-pinned
+      in `-workouts.engagement.test.tsx` for double click, re-press, reload and a different door.
+- [x] 7.5 Spec delta: the door-press requirement gains the once-per-session/day rule and its two
+      scenarios; the door-03 requirement gains the stated-main and read-side-derivation scenarios.
+
 ## Gates
 
 - `PATH="/usr/sbin:/usr/bin:$PATH"`, `NX_DAEMON=false`

@@ -264,6 +264,46 @@ describe('P3 workout surface (tRPC)', () => {
     expect(active.sessions[0]?.exercises[0]?.role).toBeUndefined();
   });
 
+  it('keeps a plan with no role role-less, and an explicit main as main', async () => {
+    // The read side decides the finisher (web's isFinisherExercise), not the
+    // write side: a push invents no role, so an older plan that never stated one
+    // reads back exactly as it was sent — and a stated main is not dropped.
+    await trpcMutate(app, 'workouts.push', {
+      name: 'Roleless block',
+      startDate: MONDAY,
+      weeks: [
+        {
+          sessions: [
+            {
+              title: 'Upper A',
+              dayOffset: 0,
+              exercises: [
+                { name: 'Z Press', sets: 3, repTarget: '12' },
+                { name: 'Face Pull finisher', sets: 2, repTarget: '20' },
+                { name: 'Band Row', sets: 2, repTarget: '12', role: 'main' },
+              ],
+            },
+          ],
+        },
+      ],
+      rationale: 'an older plan shape that never named a role',
+    });
+    const active = await trpcQuery<{
+      sessions: Array<{ exercises: Array<{ name: string; role?: 'main' | 'finisher' | null }> }>;
+    }>(app, 'workouts.active');
+    const exercises = active.sessions[0]?.exercises ?? [];
+    expect(exercises.map((exercise) => exercise.name)).toEqual([
+      'Z Press',
+      'Face Pull finisher',
+      'Band Row',
+    ]);
+    // no role is invented for a row that named none — not even from its name
+    expect(exercises[0]?.role ?? null).toBeNull();
+    expect(exercises[1]?.role ?? null).toBeNull();
+    // and an authored main survives the round trip as main
+    expect(exercises[2]?.role).toBe('main');
+  });
+
   it('returns other plan weeks on request without changing current-week completion', async () => {
     const push = BLOCK.weeks[0]!.sessions[0]!;
     const { plan } = await trpcMutate<{ plan: { id: number } }>(app, 'workouts.push', {

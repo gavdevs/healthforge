@@ -471,7 +471,7 @@ export function createMcpServer(
     {
       title: 'Push a structured workout plan',
       description:
-        'Preview a structured workout block with dry_run: true. After the user confirms in chat, push its name, week-one start date, dated exercise sessions, and rationale. A real push archives the previous block and preserves its history. The user logs actual sets in the web app.',
+        'Preview a structured workout block with dry_run: true. After the user confirms in chat, push its name, week-one start date, dated exercise sessions, and rationale. Mark a session’s finisher with role: "finisher" (absent means main) so the web offers the plan-plus-finisher door. A real push archives the previous block and preserves its history. The user logs actual sets in the web app.',
       inputSchema: {
         name: z.string().trim().min(1).max(120).optional(),
         startDate: DateKeySchema,

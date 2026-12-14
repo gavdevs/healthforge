@@ -29,6 +29,8 @@ import { HistoryRegion } from '../components/workouts/HistoryRegion';
 import { TodayPanel } from '../components/workouts/TodayPanel';
 // the Helios grammar is owned by the surfaces that use it, not by __root
 import '../helios-workouts.css';
+import { localToday } from '../lib/dates';
+import { doorKeyOf, readDoorKeys, rememberDoorKey } from '../lib/doorLedger';
 import { trpc } from '../lib/trpc';
 import { useUnitsDisplay } from '../lib/units';
 import { type DoorKind, isFinisherExercise, type TodayDoor } from '../lib/workoutToday';
@@ -1046,6 +1048,9 @@ function WorkoutsPage(): React.ReactElement {
 
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [doorChoice, setDoorChoice] = useState<{ key: string; door: SessionDoor } | null>(null);
+  // the day's recorded door choices — seeded lazily on the first press, so a
+  // visit without a press never touches the store
+  const doorLedger = useRef<{ date: string; keys: Set<string> } | null>(null);
 
   /**
    * A door opens the guided log in place (pages.md decision 2: the session is a
@@ -1053,10 +1058,23 @@ function WorkoutsPage(): React.ReactElement {
    * offered, and the form it opens prefills to that door's own scope. Door 01
    * and door 02 open the same session — the difference is how much of it a
    * person does.
+   *
+   * The event is recorded once per (session, door, local day): a double click or
+   * a re-press still opens and prefills the log, but adds no second
+   * door_chosen. See lib/doorLedger.
    */
   const startSession = (door: TodayDoor): void => {
     const chosen = sessionDoorFor(door.kind);
-    doorRecord.mutate({ device: 'web', at: Date.now(), kind: 'door_chosen', door: chosen });
+    const date = active.data?.today ?? localToday();
+    const key = doorKeyOf(door.sessionKey, door.kind, chosen);
+    const ledger = doorLedger.current?.date === date ? doorLedger.current : null;
+    const recorded = ledger ?? { date, keys: readDoorKeys(date) };
+    doorLedger.current = recorded;
+    if (!recorded.keys.has(key)) {
+      recorded.keys.add(key);
+      rememberDoorKey(date, key);
+      doorRecord.mutate({ device: 'web', at: Date.now(), kind: 'door_chosen', door: chosen });
+    }
     if (door.sessionKey !== null) {
       setOpenKey(door.sessionKey);
       setDoorChoice({ key: door.sessionKey, door: chosen });

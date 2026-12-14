@@ -14,6 +14,7 @@ import {
   estimatedMinutes,
   hasFinisher,
   ifThenRows,
+  isFinisherExercise,
   lapseNotice,
   lastPerformanceLine,
   longDateLabel,
@@ -183,6 +184,56 @@ it('recognises a finisher by its name when the older plan carries no role', () =
       onRestDay: false,
     }).map((door) => door.kind),
   ).toEqual(['one-set', 'session', 'finisher']);
+});
+
+it('a plan whose exercises name no role offers exactly the two doors it can honour', () => {
+  // the review's plateau risk: with no `role` anywhere the third door is simply
+  // absent, so the pin is that the two doors left still describe the whole
+  // session — door 02 carries every exercise's sets, not a phantom split.
+  const roleless = session();
+  expect(roleless.exercises.every((exercise) => exercise.role == null)).toBe(true);
+  expect(roleless.exercises.every((exercise) => !isFinisherExercise(exercise))).toBe(true);
+
+  const doors = buildDoors({ session: roleless, last: null, onRestDay: false });
+  expect(doors.map((door) => door.n)).toEqual(['01', '02']);
+  expect(doors.map((door) => door.kind)).toEqual(['one-set', 'session']);
+  expect(doors[1]?.note).toContain('Upper A · 2 exercises · 6 sets');
+  expect(doors[1]?.minutes).toBe(estimatedMinutes(roleless));
+  expect(doors[1]?.minutes).toBe(17); // 6 sets × 2.4 + 2 exercises × 1.5
+  expect(hasFinisher(roleless)).toBe(false);
+});
+
+it('reads an explicit role: main as main even when the name says finisher', () => {
+  // "absent means main" is not "anything but finisher is a finisher": a plan
+  // that states main outvotes the older name heuristic, and its sets stay in 02.
+  const explicitMain = session({
+    exercises: [
+      { name: 'Z Press', sets: 3, repTarget: '12' },
+      { name: 'Face Pull finisher', sets: 2, repTarget: '20', role: 'main' },
+    ],
+  });
+  expect(hasFinisher(explicitMain)).toBe(false);
+  const doors = buildDoors({ session: explicitMain, last: null, onRestDay: false });
+  expect(doors.map((door) => door.kind)).toEqual(['one-set', 'session']);
+  expect(doors[1]?.note).toContain('2 exercises · 5 sets');
+  expect(doors[1]?.minutes).toBe(15); // 5 sets × 2.4 + 2 exercises × 1.5
+});
+
+it('derives the same door 03 from a name-only finisher as from the role', () => {
+  const main = { name: 'Z Press', sets: 3, repTarget: '12' };
+  const byName = session({
+    exercises: [main, { name: 'Face Pull finisher', sets: 2, repTarget: '20' }],
+  });
+  const byRole = session({
+    exercises: [main, { name: 'Face Pull finisher', sets: 2, repTarget: '20', role: 'finisher' }],
+  });
+  const shape = (doors: ReturnType<typeof buildDoors>) =>
+    doors.map((door) => [door.n, door.kind, door.minutes, door.note]);
+  expect(shape(buildDoors({ session: byName, last: null, onRestDay: false }))).toEqual(
+    shape(buildDoors({ session: byRole, last: null, onRestDay: false })),
+  );
+  // the derivation is read-side only: an older plan keeps no invented role
+  expect(byName.exercises[1]?.role ?? null).toBeNull();
 });
 
 it('a rest day offers one set and nothing else, with no plan attached', () => {
