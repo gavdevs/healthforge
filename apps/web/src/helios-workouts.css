@@ -11,15 +11,12 @@
  */
 
 /*
- * The horizontal gutter of the workout surfaces. It is the diary's own
- * (target-line.css --tl-gutter) by value, because the owner's requirement is
- * that these pages are full-bleed exactly like the diary: the viewport minus
- * this gutter, with no centring cap. It lives on :root so it is one declaration
- * for the whole app rather than one per surface.
+ * The horizontal gutter of the workout surfaces used to be declared here
+ * (`--hw-gutter`). It is the shell's now: every /workouts* route is wrapped in
+ * `.tl-work`, whose `padding-inline` is the diary's own `--tl-gutter`, so there
+ * is one gutter in the app and one place to change it. A second copy here would
+ * be a second number that could drift from the diary's.
  */
-:root {
-  --hw-gutter: clamp(16px, 4vw, 64px);
-}
 
 .hw {
   --hw-field-alt: color-mix(in srgb, var(--ink) 4%, var(--card));
@@ -67,11 +64,13 @@
 }
 
 .hw .hw-page {
-  /* Full-bleed, like the diary: the page is the viewport minus the same
-     horizontal gutter the diary uses (--tl-gutter, clamp(16px, 4vw, 64px)) and
-     carries no centring cap, so at 1440 the content edge is the diary's. */
+  /* Full-bleed, like the diary. The gutter and the 1512 px cap are the shell's
+     now (`routes/__root.tsx` wraps every /workouts* page in `.tl-work`, whose
+     `padding-inline` is the diary's own clamp(16px, 4vw, 64px)), so the page
+     supplies its vertical rhythm and no horizontal padding: one gutter, declared
+     once, measuring 1 309.8 px of content at a 1440 viewport. */
   width: 100%;
-  padding: 24px var(--hw-gutter) 40px;
+  padding: 24px 0 40px;
 }
 
 /* ---- intro ---- */

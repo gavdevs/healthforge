@@ -1,0 +1,234 @@
+/*
+ * The workout appliance — the diary's design language, applied to /workouts*.
+ *
+ * `docs/plans/workouts-rebuild.md` §4 is the spec this file implements, and
+ * `scripts/check-workout-tokens.mjs` is the gate that keeps it honest: the token
+ * block below must be exactly the table in §4.2, and the surface's own code may
+ * use nothing outside it. The old `/workouts` route had 7 arbitrary type sizes
+ * (77 of 93 uses at ≤ 12 px) and 40 distinct spacing tokens with no scale; a
+ * guideline would erode again in two cards, so the values live here once and a
+ * script fails the build if a caller invents another.
+ *
+ * Scope: `.tl-work`, which is what the root layout wraps every `/workouts*` page
+ * in. The diary's own `.target-*` classes are untouched (§4.2: prefixed names
+ * keep the diary intact while sharing its values).
+ *
+ * Rules that are not styles but structure:
+ *
+ * - one rule weight (1 px) is the only separator — no cards, shadows, gradients;
+ * - every corner is `var(--radius-ui)`, which is 0 px app-wide;
+ * - numerals are tabular, so a counting timer and a rep count never shift;
+ * - the icon is 20 px at a 24 viewBox with the nav's own 1.8 stroke;
+ * - a row is 46 px on desktop and 52 px at ≤ 640 px, so a row is a touch target.
+ */
+
+.tl-work {
+  /* ── type: 11 / 13 / 15 / 19 / 24 / clamp(34, 4vw, 56) ────────────────────
+     11 uppercase column heads only, never running text; 13 secondary;
+     15 body and row labels; 19 row lead and door labels; 24 section h2. */
+  --tl-t11: 11px;
+  --tl-t13: 13px;
+  --tl-t15: 15px;
+  --tl-t19: 19px;
+  --tl-t24: 24px;
+  --tl-t-h1: clamp(34px, 4vw, 56px);
+
+  /* ── spacing: 4 / 8 / 12 / 16 / 24 / 32 / 48 ──────────────────────────── */
+  --tl-s1: 4px;
+  --tl-s2: 8px;
+  --tl-s3: 12px;
+  --tl-s4: 16px;
+  --tl-s6: 24px;
+  --tl-s8: 32px;
+  --tl-s12: 48px;
+
+  /* ── rule, row, icon, focus ────────────────────────────────────────────── */
+  --tl-rule: 1px;
+  --tl-row-h: 46px;
+  --tl-icon: 20px;
+  --tl-stroke: 1.8;
+  --tl-focus: 2px;
+
+  /* the diary's own container numbers (§4.1, design.md D4) */
+  --tl-work-max: 1512px;
+
+  max-width: var(--tl-work-max);
+  margin-inline: auto;
+  padding-inline: var(--tl-gutter);
+  color: var(--ink);
+  font-size: var(--tl-t15);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-work *,
+.tl-work *::before,
+.tl-work *::after {
+  border-radius: var(--radius-ui);
+}
+
+.tl-work :is(a, button, summary, input, select, [tabindex]):focus-visible {
+  outline: var(--tl-focus) solid var(--pulse-deep);
+  outline-offset: var(--tl-focus);
+}
+
+/* ── type scale — the only way to set a size on this surface ─────────────── */
+
+.tl-t11 {
+  font-size: var(--tl-t11);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--tl-faint);
+}
+.tl-t13 {
+  font-size: var(--tl-t13);
+  color: var(--ink-soft);
+}
+.tl-t15 {
+  font-size: var(--tl-t15);
+}
+.tl-t19 {
+  font-size: var(--tl-t19);
+  font-weight: 600;
+}
+.tl-t24 {
+  font-size: var(--tl-t24);
+  font-weight: 620;
+  letter-spacing: -0.025em;
+  color: var(--tl-white);
+}
+.tl-t-h1 {
+  font-size: var(--tl-t-h1);
+  line-height: 1.04;
+  font-weight: 640;
+  letter-spacing: -0.038em;
+}
+
+/* ── the row: one fact, label left, value right (§4.3) ───────────────────────
+   [icon 20] [label 15 ...] [meta 13 soft] [value 15 tabular, right] [chevron?]
+   A row navigates only when it carries a chevron; nothing hides behind hover. */
+
+.tl-row {
+  display: grid;
+  grid-template-columns: var(--tl-icon) minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: var(--tl-s3);
+  width: 100%;
+  min-height: var(--tl-row-h);
+  padding-block: var(--tl-s2);
+  padding-inline: 0;
+  border-bottom: var(--tl-rule) solid var(--line);
+  background: none;
+  color: inherit;
+  font-size: var(--tl-t15);
+  text-align: left;
+}
+.tl-work :is(button, a).tl-row {
+  cursor: pointer;
+}
+.tl-work :is(button, a).tl-row:hover {
+  background: var(--tl-hover);
+}
+
+.tl-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--tl-t15);
+}
+.tl-meta {
+  font-size: var(--tl-t13);
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.tl-value {
+  font-size: var(--tl-t15);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.tl-icon {
+  width: var(--tl-icon);
+  height: var(--tl-icon);
+  flex: none;
+  color: var(--ink-soft);
+}
+.tl-chevron {
+  width: var(--tl-icon);
+  height: var(--tl-icon);
+  color: var(--tl-faint);
+}
+
+/* ── doors: exactly three, equal weight, only the first filled (§5.1) ────── */
+
+.tl-door {
+  grid-template-columns: var(--tl-t24) minmax(0, 1fr) auto var(--tl-icon);
+  gap: var(--tl-s4);
+  align-items: baseline;
+  padding-inline: var(--tl-s3);
+  border-bottom: var(--tl-rule) solid var(--line);
+  min-height: var(--tl-row-h);
+}
+.tl-door .tl-label {
+  font-size: var(--tl-t19);
+  font-weight: 600;
+  color: var(--tl-white);
+}
+.tl-door[data-filled] {
+  background: var(--tl-field);
+}
+.tl-door-order {
+  font-size: var(--tl-t13);
+  color: var(--tl-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── statements and headings ─────────────────────────────────────────────── */
+
+.tl-statement {
+  margin-block: var(--tl-s3);
+  font-size: var(--tl-t15);
+  color: var(--ink-soft);
+}
+.tl-heading {
+  margin-block: var(--tl-s6) var(--tl-s2);
+  font-size: var(--tl-t24);
+  font-weight: 620;
+  letter-spacing: -0.025em;
+  color: var(--tl-white);
+}
+
+/* one separator, and the only one — between regions, never inside a row */
+.tl-rule {
+  height: 0;
+  margin-block: var(--tl-s6);
+  border-top: var(--tl-rule) solid var(--line);
+}
+
+/* ── states (§6): skeleton rows at the final height, no spinner anywhere ─── */
+
+.tl-skeleton {
+  min-height: var(--tl-row-h);
+  border-bottom: var(--tl-rule) solid var(--line);
+  background: var(--tl-field);
+  opacity: 0.55;
+}
+
+/* A failed write is shown on its own row, never as a transient notice. */
+.tl-row[data-state="failed"] {
+  color: var(--rose);
+}
+/* Unsent work says so, in the row, until the server confirms (§5.2). */
+.tl-row[data-state="kept"] {
+  color: var(--ember);
+}
+
+@media (max-width: 640px) {
+  .tl-work {
+    /* a row is still a touch target at 390: 52 >= 44 */
+    --tl-row-h: 52px;
+  }
+  .tl-door {
+    grid-template-columns: var(--tl-t19) minmax(0, 1fr) auto;
+    padding-inline: 0;
+  }
+}

@@ -7,7 +7,7 @@
     "dev": "nx run-many --target=dev",
     "build": "nx run-many --target=build",
     "test": "nx run-many --target=test",
-    "lint": "biome check . && node scripts/check-web-corners.mjs",
+    "lint": "biome check . && node scripts/check-web-corners.mjs && node scripts/check-workout-tokens.mjs",
     "lint:fix": "biome check --write .",
     "spec:validate": "openspec validate --all --strict"
   },

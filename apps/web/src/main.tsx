@@ -6,6 +6,11 @@ import { createTRPCClient, trpc } from './lib/trpc';
 import { routeTree } from './routeTree.gen';
 
 import './index.css';
+// The workout appliance's token set and row primitives (tl-work.css). Imported
+// once, here: the shell renders `.tl-work` for every /workouts* route
+// (routes/__root.tsx), so the stylesheet has to exist before the first route
+// paints and must not be duplicated per page.
+import './tl-work.css';
 
 const router = createRouter({ routeTree });
 
