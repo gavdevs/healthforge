@@ -52,6 +52,7 @@ const ATTACHMENT_WORDS: Record<string, string> = {
   plate: 'plate',
   foot: 'foot',
   door_anchor: 'door anchor',
+  rope: 'rope',
   other: 'other',
   unknown: 'attachment unknown',
   not_applicable: 'no attachment',

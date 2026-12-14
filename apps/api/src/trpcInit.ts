@@ -30,7 +30,24 @@ export type Context = {
   syncToken: string | null;
 };
 
-const t = initTRPC.context<Context>().create();
+/**
+ * The default tRPC error shape carries `message`, `code` and `httpStatus` but
+ * drops `cause`, and one surface needs a payload on a refusal: a stale CAS write
+ * on a workout session is refused with HTTP 409 **carrying the stored session**,
+ * so the client re-reads and retries against what is really there instead of
+ * overwriting it (docs/plans/workouts-rebuild.md §8.4; tasks 2.3).
+ *
+ * The lift is deliberately narrow — only a plain-object cause with a `session`
+ * key is published, as `data.session`. Anything else is left exactly as tRPC
+ * shaped it, so no other feature starts leaking an internal cause to a client.
+ */
+const t = initTRPC.context<Context>().create({
+  errorFormatter({ shape, error }) {
+    const cause: unknown = error.cause;
+    if (cause === null || typeof cause !== 'object' || !('session' in cause)) return shape;
+    return { ...shape, data: { ...shape.data, session: (cause as { session: unknown }).session } };
+  },
+});
 
 export const router = t.router;
 export const publicProcedure = t.procedure;
