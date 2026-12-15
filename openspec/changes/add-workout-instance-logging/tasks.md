@@ -2,6 +2,14 @@
 
 These are future implementation tasks, not dispatch approval. The owner must approve the exact implementation scope and explicitly mark it Ready. Groups 1 → 2 → 3–5 share the workout contract; group 6 can proceed or ship independently without any workout migration or adapter.
 
+**Read before starting (W13, 2026-12-14):** the workouts rebuild shipped, so part of this list is already
+done and one part targets a screen that no longer exists. 1.1's identity/migration work is the shipped
+backfill (`0017_workout_sessions.sql`, `migrate-workout-logs.ts`); 1.2's per-set setup and comparison
+reads are shipped (`get_comparable_sets`); 2.3's plan-week adherence is shipped in the weekly summary.
+2.1 minus its receipts, 2.2 and group 6 are untouched. **5.1 and the native column of the matrix target
+the retired `lp3-guided-workouts` screens** — retarget them at the shipped `helios-workouts` screen
+before using them. The delta files carry the current requirement set.
+
 ## 1. Shared set identity, storage and evidence
 
 - [ ] 1.1 Define versioned schemas and migrate the original schedule/log identities, sparse slots and legacy unknown states. Verify uniqueness, ambiguous compact history, and export/import round-trip on a scratch DB with real P18 snapshots.

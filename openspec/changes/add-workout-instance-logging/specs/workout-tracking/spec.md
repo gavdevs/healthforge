@@ -1,43 +1,4 @@
-# Workout tracking delta
-
-## MODIFIED Requirements
-
-### Requirement: Guided session logging
-
-MCP, web and LP3 SHALL read prescriptions separately from actuals and save confirmed changes by original instance ID, actual local workout date and expected revision. Partial saves SHALL keep existing actuals, leave omitted unrecorded slots blank and require at least one confirmed actual. Explicit finish SHALL require an actual for every slot. Edits to completed sessions SHALL preserve completion and SHALL NOT delete actuals.
-
-#### Scenario: a full session logs from the web
-
-- **WHEN** the owner fills every prescribed slot and explicitly finishes
-- **THEN** every actual is saved, the completion survives reload on all surfaces and retry does not create another log or completion
-- **AND** absent optional load or effort fields do not block completion; saving all rows with partial intent still leaves the session partial
-
-#### Scenario: partial sets are honest
-
-- **WHEN** only slots one and three of three are confirmed, or finish is requested without all three
-- **THEN** a partial save persists the first and third actuals at their original slots with slot two blank; an invalid finish writes nothing
-- **AND** another client can resume and fill slot two without replacing slots one and three or creating a second log
-
-#### Scenario: Web preserves draft data through refusal
-
-- **WHEN** a web save fails or the browser receives a revision conflict
-- **THEN** the per-row editor retains the unsaved input, distinguishes it from server-confirmed actuals, and shows a fresh read for explicit reconciliation
-- **AND** canceling a setup copy, skip prompt or restart preview writes nothing
-
-### Requirement: Workout completion in the weekly summary
-
-The workout plan-week review SHALL count instances in the current generation's week scheduled through server-local today, including partial, skipped and legacy unknown. Only explicit complete SHALL count toward the rounded whole-percent numerator; with no due instances the percentage SHALL be null. Rest, future and superseded unstarted slots SHALL NOT count. Archived schedules and outcomes SHALL remain readable; nutrition and weight math SHALL stay unchanged.
-
-#### Scenario: a seeded week reports its completion
-
-- **WHEN** four active-generation instances are due and there is one complete, one partial, one skipped and one unrecorded
-- **THEN** all weekly review surfaces show one of four (25%) plus the breakdown; an empty denominator yields null, and the nutrition and weight results match the fixture without training data
-
-#### Scenario: Coach counts actual evidence, not planned work
-
-- **WHEN** a partial session records two actual sets, a skipped session records none and legacy history has no explicit outcome
-- **THEN** Coach context counts only confirmed performed sets, including those within partial sessions, and reports legacy evidence separately without inventing any outcome
-- **AND** a zero-rep attempt stays visible as a confirmed attempt, not a performed set or an omitted row; no empty slot, skip or scheduled restart contributes a performed set
+# workout-tracking delta
 
 ## ADDED Requirements
 
