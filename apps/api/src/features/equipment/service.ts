@@ -430,25 +430,85 @@ function parseJsonColumn<T>(value: unknown, fallback: T): T {
 
 /**
  * The equipment card's USED BY column: how many logged sets carried each
- * equipment row, across every workout log.
+ * equipment row, across every logged set the owner has — the session tree plus
+ * the pre-rebuild archive.
  *
- * Three rules, each one a bug this replaces:
- * - It reads `workout_logs`, never the active plan. A prescribed stack is not
+ * Four rules, each one a bug this replaces:
+ * - It reads what was logged, never the active plan. A prescribed stack is not
  *   usage, so a band that only appears in a plan's prescription counts zero.
- * - It walks every log, not the newest N: a lifetime count that silently
+ * - It walks every logged set, not the newest N: a lifetime count that silently
  *   clipped at the history page's limit would quietly understate a band.
- * - A set counts once, however many entries of its stack name the same row.
- *   The schema already refuses a repeated `equipmentId` on one stack; this
- *   stays right if that ever loosens, and it is the same "one set" the
- *   history surface reports.
+ * - A set counts once, however many entries of its stack name the same row. One
+ *   set's `workout_set_bands` rows and its `legacy_band_setup` JSON (§13) are the
+ *   same set; the schema already refuses a repeated `equipmentId` on one stack,
+ *   and this stays right if that ever loosens.
+ * - A set that exists in both places counts once. A migrated session's sets are
+ *   the `workout_logs` row it came from, so that row is not counted again —
+ *   `legacy_log_id` is that link. Archive rows with no session are the
+ *   pre-rebuild history and keep their counts.
+ *
+ * Abandoned sessions contribute nothing: a discarded session is not what the
+ * owner did, which is the same rule every other tree read keeps. A `paused`
+ * session's logged sets do count — those reps happened.
  *
  * Rows that no longer exist are not invented here — the card looks each id up.
  */
 export function listEquipmentUsage(db: Db): EquipmentUsageView[] {
-  const rows = db.$client.prepare('SELECT exercises FROM workout_logs').all() as Array<{
-    exercises: unknown;
-  }>;
   const counts = new Map<number, number>();
+  const countSet = (ids: ReadonlySet<number>): void => {
+    for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
+  };
+
+  // The session tree: one bucket per logged set, its band rows and its legacy
+  // JSON merged so the two halves of one set can never count twice.
+  const perSet = new Map<number, Set<number>>();
+  const bucket = (setId: number): Set<number> => {
+    const existing = perSet.get(setId);
+    if (existing !== undefined) return existing;
+    const fresh = new Set<number>();
+    perSet.set(setId, fresh);
+    return fresh;
+  };
+  const treeScope = `FROM workout_sets ws
+         JOIN workout_session_exercises se ON se.id = ws.session_exercise_id
+         JOIN workout_sessions s ON s.id = se.session_id
+        WHERE ws.state = 'logged' AND s.status <> 'abandoned'`;
+  const bandRows = db.$client
+    .prepare(
+      `SELECT b.set_id AS set_id, b.equipment_id AS equipment_id
+         FROM workout_set_bands b
+         JOIN workout_sets ws ON ws.id = b.set_id
+         JOIN workout_session_exercises se ON se.id = ws.session_exercise_id
+         JOIN workout_sessions s ON s.id = se.session_id
+        WHERE ws.state = 'logged' AND s.status <> 'abandoned'`,
+    )
+    .all() as Array<{ set_id: number; equipment_id: number }>;
+  for (const row of bandRows) bucket(row.set_id).add(row.equipment_id);
+  const legacyRows = db.$client
+    .prepare(
+      `SELECT ws.id AS set_id, ws.legacy_band_setup AS legacy_band_setup
+         ${treeScope} AND ws.legacy_band_setup IS NOT NULL`,
+    )
+    .all() as Array<{ set_id: number; legacy_band_setup: string }>;
+  for (const row of legacyRows) {
+    const ids = bucket(row.set_id);
+    for (const entry of parseJsonColumn<Array<{ equipmentId: number }>>(
+      row.legacy_band_setup,
+      [],
+    )) {
+      if (typeof entry?.equipmentId === 'number') ids.add(entry.equipmentId);
+    }
+  }
+  for (const ids of perSet.values()) countSet(ids);
+
+  // The archive: only the rows no session was migrated from, so a migrated set
+  // is counted once, by the tree.
+  const rows = db.$client
+    .prepare(
+      `SELECT exercises FROM workout_logs
+        WHERE id NOT IN (SELECT legacy_log_id FROM workout_sessions WHERE legacy_log_id IS NOT NULL)`,
+    )
+    .all() as Array<{ exercises: unknown }>;
   for (const row of rows) {
     for (const exercise of parseJsonColumn<LoggedExercise[]>(row.exercises, [])) {
       for (const set of exercise.sets ?? []) {
@@ -456,7 +516,7 @@ export function listEquipmentUsage(db: Db): EquipmentUsageView[] {
         for (const band of set.equipment?.stack ?? []) {
           ids.add(band.equipmentId);
         }
-        for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
+        countSet(ids);
       }
     }
   }

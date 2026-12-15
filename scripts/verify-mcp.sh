@@ -454,6 +454,25 @@ EX_W=$(calltool get_exercise '{"name":"Barbell Back Squat"}')
 assert_json "$EX_W" "d['lastPerformance']['sessionRef'] == '$SESSION_REF' and d['lastPerformance']['logId'] is None and d['lastPerformance']['date'] == '$TODAY' and len(d['lastPerformance']['sets']) == 3" \
   "get_exercise's last performance is the same session tree row (logId null: no archive row)"
 
+echo "==> get_band_ladder reads the rung from the session tree (t_61eb090d)"
+# `workout_logs` stopped taking writes in W10, so a rung read only from it would
+# stay stale forever. The stack below is written by `log_workout` (the session
+# tables); the archive on a cold DB is empty, so a rung here can only come from
+# the tree. Equipment ids: migration 0012 seeds Orange=1, Yellow=2, White=3.
+BAND_BODY="\"date\":\"$TODAY\",\"sessionRef\":\"mcp:verify:bands\",\"sessionTitle\":\"Band day\",\"exercises\":[{\"name\":\"Band row\",\"sets\":[{\"setIndex\":0,\"reps\":12,\"romMm\":300,\"setup\":{\"doubled\":false,\"orientation\":\"longways\",\"spacers\":1},\"bands\":[{\"equipmentId\":3},{\"equipmentId\":2}]}]}]"
+assert_json "$(calltool get_band_ladder '{}')" "d['current'] is None" \
+  "no band set logged yet: the ladder has no current rung — null, never a guess"
+BAND_LOG=$(calltool log_workout "{$BAND_BODY}")
+assert_json "$BAND_LOG" "d['created'] is True and d['wrote']['bands'] == 2 and len(d['session']['exercises'][0]['sets'][0]['bands']) == 2 and d['session']['exercises'][0]['sets'][0]['bandSummary'].endswith('single')" \
+  "log_workout stored the stack on the session tables and echoes the rig in words"
+LADDER=$(calltool get_band_ladder '{}')
+assert_json "$LADDER" "d['current'] is not None and d['current']['label'] == 'White + Yellow'" \
+  "the current rung is the stack log_workout just wrote (the archive is empty)"
+assert_json "$LADDER" "d['next']['label'] == 'White + Yellow + Orange' and d['previous']['label'] == 'White + Orange'" \
+  "the rung's neighbours are named from the published ladder"
+assert_json "$LADDER" "len([s for s in d['steps'] if s['current']]) == 1" \
+  "exactly one rung reads current"
+
 WORKOUT_REFUSAL=$(rpc tools/call '{"name":"complete_workout_plan","arguments":{"confirm":false}}')
 assert_json "$WORKOUT_REFUSAL" "d['isError'] is True and 'archives the active plan (history preserved)' in d['content'][0]['text']" \
   "unconfirmed workout completion refused with the effect"
