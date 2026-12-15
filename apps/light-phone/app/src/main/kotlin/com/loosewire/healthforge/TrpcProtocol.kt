@@ -22,18 +22,27 @@ object TrpcProtocol {
 
     /** Unwrap tRPC's HTTP envelope: `error.message` on failure, else `result.data`. */
     fun resultData(body: String): JsonElement {
-        val envelope = json.parseToJsonElement(body) as? JsonObject
-            ?: error("HealthForge returned an invalid response.")
-        val failure = envelope["error"] as? JsonObject
-        if (failure != null) {
-            val raw = (failure["message"] as? JsonPrimitive)?.contentOrNull
-                ?: (failure["data"] as? JsonPrimitive)?.contentOrNull
-            error(summariseError(raw ?: "HealthForge request failed."))
-        }
+        failureMessage(body)?.let { throw IllegalStateException(it) }
+        val envelope = parseEnvelope(body)
         val result = envelope["result"] as? JsonObject
             ?: error("HealthForge returned no result.")
         return result["data"] ?: error("HealthForge returned no result data.")
     }
+
+    /**
+     * The envelope's own failure message, or null when the body carries none —
+     * so a non-2xx status can say what the server said when the server said it.
+     */
+    fun failureMessage(body: String): String? {
+        val failure = parseEnvelope(body)["error"] as? JsonObject ?: return null
+        val raw = (failure["message"] as? JsonPrimitive)?.contentOrNull
+            ?: (failure["data"] as? JsonPrimitive)?.contentOrNull
+        return summariseError(raw ?: "HealthForge request failed.")
+    }
+
+    private fun parseEnvelope(body: String): JsonObject =
+        json.parseToJsonElement(body) as? JsonObject
+            ?: error("HealthForge returned an invalid response.")
 
     /**
      * tRPC serialises zod issues as a JSON array inside the message text. The

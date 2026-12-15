@@ -11,15 +11,68 @@ import {
   LogWorkoutRepsSchema,
   LogWorkoutSessionSchema,
   PushWorkoutPlanSchema,
+  SessionAbandonInputSchema,
+  SessionCloseInputSchema,
+  SessionOpenInputSchema,
+  SessionRefSchema,
+  SessionTransitionInputSchema,
+  SetUpsertInputSchema,
 } from '@healthforge/shared/schemas';
 import { z } from 'zod';
 
 import { publicProcedure, router } from '../../trpcInit';
 import * as workouts from './service';
+import * as sessions from './sessions';
 
 const StatsInput = z.object({ days: z.number().int().positive().max(365).optional() });
 const LogsInput = z.object({ limit: z.number().int().positive().max(100).optional() });
 const ActiveInput = z.object({ allSessions: z.boolean().optional() });
+const SessionRefInput = z.object({ ref: SessionRefSchema });
+
+/**
+ * The session tree's write path (§8.4, §8.6): one session per client-minted
+ * `ref`, one row per set position, and status transitions that compare and set
+ * `version`. `open` IS the idempotent session upsert — a retried open returns the
+ * stored session, which is why there is no separate `upsert` beside it.
+ *
+ * `get` is this path's own read-back (the resume-by-ref check and the payload a
+ * 409 carries in `cause.session`). W3's richer session read extends
+ * `sessions.sessionView` rather than duplicating the tree.
+ */
+const sessionsRouter = router({
+  open: publicProcedure
+    .input(SessionOpenInputSchema)
+    .mutation(({ ctx, input }) => sessions.openSession(ctx.db, input)),
+
+  get: publicProcedure
+    .input(SessionRefInput)
+    .query(({ ctx, input }) => sessions.getSession(ctx.db, input.ref)),
+
+  /** "Not today" — keeps every set, resumable by ref */
+  pause: publicProcedure
+    .input(SessionTransitionInputSchema)
+    .mutation(({ ctx, input }) => sessions.pauseSession(ctx.db, input)),
+
+  resume: publicProcedure
+    .input(SessionTransitionInputSchema)
+    .mutation(({ ctx, input }) => sessions.resumeSession(ctx.db, input)),
+
+  close: publicProcedure
+    .input(SessionCloseInputSchema)
+    .mutation(({ ctx, input }) => sessions.closeSession(ctx.db, input)),
+
+  /** Discard, confirmed — frees the plan slot, keeps the sets */
+  abandon: publicProcedure
+    .input(SessionAbandonInputSchema)
+    .mutation(({ ctx, input }) => sessions.abandonSession(ctx.db, input)),
+});
+
+/** The set write: `PUT .../exercises/{i}/sets/{j}` in the plan's own words. */
+const setsRouter = router({
+  upsert: publicProcedure
+    .input(SetUpsertInputSchema)
+    .mutation(({ ctx, input }) => sessions.upsertSet(ctx.db, input)),
+});
 
 export const workoutsRouter = router({
   /** the active plan + dated, done-flagged sessions (current week by default) */
@@ -71,4 +124,8 @@ export const workoutsRouter = router({
   complete: publicProcedure
     .input(CompleteWorkoutPlanSchema)
     .mutation(({ ctx, input }) => workouts.completeWorkoutPlan(ctx.db, input.id)),
+
+  // the normalized session tree's write path (§8.4): sessions and their sets
+  sessions: sessionsRouter,
+  sets: setsRouter,
 });

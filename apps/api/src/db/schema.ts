@@ -422,6 +422,16 @@ export const workoutSessions = sqliteTable(
     uniqueIndex('workout_sessions_slot')
       .on(t.planId, t.weekIndex, t.sessionIndex)
       .where(sql`${t.planId} IS NOT NULL AND ${t.status} <> 'abandoned'`),
+    // one measured recording, one session (0019): the link's home is this column,
+    // so two sessions can never claim the same Health Connect recording. NULL —
+    // "no measured session" — is most rows, and the partial index skips it.
+    uniqueIndex('workout_sessions_health_session_unique')
+      .on(t.healthSessionId)
+      .where(sql`${t.healthSessionId} IS NOT NULL`),
+    // every read that resolves a link joins the archive to the tree through this
+    index('workout_sessions_legacy_log_idx')
+      .on(t.legacyLogId)
+      .where(sql`${t.legacyLogId} IS NOT NULL`),
   ],
 );
 

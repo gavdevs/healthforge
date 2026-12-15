@@ -148,7 +148,7 @@ describe('the units', () => {
     expect(EXAMPLES.setEstimate).toMatch(/\bJ\b/);
     expect(EXAMPLES.rangeOfMotion).toMatch(/\bin\b/);
     // millimetres only ever appear as the stored, secondary note (§9.3)
-    expect(EXAMPLES.storedRom).toMatch(/\bmm stored$/);
+    expect(EXAMPLES.romNote).toMatch(/\bmm remembered$/);
   });
 
   it('prefixes a model output with est.', () => {

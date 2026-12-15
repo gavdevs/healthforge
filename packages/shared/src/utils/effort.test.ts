@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { comparisonRows, EFFORT, effortIndex, hardness, hrLoad, strengthLoad } from './effort';
+import {
+  calibrationDelta,
+  comparisonRows,
+  EFFORT,
+  effortIndex,
+  hardness,
+  hrLoad,
+  normalizedHr,
+  normalizedStrength,
+  strengthLoad,
+} from './effort';
 
 // Every expected value below is hand-computed; the arithmetic is in the
 // comment above each assertion.
@@ -175,5 +185,50 @@ describe('comparison rows (plan §6D.1)', () => {
     expect(custom.index).toBe(50);
     expect(custom.felt).toBe(100);
     expect(custom.delta).toBe(50);
+  });
+});
+
+describe('the calibration block’s halves (rebuild W8)', () => {
+  it('puts effective reps on the index’s own 0–100 and caps at the target', () => {
+    // 8 reps at RIR 2 = 6.4 effective reps → 100 × 6.4/40 = 16
+    expect(normalizedStrength(strengthLoad([{ reps: 8, rir: 2 }]))).toBe(16);
+    // 40 effective reps is a full strength session; 80 is still 100
+    expect(normalizedStrength(40)).toBe(100);
+    expect(normalizedStrength(80)).toBe(100);
+  });
+
+  it('normalizes the aerobic half and passes a missing basis through as null', () => {
+    // 30 TRIMP against a 60 target = 50
+    expect(normalizedHr(30)).toBe(50);
+    expect(normalizedHr(90)).toBe(100);
+    expect(normalizedHr(null)).toBeNull();
+  });
+
+  it('signs the delta on the felt scale and nulls it when either half is missing', () => {
+    // felt 7.0 against a strength estimate of 16 → 7.0 − 1.6 = +5.4
+    expect(calibrationDelta(7, 16)).toBe(5.4);
+    // a strength estimate below the felt rating is a negative delta, not a zero
+    expect(calibrationDelta(6, 64)).toBe(-0.4);
+    // an exact match is a real 0, and it is a number, not a dash
+    expect(calibrationDelta(5, 50)).toBe(0);
+    expect(calibrationDelta(null, 50)).toBeNull();
+    expect(calibrationDelta(5, null)).toBeNull();
+  });
+
+  it('keeps HR and strain out of the delta', () => {
+    // the row's own delta mixes 40 % HR into the index; the calibration delta
+    // is felt against the strength half only, so the two disagree by design
+    const [row] = comparisonRows([
+      {
+        sessionId: 9,
+        date: '2026-12-13',
+        sets: [{ reps: 8, rir: 2 }],
+        hr: { durationMin: 42, avgHr: 140, restingHr: 50, maxHr: 180 },
+        sessionRpe: 7,
+      },
+    ]);
+    expect(row.measuredStrength).toBe(16);
+    expect(row.delta).not.toBe(calibrationDelta(7, row.measuredStrength));
+    expect(calibrationDelta(7, row.measuredStrength)).toBe(5.4);
   });
 });

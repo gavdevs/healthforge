@@ -294,6 +294,7 @@ const ATTACHMENT_LABEL: Record<BandAttachment, string> = {
   plate: 'plate',
   foot: 'foot',
   door_anchor: 'door anchor',
+  rope: 'rope',
   other: 'other',
   unknown: 'unknown',
   not_applicable: 'not applicable',

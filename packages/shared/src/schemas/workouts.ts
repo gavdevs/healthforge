@@ -249,6 +249,10 @@ export const BandAttachmentSchema = z.enum([
   'plate',
   'foot',
   'door_anchor',
+  // §13's live vocabulary is bar | handle | plate | foot | door_anchor | rope |
+  // other; `rope` is the loop through a handle or bar, recorded by the live
+  // logger, so the enum that reads and writes the stack has to know it.
+  'rope',
   'other',
   'unknown',
   'not_applicable',
@@ -402,8 +406,10 @@ export interface EquipmentForceView {
  *
  * `sets` counts logged set entries that carry this `equipmentId` anywhere in
  * their stack, once per set (a band listed twice on one set is still one set),
- * across every workout log. It is a fact about history, not about the active
- * plan's prescription: editing or completing a plan cannot change it.
+ * across every logged set: the session tree plus the pre-rebuild archive, with a
+ * migrated set counted once rather than once per table. It is a fact about
+ * history, not about the active plan's prescription: editing or completing a plan
+ * cannot change it.
  */
 export interface EquipmentUsageView {
   equipmentId: number;
@@ -708,9 +714,16 @@ export interface WorkoutsSummaryBlock {
   weekIndex: number | null;
   /** sessions of that week with computed date <= today */
   sessionsPlanned: number;
+  /** planned slots of that week holding a `complete` session */
   sessionsDone: number;
   /** round(100 × done / planned); null when nothing is planned */
   completionPct: number | null;
+  /** logged sets of the week's non-abandoned sessions (all load kinds) */
+  setsDone: number;
+  /** Σ reps × kg over that week's logged mass sets; null when none carried a load */
+  tonnageKg: number | null;
+  /** Σ stored band work (J) over that week's logged band sets; null when none had a snapshot */
+  bandWorkJ: number | null;
   note: string;
 }
 
@@ -1175,6 +1188,12 @@ export interface WorkoutLastPerformanceView {
   kg: number | null;
   /** a band set's load in words; null on a mass set */
   bandSummary: string | null;
+  /**
+   * the sweep that set was recorded at, mm — and therefore what the *next* set
+   * of this movement is estimated at (§12: ROM is remembered, not typed). Null
+   * when that set never recorded one, which is a state and not a zero.
+   */
+  romMm: number | null;
   /** the stored interval, i.e. the estimate the surface prints with its `est.` */
   force: WorkoutSetForceView | null;
   forceBasis: ForceBasis | null;
@@ -1184,4 +1203,52 @@ export interface WorkoutLastPerformanceView {
 export interface WorkoutRecentPerformancesView {
   exercise: { exerciseId: number | null; name: string };
   performances: WorkoutLastPerformanceView[];
+}
+
+// ---- effort calibration, read from the session tree ----
+
+/** The span the History block draws (§5): 28 days, one line, no second window. */
+export const EFFORT_WINDOW_DAYS = 28;
+
+/** The read's ceiling — a caller may ask for less, never for an unbounded span. */
+export const EFFORT_MAX_DAYS = 90;
+
+export const EffortInputSchema = z.object({
+  /** the window in days; omitted = 28 */
+  days: z.number().int().min(1).max(EFFORT_MAX_DAYS).optional(),
+});
+export type EffortInput = z.infer<typeof EffortInputSchema>;
+
+/**
+ * One finished session on the calibration table. Every field is a measurement
+ * the tables actually hold, and a missing one is null — never a zero:
+ *
+ * - `felt` is the owner's own 0–10 rating from the close sheet; null when the
+ *   question was skipped, and never derived from the sets (that would fabricate
+ *   his half of the calibration and make Δ zero by construction);
+ * - `strength` and `hr` are the two modelled halves of the effort index on its
+ *   0–100 scale; `strength` is null when no set performed a rep, and `hr` is
+ *   null without a linked health session (or without a usable HR basis);
+ * - `strain` is the device's own number on its own 0–21 scale — copied, never
+ *   rescaled onto the index;
+ * - `delta` is `felt` minus the strength estimate read on the same 0–10, i.e.
+ *   calibration of the two human-comparable halves. HR and strain never enter
+ *   it.
+ */
+export interface WorkoutEffortRowView {
+  ref: string;
+  date: string;
+  title: string;
+  felt: number | null;
+  strength: number | null;
+  hr: number | null;
+  strain: number | null;
+  delta: number | null;
+}
+
+/** The calibration block's read: the window it applied and its rows, newest first. */
+export interface WorkoutEffortView {
+  days: number;
+  /** finished sessions only — an open session has no felt rating to calibrate */
+  rows: WorkoutEffortRowView[];
 }

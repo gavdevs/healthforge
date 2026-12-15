@@ -103,18 +103,45 @@ Node 22: `export PATH="/usr/sbin:/usr/bin:$PATH"`. Every card ends with a commit
       layout + `index` pair: no parent `/workouts` layout exists, so `routes/workouts.tsx` is the page and
       the screen itself lives in `features/workouts/Today.tsx`, which the token gate polices. The old page
       moved to `/workouts/log` for W6 to replace and W12 to delete.)
-- [ ] 4.2 `routes/workouts.session.$ref.tsx`: Session per §5.2 — elapsed clock, honest time left,
+- [x] 4.2 `routes/workouts.session.$ref.tsx`: Session per §5.2 — elapsed clock, honest time left,
       rest block with ±15 s, exercise groups with set rows, NEXT marker, per-row save state
       (`✓` / `kept here` / red `not saved`), close sheet with the felt 0–10 tap.
-- [ ] 4.3 `routes/workouts.session.$ref.set.$position.tsx`: Set per §5.3 and §13 — load kind, one
+      (W6, `factory/w6-rebuild`: the screen is `features/workouts/SessionScreen.tsx` — the route
+      files wrap it, with `/session/$ref` an index under a bare `$ref` layout so the set screen
+      never renders inside the session's body. Reload-mid-way, the three estimate states and
+      no-toast are asserted in `SessionScreen.test.tsx`.)
+- [x] 4.3 `routes/workouts.session.$ref.set.$position.tsx`: Set per §5.3 and §13 — load kind, one
       **Stack setup** block above the band rows (doubled, routing, spacers, platform, ropes), band rows
       as identity only (which band, remove/reorder) so a second band adds no controls, attachments as an
-      ordered list with a `+` (one row is the common case), ROM in inches (`mm stored` secondary), reps,
+      ordered list with a `+` (one row is the common case), ROM in inches (`mm stored` secondary —
+      shipped as `mm remembered`, and nothing at all when the sweep is the model default, since a
+      defaulted sweep is not a memory and §12 forbids saying it was), reps,
       RIR, collapsed tempo, three-state estimate line, pinned Save.
-- [ ] 4.4 `routes/workouts.history.tsx`, `routes/workouts.exercise.$exerciseId.tsx`,
+- [x] 4.4 `routes/workouts.history.tsx`, `routes/workouts.exercise.$exerciseId.tsx`,
       `routes/workouts.equipment.tsx` per §5 and the mockups, with one chart mode at a time.
-- [ ] 4.5 `components/workout/EffortCalibration.tsx`: felt · strength est. · HR · device strain · Δ and
+      — `features/workouts/{HistoryScreen,ExerciseScreen,EquipmentScreen}.tsx` over
+      `history.ts` / `exercise.ts` / `equipment.ts`; the three leaves are now thin. Receipts render
+      straight from `workoutSessions.history` (a set row is reps · load · RIR · the stored interval, and a
+      band set with no basis says which piece is missing); Exercise plots `series[mode]` only, with the
+      mode's own unit in the caption; Equipment prints the modelled `est. 20–40 lbf` from
+      `equipment.forceList` or `not rated`, and its form takes lbf and inches and stores N and mm.
+      Tests: `history.test.ts`, `history.screen.test.tsx`, `exercise.test.ts`, `exercise.screen.test.tsx`,
+      `equipment.test.ts`, `equipment.screen.test.tsx`. The effort calibration block (4.5) is W8's.
+- [x] 4.5 `components/workout/EffortCalibration.tsx`: felt · strength est. · HR · device strain · Δ and
       the 28-day Δ line; `—` for missing; the words "calibration, not a score".
+      — `features/workouts/EffortCalibration.tsx` (beside the W7 screens rather than under
+      `components/workout/`, so the token gate's `features/workouts/**` scope covers it) over
+      `features/workouts/effort.ts`: six columns — session, felt 0–10, `Strength · est. 0–100`,
+      `HR · est. 0–100`, `Strain · device 0–21`, `Δ · calibration` — with one row per finished session
+      and an em dash for every missing input, plus three note rows replacing the old paragraph and the
+      `Δ · last 28 days` line (one series, a zero rule, withheld under five matched sessions with its
+      count stated). The read behind it is new: `workoutSessions.effort` →
+      `apps/api/src/features/workouts/effort-reads.ts`, one row per `status = 'complete'` session in the
+      window, `felt_rpe` taken as the owner's rating only (never derived from per-set RIR), the two
+      index halves from the shared model (`normalizedStrength`/`normalizedHr`/`calibrationDelta` in
+      `packages/shared/src/utils/effort.ts`), and device strain copied verbatim. Tests:
+      `effort.test.ts`, `effort.screen.test.tsx`, `effort-reads.test.ts`, plus the model's own cases in
+      `packages/shared/src/utils/effort.test.ts`.
 - [ ] 4.6 Component tests: doors ≤ 3 and fixed order; resume hides doors; week strip never renders
       "missed"; estimate line's three states; a reload mid-session restores the NEXT row; no toast
       component on the route; every row's accessible name carries its value.
@@ -134,18 +161,57 @@ Node 22: `export PATH="/usr/sbin:/usr/bin:$PATH"`. Every card ends with a commit
 
 ## 6. MCP (W10)
 
-- [ ] 6.1 `log_workout` writes the new tables through the same service (dry_run preview, `confirm: true`,
+- [x] 6.1 `log_workout` writes the new tables through the same service (dry_run preview, `confirm: true`,
       refusal when the slot is occupied) — no second write path.
-- [ ] 6.2 `get_comparable_sets` and a sessions read return the new shape; tool count pinned in the test.
-- [ ] 6.3 Update `docs/mcp-write-contract.md` rows; tests for preview-writes-nothing and
+      — `apps/api/src/features/workouts/bulk-log.ts` orchestrates `openSession` → `upsertSet` per row →
+      `closeSession` and writes nothing else; `workout_logs` is untouched. The input is the §13 shape
+      (`setup` once per set, `bands` as identity, `attachments` as an ordered list). An occupied plan slot
+      is refused by name; an identical repeat returns the stored session with `alreadyWritten: true`.
+- [x] 6.2 `get_comparable_sets` and a sessions read return the new shape; tool count pinned in the test.
+      — `apps/api/src/features/workouts/comparables.ts` compares the whole rig (bands as a multiset, the
+      set's one setup object, the ordered attachments, the sweep) read through `sessionByRef`, and
+      `get_workout_session` returns W3's session tree. The surface is 38 base / 40 with the bridge,
+      pinned in `mcp.test.ts` (`V1_TOOLS`, `TOOL_CONTRACTS`), `recipes.test.ts` and `scripts/verify-mcp.sh`.
+- [x] 6.3 Update `docs/mcp-write-contract.md` rows; tests for preview-writes-nothing and
       confirm-writes-once.
+      — doc rows + the "dry run, confirm, and the one write" section updated; `mcp.test.ts` counts every
+      table before and after the preview and re-counts after a repeat of the same call.
+- [x] 6.4 The summary surfaces count the session tables, not the retired archive (follow-up card
+      `t_3b88d2d8`): `workoutsSummaryBlock` / `activeWorkoutView` take done-keys from
+      `workout_sessions` (status `complete`, by plan slot — unioned with the archive so migrated slots
+      keep reading done), and the block gains the week's `setsDone`, `tonnageKg` and `bandWorkJ`, the
+      last two null when no set carried that kind of load.
+      — `apps/api/src/features/workouts/session-summary.ts`, fences in `session-summary.test.ts`; the web
+      check-in shows sets logged plus tonnage/band work separately; `get_exercise`'s last performance
+      reads the same tables (`logId` null for a live session, `sessionRef` always present); the same
+      read is asserted live in `scripts/verify-mcp.sh` right after `log_workout`.
+- [x] 6.5 The two equipment reads count the session tables, not the retired archive (follow-up card
+      `t_61eb090d`): the ladder's current rung (`newestBandStack` behind `get_band_ladder` and the
+      Equipment screen) reads the newest non-abandoned session's last logged band set from
+      `workout_sets`/`workout_set_bands`, keeping the archive as the fallback for a stack that exists only
+      there; the card's USED BY column counts logged tree sets (band rows plus a varianced set's
+      `legacy_band_setup`) unioned with the archive, once per set.
+      — `apps/api/src/features/equipment/ladder.ts` + `service.ts`, fences in `equipment-reads.test.ts`:
+      a tree-only stack decides the rung with an empty archive, the recency order is date → end/creation →
+      session → exercise position → set position (never an abandoned session), a varianced migrated set
+      reports its per-band disagreement instead of hoisting one entry (so a mixed stack has no rung), the
+      archive still decides a stack that exists only there, and the real backfill leaves both answers
+      unchanged with no set counted twice. The ladder's math, the rung table and the card's layout are
+      untouched; `workout_logs` stays readable (W12 retires the router, not the table).
 
 ## 7. Acceptance and retirement (W11, W12, W13)
 
-- [ ] 7.1 Cross-surface fixture: one disposable DB, a plan with a 3-exercise session, log it half on web,
+- [x] 7.1 Cross-surface fixture: one disposable DB, a plan with a 3-exercise session, log it half on web,
       close, resume on the phone, finish; both surfaces read identical sets, reps, load, RIR and work.
-- [ ] 7.2 Gates: `nx run-many --target=test --all --skip-nx-cache`, `biome check .`, both `tsc --noEmit`,
+      (W11, `factory/w11-rebuild`: walked on `lp3-w9` against a scratch API. Leg day opened on web, set 1
+      logged and `Not today`, resumed on the phone, set 2 logged, `Finish` at felt 7. Both receipts read
+      the same two sets — 8 reps, Light Green single, 2 RIR, est. 71–80 lbf, 804 J — and the same
+      calibration row, felt 7.0 / strength 32 / Δ +3.8. The wire is the arbiter and agrees. The archive's
+      98 seeded sets digest-equal the migrated tree on the same DB.)
+- [x] 7.2 Gates: `nx run-many --target=test --all --skip-nx-cache`, `biome check .`, both `tsc --noEmit`,
       `check-workout-tokens.mjs`, `check-web-corners.mjs`, `openspec validate --all --strict`.
+      (W11: vitest 1252 passed / 3 skipped in both TZs, tsc api + web clean, biome 0 errors / 113
+      warnings, both scripts pass, design-guard clean, openspec 42 passed / 0 failed, JVM 108 passed.)
 - [ ] 7.3 Owner verdict, then — and only then — W12 deletes the old `/workouts` route and the old phone
       guided screens in their own card, after `t_70203bfb` has moved the tonnage/e1RM charts.
 - [ ] 7.4 W13 archives the superseded change `add-lp3-guided-workouts` and updates

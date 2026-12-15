@@ -26,12 +26,18 @@ import { Today } from './Today';
 const h = vi.hoisted(() => ({
   view: {} as Record<string, unknown>,
   record: vi.fn(),
+  open: vi.fn(),
 }));
 
 vi.mock('../../lib/trpc', () => ({
   trpc: {
     workoutSessions: {
       today: { useQuery: () => h.view },
+    },
+    workouts: {
+      sessions: {
+        open: { useMutation: () => ({ mutate: h.open }) },
+      },
     },
     engagement: {
       record: {
@@ -124,6 +130,12 @@ function doorLinks(): HTMLElement[] {
   return screen.queryAllByRole('link').filter((link) => link.classList.contains('tl-door'));
 }
 
+/** Every door, whichever control opens it: the one-set door is a link to the
+ * transition logger, a planned door is a button that opens a session. */
+function doors(): HTMLElement[] {
+  return [...document.body.querySelectorAll<HTMLElement>('.tl-door')];
+}
+
 function renderToday(): HTMLElement {
   const { container } = renderWithRouter(<Today />, { path: '/workouts' });
   return container;
@@ -132,7 +144,7 @@ function renderToday(): HTMLElement {
 it('shows the three doors smallest first, and only the first is filled', () => {
   renderToday();
 
-  const links = doorLinks();
+  const links = doors();
   expect(links.map((link) => link.textContent)).toEqual([
     expect.stringContaining('One set'),
     expect.stringContaining('Upper A'),
@@ -163,7 +175,7 @@ it('renders at most three doors even when the read returns more', () => {
   );
 
   renderToday();
-  const links = doorLinks();
+  const links = doors();
   // sorted by rank, so a reordered read still opens with the smallest action
   expect(links[0]?.textContent).toContain('One set');
   // and capped at three: the surface owns the cap, not the read (§5.1)
@@ -193,7 +205,7 @@ it('replaces the doors with the one resume row while a session is open', () => {
   );
 
   const container = renderToday();
-  expect(doorLinks()).toHaveLength(0);
+  expect(doors()).toHaveLength(0);
 
   const row = container.querySelector('.tl-row');
   expect(row?.textContent).toContain('22 min in');
@@ -201,7 +213,7 @@ it('replaces the doors with the one resume row while a session is open', () => {
   expect(row?.textContent).toContain('set 3 of 18');
 });
 
-it('says paused on the resume row without turning it into a control', () => {
+it('says paused on the resume row, and the row opens that session', () => {
   h.view = query(
     todayView({
       doors: [],
@@ -219,7 +231,8 @@ it('says paused on the resume row without turning it into a control', () => {
 
   const container = renderToday();
   const row = container.querySelector('.tl-row');
-  expect(row?.tagName).toBe('DIV');
+  // a paused session is resumable, so the row is a control and not a statement
+  expect(row?.getAttribute('href')).toBe('/workouts/session/6f1c0b7e');
   expect(row?.textContent).toContain(copy.todayPaused);
   // an elapsed clock that was never recorded is omitted, not printed as 0
   expect(row?.textContent).not.toContain('min in');
@@ -308,7 +321,7 @@ it('offers one set when there is no plan yet', () => {
 
   renderToday();
   expect(screen.getByText(copy.todayNoPlan)).toBeTruthy();
-  const links = doorLinks();
+  const links = doors();
   expect(links).toHaveLength(1);
   expect(links[0]?.textContent).toContain('One set');
 });
@@ -320,14 +333,14 @@ it('keeps every row readable offline and states the read time', () => {
   expect(container.textContent).toContain('sets stay here');
   expect(container.textContent).toContain('18:04');
   // the shape is unchanged: doors, week and both footer rows are still there
-  expect(doorLinks()).toHaveLength(3);
+  expect(doors()).toHaveLength(3);
   expect(container.querySelectorAll('.tl-week-cell')).toHaveLength(7);
   expect(screen.getByRole('link', { name: /history/i })).toBeTruthy();
 });
 
 it('records one door_chosen per press, and one per door', () => {
   renderToday();
-  const [oneSet, planned] = doorLinks();
+  const [oneSet, planned] = doors();
   if (oneSet === undefined || planned === undefined) throw new Error('three doors expected');
 
   fireEvent.click(oneSet);
@@ -342,12 +355,37 @@ it('records one door_chosen per press, and one per door', () => {
   ]);
 });
 
-it('hands the pressed door to the transitional log address', () => {
+it('opens a planned door as a session and goes to it', () => {
+  h.open.mockImplementation((input, options) => {
+    options?.onSuccess?.({ ref: input.ref });
+  });
   renderToday();
 
+  const [, planned] = doors();
+  if (planned === undefined) throw new Error('planned door expected');
+  fireEvent.click(planned);
+
+  expect(h.open).toHaveBeenCalledOnce();
+  const [input] = h.open.mock.calls[0] as [Record<string, unknown>];
+  // the slot comes from the door, the plan from the read, the ref from this client
+  expect(input).toMatchObject({
+    date: '2026-12-13',
+    title: 'Upper A',
+    plan: { planId: 2, weekIndex: 0, sessionIndex: 1 },
+  });
+  expect(String(input.ref)).toMatch(/^[a-z0-9]{32}$/);
+});
+
+it('leaves the one-set door on the transitional log address', () => {
+  renderToday();
+
+  // it has no slot and no prescription, so it cannot open a session without a
+  // movement picker; W12 deletes this address once that picker exists
   const links = doorLinks();
+  expect(links).toHaveLength(1);
   expect(links[0]?.getAttribute('href')).toBe('/workouts/log?door=one_set');
-  expect(links[1]?.getAttribute('href')).toBe('/workouts/log?door=planned&session=0%3A1');
+  // and it never mints a session of its own
+  expect(h.open).not.toHaveBeenCalled();
 });
 
 it('names each week cell in words, not only in colour', () => {

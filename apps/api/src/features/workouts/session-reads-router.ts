@@ -9,6 +9,7 @@
 // / `WorkoutHistoryInputSchema` for the inputs.
 
 import {
+  EffortInputSchema,
   ExerciseSelectorSchema,
   SessionRefInputSchema,
   TodayInputSchema,
@@ -16,6 +17,7 @@ import {
 } from '@healthforge/shared/schemas';
 
 import { publicProcedure, router } from '../../trpcInit';
+import { effortCalibration } from './effort-reads';
 import * as reads from './session-reads';
 
 export const workoutSessionsRouter = router({
@@ -33,6 +35,11 @@ export const workoutSessionsRouter = router({
   history: publicProcedure
     .input(WorkoutHistoryInputSchema.optional())
     .query(({ ctx, input }) => reads.sessionHistory(ctx.db, input)),
+
+  /** History's calibration block (W8): felt vs the measured halves, with Δ */
+  effort: publicProcedure
+    .input(EffortInputSchema.optional())
+    .query(({ ctx, input }) => effortCalibration(ctx.db, input)),
 
   /** the most recent performance of one movement — null when never performed */
   lastPerformance: publicProcedure

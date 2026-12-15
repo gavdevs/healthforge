@@ -558,6 +558,8 @@ interface PerformanceRow {
   rpe: number | null;
   kg: number | null;
   doubled: number;
+  /** the sweep the set was recorded at, mm — the basis the next set remembers */
+  rom_mm: number | null;
   force_lo_n: number | null;
   force_hi_n: number | null;
   work_j: number | null;
@@ -590,6 +592,7 @@ function performanceRows(db: Db, target: SelectorTarget): PerformanceRow[] {
               se.position AS exercise_position,
               ws.id AS set_id, ws.position AS set_position,
               ws.reps AS reps, ws.rir AS rir, ws.rpe AS rpe, ws.kg AS kg, ws.doubled AS doubled,
+              ws.rom_mm AS rom_mm,
               ws.force_lo_n AS force_lo_n, ws.force_hi_n AS force_hi_n, ws.work_j AS work_j,
               ws.lambda_lo AS lambda_lo, ws.lambda_hi AS lambda_hi,
               ws.force_method AS force_method, ws.force_basis AS force_basis,
@@ -652,6 +655,7 @@ function toPerformance(
     // a band set's load is not a mass: kg stays null rather than borrowing one
     kg: bands.length > 0 ? null : row.kg,
     bandSummary: bandSummaryOf(bands, doubled),
+    romMm: row.rom_mm,
     force,
     forceBasis: basisOf(row.force_basis),
   };

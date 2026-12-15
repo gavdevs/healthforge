@@ -125,7 +125,7 @@ describe('domain migrations', () => {
     const applied = db.$client.prepare('SELECT COUNT(*) AS c FROM __drizzle_migrations').get() as {
       c: number;
     };
-    expect(applied.c).toBe(19);
+    expect(applied.c).toBe(20);
 
     // the backfill generation marker (0010)
     expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
@@ -428,7 +428,7 @@ describe('domain migrations', () => {
 
       // the boot path of a real upgrade: same DB, the shipped folder
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(19);
+      expect(appliedCount(db)).toBe(20);
       expect(tableNames(db)).toContain('equipment');
       expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
     } finally {
@@ -555,7 +555,7 @@ describe('domain migrations', () => {
       // 0010 then makes that history addressable: the three rows that had no
       // ref gain one, and the hand-set ref above is left exactly as it was
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(19);
+      expect(appliedCount(db)).toBe(20);
       expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
       const after = db.$client
         .prepare('SELECT id, client_ref FROM diary_entries ORDER BY id')
@@ -613,7 +613,7 @@ describe('domain migrations', () => {
 
       // the boot path: same database, the shipped folder
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(19);
+      expect(appliedCount(db)).toBe(20);
       expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
 
       const rowsAfter = db.$client
@@ -835,7 +835,7 @@ describe('domain migrations', () => {
 
       // the boot path: same database, the shipped folder
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(19);
+      expect(appliedCount(db)).toBe(20);
       expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
 
       const collapsed = db.$client
@@ -971,7 +971,7 @@ describe('domain migrations', () => {
 
       // the boot path: same database, the shipped folder
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(19); // 0000–0013 + 0014 + 0015 + 0016 + 0017 + 0018
+      expect(appliedCount(db)).toBe(20); // 0000–0013 + 0014 + 0015 + 0016 + 0017 + 0018 + 0019
       expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
       expect(tableNames(db)).toContain('health_sessions');
 
@@ -1040,7 +1040,7 @@ describe('domain migrations', () => {
       expect(before).toHaveLength(65);
 
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(19);
+      expect(appliedCount(db)).toBe(20);
       // 0015 adds no generation marker of its own — 0014 is the latest mover
       expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
       expect(tableNames(db)).toContain('if_then_plans');
@@ -1166,7 +1166,7 @@ describe('domain migrations', () => {
       ).map((row) => row.name);
 
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(19);
+      expect(appliedCount(db)).toBe(20);
       // 0017 adds no generation marker of its own — 0014 is still the latest mover
       expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
       for (const table of [
@@ -1392,7 +1392,7 @@ describe('domain migrations', () => {
       };
 
       migrateDb(db, MIGRATIONS);
-      expect(appliedCount(db)).toBe(19);
+      expect(appliedCount(db)).toBe(20);
       // 0018 moves no generation marker either — 0014 is still the latest mover
       expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
 
@@ -1599,14 +1599,114 @@ describe('domain migrations', () => {
   it('a second migrateDb applies nothing new once the shipped folder is recorded', () => {
     const db = createDb(':memory:');
     migrateDb(db, MIGRATIONS);
-    expect(appliedCount(db)).toBe(19);
+    expect(appliedCount(db)).toBe(20);
     const countSessions = () =>
       (db.$client.prepare('SELECT COUNT(*) AS c FROM health_sessions').get() as { c: number }).c;
     expect(countSessions()).toBe(0);
 
     migrateDb(db, MIGRATIONS);
-    expect(appliedCount(db)).toBe(19);
+    expect(appliedCount(db)).toBe(20);
     expect(countSessions()).toBe(0);
     expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
   });
+});
+
+it('applies 0019 on upgrade: the archive link reaches the session tree, and one recording keeps one session', () => {
+  // A database last migrated at 0018 is the owner's state after the rebuild wave:
+  // the tree exists, the archive link exists, and nothing has ever written the
+  // tree's column after the backfill. 0019 is additive on `workout_logs` — the
+  // archive rows are read, never rewritten.
+  const tmp = mkdtempSync(join(tmpdir(), 'healthforge-upg-health-link-'));
+  try {
+    const db = createDb(join(tmp, 'link.db'));
+    migrateDb(db, folderThrough(tmp, '0018_workout_set_setup'));
+    expect(appliedCount(db)).toBe(19);
+    expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
+
+    const ts = 'unixepoch() * 1000';
+    const recording = Number(
+      db.$client
+        .prepare(
+          `INSERT INTO health_sessions (profile_id, source, start_at, end_at, avg_hr, created_at, updated_at)
+           VALUES (1, 'light_phone_hc', 1796918400000, 1796919600000, 130, ${ts}, ${ts})`,
+        )
+        .run().lastInsertRowid,
+    );
+    const logId = Number(
+      db.$client
+        .prepare(
+          `INSERT INTO workout_logs (date, session_title, exercises, duration_min, health_session_id, created_at, updated_at)
+           VALUES ('2026-12-10', 'Upper A', '[]', 45, ?, ${ts}, ${ts})`,
+        )
+        .run(recording).lastInsertRowid,
+    );
+
+    const insertSession = db.$client.prepare(
+      `INSERT INTO workout_sessions
+         (profile_id, ref, date, title, status, version, health_session_id, legacy_log_id,
+          started_at, ended_at, created_at, updated_at)
+       VALUES (1, ?, ?, 'Upper A', 'complete', 0, ?, ?, ?, ?, ${ts}, ${ts})`,
+    );
+    // the session the boot backfill made from that log, whose link never reached
+    // it (the link was written after the backfill ran)
+    const migrated = Number(
+      insertSession.run(`legacy:${logId}`, '2026-12-10', null, logId, 1796918400000, 1796921000000)
+        .lastInsertRowid,
+    );
+    // and the pathological state the unique index has to survive: an older session
+    // claiming the same recording
+    const older = Number(
+      insertSession.run('older-copy', '2026-12-09', recording, null, 1796000000000, 1796003600000)
+        .lastInsertRowid,
+    );
+
+    // the boot path: same database, the shipped folder
+    migrateDb(db, MIGRATIONS);
+    expect(appliedCount(db)).toBe(20);
+    expect(db.$client.pragma('user_version', { simple: true })).toBe(14);
+
+    const linkOf = (id: number): number | null =>
+      (
+        db.$client
+          .prepare('SELECT health_session_id FROM workout_sessions WHERE id = ?')
+          .get(id) as {
+          health_session_id: number | null;
+        }
+      ).health_session_id;
+
+    // the archive copy was consolidated up to the session it belongs to
+    expect(linkOf(migrated)).toBe(recording);
+    // the older claimant lost it — newest ended_at wins, deterministically
+    expect(linkOf(older)).toBeNull();
+    // nothing was deleted: both rows are still there, one of them just holds nothing
+    expect(
+      (db.$client.prepare('SELECT COUNT(*) AS c FROM workout_sessions').get() as { c: number }).c,
+    ).toBe(2);
+    // the archive row keeps exactly what it was written with
+    expect(
+      (
+        db.$client
+          .prepare('SELECT health_session_id FROM workout_logs WHERE id = ?')
+          .get(logId) as {
+          health_session_id: number | null;
+        }
+      ).health_session_id,
+    ).toBe(recording);
+
+    // and the rule is the database's from here on, not the code's
+    expect(
+      db.$client
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'workout_sessions_health_session_unique'",
+        )
+        .get(),
+    ).toBeDefined();
+    expect(() =>
+      db.$client
+        .prepare('UPDATE workout_sessions SET health_session_id = ? WHERE id = ?')
+        .run(recording, older),
+    ).toThrow(/UNIQUE constraint failed/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });

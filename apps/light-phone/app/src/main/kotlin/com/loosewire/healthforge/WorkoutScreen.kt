@@ -12,6 +12,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.loosewire.healthforge.workout.WorkoutEntryRow
+import com.loosewire.healthforge.workout.workoutEntryOrDefault
 import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.ui.LightBarButton
 import java.time.LocalDate
@@ -22,21 +24,23 @@ import kotlinx.coroutines.withContext
 
 internal typealias OpenWorkout = (WorkoutKey, WorkoutSession) -> Unit
 
+/**
+ * The diary's one workout row (W9). The per-session list belonged to the retired
+ * plan-slot logger: the rebuild starts from Today's own doors, so this row is a
+ * fact (`Resume · Upper A`, or how many doors there are) and one way in.
+ *
+ * [openWorkout] is kept for the old logger's callers; it no longer has a row to
+ * open, and W12 deletes both.
+ */
+@Suppress("UNUSED_PARAMETER")
 @Composable
-internal fun TodayWorkout(state: TodayState, openWorkout: OpenWorkout) {
-    val workouts = state.workouts
-    val sessions = state.todaysWorkouts()
+internal fun TodayWorkout(
+    state: TodayState,
+    openWorkout: OpenWorkout,
+    openWorkoutToday: (() -> Unit)? = null,
+) {
     if (state.workoutCached) BodyText("Cached workout plan · may be out of date", secondary = true)
-    when {
-        workouts == null -> BodyText(workoutUnavailable(state.loading), secondary = true)
-        workouts.plan == null -> BodyText("No active workout plan.", secondary = true)
-        sessions.isEmpty() -> BodyText("Rest day · no workout scheduled", secondary = true)
-        else -> sessions.forEach { session ->
-            TapRow("Workout: ${session.title}", workoutProgress(session)) {
-                openWorkout(WorkoutKey(workouts.plan.id, session.weekIndex, session.sessionIndex), session)
-            }
-        }
-    }
+    WorkoutEntryRow(workoutEntryOrDefault(openWorkoutToday))
 }
 
 internal class WorkoutScreen(

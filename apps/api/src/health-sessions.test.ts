@@ -1,6 +1,11 @@
 // Health Connect archive integration tests (plan §6C/§6D.1): idempotent
 // ingest, one-query matching (including ambiguous refusals), the explicit
 // link, the effort read paths, and the tRPC mount as `hc`.
+//
+// The link's home is the session tree (0019), so the second block drives the
+// real workout services (`openSession` → `closeSession`) rather than raw rows:
+// the fence has to prove the sessions the app actually writes are the ones a
+// device recording now attaches to.
 
 import type { HealthIngestInput, HealthSessionView } from '@healthforge/shared/schemas';
 import { addDays, type ComparisonRow, todayKey } from '@healthforge/shared/utils';
@@ -9,14 +14,17 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from './app';
 import { createDb, type Db, migrateDb } from './db/client';
+import { LEGACY_REF_PREFIX, migrateWorkoutLogs } from './db/migrate-workout-logs';
 import { workoutLogs } from './db/schema';
 import {
   compare,
   ingestSessions,
   linkSession,
   listSessions,
+  matchSessions,
   sessionEffort,
 } from './features/health/service';
+import { abandonSession, closeSession, openSession } from './features/workouts/sessions';
 
 const MIGRATIONS = new URL('./db/migrations', import.meta.url).pathname;
 const SOURCE = 'light_phone_hc';
@@ -55,7 +63,7 @@ function insertLog(
     durationMin?: number | null;
   },
 ): number {
-  return db
+  const id = db
     .insert(workoutLogs)
     .values({
       date: row.date,
@@ -65,6 +73,20 @@ function insertLog(
     })
     .returning({ id: workoutLogs.id })
     .get().id;
+  // the boot backfill (§8.5) turns every archive row into a session, and since W10
+  // the session tree is the only thing that writes — a fixture that stops at
+  // `workout_logs` describes a database the app never produces, and matching would
+  // honestly find nothing to link to.
+  migrateWorkoutLogs(db);
+  return id;
+}
+
+/** The recording the session made from `logId` holds, if any. */
+function linkedRecording(db: Db, logId: number): number | null {
+  const row = db.$client
+    .prepare('SELECT health_session_id FROM workout_sessions WHERE legacy_log_id = ?')
+    .get(logId) as { health_session_id: number | null } | undefined;
+  return row?.health_session_id ?? null;
 }
 
 function ingest(
@@ -131,7 +153,7 @@ describe('health session archive', () => {
     ).toBe(140);
   });
 
-  it('matches a 10-minute session inside a 60-minute log on the same local date', () => {
+  it('matches a 10-minute recording inside a 60-minute session on the same local date', () => {
     const logId = insertLog(db, { date: '2026-12-10', durationMin: 60 });
     const start = localAt('2026-12-10', 9 * 60);
     const result = ingest(db, {
@@ -142,11 +164,8 @@ describe('health session archive', () => {
     expect(result.matched).toBe(1);
     expect(result.ambiguous).toBe(0);
 
-    // fraction = overlap 10 min / min(session 10 min, log 60 min) = 1
-    const linked = db.$client
-      .prepare('SELECT health_session_id FROM workout_logs WHERE id = ?')
-      .get(logId) as { health_session_id: number | null };
-    expect(linked.health_session_id).not.toBeNull();
+    // fraction = overlap 10 min / min(recording 10 min, session 60 min) = 1
+    expect(linkedRecording(db, logId)).not.toBeNull();
   });
 
   it('does not match a session on a different date', () => {
@@ -159,16 +178,12 @@ describe('health session archive', () => {
     });
     expect(result.matched).toBe(0);
     expect(result.ambiguous).toBe(0);
-    // a session with no candidate log at all is an honest miss, not a silence
+    // a recording with no candidate session at all is an honest miss, not a silence
     expect(result.unmatched).toBe(1);
-
-    const linked = db.$client
-      .prepare('SELECT health_session_id FROM workout_logs WHERE id = ?')
-      .get(logId) as { health_session_id: number | null };
-    expect(linked.health_session_id).toBeNull();
+    expect(linkedRecording(db, logId)).toBeNull();
   });
 
-  it('never auto-assigns an ambiguous session: two passing logs stay unlinked', () => {
+  it('never auto-assigns an ambiguous recording: two passing sessions stay unlinked', () => {
     const first = insertLog(db, { date: '2026-12-10', durationMin: 60 });
     const second = insertLog(db, { date: '2026-12-10', durationMin: 60 });
     const start = localAt('2026-12-10', 9 * 60);
@@ -181,13 +196,15 @@ describe('health session archive', () => {
     expect(result.ambiguous).toBe(1);
 
     const links = db.$client
-      .prepare('SELECT id, health_session_id FROM workout_logs ORDER BY id')
-      .all() as Array<{ id: number; health_session_id: number | null }>;
-    expect(links.map((row) => row.id)).toEqual([first, second]);
+      .prepare(
+        'SELECT legacy_log_id, health_session_id FROM workout_sessions ORDER BY legacy_log_id',
+      )
+      .all() as Array<{ legacy_log_id: number | null; health_session_id: number | null }>;
+    expect(links.map((row) => row.legacy_log_id)).toEqual([first, second]);
     expect(links.every((row) => row.health_session_id === null)).toBe(true);
   });
 
-  it('never re-links a log that already belongs to another session', () => {
+  it('never re-links a session that already holds another recording', () => {
     const logId = insertLog(db, { date: '2026-12-10', durationMin: 60 });
     const start = localAt('2026-12-10', 9 * 60);
     const first = ingest(db, {
@@ -218,10 +235,7 @@ describe('health session archive', () => {
         logId,
       }),
     ).toThrow(/already linked/);
-    const linked = db.$client
-      .prepare('SELECT health_session_id FROM workout_logs WHERE id = ?')
-      .get(logId) as { health_session_id: number | null };
-    expect(linked.health_session_id).toBe(firstSession);
+    expect(linkedRecording(db, logId)).toBe(firstSession);
   });
 
   it('reads the linked HR view, the strength-only view, and null for a missing log', () => {
@@ -269,6 +283,8 @@ describe('health session archive', () => {
     expect(strength).toEqual({
       logId: strengthLog,
       healthSessionId: null,
+      // the unlinked log still has its session row; it simply holds no recording
+      workoutSessionRef: `${LEGACY_REF_PREFIX}${strengthLog}`,
       effort: { strengthLoad: 8, hrLoad: null, index: 20, basis: 'strength_only' },
     });
     expect(sessionEffort(db, 999_999)).toBeNull();
@@ -347,6 +363,7 @@ describe('health session archive', () => {
     expect(sessions[0]).toMatchObject({
       source: SOURCE,
       startAt: start,
+      workoutSessionRef: `${LEGACY_REF_PREFIX}${logId}`,
       logId,
     });
   });
@@ -390,5 +407,292 @@ describe('health session archive', () => {
       `/trpc/hc.effort?input=${encodeURIComponent(JSON.stringify({ logId: 999_999 }))}`,
     );
     expect(missing.status).toBe(404);
+  });
+});
+
+/**
+ * The link's home is `workout_sessions.health_session_id` (0019). Everything here
+ * drives the real workout services, so what is being linked is the session the app
+ * writes — not a fixture shaped like one.
+ */
+describe('health session link on the session tree', () => {
+  let db: Db;
+  const DAY = '2026-12-10';
+
+  beforeEach(() => {
+    db = createDb(':memory:');
+    migrateDb(db, MIGRATIONS);
+  });
+
+  interface StoredSession {
+    id: number;
+    ref: string;
+    status: string;
+    health_session_id: number | null;
+    legacy_log_id: number | null;
+  }
+
+  function sessionRow(ref: string): StoredSession | undefined {
+    return db.$client
+      .prepare(
+        'SELECT id, ref, status, health_session_id, legacy_log_id FROM workout_sessions WHERE ref = ?',
+      )
+      .get(ref) as StoredSession | undefined;
+  }
+
+  /** A finished session on the tree: open → close, the W10 write path. */
+  function logSession(opts: {
+    ref: string;
+    date?: string;
+    atMinute?: number;
+    durationMin?: number;
+  }): StoredSession {
+    const date = opts.date ?? DAY;
+    const opened = openSession(db, {
+      ref: opts.ref,
+      date,
+      title: 'Upper A',
+      startedAt: localAt(date, opts.atMinute ?? 9 * 60),
+    });
+    closeSession(db, {
+      ref: opts.ref,
+      version: opened.version,
+      durationMin: opts.durationMin ?? 45,
+    });
+    return sessionRow(opts.ref) as StoredSession;
+  }
+
+  /** An archived recording with no matching run — the phone's upload shape. */
+  function insertRecording(date: string, atMinute: number, minutes = 20): number {
+    const start = localAt(date, atMinute);
+    const now = Date.now();
+    // a complete HR triple: resting/max are what turn the measured half into a
+    // real `hrLoad`, so `basis: 'full'` is proof the link resolved rather than luck
+    return Number(
+      db.$client
+        .prepare(
+          `INSERT INTO health_sessions (profile_id, source, start_at, end_at, avg_hr, resting_hr, max_hr, created_at, updated_at)
+           VALUES (1, ?, ?, ?, 140, 60, 180, ?, ?)`,
+        )
+        .run(SOURCE, start, start + minutes * 60_000, now, now).lastInsertRowid,
+    );
+  }
+
+  it('links a recording ingested after W10 to the session that did the work', () => {
+    const session = logSession({ ref: 'a1b2c3', durationMin: 45 });
+    const start = localAt(DAY, 9 * 60 + 10);
+
+    const result = ingest(db, { startAt: start, endAt: start + 30 * 60_000, avgHr: 132 });
+    expect(result).toMatchObject({ matched: 1, ambiguous: 0, unmatched: 0 });
+
+    // the link is on the session, and the archive is untouched: nothing has
+    // written workout_logs since W10, so a link that lands there is a dead link
+    expect(sessionRow('a1b2c3')?.health_session_id).not.toBeNull();
+    expect(
+      (db.$client.prepare('SELECT COUNT(*) AS c FROM workout_logs').get() as { c: number }).c,
+    ).toBe(0);
+
+    const [listed] = listSessions(db, { days: 365, limit: 10 });
+    expect(listed).toMatchObject({ workoutSessionRef: 'a1b2c3', logId: null });
+    expect(listed?.id).toBe(sessionRow('a1b2c3')?.health_session_id as number);
+
+    const recorded = db.$client
+      .prepare('SELECT health_session_id FROM workout_sessions WHERE id = ?')
+      .get(session.id) as { health_session_id: number };
+    expect(recorded.health_session_id).toBe(listed?.id);
+  });
+
+  it('refuses a second session claiming one recording: the index is the rule', () => {
+    logSession({ ref: 'dup-a' });
+    logSession({ ref: 'dup-b' });
+    const recording = insertRecording(DAY, 9 * 60);
+    db.$client
+      .prepare('UPDATE workout_sessions SET health_session_id = ? WHERE ref = ?')
+      .run(recording, 'dup-a');
+
+    // no service path can reach this: SQLite has to refuse it on its own
+    expect(() =>
+      db.$client
+        .prepare('UPDATE workout_sessions SET health_session_id = ? WHERE ref = ?')
+        .run(recording, 'dup-b'),
+    ).toThrow(/UNIQUE constraint failed/);
+  });
+
+  it('leaves two same-day candidates ambiguous and reports the count', () => {
+    logSession({ ref: 'two-a', atMinute: 8 * 60 });
+    logSession({ ref: 'two-b', atMinute: 18 * 60 });
+    const start = localAt(DAY, 9 * 60);
+
+    const result = ingest(db, { startAt: start, endAt: start + 30 * 60_000, avgHr: 128 });
+    expect(result).toMatchObject({ matched: 0, ambiguous: 1, unmatched: 0 });
+
+    // the calendar window is the approved rule: it cannot tell the two apart, so
+    // neither is guessed at (the tighter started_at/ended_at window is the owner's
+    // call, not this card's)
+    expect(sessionRow('two-a')?.health_session_id).toBeNull();
+    expect(sessionRow('two-b')?.health_session_id).toBeNull();
+  });
+
+  it('a re-run links nothing twice and a linked session is never stolen', () => {
+    logSession({ ref: 'rerun-1', durationMin: 45 });
+    const start = localAt(DAY, 9 * 60);
+    expect(ingest(db, { startAt: start, endAt: start + 30 * 60_000 })).toMatchObject({
+      matched: 1,
+    });
+    const first = sessionRow('rerun-1')?.health_session_id;
+    expect(first).not.toBeNull();
+
+    // a replay of the same batch refreshes the row and matches nothing new
+    expect(ingest(db, { startAt: start, endAt: start + 30 * 60_000, avgHr: 138 })).toMatchObject({
+      matched: 0,
+      updated: 1,
+    });
+    expect(sessionRow('rerun-1')?.health_session_id).toBe(first);
+
+    // a second recording on the same day finds the session already taken
+    const later = localAt(DAY, 12 * 60);
+    expect(ingest(db, { startAt: later, endAt: later + 20 * 60_000 })).toMatchObject({
+      matched: 0,
+      unmatched: 1,
+    });
+    expect(sessionRow('rerun-1')?.health_session_id).toBe(first);
+    expect(
+      (
+        db.$client
+          .prepare('SELECT COUNT(*) AS c FROM workout_sessions WHERE health_session_id IS NOT NULL')
+          .get() as { c: number }
+      ).c,
+    ).toBe(1);
+  });
+
+  it('does not link a recording to an abandoned session', () => {
+    const opened = openSession(db, {
+      ref: 'gone-1',
+      date: DAY,
+      title: 'Upper A',
+      startedAt: localAt(DAY, 9 * 60),
+    });
+    abandonSession(db, { ref: 'gone-1', version: opened.version, confirm: true });
+
+    const start = localAt(DAY, 9 * 60);
+    expect(ingest(db, { startAt: start, endAt: start + 30 * 60_000 })).toMatchObject({
+      matched: 0,
+      unmatched: 1,
+    });
+    expect(sessionRow('gone-1')?.health_session_id).toBeNull();
+  });
+
+  it('a migrated session answers through legacy_log_id when the link is on the archive row', () => {
+    // a pre-0019 link: the recording is attached to the workout_logs row, the
+    // session the backfill made from it holds nothing
+    const recording = insertRecording(DAY, 9 * 60);
+    const start = localAt(DAY, 9 * 60);
+    const logId = Number(
+      db.$client
+        .prepare(
+          `INSERT INTO workout_logs (date, session_title, exercises, duration_min, health_session_id, created_at, updated_at)
+           VALUES (?, 'Upper A', ?, 45, ?, ?, ?)`,
+        )
+        .run(
+          DAY,
+          JSON.stringify([{ name: 'Squat', sets: [{ reps: 10, kg: 0, rpe: 8 }] }]),
+          recording,
+          start,
+          start,
+        ).lastInsertRowid,
+    );
+    expect(migrateWorkoutLogs(db).inserted.sessions).toBe(1);
+    const legacyRef = `${LEGACY_REF_PREFIX}${logId}`;
+    expect(sessionRow(legacyRef)?.health_session_id).toBe(recording);
+    db.$client
+      .prepare('UPDATE workout_sessions SET health_session_id = NULL WHERE ref = ?')
+      .run(legacyRef);
+
+    // the read still answers — through the direction that holds it
+    const [listed] = listSessions(db, { days: 365, limit: 10 });
+    expect(listed).toMatchObject({ workoutSessionRef: legacyRef, logId });
+    const effort = sessionEffort(db, logId);
+    expect(effort).toMatchObject({ healthSessionId: recording, workoutSessionRef: legacyRef });
+    expect(effort?.effort.basis).toBe('full');
+    // 10 reps × (1 − 2/10) = 8 strength load; HR is measured, so the index is full
+    expect(effort?.effort.strengthLoad).toBe(8);
+
+    // and it is not linked a second time through the tree
+    expect(matchSessions(db)).toMatchObject({ matched: 0 });
+    expect(sessionRow(legacyRef)?.health_session_id).toBeNull();
+  });
+
+  it('links explicitly by sessionRef, moves with replace, and a logId lands on its session', () => {
+    const recording = insertRecording(DAY, 9 * 60);
+    const other = insertRecording(DAY, 15 * 60);
+    logSession({ ref: 'link-1' });
+    logSession({ ref: 'link-2' });
+
+    expect(linkSession(db, { sessionId: recording, sessionRef: 'link-1' })).toEqual({
+      sessionId: recording,
+      workoutSessionRef: 'link-1',
+      logId: null,
+    });
+    expect(sessionRow('link-1')?.health_session_id).toBe(recording);
+
+    // a session that already holds a recording is not overwritten by silence
+    expect(() => linkSession(db, { sessionId: other, sessionRef: 'link-1' })).toThrow(
+      /already linked/,
+    );
+    // a recording that already belongs somewhere is not duplicated by silence
+    expect(() => linkSession(db, { sessionId: recording, sessionRef: 'link-2' })).toThrow(
+      /already linked/,
+    );
+
+    // replace MOVES the single link: it is not copied
+    linkSession(db, { sessionId: other, sessionRef: 'link-1', replace: true });
+    expect(sessionRow('link-1')?.health_session_id).toBe(other);
+    expect(
+      (
+        db.$client
+          .prepare('SELECT COUNT(*) AS c FROM workout_sessions WHERE health_session_id = ?')
+          .get(recording) as { c: number }
+      ).c,
+    ).toBe(0);
+
+    // a logId addresses the archive row, and the write lands on the session the
+    // backfill made from it — the archive is history, not a second home
+    const logId = insertLog(db, { date: DAY, durationMin: 45 });
+    migrateWorkoutLogs(db);
+    const legacyRef = `${LEGACY_REF_PREFIX}${logId}`;
+    expect(linkSession(db, { sessionId: recording, logId })).toEqual({
+      sessionId: recording,
+      workoutSessionRef: legacyRef,
+      logId,
+    });
+    expect(sessionRow(legacyRef)?.health_session_id).toBe(recording);
+    const archive = db.$client
+      .prepare('SELECT health_session_id FROM workout_logs WHERE id = ?')
+      .get(logId) as { health_session_id: number | null };
+    expect(archive.health_session_id).toBeNull();
+
+    expect(() => linkSession(db, { sessionId: recording, sessionRef: 'nope' })).toThrow(
+      /no session nope/,
+    );
+  });
+
+  it('consolidates a pre-0019 archive-only link onto its session without needing replace', () => {
+    // the shape 0019 repairs: the archive row holds the recording, the session the
+    // backfill made from it holds nothing. Linking it by ref is the consolidation,
+    // not a move, so it must not be refused as "already linked elsewhere".
+    const logId = insertLog(db, { date: DAY, durationMin: 45 });
+    const legacyRef = `${LEGACY_REF_PREFIX}${logId}`;
+    const recording = insertRecording(DAY, 9 * 60);
+    db.$client
+      .prepare('UPDATE workout_logs SET health_session_id = ? WHERE id = ?')
+      .run(recording, logId);
+    expect(sessionRow(legacyRef)?.health_session_id).toBeNull();
+
+    expect(linkSession(db, { sessionId: recording, sessionRef: legacyRef })).toEqual({
+      sessionId: recording,
+      workoutSessionRef: legacyRef,
+      logId,
+    });
+    expect(sessionRow(legacyRef)?.health_session_id).toBe(recording);
   });
 });
