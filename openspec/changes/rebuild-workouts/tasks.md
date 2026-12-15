@@ -201,10 +201,17 @@ Node 22: `export PATH="/usr/sbin:/usr/bin:$PATH"`. Every card ends with a commit
 
 ## 7. Acceptance and retirement (W11, W12, W13)
 
-- [ ] 7.1 Cross-surface fixture: one disposable DB, a plan with a 3-exercise session, log it half on web,
+- [x] 7.1 Cross-surface fixture: one disposable DB, a plan with a 3-exercise session, log it half on web,
       close, resume on the phone, finish; both surfaces read identical sets, reps, load, RIR and work.
-- [ ] 7.2 Gates: `nx run-many --target=test --all --skip-nx-cache`, `biome check .`, both `tsc --noEmit`,
+      (W11, `factory/w11-rebuild`: walked on `lp3-w9` against a scratch API. Leg day opened on web, set 1
+      logged and `Not today`, resumed on the phone, set 2 logged, `Finish` at felt 7. Both receipts read
+      the same two sets — 8 reps, Light Green single, 2 RIR, est. 71–80 lbf, 804 J — and the same
+      calibration row, felt 7.0 / strength 32 / Δ +3.8. The wire is the arbiter and agrees. The archive's
+      98 seeded sets digest-equal the migrated tree on the same DB.)
+- [x] 7.2 Gates: `nx run-many --target=test --all --skip-nx-cache`, `biome check .`, both `tsc --noEmit`,
       `check-workout-tokens.mjs`, `check-web-corners.mjs`, `openspec validate --all --strict`.
+      (W11: vitest 1252 passed / 3 skipped in both TZs, tsc api + web clean, biome 0 errors / 113
+      warnings, both scripts pass, design-guard clean, openspec 42 passed / 0 failed, JVM 108 passed.)
 - [ ] 7.3 Owner verdict, then — and only then — W12 deletes the old `/workouts` route and the old phone
       guided screens in their own card, after `t_70203bfb` has moved the tonnage/e1RM charts.
 - [ ] 7.4 W13 archives the superseded change `add-lp3-guided-workouts` and updates
