@@ -478,10 +478,15 @@ export function setEstimate(loLbf: number, hiLbf: number, workJ: number): string
  *
  * The words follow the source rather than assuming one: a sweep the model had to
  * default is *not* remembered, and saying it was would be the one thing the
- * estimate line exists to prevent (§12).
+ * estimate line exists to prevent (§12). A saved set's own sweep is `as logged`,
+ * because that is where the number came from — not from a memory of it.
  */
-export function romNote(mm: number, source: 'last' | 'device' | 'default'): string | null {
-  return source === 'default' ? null : `${mm} mm remembered`;
+export function romNote(
+  mm: number,
+  source: 'logged' | 'remembered' | 'last' | 'from_exercise' | 'default',
+): string | null {
+  if (source === 'default') return null;
+  return source === 'logged' ? `${mm} mm as logged` : `${mm} mm remembered`;
 }
 
 /** `12 in` — the range of motion as the owner reads it. */
