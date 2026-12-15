@@ -80,7 +80,8 @@ export const TOOL_CONTRACTS: readonly ToolContractRow[] = [
     tool: 'log_workout',
     effectClass: 'write',
     confirmation: 'confirm',
-    retry: "dry_run previews, then replaces the slot's log",
+    retry:
+      'dry_run previews, then writes once; a repeat is no second session and an occupied slot is never replaced',
     neverDoes: 'invents reps, load, tempo or a force value',
   },
   {
@@ -88,7 +89,7 @@ export const TOOL_CONTRACTS: readonly ToolContractRow[] = [
     effectClass: 'read',
     confirmation: 'none',
     retry: READ,
-    neverDoes: 'falls back to another setup, another index, or the log you excluded',
+    neverDoes: 'falls back to another rig, another position, or the session you excluded',
   },
   {
     tool: 'list_exercises',
@@ -271,6 +272,13 @@ export const TOOL_CONTRACTS: readonly ToolContractRow[] = [
     confirmation: 'none',
     retry: READ,
     neverDoes: 'writes progression into a plan',
+  },
+  {
+    tool: 'get_workout_session',
+    effectClass: 'read',
+    confirmation: 'none',
+    retry: READ,
+    neverDoes: 'invents a set, a load, or a duration the session never recorded',
   },
 ];
 

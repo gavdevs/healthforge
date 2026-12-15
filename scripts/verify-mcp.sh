@@ -8,7 +8,7 @@
 # active enforced → history), get_weekly_summary (with the completeness
 # gate refusing an under-logged week), complete.
 #
-# P5/P9/P19: MEALFORGE_URL unset → 37 base tools; set → 39 with both bridge tools
+# P5/P9/P19: MEALFORGE_URL unset → 38 base tools; set → 40 with both bridge tools
 # (never a partial surface, never photos). When the bridge tools are present both are exercised:
 # import (recipe id 1 — success or an honest no-such-recipe), and the
 # logging refusal for an unmapped recipe.
@@ -58,6 +58,15 @@ PYEOF
   echo "$payload"
 }
 
+# payload_value PAYLOAD PYEXPR -> one value from a tool payload (`d` is the
+# parsed payload, as in assert_json)
+payload_value() {
+  python3 - "$1" "$2" <<'PYEOF'
+import json, sys
+print(eval(sys.argv[2], {}, {"d": json.loads(sys.argv[1])}))
+PYEOF
+}
+
 # assert_json PYEXPR against a JSON payload. `d` is the JSON-RPC RESULT
 # (unwrapped from the envelope); when python3 is unavailable the tier degrades
 # to a grep presence check.
@@ -100,7 +109,7 @@ echo "==> tools/list — the v1 surface (+ the config-gated P5 bridge)"
 TOOLS=$(rpc tools/list '{}')
 for tool in get_app_info push_nutrition_plan get_active_nutrition_plan get_nutrition_plans \
   complete_nutrition_plan push_workout_plan get_active_workout_plan get_last_exercise \
-  complete_workout_plan log_workout get_comparable_sets \
+  complete_workout_plan log_workout get_comparable_sets get_workout_session \
   list_exercises get_exercise set_if_then_plan coach_note \
   get_weekly_summary get_day_status get_next_best_action \
   get_weight_trend log_weight search_foods get_food lookup_barcode create_custom_food \
@@ -109,17 +118,19 @@ for tool in get_app_info push_nutrition_plan get_active_nutrition_plan get_nutri
   assert_json "$TOOLS" "any(t['name'] == '$tool' for t in d['tools'])" "tool $tool listed"
 done
 # the P4 fence holds on every surface: no photo tool, ever
-# the P5 fence: exactly 37 base tools, or exactly 39 with BOTH bridge tools —
+# the P5 fence: exactly 38 base tools, or exactly 40 with BOTH bridge tools —
 # never a partial bridge, never photo vocabulary. (P9 added lookup_barcode;
-# per-set capture added log_workout + get_comparable_sets; t_a90b41c1 added
+# per-set capture added log_workout + get_comparable_sets; rebuild-workouts W10
+# added get_workout_session (the bulk log + reads now run on the session
+# tables); t_a90b41c1 added
 # list_exercises; add-workout-recall-reads added get_last_exercise; t_9692af91
 # added get_exercise, set_if_then_plan and coach_note; add-band-ladder-progression
 # added get_band_ladder. single-level
 # comprehensions only: eval's locals don't reach nested generator scopes.)
 assert_json "$TOOLS" "not any('photo' in t['name'] or 'photo' in t.get('description','').lower() for t in d['tools'])" \
   "the photo fence holds: zero photo tools"
-assert_json "$TOOLS" "(len(d['tools']) == 37 and not any('mealforge' in t['name'] for t in d['tools'])) or (len(d['tools']) == 39 and 'import_mealforge_recipe' in [t['name'] for t in d['tools']] and 'log_mealforge_recipe' in [t['name'] for t in d['tools']])" \
-  "the bridge fence holds: 37 tools without MEALFORGE_URL, 39 with both bridge tools, never a partial surface"
+assert_json "$TOOLS" "(len(d['tools']) == 38 and not any('mealforge' in t['name'] for t in d['tools'])) or (len(d['tools']) == 40 and 'import_mealforge_recipe' in [t['name'] for t in d['tools']] and 'log_mealforge_recipe' in [t['name'] for t in d['tools']])" \
+  "the bridge fence holds: 38 tools without MEALFORGE_URL, 40 with both bridge tools, never a partial surface"
 if command -v python3 >/dev/null 2>&1; then
   BRIDGE=$(echo "$TOOLS" | python3 -c 'import json,sys; d=json.load(sys.stdin)["result"]["tools"]; print("yes" if any(t["name"]=="import_mealforge_recipe" for t in d) else "no")')
 else
@@ -391,26 +402,43 @@ WORKOUT_B=$(calltool push_workout_plan "$WORKOUT_ARGS")
 assert_json "$WORKOUT_B" "d['archivedPlanId'] == $WID_A and d['plan']['id'] == $WID_A + 1" \
   "second workout push matches the preview (one active)"
 
-echo "==> log_workout → get_last_exercise → get_comparable_sets (per-set capture)"
-LOG_BODY="\"date\":\"$TODAY\",\"planId\":$((WID_A + 1)),\"weekIndex\":0,\"sessionIndex\":0,\"sessionTitle\":\"Full body\",\"exercises\":[{\"exerciseId\":2,\"name\":\"Barbell Back Squat\",\"sets\":[{\"setIndex\":0,\"reps\":5,\"kg\":100},{\"setIndex\":1,\"reps\":5,\"kg\":100},{\"setIndex\":2,\"reps\":4,\"kg\":100}]}]"
+echo "==> log_workout → get_workout_session → get_last_exercise → get_comparable_sets (the session tables)"
+LOG_BODY="\"date\":\"$TODAY\",\"planId\":$((WID_A + 1)),\"weekIndex\":0,\"sessionIndex\":0,\"sessionTitle\":\"Full body\",\"durationMin\":42,\"exercises\":[{\"exerciseId\":2,\"name\":\"Barbell Back Squat\",\"sets\":[{\"setIndex\":0,\"reps\":5,\"kg\":100},{\"setIndex\":1,\"reps\":5,\"kg\":100},{\"setIndex\":2,\"reps\":4,\"kg\":100}]}]"
 LOG_DRY=$(calltool log_workout "{$LOG_BODY,\"dry_run\":true}")
 assert_json "$LOG_DRY" "d['dryRun'] is True and d['wouldReplace'] is None and len(d['wouldWrite']['exercises'][0]['sets']) == 3" \
-  "the log preview shows all three sets and names no log to replace"
+  "the log preview maps all three sets and names no session to correct"
+assert_json "$LOG_DRY" "d['refused'] is None and d['needsConfirm'] is False" \
+  "the preview says a real write would be allowed"
+LOG_DRY_REF=$(payload_value "$LOG_DRY" "d['ref']")
+LOG_DRY_READ=$(rpc tools/call "{\"name\":\"get_workout_session\",\"arguments\":{\"ref\":\"$LOG_DRY_REF\"}}")
+assert_json "$LOG_DRY_READ" "d.get('isError') is not True and 'null' in d['content'][0]['text']" \
+  "dry_run wrote nothing: the ref it would have used holds no session"
 LOG_W=$(calltool log_workout "{$LOG_BODY}")
-assert_json "$LOG_W" "d['replacedLogId'] is None and len(d['log']['exercises'][0]['sets']) == 3 and d['log']['exercises'][0]['sets'][2]['reps'] == 4" \
-  "the first write to an empty slot stores every set"
-LOG_OCCUPIED=$(rpc tools/call "{\"name\":\"log_workout\",\"arguments\":{$LOG_BODY}}")
-assert_json "$LOG_OCCUPIED" "d['isError'] is True and 'would replace existing log' in d['content'][0]['text']" \
-  "a second write to an occupied slot is refused until confirmed"
-LOG_REPLACE=$(calltool log_workout "{$LOG_BODY,\"confirm\":true}")
-assert_json "$LOG_REPLACE" "d['replacedLogId'] is not None and d['log']['exercises'][0]['sets'][1]['kg'] == 100" \
-  "a confirmed write replaces that slot's log"
+assert_json "$LOG_W" "d['created'] is True and d['alreadyWritten'] is False and d['wrote']['sets'] == 3 and d['wrote']['bands'] == 0" \
+  "the first write to an empty slot stores every set once"
+assert_json "$LOG_W" "d['session']['status'] == 'complete' and d['session']['exercises'][0]['sets'][2]['reps'] == 4 and d['session']['durationMin'] == 42" \
+  "the stored session is closed, keeps its fourth-rep set, and records the measured duration"
+SESSION_REF=$(payload_value "$LOG_W" "d['sessionRef']")
+LOG_AGAIN=$(calltool log_workout "{$LOG_BODY}")
+assert_json "$LOG_AGAIN" "d['alreadyWritten'] is True and d['wrote']['sets'] == 0 and d['created'] is False" \
+  "a repeat of the same call writes nothing — the ref is the identity"
+LOG_OCCUPIED=$(rpc tools/call "{\"name\":\"log_workout\",\"arguments\":{$LOG_BODY,\"sessionRef\":\"mcp:verify:other\"}}")
+assert_json "$LOG_OCCUPIED" "d['isError'] is True and 'is held by session' in d['content'][0]['text']" \
+  "another session on the plan slot is refused by name, never replaced"
+SESSION=$(calltool get_workout_session "{\"ref\":\"$SESSION_REF\"}")
+assert_json "$SESSION" "d['ref'] == '$SESSION_REF' and d['status'] == 'complete' and len(d['exercises'][0]['sets']) == 3" \
+  "get_workout_session reads the stored session back in the new shape"
+assert_json "$SESSION" "d['exercises'][0]['sets'][0]['setup'] == {'doubled': False, 'orientation': None, 'spacers': None, 'platformId': None, 'ropeLoops': None} and d['exercises'][0]['sets'][0]['attachments'] == []" \
+  "the set's rig is one setup object and an empty attachment list"
 LAST=$(calltool get_last_exercise '{"name":"Barbell Back Squat"}')
-assert_json "$LAST" "d['date'] == '$TODAY' and d['kg'] == 100 and d['reps'] in (4, 5) and d['setIndex'] is not None" \
-  "get_last_exercise recalls today's logged squat set"
+assert_json "$LAST" "d['date'] == '$TODAY' and d['kg'] == 100 and d['reps'] in (4, 5) and d['setPosition'] is not None and d['sessionRef'] == '$SESSION_REF'" \
+  "get_last_exercise recalls today's squat set from the session tables"
 CMP=$(calltool get_comparable_sets '{"exerciseId":2,"setIndex":1}')
-assert_json "$CMP" "len(d['matches']) >= 1 and any(m['reps'] == 5 and m['setIndex'] == 1 and m['date'] == '$TODAY' for m in d['matches'])" \
-  "get_comparable_sets finds the exact setup at that set index"
+assert_json "$CMP" "len(d['matches']) >= 1 and any(m['reps'] == 5 and m['setPosition'] == 1 and m['date'] == '$TODAY' for m in d['matches'])" \
+  "get_comparable_sets finds the exact rig at that set position"
+CMP_EXCLUDED=$(calltool get_comparable_sets "{\"exerciseId\":2,\"setIndex\":1,\"excludeSessionRef\":\"$SESSION_REF\"}")
+assert_json "$CMP_EXCLUDED" "d['matches'] == [] and d['none'] is not None and '$SESSION_REF' in d['none']['message']" \
+  "excluding today's own session leaves no match, and the answer says the only set is the one excluded"
 
 WORKOUT_REFUSAL=$(rpc tools/call '{"name":"complete_workout_plan","arguments":{"confirm":false}}')
 assert_json "$WORKOUT_REFUSAL" "d['isError'] is True and 'archives the active plan (history preserved)' in d['content'][0]['text']" \
