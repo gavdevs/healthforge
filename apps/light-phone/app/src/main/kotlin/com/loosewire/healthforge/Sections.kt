@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.loosewire.healthforge.workout.WorkoutEntryRow
+import com.loosewire.healthforge.workout.workoutEntryOrDefault
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.gridUnitsAsDp
@@ -172,7 +174,11 @@ internal fun RecipesSection(ws: Workspace, state: TodayState) {
 }
 
 @Composable
-internal fun PlanSection(state: TodayState, openWorkout: OpenWorkout) {
+internal fun PlanSection(
+    state: TodayState,
+    openWorkout: OpenWorkout,
+    openWorkoutToday: (() -> Unit)? = null,
+) {
     val plan = state.plan
     Heading("Nutrition plan")
     if (plan == null) {
@@ -195,14 +201,19 @@ internal fun PlanSection(state: TodayState, openWorkout: OpenWorkout) {
     }
 
     Rule()
-    WorkoutBlock(state, openWorkout)
+    WorkoutBlock(state, openWorkout, openWorkoutToday)
 
     Rule()
     BodyText("Coach's chat stays in BrightHermes.", secondary = true)
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
-private fun WorkoutBlock(state: TodayState, openWorkout: OpenWorkout? = null) {
+private fun WorkoutBlock(
+    state: TodayState,
+    openWorkout: OpenWorkout? = null,
+    openWorkoutToday: (() -> Unit)? = null,
+) {
     val workouts = state.workouts
     val plan = workouts?.plan
     Heading(if (openWorkout != null) "Workout block" else "Workout")
@@ -215,22 +226,10 @@ private fun WorkoutBlock(state: TodayState, openWorkout: OpenWorkout? = null) {
         KeyValueRow(plan.name ?: "Coach's block", plan.status)
         val completion = workouts.completion
         completion.weekIndex?.let { KeyValueRow("Week ${it + 1}", "${completion.done} of ${completion.planned} logged") }
-        val sessions = workouts.sessions.sortedBy { it.date }
-        if (openWorkout != null) {
-            sessions.forEach { session ->
-                BodyText(workoutDateLabel(session, state.date), secondary = true)
-                TapRow(session.title, workoutProgress(session)) {
-                    openWorkout(WorkoutKey(plan.id, session.weekIndex, session.sessionIndex), session)
-                }
-            }
-            if (plan.rationale.isNotBlank()) BodyText(state.unitsDisplay.workoutText(plan.rationale), secondary = true)
-        } else {
-            sessions.asReversed().asSequence().filter {
-                it.weekIndex == completion.weekIndex && (it.date == state.date || (!it.done && it.date < state.date))
-            }.take(2).forEach { session ->
-                KeyValueRow(session.title, workoutDateLabel(session, state.date))
-            }
-        }
+        // The rebuild's one row (W9): Today's doors replace the per-session list,
+        // and the old logger's rows go with the logger (W12).
+        WorkoutEntryRow(workoutEntryOrDefault(openWorkoutToday))
+        if (plan.rationale.isNotBlank()) BodyText(state.unitsDisplay.workoutText(plan.rationale), secondary = true)
     }
 }
 

@@ -5,6 +5,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -141,6 +142,33 @@ class ClientWireTest {
         HealthForgeClient(server.baseUrl).use { client ->
             val error = assertFailsWith<IllegalStateException> { client.recipes() }
             assertTrue("No procedure found" in (error.message ?: ""))
+        }
+    }
+
+    /**
+     * A refusal and silence are different facts, and the offline write's copy
+     * turns on the difference: an HTTP answer outside 2xx is a
+     * [HealthForgeHttpException] carrying the server's own message, while a
+     * transport failure is whatever the layer below threw — never the refusal
+     * type, because the server has said nothing at all.
+     */
+    @Test
+    fun aRefusalIsAnHttpAnswerAndSilenceIsNot() = runBlocking {
+        HealthForgeClient(server.baseUrl).use { client ->
+            val refusal = assertFailsWith<HealthForgeHttpException> { client.recipes() }
+            assertEquals(404, refusal.status)
+            assertTrue("No procedure found" in refusal.message.orEmpty())
+            // a caller that only knows the general failure still catches it
+            assertTrue(refusal is IllegalStateException)
+        }
+        // the stub is closed before the request: nothing answers, so nothing refuses
+        val gone = StubServer { _, _, _ -> 200 to "{}" }
+        val baseUrl = gone.baseUrl
+        gone.close()
+        HealthForgeClient(baseUrl).use { client ->
+            val silence = runCatching { client.recipes() }.exceptionOrNull()
+            assertTrue(silence != null, "an unreachable server throws")
+            assertFalse(silence is HealthForgeHttpException, "no answer means no refusal")
         }
     }
 

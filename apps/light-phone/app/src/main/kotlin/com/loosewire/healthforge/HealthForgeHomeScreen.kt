@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +16,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.loosewire.healthforge.workout.LocalWorkoutEntry
+import com.loosewire.healthforge.workout.WorkoutEntry
+import com.loosewire.healthforge.workout.WorkoutEnv
+import com.loosewire.healthforge.workout.WorkoutTodayScreen
 import com.thelightphone.sdk.InitialScreen
 import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.rememberKeyboardOptions
@@ -102,6 +107,7 @@ class HealthForgeHomeScreen(activity: SealedLightActivity) : NativeScreen<Unit>(
             url = url,
             client = HealthForgeClient(url),
             cache = ReadCache(lightContext.dataStore, url),
+            dataStore = lightContext.dataStore,
             scope = scope,
             editText = editText,
             editWeight = { draft, onSubmit -> navigateTo({ WeightEditorScreen(it, draft) }, onSubmit) },
@@ -177,6 +183,14 @@ class HealthForgeHomeScreen(activity: SealedLightActivity) : NativeScreen<Unit>(
         } })
     }
 
+    /**
+     * W9: the one way into the rebuilt workout screens. Today, Session, Set and
+     * History all share the workspace's origin, cache and draft store.
+     */
+    private fun openWorkoutToday(current: Workspace) {
+        navigateTo({ WorkoutTodayScreen(it, current.workouts) })
+    }
+
     private fun openWorkout(current: Workspace, key: WorkoutKey, session: WorkoutSession) {
         val state = current.store.state.value
         navigateTo({
@@ -197,27 +211,35 @@ class HealthForgeHomeScreen(activity: SealedLightActivity) : NativeScreen<Unit>(
         } else if (current != null && state.accepted) {
             val section by current.section.collectAsState()
             val day by current.store.state.collectAsState()
-            Frame(
-                section.label,
-                backLabel = "",
-                main = section,
-                onMain = {
-                    current.section.value = it
-                    current.refresh(clearNotice = true)
-                },
-                scrollKey = current.url to section,
-                right = LightBarButton.Text("Server", onClick = { openServerSettings(current) }),
-                labelLayout = section == MainSection.Today,
-                footer = { FooterNotice(day) },
+            CompositionLocalProvider(
+                LocalWorkoutEntry provides WorkoutEntry(current.workouts) { openWorkoutToday(current) },
             ) {
-                when (section) {
-                    MainSection.Today -> TodaySection(
-                        day, { openCarbohydrate(current) }, { openMicronutrients(current) },
-                        { key, session -> openWorkout(current, key, session) },
-                    )
-                    MainSection.Log -> LogSection(current, day) { openRecipes(current) }
-                    MainSection.Body -> BodySection(current, day)
-                    MainSection.Plan -> PlanSection(day) { key, session -> openWorkout(current, key, session) }
+                Frame(
+                    section.label,
+                    backLabel = "",
+                    main = section,
+                    onMain = {
+                        current.section.value = it
+                        current.refresh(clearNotice = true)
+                    },
+                    scrollKey = current.url to section,
+                    right = LightBarButton.Text("Server", onClick = { openServerSettings(current) }),
+                    labelLayout = section == MainSection.Today,
+                    footer = { FooterNotice(day) },
+                ) {
+                    when (section) {
+                        MainSection.Today -> TodaySection(
+                            day, { openCarbohydrate(current) }, { openMicronutrients(current) },
+                            { key, session -> openWorkout(current, key, session) },
+                        )
+                        MainSection.Log -> LogSection(current, day) { openRecipes(current) }
+                        MainSection.Body -> BodySection(current, day)
+                        MainSection.Plan -> PlanSection(
+                            day,
+                            openWorkout = { key, session -> openWorkout(current, key, session) },
+                            openWorkoutToday = { openWorkoutToday(current) },
+                        )
+                    }
                 }
             }
         } else {
@@ -329,6 +351,7 @@ internal class Workspace(
     val url: String,
     internal val client: HealthForgeClient,
     cache: ReadCache,
+    dataStore: DataStore<Preferences>,
     private val scope: kotlinx.coroutines.CoroutineScope,
     val editText: EditNativeText,
     val editWeight: (WeightDraft, (Double) -> Unit) -> Unit,
@@ -338,6 +361,7 @@ internal class Workspace(
     private val typeBarcodeAction: () -> Unit,
 ) {
     val store = HealthForgeStore(client, scope, cache)
+    val workouts = WorkoutEnv(client, cache, dataStore, url)
     val search = FoodSearchStore(client, scope, cache)
     val section = MutableStateFlow(MainSection.Today)
     val query = MutableStateFlow("")
