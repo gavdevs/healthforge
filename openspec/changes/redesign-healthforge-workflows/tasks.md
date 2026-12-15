@@ -12,8 +12,8 @@ These tasks are for a later implementation. Owner review of the three walkthroug
 
 - [ ] 2.1 Add bounded workout context/history queries and owner-edited training inputs; document packet provenance. Exercise no plan, missing days, stale equipment, out-of-window actuals and archive joins with a synthetic Coach client.
 - [ ] 2.2 Add ordered typed prescriptions and draft revisions with immutable activated content, preserving legacy JSON; verify a mixed legacy/typed block, setup and substitutions, null load, off-range day, and conflicting draft edits.
-- [ ] 2.3 Add stable set slots, outcomes, revision checks and durable save receipts to workout logging. Run API tests for nonadjacent slots, partial/skip/rest/late records, duplicate operation, conflicting edits, archived original session, and unchanged P18 estimates under unrelated edits.
-- [ ] 2.4 Add the extended weekly workout summary and documented legacy outcomes. Verify explicit completion and the denominator edge cases and assert nutrition outputs are identical with and without synthetic workout logs.
+- [ ] 2.3 **Moved (W13) →** `add-workout-instance-logging` 2.1. Add stable set slots, outcomes, revision checks and durable save receipts to workout logging. Run API tests for nonadjacent slots, partial/skip/rest/late records, duplicate operation, conflicting edits, archived original session, and unchanged P18 estimates under unrelated edits.
+- [ ] 2.4 **Moved (W13) →** `add-workout-instance-logging` 2.3. Add the extended weekly workout summary and documented legacy outcomes. Verify explicit completion and the denominator edge cases and assert nutrition outputs are identical with and without synthetic workout logs.
 
 ## 3. Review and activation (requires 2.1–2.4; new writes not public until 6.1)
 

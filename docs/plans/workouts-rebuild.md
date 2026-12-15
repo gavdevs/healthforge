@@ -732,3 +732,20 @@ Wire impact, for the cards that own it: shared schema (`BandStackItemSchema` los
 new `StackSetupSchema` holds them), `workout_sets` + `workout_set_attachments` + slimmer
 `workout_set_bands`, the service write/read paths, the MCP `log_workout` input (setup once, attachments as
 an array), the web logger, the phone logger, and the receipt/summary lines on every surface.
+
+## 14. Docs reconciliation — 2026-12-14 (card W13)
+
+The rebuild shipped (§13's cards, `main` `ccecbdd`), so the OpenSpec tree was reconciled with it. Nothing
+here changes a design decision; it makes the written record say what the code does.
+
+| Before                                                                                               | After                                                                                                                                                                  |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rebuild-workouts` unarchived, so `specs/workout-tracking` still described `workout_logs` JSON       | archived — its deltas _are_ the base spec, and `workout-surface` + `helios-workouts` now exist as capabilities                                                         |
+| three changes each replacing _Guided session logging_ and _Workout completion in the weekly summary_ | one: the shipped spec. `add-workout-instance-logging` keeps only what is still ahead of the code; `redesign-healthforge-workflows` carries no `workout-tracking` delta |
+| `add-lp3-guided-workouts` pending, describing screens W12 retires                                    | archived **superseded** with `--skip-specs` — it never enters `specs/`, so the phone has one spec, not two                                                             |
+| `docs/design/helios-web/pages.md` told a reader the session has no route and History is an anchor    | its header now states the shipped six addresses and lists the nine mockup decisions the rebuild replaced                                                               |
+
+The surviving candidate is `add-workout-instance-logging`: session-level skip/undo, durable operation
+receipts and receipts-before-preconditions, restart as a reviewed schedule generation, and the optional
+check-in. Those are the parts the shipped surface does not do yet; everything else it used to specify is
+now the base spec's. `npx -y @fission-ai/openspec validate --all --strict` → **42 passed, 0 failed**.

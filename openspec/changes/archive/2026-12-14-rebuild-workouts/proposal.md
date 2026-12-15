@@ -71,6 +71,23 @@ workout-tracking deltas may be applied or archived together.** Reconciling them 
 surviving parts onto this change) is card W13, after acceptance. Until then, `openspec validate` passes
 for each change individually and that is not evidence that they compose.
 
+## Resolution — W13, 2026-12-14
+
+The rebuild landed on `main` (`ccecbdd`, W1–W11) and this change was archived the same day, so its
+deltas are now the base spec: `workout-tracking` states the session tree, and `workout-surface` and
+`helios-workouts` exist as capabilities. That archive is also what ends the three-way collision below —
+after it, **no unarchived change modifies _Guided session logging_ or _Workout completion in the weekly
+summary_**:
+
+- `add-lp3-guided-workouts` — archived as **superseded**, with `--skip-specs`, so none of its
+  requirements entered `specs/`. Its phone screens are retired by W12 and its surface is now specified by
+  `helios-workouts`.
+- `add-workout-instance-logging` — kept, as the single owner of the remaining scheduled-outcome work
+  (skip/undo, durable receipts, restart generations, check-in). Its two MODIFIED blocks were removed from
+  its delta: they are this change's text now.
+- `redesign-healthforge-workflows` — its `workout-tracking` delta was removed. Its deferred workout cut
+  must rebase onto this spec plus `add-workout-instance-logging` before a delta is re-added.
+
 ## Impact
 
 `apps/api` (four tables + migration + backfill module + session read/write service + MCP write path),
