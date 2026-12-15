@@ -712,9 +712,16 @@ export interface WorkoutsSummaryBlock {
   weekIndex: number | null;
   /** sessions of that week with computed date <= today */
   sessionsPlanned: number;
+  /** planned slots of that week holding a `complete` session */
   sessionsDone: number;
   /** round(100 × done / planned); null when nothing is planned */
   completionPct: number | null;
+  /** logged sets of the week's non-abandoned sessions (all load kinds) */
+  setsDone: number;
+  /** Σ reps × kg over that week's logged mass sets; null when none carried a load */
+  tonnageKg: number | null;
+  /** Σ stored band work (J) over that week's logged band sets; null when none had a snapshot */
+  bandWorkJ: number | null;
   note: string;
 }
 

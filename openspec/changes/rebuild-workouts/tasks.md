@@ -176,6 +176,15 @@ Node 22: `export PATH="/usr/sbin:/usr/bin:$PATH"`. Every card ends with a commit
       confirm-writes-once.
       — doc rows + the "dry run, confirm, and the one write" section updated; `mcp.test.ts` counts every
       table before and after the preview and re-counts after a repeat of the same call.
+- [x] 6.4 The summary surfaces count the session tables, not the retired archive (follow-up card
+      `t_3b88d2d8`): `workoutsSummaryBlock` / `activeWorkoutView` take done-keys from
+      `workout_sessions` (status `complete`, by plan slot — unioned with the archive so migrated slots
+      keep reading done), and the block gains the week's `setsDone`, `tonnageKg` and `bandWorkJ`, the
+      last two null when no set carried that kind of load.
+      — `apps/api/src/features/workouts/session-summary.ts`, fences in `session-summary.test.ts`; the web
+      check-in shows sets logged plus tonnage/band work separately; `get_exercise`'s last performance
+      reads the same tables (`logId` null for a live session, `sessionRef` always present); the same
+      read is asserted live in `scripts/verify-mcp.sh` right after `log_workout`.
 
 ## 7. Acceptance and retirement (W11, W12, W13)
 

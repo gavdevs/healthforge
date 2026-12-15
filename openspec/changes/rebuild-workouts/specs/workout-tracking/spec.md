@@ -57,6 +57,31 @@ a stated gap rather than a zero.
 - **THEN** its band work is null with the reason recorded, it contributes to no total, and the history
   row states that the estimate is unavailable for that set
 
+### Requirement: Workout completion in the weekly summary
+
+`get_weekly_summary` and the dashboard check-in view SHALL report workout completion for the plan week
+containing today: sessions planned (computed date ≤ today) vs done (a `complete` session holding that
+plan, week and session index), the percentage rounded to whole numbers, null when nothing is planned.
+A `paused` session SHALL NOT be done and an `abandoned` one SHALL free its slot. The engine's
+intake/weight math SHALL be untouched.
+
+#### Scenario: a seeded week reports its completion
+
+- **WHEN** the current plan week has 4 sessions scheduled at-or-before today and 2 are logged
+- **THEN** the summary reports 2 done of 4 planned — 50% — on both surfaces, and the
+  expenditure/suggestion numbers are byte-identical to a run without any workout data
+
+#### Scenario: a session logged after the archive closed still counts
+
+- **WHEN** a session is finished through `log_workout`, the web logger or the phone, writing no
+  `workout_logs` row
+- **THEN** it counts as done on both surfaces, and a week holding it no longer reads "0 of N done"
+
+#### Scenario: unfinished is not done
+
+- **WHEN** the week holds a paused session and an abandoned one
+- **THEN** neither counts as done, and the abandoned session leaves its plan slot free for a new one
+
 ## ADDED Requirements
 
 ### Requirement: A session resumes without duplicating sets
@@ -146,3 +171,23 @@ verbatim, so no recorded value is rounded away or given a meaning it did not hav
 
 - **WHEN** the backfill runs a second time
 - **THEN** it writes no rows and every `workout_logs` row is byte-identical to before the first run
+
+### Requirement: The weekly summary's work totals keep their units
+
+The weekly summary's workouts block SHALL report the plan week's logged sets, the mass tonnage (sum of
+kg × reps over mass sets) and the band work (joules from each band set's stored force snapshot) as
+separate numbers that SHALL NOT be added together. A set SHALL contribute to exactly one of them, or to
+neither when it is bodyweight. A week with no logged set SHALL answer null for tonnage and band work,
+never 0.
+
+#### Scenario: the week's work in its own units
+
+- **WHEN** the week holds three mass sets at 100 kg × 5, 5 and 4 plus a band set with a complete snapshot
+- **THEN** the block reports four sets, 1 400 kg of tonnage and that band set's stored joules, and neither
+  number includes the other's sets
+
+#### Scenario: an unmeasured week answers with a gap
+
+- **WHEN** the week holds only bodyweight sets, or nothing at all
+- **THEN** tonnage and band work are null — a bodyweight week has sets but no load, an empty week says no
+  sets are logged — and no 0 kg is reported
