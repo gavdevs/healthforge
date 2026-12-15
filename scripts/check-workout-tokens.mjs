@@ -103,6 +103,9 @@ const KNOWN_CLASSES = new Set([
   'tl-week-cell',
   'tl-week-day',
   'tl-week-mark',
+  'tl-field',
+  'tl-step',
+  'tl-pin',
 ]);
 
 /** Tailwind's font-size utilities — none of them is on the scale. */

@@ -103,13 +103,19 @@ Node 22: `export PATH="/usr/sbin:/usr/bin:$PATH"`. Every card ends with a commit
       layout + `index` pair: no parent `/workouts` layout exists, so `routes/workouts.tsx` is the page and
       the screen itself lives in `features/workouts/Today.tsx`, which the token gate polices. The old page
       moved to `/workouts/log` for W6 to replace and W12 to delete.)
-- [ ] 4.2 `routes/workouts.session.$ref.tsx`: Session per §5.2 — elapsed clock, honest time left,
+- [x] 4.2 `routes/workouts.session.$ref.tsx`: Session per §5.2 — elapsed clock, honest time left,
       rest block with ±15 s, exercise groups with set rows, NEXT marker, per-row save state
       (`✓` / `kept here` / red `not saved`), close sheet with the felt 0–10 tap.
-- [ ] 4.3 `routes/workouts.session.$ref.set.$position.tsx`: Set per §5.3 and §13 — load kind, one
+      (W6, `factory/w6-rebuild`: the screen is `features/workouts/SessionScreen.tsx` — the route
+      files wrap it, with `/session/$ref` an index under a bare `$ref` layout so the set screen
+      never renders inside the session's body. Reload-mid-way, the three estimate states and
+      no-toast are asserted in `SessionScreen.test.tsx`.)
+- [x] 4.3 `routes/workouts.session.$ref.set.$position.tsx`: Set per §5.3 and §13 — load kind, one
       **Stack setup** block above the band rows (doubled, routing, spacers, platform, ropes), band rows
       as identity only (which band, remove/reorder) so a second band adds no controls, attachments as an
-      ordered list with a `+` (one row is the common case), ROM in inches (`mm stored` secondary), reps,
+      ordered list with a `+` (one row is the common case), ROM in inches (`mm stored` secondary —
+      shipped as `mm remembered`, and nothing at all when the sweep is the model default, since a
+      defaulted sweep is not a memory and §12 forbids saying it was), reps,
       RIR, collapsed tempo, three-state estimate line, pinned Save.
 - [ ] 4.4 `routes/workouts.history.tsx`, `routes/workouts.exercise.$exerciseId.tsx`,
       `routes/workouts.equipment.tsx` per §5 and the mockups, with one chart mode at a time.

@@ -91,11 +91,19 @@ export const copy = {
   sessionNotSaved: 'not saved · retry',
   sessionSkipped: 'skipped',
   sessionUnfinished: 'unfinished',
-  sessionCloseHeading: 'How hard was that? 0–10 · skip',
+  sessionCloseHeading: 'Close the session',
+  sessionCloseHint: 'how hard was that? 0–10 · skip',
   sessionError: "Couldn't load this session · Retry",
+  sessionPause: 'Not today',
+  sessionRowNotLogged: '— not logged',
+  sessionRestShrink: '−15 s',
+  sessionRestExtend: '+15 s',
+  sessionRestSkip: 'skip',
+  sessionElapsedLabel: 'elapsed',
 
   // ── Set (`/workouts/session/$ref/set/$position`) ───────────────────────────
   setLoadHeading: 'Load',
+  setKindHeading: 'kind',
   setLoadBands: 'Bands',
   setLoadMass: 'Mass',
   setBandsHeading: 'Bands',
@@ -104,13 +112,31 @@ export const copy = {
   setReserveHeading: 'Reserve (RIR)',
   setReserveNote: '0 is failure',
   setTempoHeading: 'Tempo',
-  setPlatformHeading: 'Platform',
+  setPlatformHeading: 'platform',
   setSpacersHeading: 'spacers',
   setSave: 'Save set',
   setUnsent: 'unsent',
   setErrorRomMissing: 'no estimate — ROM missing',
   setErrorSpecMissing: 'no estimate — band spec missing',
   setErrorModelMissing: 'no estimate — model missing',
+  setEstimateHeading: 'Estimate',
+  setStackSetupHeading: 'Stack setup',
+  setCopiesHeading: 'copies',
+  setOrientationHeading: 'orientation',
+  setSingle: 'single',
+  setDoubled: 'doubled',
+  setOrientationLongways: 'longways',
+  setOrientationShortways: 'shortways',
+  setRopeLoopsHeading: 'rope loops',
+  setRpeHeading: 'RPE',
+  setAttachmentHeading: 'Attachments',
+  setAttachmentAdd: 'Add attachment',
+  setAttachmentOtherHint: 'name the attachment',
+  setBandAdd: 'Add band',
+  setMassBodyweightNote: 'empty = bodyweight',
+  setRemove: 'Remove',
+  setMoveUp: 'Move up',
+  setBlockedNoBand: 'Save blocked · no band in the stack',
 
   // ── History (`/workouts/history`) ──────────────────────────────────────────
   historyEmpty: 'No sessions yet — history starts with one set',
@@ -169,9 +195,17 @@ export const REGISTER = {
   sessionSkipped: { screen: 'session', kind: 'status' },
   sessionUnfinished: { screen: 'session', kind: 'status' },
   sessionCloseHeading: { screen: 'session', kind: 'heading' },
+  sessionCloseHint: { screen: 'session', kind: 'status' },
   sessionError: { screen: 'session', kind: 'error' },
+  sessionPause: { screen: 'session', kind: 'action' },
+  sessionRowNotLogged: { screen: 'session', kind: 'status' },
+  sessionRestShrink: { screen: 'session', kind: 'action' },
+  sessionRestExtend: { screen: 'session', kind: 'action' },
+  sessionRestSkip: { screen: 'session', kind: 'action' },
+  sessionElapsedLabel: { screen: 'session', kind: 'heading' },
 
   setLoadHeading: { screen: 'set', kind: 'heading' },
+  setKindHeading: { screen: 'set', kind: 'heading' },
   setLoadBands: { screen: 'set', kind: 'action' },
   setLoadMass: { screen: 'set', kind: 'action' },
   setBandsHeading: { screen: 'set', kind: 'heading' },
@@ -187,6 +221,24 @@ export const REGISTER = {
   setErrorRomMissing: { screen: 'set', kind: 'row' },
   setErrorSpecMissing: { screen: 'set', kind: 'row' },
   setErrorModelMissing: { screen: 'set', kind: 'row' },
+  setEstimateHeading: { screen: 'set', kind: 'heading' },
+  setStackSetupHeading: { screen: 'set', kind: 'heading' },
+  setCopiesHeading: { screen: 'set', kind: 'heading' },
+  setOrientationHeading: { screen: 'set', kind: 'heading' },
+  setSingle: { screen: 'set', kind: 'action' },
+  setDoubled: { screen: 'set', kind: 'action' },
+  setOrientationLongways: { screen: 'set', kind: 'action' },
+  setOrientationShortways: { screen: 'set', kind: 'action' },
+  setRopeLoopsHeading: { screen: 'set', kind: 'heading' },
+  setRpeHeading: { screen: 'set', kind: 'heading' },
+  setAttachmentHeading: { screen: 'set', kind: 'heading' },
+  setAttachmentAdd: { screen: 'set', kind: 'action' },
+  setAttachmentOtherHint: { screen: 'set', kind: 'status' },
+  setBandAdd: { screen: 'set', kind: 'action' },
+  setMassBodyweightNote: { screen: 'set', kind: 'status' },
+  setRemove: { screen: 'set', kind: 'action' },
+  setMoveUp: { screen: 'set', kind: 'action' },
+  setBlockedNoBand: { screen: 'set', kind: 'status' },
 
   historyEmpty: { screen: 'history', kind: 'statement', slot: 'statement' },
   historyEffortHeading: { screen: 'history', kind: 'heading' },
@@ -272,14 +324,50 @@ export function restBlock(remaining: string, set: number, reps: number): string 
   return `Rest ${remaining} · next: set ${set}, ${reps} reps`;
 }
 
+/** `Rest 1:12 · next: set 3` — the same line when the prescription has no rep count. */
+export function restBlockNoReps(remaining: string, set: number): string {
+  return `Rest ${remaining} · next: set ${set}`;
+}
+
+/** `22:41` — the elapsed clock, minutes:seconds, tabular (a counting number never shifts). */
+export function elapsedClock(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds));
+  const minutes = Math.floor(whole / 60);
+  return `${minutes}:${String(whole % 60).padStart(2, '0')}`;
+}
+
+/** `42 min left` / `est. 18 min left` — the honest-duration rule, on the session head. */
+export function timeLeft(minutes: number, basis: 'measured' | 'estimated'): string {
+  return basis === 'measured' ? `${minutes} min left` : `est. ${minutes} min left`;
+}
+
+/**
+ * `per 11.8 in stroke — remembered` — the stroke the estimate was taken at, when
+ * it is the last one the owner actually saved (§12: ROM is remembered, not typed).
+ */
+export function strokeRemembered(inches: number): string {
+  return `per ${inches} in stroke — remembered`;
+}
+
+/** `per 11.8 in stroke — model default` — nothing was remembered, so the default is named. */
+export function strokeDefault(inches: number): string {
+  return `per ${inches} in stroke — model default`;
+}
+
 /** `est. 21–35 lbf · 208 J` — the interval and the work, both model outputs. */
 export function setEstimate(loLbf: number, hiLbf: number, workJ: number): string {
   return `est. ${loLbf}–${hiLbf} lbf · ${workJ} J`;
 }
 
-/** `304 mm stored` — the secondary note; the primary readout is inches. */
-export function storedRom(mm: number): string {
-  return `${mm} mm stored`;
+/**
+ * `304 mm remembered` — the secondary note; the primary readout is inches.
+ *
+ * The words follow the source rather than assuming one: a sweep the model had to
+ * default is *not* remembered, and saying it was would be the one thing the
+ * estimate line exists to prevent (§12).
+ */
+export function romNote(mm: number, source: 'last' | 'device' | 'default'): string | null {
+  return source === 'default' ? null : `${mm} mm remembered`;
 }
 
 /** `12 in` — the range of motion as the owner reads it. */
@@ -364,8 +452,13 @@ export const EXAMPLES = {
   resumeRow: resumeRow('Upper A', 22, 3, 18),
   ifThenRow: ifThenRow('Sunday morning', 'Upper A'),
   restBlock: restBlock('1:12', 3, 8),
+  restBlockNoReps: restBlockNoReps('1:12', 3),
+  elapsedClock: elapsedClock(1361),
+  timeLeft: timeLeft(18, 'estimated'),
+  strokeRemembered: strokeRemembered(11.8),
+  strokeDefault: strokeDefault(11.8),
   setEstimate: setEstimate(21, 35, 208),
-  storedRom: storedRom(304),
+  romNote: romNote(304, 'last'),
   rangeOfMotion: rangeOfMotion(12),
   loggedSetRow: loggedSetRow(8, 'White single', 2),
   offlineLine: offlineLine(2),
@@ -387,8 +480,13 @@ export const FORMATTER_SCREENS: Record<FormatterName, CopyScreen> = {
   resumeRow: 'today',
   ifThenRow: 'today',
   restBlock: 'session',
+  restBlockNoReps: 'session',
+  elapsedClock: 'session',
+  timeLeft: 'session',
+  strokeRemembered: 'set',
+  strokeDefault: 'set',
   setEstimate: 'set',
-  storedRom: 'set',
+  romNote: 'set',
   rangeOfMotion: 'set',
   loggedSetRow: 'session',
   offlineLine: 'session',

@@ -21,6 +21,9 @@ import { Route as WorkoutsEquipmentRouteImport } from './routes/workouts_.equipm
 import { Route as WorkoutsHistoryRouteImport } from './routes/workouts_.history'
 import { Route as WorkoutsLogRouteImport } from './routes/workouts_.log'
 import { Route as WorkoutsExerciseExerciseIdRouteImport } from './routes/workouts_.exercise.$exerciseId'
+import { Route as WorkoutsSessionRefRouteImport } from './routes/workouts_.session.$ref'
+import { Route as WorkoutsSessionRefIndexRouteImport } from './routes/workouts_.session.$ref.index'
+import { Route as WorkoutsSessionRefSetPositionRouteImport } from './routes/workouts_.session.$ref.set.$position'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -83,6 +86,22 @@ const WorkoutsExerciseExerciseIdRoute =
     path: '/workouts/exercise/$exerciseId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const WorkoutsSessionRefRoute = WorkoutsSessionRefRouteImport.update({
+  id: '/workouts_/session/$ref',
+  path: '/workouts/session/$ref',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WorkoutsSessionRefIndexRoute = WorkoutsSessionRefIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => WorkoutsSessionRefRoute,
+} as any)
+const WorkoutsSessionRefSetPositionRoute =
+  WorkoutsSessionRefSetPositionRouteImport.update({
+    id: '/set/$position',
+    path: '/set/$position',
+    getParentRoute: () => WorkoutsSessionRefRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -97,6 +116,9 @@ export interface FileRoutesByFullPath {
   '/workouts/history': typeof WorkoutsHistoryRoute
   '/workouts/log': typeof WorkoutsLogRoute
   '/workouts/exercise/$exerciseId': typeof WorkoutsExerciseExerciseIdRoute
+  '/workouts/session/$ref': typeof WorkoutsSessionRefRouteWithChildren
+  '/workouts/session/$ref/': typeof WorkoutsSessionRefIndexRoute
+  '/workouts/session/$ref/set/$position': typeof WorkoutsSessionRefSetPositionRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -111,6 +133,8 @@ export interface FileRoutesByTo {
   '/workouts/history': typeof WorkoutsHistoryRoute
   '/workouts/log': typeof WorkoutsLogRoute
   '/workouts/exercise/$exerciseId': typeof WorkoutsExerciseExerciseIdRoute
+  '/workouts/session/$ref': typeof WorkoutsSessionRefIndexRoute
+  '/workouts/session/$ref/set/$position': typeof WorkoutsSessionRefSetPositionRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -126,6 +150,9 @@ export interface FileRoutesById {
   '/workouts_/history': typeof WorkoutsHistoryRoute
   '/workouts_/log': typeof WorkoutsLogRoute
   '/workouts_/exercise/$exerciseId': typeof WorkoutsExerciseExerciseIdRoute
+  '/workouts_/session/$ref': typeof WorkoutsSessionRefRouteWithChildren
+  '/workouts_/session/$ref/': typeof WorkoutsSessionRefIndexRoute
+  '/workouts_/session/$ref/set/$position': typeof WorkoutsSessionRefSetPositionRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -142,6 +169,9 @@ export interface FileRouteTypes {
     | '/workouts/history'
     | '/workouts/log'
     | '/workouts/exercise/$exerciseId'
+    | '/workouts/session/$ref'
+    | '/workouts/session/$ref/'
+    | '/workouts/session/$ref/set/$position'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -156,6 +186,8 @@ export interface FileRouteTypes {
     | '/workouts/history'
     | '/workouts/log'
     | '/workouts/exercise/$exerciseId'
+    | '/workouts/session/$ref'
+    | '/workouts/session/$ref/set/$position'
   id:
     | '__root__'
     | '/'
@@ -170,6 +202,9 @@ export interface FileRouteTypes {
     | '/workouts_/history'
     | '/workouts_/log'
     | '/workouts_/exercise/$exerciseId'
+    | '/workouts_/session/$ref'
+    | '/workouts_/session/$ref/'
+    | '/workouts_/session/$ref/set/$position'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -185,6 +220,7 @@ export interface RootRouteChildren {
   WorkoutsHistoryRoute: typeof WorkoutsHistoryRoute
   WorkoutsLogRoute: typeof WorkoutsLogRoute
   WorkoutsExerciseExerciseIdRoute: typeof WorkoutsExerciseExerciseIdRoute
+  WorkoutsSessionRefRoute: typeof WorkoutsSessionRefRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -273,8 +309,42 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkoutsExerciseExerciseIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/workouts_/session/$ref': {
+      id: '/workouts_/session/$ref'
+      path: '/workouts/session/$ref'
+      fullPath: '/workouts/session/$ref'
+      preLoaderRoute: typeof WorkoutsSessionRefRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/workouts_/session/$ref/': {
+      id: '/workouts_/session/$ref/'
+      path: '/'
+      fullPath: '/workouts/session/$ref/'
+      preLoaderRoute: typeof WorkoutsSessionRefIndexRouteImport
+      parentRoute: typeof WorkoutsSessionRefRoute
+    }
+    '/workouts_/session/$ref/set/$position': {
+      id: '/workouts_/session/$ref/set/$position'
+      path: '/set/$position'
+      fullPath: '/workouts/session/$ref/set/$position'
+      preLoaderRoute: typeof WorkoutsSessionRefSetPositionRouteImport
+      parentRoute: typeof WorkoutsSessionRefRoute
+    }
   }
 }
+
+interface WorkoutsSessionRefRouteChildren {
+  WorkoutsSessionRefIndexRoute: typeof WorkoutsSessionRefIndexRoute
+  WorkoutsSessionRefSetPositionRoute: typeof WorkoutsSessionRefSetPositionRoute
+}
+
+const WorkoutsSessionRefRouteChildren: WorkoutsSessionRefRouteChildren = {
+  WorkoutsSessionRefIndexRoute: WorkoutsSessionRefIndexRoute,
+  WorkoutsSessionRefSetPositionRoute: WorkoutsSessionRefSetPositionRoute,
+}
+
+const WorkoutsSessionRefRouteWithChildren =
+  WorkoutsSessionRefRoute._addFileChildren(WorkoutsSessionRefRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -289,6 +359,7 @@ const rootRouteChildren: RootRouteChildren = {
   WorkoutsHistoryRoute: WorkoutsHistoryRoute,
   WorkoutsLogRoute: WorkoutsLogRoute,
   WorkoutsExerciseExerciseIdRoute: WorkoutsExerciseExerciseIdRoute,
+  WorkoutsSessionRefRoute: WorkoutsSessionRefRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
