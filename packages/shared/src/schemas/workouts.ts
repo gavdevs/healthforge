@@ -1195,3 +1195,51 @@ export interface WorkoutRecentPerformancesView {
   exercise: { exerciseId: number | null; name: string };
   performances: WorkoutLastPerformanceView[];
 }
+
+// ---- effort calibration, read from the session tree ----
+
+/** The span the History block draws (§5): 28 days, one line, no second window. */
+export const EFFORT_WINDOW_DAYS = 28;
+
+/** The read's ceiling — a caller may ask for less, never for an unbounded span. */
+export const EFFORT_MAX_DAYS = 90;
+
+export const EffortInputSchema = z.object({
+  /** the window in days; omitted = 28 */
+  days: z.number().int().min(1).max(EFFORT_MAX_DAYS).optional(),
+});
+export type EffortInput = z.infer<typeof EffortInputSchema>;
+
+/**
+ * One finished session on the calibration table. Every field is a measurement
+ * the tables actually hold, and a missing one is null — never a zero:
+ *
+ * - `felt` is the owner's own 0–10 rating from the close sheet; null when the
+ *   question was skipped, and never derived from the sets (that would fabricate
+ *   his half of the calibration and make Δ zero by construction);
+ * - `strength` and `hr` are the two modelled halves of the effort index on its
+ *   0–100 scale; `strength` is null when no set performed a rep, and `hr` is
+ *   null without a linked health session (or without a usable HR basis);
+ * - `strain` is the device's own number on its own 0–21 scale — copied, never
+ *   rescaled onto the index;
+ * - `delta` is `felt` minus the strength estimate read on the same 0–10, i.e.
+ *   calibration of the two human-comparable halves. HR and strain never enter
+ *   it.
+ */
+export interface WorkoutEffortRowView {
+  ref: string;
+  date: string;
+  title: string;
+  felt: number | null;
+  strength: number | null;
+  hr: number | null;
+  strain: number | null;
+  delta: number | null;
+}
+
+/** The calibration block's read: the window it applied and its rows, newest first. */
+export interface WorkoutEffortView {
+  days: number;
+  /** finished sessions only — an open session has no felt rating to calibrate */
+  rows: WorkoutEffortRowView[];
+}

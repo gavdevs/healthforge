@@ -1,24 +1,18 @@
 import { createFileRoute } from '@tanstack/react-router';
 
-import { EquipmentPanel } from '../components/workouts/EquipmentPanel';
-// the Helios grammar is owned by the surfaces that use it, not by __root
-import '../helios-workouts.css';
+import { EquipmentScreen } from '../features/workouts/EquipmentScreen';
 
 export const Route = createFileRoute('/workouts_/equipment')({
   component: EquipmentPage,
 });
 
 /**
- * /workouts/equipment — the equipment surface (pages.md route table). It is a
- * leaf of its own rather than a region of /workouts, and it is web only: the
- * phone has no equipment editor.
+ * /workouts/equipment — what the owner owns
+ * (`docs/plans/workouts-rebuild.md` §5 Equipment).
+ *
+ * A leaf of its own rather than a region of /workouts, and web only: the phone
+ * has no equipment editor (§7). The shell supplies the width and the palette.
  */
 function EquipmentPage(): React.ReactElement {
-  return (
-    <div className="hw">
-      <div className="hw-page">
-        <EquipmentPanel />
-      </div>
-    </div>
-  );
+  return <EquipmentScreen />;
 }

@@ -24,6 +24,9 @@
  * dash, never a zero.
  */
 
+import type { EquipmentKind } from '@healthforge/shared/schemas';
+import { formatNumber, kgToLb } from '@healthforge/shared/utils';
+
 /** The six addresses of §5. The phone renders four of them (W9). */
 export type CopyScreen = 'today' | 'session' | 'set' | 'history' | 'exercise' | 'equipment';
 
@@ -139,11 +142,44 @@ export const copy = {
   setBlockedNoBand: 'Save blocked · no band in the stack',
 
   // ── History (`/workouts/history`) ──────────────────────────────────────────
+  historyHeading: 'History',
   historyEmpty: 'No sessions yet — history starts with one set',
   historyEffortHeading: 'Calibration, not a score',
   historyError: "Couldn't load history · Retry",
+  /** §5's filter chips, in reading order: everything, finished, still open. */
+  historyFilterAll: 'All',
+  historyFilterComplete: 'Complete',
+  historyFilterUnfinished: 'Unfinished',
+  /** a set row that was never recorded — a gap, not a zero (§6) */
+  historyNotLogged: '— not logged',
+  /** a row migrated from the JSON archive — the receipt says so (§8.4) */
+  historyLegacy: 'legacy',
+
+  // ── History: the calibration block (W8) ────────────────────────────────────
+  //
+  // The block's columns are separate measurements, not one score (§11: "no score
+  // for a session"). Its heads are 11 px uppercase column heads — the one place
+  // §4.2 allows that size — and each head carries the direction and range so a
+  // value can never be read on the wrong scale.
+  effortColSession: 'Session',
+  effortColFelt: 'Felt · yours 0–10',
+  effortColStrength: 'Strength · est. 0–100',
+  effortColHr: 'HR · est. 0–100',
+  effortColStrain: 'Strain · device 0–21',
+  effortColDelta: 'Δ · calibration',
+  /** the three notes under the table: rows, not the paragraphs they replace */
+  effortNoteDash: '— means the input does not exist',
+  effortNoteDelta: 'Δ is calibration, not a grade',
+  effortNoteStrain: 'device strain is never rescaled',
+  /** the 28-day Δ line's heading; the line draws one series and no second axis */
+  effortLineHeading: 'Δ · last 28 days',
+  /** nothing finished in the window — a gap, not a zero (§6) */
+  effortEmpty: 'No finished sessions in 28 days yet',
+  effortError: "Couldn't load the calibration · Retry",
 
   // ── Exercise (`/workouts/exercise/$exerciseId`) ────────────────────────────
+  /** the h1 while the movement's own name is not known yet (loading, error) */
+  exerciseHeading: 'Exercise',
   exerciseEmpty: 'Never logged — no performances yet',
   exerciseStepsHeading: 'Steps',
   exerciseCuesHeading: 'Cues',
@@ -152,13 +188,39 @@ export const copy = {
   exerciseDemoHeading: 'Demo',
   exerciseWatchOnWeb: 'Watch on web',
   exerciseError: "Couldn't load this movement · Retry",
+  /** the guide's own gap words — the library row is missing this, and says so */
+  exerciseGapSteps: 'steps not written yet',
+  exerciseGapCues: 'cues not written yet',
+  exerciseGapDemo: 'no demo linked',
+  /** the two chart modes — one axis each, and only one on screen at a time */
+  exerciseChartMass: 'e1RM · lb',
+  exerciseChartWork: 'Work · J',
+  /** a mode with nothing in it: a gap, not a flat line at zero */
+  exerciseChartNone: 'no values in this mode',
 
   // ── Equipment (`/workouts/equipment`) ──────────────────────────────────────
+  equipmentHeading: 'Equipment',
   equipmentEmpty: 'No equipment yet',
   equipmentAddBand: 'Add a band',
   equipmentNotRated: 'not rated',
   equipmentNotEntered: '— not entered',
   equipmentError: "Couldn't save this item · Retry",
+  equipmentLoadError: "Couldn't load equipment · Retry",
+  /** the form: add a row, or correct the one the owner selected */
+  equipmentFormHeading: 'Add or correct an item',
+  equipmentFieldLabel: 'Label',
+  equipmentFieldKind: 'Kind',
+  equipmentFieldForceRest: 'Force at rest, lbf',
+  equipmentFieldForceStretched: 'Force stretched, lbf',
+  equipmentFieldRestLength: 'Rest length, in',
+  equipmentFieldStretchedLength: 'Stretched length, in',
+  equipmentSave: 'Save item',
+  equipmentCancel: 'Cancel',
+  /** inline field errors — a row's own message, never a modal (§6) */
+  equipmentLabelRequired: 'Label is required',
+  equipmentNumberRequired: 'Enter a number above zero',
+  equipmentForceOrder: 'Stretched force is below rest force',
+  equipmentLengthOrder: 'Stretched length must exceed rest length',
 } as const;
 
 /**
@@ -240,10 +302,30 @@ export const REGISTER = {
   setMoveUp: { screen: 'set', kind: 'action' },
   setBlockedNoBand: { screen: 'set', kind: 'status' },
 
+  historyHeading: { screen: 'history', kind: 'heading' },
   historyEmpty: { screen: 'history', kind: 'statement', slot: 'statement' },
   historyEffortHeading: { screen: 'history', kind: 'heading' },
   historyError: { screen: 'history', kind: 'error' },
+  historyFilterAll: { screen: 'history', kind: 'action' },
+  historyFilterComplete: { screen: 'history', kind: 'action' },
+  historyFilterUnfinished: { screen: 'history', kind: 'action' },
+  historyNotLogged: { screen: 'history', kind: 'row' },
+  historyLegacy: { screen: 'history', kind: 'status' },
 
+  effortColSession: { screen: 'history', kind: 'row' },
+  effortColFelt: { screen: 'history', kind: 'row' },
+  effortColStrength: { screen: 'history', kind: 'row' },
+  effortColHr: { screen: 'history', kind: 'row' },
+  effortColStrain: { screen: 'history', kind: 'row' },
+  effortColDelta: { screen: 'history', kind: 'row' },
+  effortNoteDash: { screen: 'history', kind: 'row' },
+  effortNoteDelta: { screen: 'history', kind: 'row' },
+  effortNoteStrain: { screen: 'history', kind: 'row' },
+  effortLineHeading: { screen: 'history', kind: 'heading' },
+  effortEmpty: { screen: 'history', kind: 'statement', slot: 'statement' },
+  effortError: { screen: 'history', kind: 'error' },
+
+  exerciseHeading: { screen: 'exercise', kind: 'heading' },
   exerciseEmpty: { screen: 'exercise', kind: 'statement', slot: 'statement' },
   exerciseStepsHeading: { screen: 'exercise', kind: 'heading' },
   exerciseCuesHeading: { screen: 'exercise', kind: 'heading' },
@@ -252,12 +334,33 @@ export const REGISTER = {
   exerciseDemoHeading: { screen: 'exercise', kind: 'heading' },
   exerciseWatchOnWeb: { screen: 'exercise', kind: 'row' },
   exerciseError: { screen: 'exercise', kind: 'error' },
+  exerciseGapSteps: { screen: 'exercise', kind: 'row' },
+  exerciseGapCues: { screen: 'exercise', kind: 'row' },
+  exerciseGapDemo: { screen: 'exercise', kind: 'row' },
+  exerciseChartMass: { screen: 'exercise', kind: 'action' },
+  exerciseChartWork: { screen: 'exercise', kind: 'action' },
+  exerciseChartNone: { screen: 'exercise', kind: 'row' },
 
+  equipmentHeading: { screen: 'equipment', kind: 'heading' },
   equipmentEmpty: { screen: 'equipment', kind: 'statement', slot: 'statement' },
   equipmentAddBand: { screen: 'equipment', kind: 'action' },
   equipmentNotRated: { screen: 'equipment', kind: 'status' },
   equipmentNotEntered: { screen: 'equipment', kind: 'unit' },
   equipmentError: { screen: 'equipment', kind: 'error' },
+  equipmentLoadError: { screen: 'equipment', kind: 'error' },
+  equipmentFormHeading: { screen: 'equipment', kind: 'heading' },
+  equipmentFieldLabel: { screen: 'equipment', kind: 'row' },
+  equipmentFieldKind: { screen: 'equipment', kind: 'row' },
+  equipmentFieldForceRest: { screen: 'equipment', kind: 'row' },
+  equipmentFieldForceStretched: { screen: 'equipment', kind: 'row' },
+  equipmentFieldRestLength: { screen: 'equipment', kind: 'row' },
+  equipmentFieldStretchedLength: { screen: 'equipment', kind: 'row' },
+  equipmentSave: { screen: 'equipment', kind: 'action' },
+  equipmentCancel: { screen: 'equipment', kind: 'action' },
+  equipmentLabelRequired: { screen: 'equipment', kind: 'row' },
+  equipmentNumberRequired: { screen: 'equipment', kind: 'row' },
+  equipmentForceOrder: { screen: 'equipment', kind: 'row' },
+  equipmentLengthOrder: { screen: 'equipment', kind: 'row' },
 } satisfies Record<keyof typeof copy, CopySlot>;
 
 export type CopyKey = keyof typeof copy;
@@ -440,6 +543,108 @@ export function staleRead(age: string): string {
   return `read is ${age} old`;
 }
 
+// ── History, Exercise, Equipment (W7) ───────────────────────────────────────
+//
+// The three screens of §5 that read the finished session tree. Their numbers
+// follow the same rule as the rest: the unit is the formatter's, and a missing
+// fact is an em dash rather than a confident zero.
+
+/** `Wed 2 Dec · 42 min` — a session row's metadata; `—` when no duration was recorded. */
+export function sessionMeta(date: string, durationMin: number | null): string {
+  return `${date} · ${durationMin === null ? UNKNOWN_DURATION : measuredMinutes(durationMin)}`;
+}
+
+/**
+ * `6 sets` for a finished session, `3 of 18 sets` for one still open — the
+ * second form is why an unfinished row never needs a percentage or a verdict.
+ */
+export function setsValue(logged: number, total: number): string {
+  if (logged === total) return `${logged} ${logged === 1 ? 'set' : 'sets'}`;
+  return `${logged} of ${total} sets`;
+}
+
+/**
+ * `6 sets · est. 1,240 J` — a receipt's totals. The work total appears only
+ * when the session has one: a bodyweight session has no joule figure, and an
+ * unfinished one is not summarised (§6).
+ */
+export function receiptTotals(logged: number, workJ: number | null): string {
+  const base = setsValue(logged, logged);
+  return workJ === null ? base : `${base} · est. ${formatNumber(workJ, 0)} J`;
+}
+
+/** `3 × 8` — the prescription as written; `—` when the slot carries none. */
+export function prescription(targetSets: number | null, targetReps: string | null): string {
+  if (targetSets === null || targetReps === null) return UNKNOWN_DURATION;
+  return `${targetSets} × ${targetReps}`;
+}
+
+/**
+ * `45 lb` — a mass set's load in the owner's units, and `bodyweight` for the
+ * zero case: a bodyweight set records `kg = 0`, and zero is never printed as a
+ * measured load (§8.3 invariant 1).
+ */
+export function massLoad(kg: number): string {
+  return kg === 0 ? 'bodyweight' : `${formatNumber(kgToLb(kg), 1)} lb`;
+}
+
+/** `est. 20–40 lbf` — a modelled interval. The `est.` is not optional. */
+export function intervalLbf(loLbf: number, hiLbf: number): string {
+  return `est. ${Math.round(loLbf)}–${Math.round(hiLbf)} lbf`;
+}
+
+/** `8 reps` — a performed set's count, unit attached. */
+export function repsValue(reps: number): string {
+  return `${reps} ${reps === 1 ? 'rep' : 'reps'}`;
+}
+
+/** `Wed 2 Dec · 8 reps` — a Last-5 row's label: when, and how many. */
+export function performanceLabel(date: string, reps: number): string {
+  return `${date} · ${repsValue(reps)}`;
+}
+
+/**
+ * `newest 24 lb · 4 sessions` — a chart's caption. One mode, its own unit, and
+ * the count behind it, so a two-point line never reads as a trend.
+ */
+export function chartCaption(newest: string, sessions: number): string {
+  return `newest ${newest} · ${sessions} ${sessions === 1 ? 'session' : 'sessions'}`;
+}
+
+/** `41 in · 0.5 in thick` — a band's published dimensions; `—` when none are entered. */
+export function dimensions(lengthIn: number | null, thicknessIn: number | null): string {
+  const parts: string[] = [];
+  if (lengthIn !== null) parts.push(`${formatNumber(lengthIn, 1)} in`);
+  if (thicknessIn !== null) parts.push(`${formatNumber(thicknessIn, 2)} in thick`);
+  return parts.length === 0 ? UNKNOWN_DURATION : parts.join(' · ');
+}
+
+/**
+ * `Δ line needs five matched sessions · 2 so far` — the calibration line's
+ * withheld state (W8). It says the count rather than leaving a blank panel: a
+ * line through two points is a slope, not a trend, and the note is how the
+ * block stays honest while the felt half is still accumulating.
+ */
+export function effortLineNote(matched: number): string {
+  return `Δ line needs five matched sessions · ${matched} so far`;
+}
+
+/** `Band` / `Free weight` — an equipment kind in the owner's words, not the schema's. */
+export function kindLabel(kind: EquipmentKind): string {
+  switch (kind) {
+    case 'band':
+      return 'Band';
+    case 'free_weight':
+      return 'Free weight';
+    case 'machine':
+      return 'Machine';
+    case 'bodyweight':
+      return 'Bodyweight';
+    case 'platform':
+      return 'Platform';
+  }
+}
+
 /**
  * Appendix C's rendered example for each formatter, so the test can hold the
  * composed string to the same row budget as a literal.
@@ -467,6 +672,18 @@ export const EXAMPLES = {
   equipmentMeta: equipmentMeta(5, 3),
   showingLine: showingLine('18:04'),
   dayStamp: dayStamp('2026-12-13'),
+  sessionMeta: sessionMeta('Wed 2 Dec', 42),
+  setsValue: setsValue(3, 18),
+  receiptTotals: receiptTotals(6, 1240.4),
+  prescription: prescription(3, '8'),
+  massLoad: massLoad(20.41165665),
+  intervalLbf: intervalLbf(21.4, 35.1),
+  repsValue: repsValue(8),
+  performanceLabel: performanceLabel('Wed 2 Dec', 8),
+  chartCaption: chartCaption('24 lb', 4),
+  dimensions: dimensions(41, 0.5),
+  kindLabel: kindLabel('free_weight'),
+  effortLineNote: effortLineNote(2),
 } as const;
 
 export type FormatterName = keyof typeof EXAMPLES;
@@ -495,4 +712,16 @@ export const FORMATTER_SCREENS: Record<FormatterName, CopyScreen> = {
   equipmentMeta: 'today',
   showingLine: 'today',
   dayStamp: 'today',
+  sessionMeta: 'history',
+  setsValue: 'history',
+  receiptTotals: 'history',
+  prescription: 'history',
+  massLoad: 'history',
+  intervalLbf: 'exercise',
+  repsValue: 'exercise',
+  performanceLabel: 'exercise',
+  chartCaption: 'exercise',
+  dimensions: 'equipment',
+  kindLabel: 'equipment',
+  effortLineNote: 'history',
 };

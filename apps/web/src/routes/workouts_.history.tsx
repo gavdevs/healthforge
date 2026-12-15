@@ -1,25 +1,21 @@
 import { createFileRoute } from '@tanstack/react-router';
 
-import { HistoryRegion } from '../components/workouts/HistoryRegion';
+import { HistoryScreen } from '../features/workouts/HistoryScreen';
 
 export const Route = createFileRoute('/workouts_/history')({
   component: HistoryPage,
 });
 
 /**
- * /workouts/history — the receipts at their own address.
+ * /workouts/history — the receipts at their own address (`docs/plans/workouts-rebuild.md`
+ * §5 History).
  *
- * History stays a region of /workouts (#history, pages.md decision 1); this leaf
- * renders the same region for the deep link the nav and Coach hand out, so
- * /workouts/history is a page instead of a dead address. It draws no new thing:
- * same component, same numbers, same columns kept apart.
+ * The address is kept from the old surface because the nav and Coach hand it
+ * out; what it draws is the rebuilt screen: filter chips, session rows, and the
+ * receipt that opens in place. The page itself is the shell's job — `/workouts*`
+ * renders inside `.tl-work` (routes/__root.tsx), so there is no wrapper here and
+ * no second column.
  */
 function HistoryPage(): React.ReactElement {
-  return (
-    <div className="hw">
-      <div className="hw-page stack">
-        <HistoryRegion />
-      </div>
-    </div>
-  );
+  return <HistoryScreen />;
 }

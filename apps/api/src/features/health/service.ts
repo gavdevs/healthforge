@@ -87,7 +87,13 @@ function parseJson<T>(value: unknown, fallback: T): T {
   }
 }
 
-function parseZoneMinutes(value: unknown): number[] | null {
+/**
+ * The archive's zone-minute array as numbers, or null when the row has none.
+ * Exported with `sessionHr` below because the rebuilt session tree's effort read
+ * (W8) links a session to the same archive: one definition of "how a health
+ * session becomes an HR basis", so the two surfaces cannot disagree.
+ */
+export function parseZoneMinutes(value: unknown): number[] | null {
   const parsed = parseJson<unknown>(value, null);
   if (!Array.isArray(parsed)) return null;
   return parsed.filter((entry): entry is number => typeof entry === 'number');
@@ -108,7 +114,8 @@ function effortSets(exercisesJson: unknown): EffortSet[] {
   return sets;
 }
 
-function sessionHr(
+/** One health session as the HR basis the effort model reads (exported for W8's read). */
+export function sessionHr(
   startAt: number,
   endAt: number,
   row: { avg_hr: number | null; resting_hr: number | null; max_hr: number | null },
