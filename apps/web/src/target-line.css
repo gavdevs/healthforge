@@ -476,6 +476,25 @@
   font-size: 12px;
   color: var(--tl-faint);
 }
+/* the last archived plan, named when the day falls back off the plan targets */
+.target-line-shell .target-goal-fallback {
+  color: var(--tl-faint);
+}
+.target-line-shell .target-row-empty {
+  height: auto;
+}
+.target-line-shell .target-row-empty td {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 18px 0;
+}
+.target-line-shell .target-no-goals {
+  font-size: 13px;
+  color: var(--tl-white);
+}
 
 .target-line-shell .target-meals {
   min-width: 0;

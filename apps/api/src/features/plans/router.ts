@@ -39,7 +39,8 @@ export const plansRouter = router({
     return { plan, archivedId: archived?.id ?? null };
   }),
 
+  /** the web's own close-out — records `manual` as the completion reason */
   complete: publicProcedure
     .input(CompleteNutritionPlanSchema)
-    .mutation(({ ctx, input }) => plans.completeNutritionPlan(ctx.db, input.id)),
+    .mutation(({ ctx, input }) => plans.completeNutritionPlan(ctx.db, input.id, 'manual')),
 });
