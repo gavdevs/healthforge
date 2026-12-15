@@ -1,4 +1,5 @@
 import type {
+  ExerciseView,
   SessionDoor,
   WorkoutDoorView,
   WorkoutTodayView,
@@ -25,8 +26,7 @@ import {
   showingLine,
   UNKNOWN_DURATION,
 } from './copy';
-import { doorParamOf, type LogSearch } from './logSearch';
-import { openInputFor } from './openSession';
+import { doorParamOf, mintSessionRef, openInputFor } from './openSession';
 
 /**
  * Today (`/workouts`) — the chooser (§5.1, §6).
@@ -106,10 +106,9 @@ function stateWord(state: WorkoutWeekCellView['state']): string {
   }
 }
 
-/** The search a door press hands the transitional logger. */
-function doorSearch(door: WorkoutDoorView): LogSearch {
-  const session = sessionKeyOf(door);
-  return { door: doorParamOf(door.kind), ...(session === null ? {} : { session }) };
+/** The movement list's one metadata line: the families it trains. */
+function familyMeta(exercise: ExerciseView): string {
+  return exercise.families.join(' · ');
 }
 
 export function Today(): React.ReactElement {
@@ -119,6 +118,10 @@ export function Today(): React.ReactElement {
   const navigate = useNavigate();
   /** true while a door's session is being created — a second press is ignored */
   const [opening, setOpening] = useState(false);
+  /** true while the one-set door is asking which movement */
+  const [picking, setPicking] = useState(false);
+  // the movement list is fetched only when the one-set door asks for it
+  const library = trpc.exercises.list.useQuery({}, { enabled: picking });
   // the day's recorded door choices — seeded lazily on the first press, so a
   // visit without a press never touches the store (lib/doorLedger)
   const ledger = useRef<{ date: string; keys: Set<string> } | null>(null);
@@ -173,6 +176,31 @@ export function Today(): React.ReactElement {
   const doors = [...(data?.doors ?? [])]
     .sort((a, b) => DOOR_RANK[a.kind] - DOOR_RANK[b.kind])
     .slice(0, 3);
+
+  /**
+   * The one-set door's movement: a free session (§8.2 — `title 'One set'`, no plan
+   * slot) seeded with the chosen library row and its one set, then the set screen.
+   * The ref is minted here for the same reason a planned door mints one: it is the
+   * identity the phone resumes by.
+   */
+  const startOneSet = (exercise: ExerciseView): void => {
+    if (opening) return;
+    setOpening(true);
+    open.mutate(
+      {
+        ref: mintSessionRef(),
+        date: view.data?.date ?? localToday(),
+        title: copy.todayDoorOneSet,
+        exercises: [{ position: 0, name: exercise.name, exerciseId: exercise.id, targetSets: 1 }],
+      },
+      {
+        onSuccess: (session) => {
+          void navigate({ to: '/workouts/session/$ref', params: { ref: session.ref } });
+        },
+        onError: () => setOpening(false),
+      },
+    );
+  };
 
   return (
     <section aria-labelledby="today-title">
@@ -236,6 +264,34 @@ export function Today(): React.ReactElement {
               ) : null}
               <Icon name="chevron" className="tl-chevron" />
             </Link>
+          ) : picking ? (
+            <>
+              <p className="tl-heading">{copy.todayPickHeading}</p>
+              <ul className="tl-list" aria-label={copy.todayPickLabel}>
+                {(library.data ?? []).map((exercise) => (
+                  <li key={exercise.id}>
+                    <button
+                      type="button"
+                      className="tl-row tl-door"
+                      disabled={opening}
+                      onClick={() => startOneSet(exercise)}
+                    >
+                      <Icon name="set-one" />
+                      <span className="tl-label">{exercise.name}</span>
+                      <span className="tl-meta">{familyMeta(exercise)}</span>
+                      <Icon name="chevron" className="tl-chevron" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {library.isLoading && <p className="tl-t13">{copy.todayPickReading}</p>}
+              {library.data !== undefined && library.data.length === 0 && (
+                <p className="tl-t13">{copy.todayPickEmpty}</p>
+              )}
+              <button type="button" className="tl-row" onClick={() => setPicking(false)}>
+                <span className="tl-label">{copy.todayPickCancel}</span>
+              </button>
+            </>
           ) : (
             doors.map((door) => {
               const key = `${door.kind}:${sessionKeyOf(door) ?? ''}`;
@@ -248,20 +304,23 @@ export function Today(): React.ReactElement {
                   <Icon name="chevron" className="tl-chevron" />
                 </>
               );
-              // a door with a planned slot opens the session screen (§5.2); the one
-              // without one still needs a movement, so it keeps the transitional
-              // logger that W12 deletes
+              // a door with a planned slot opens the session screen (§5.2); the
+              // one without one asks which movement first — the old logger that
+              // used to answer that question is gone (W12)
               return sessionKeyOf(door) === null ? (
-                <Link
+                <button
                   key={key}
-                  to="/workouts/log"
-                  search={doorSearch(door)}
+                  type="button"
                   className="tl-row tl-door"
                   data-filled={door.kind === 'one-set' ? 'true' : undefined}
-                  onClick={() => choose(door)}
+                  disabled={opening}
+                  onClick={() => {
+                    choose(door);
+                    setPicking(true);
+                  }}
                 >
                   {body}
-                </Link>
+                </button>
               ) : (
                 <button
                   key={key}

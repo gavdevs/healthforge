@@ -153,30 +153,11 @@ describe('completion math', () => {
     expect(completionPct(0, 0)).toBeNull();
   });
 
-  it('flattenWeek dates, flags due/today, and attaches done logs', () => {
+  it('flattenWeek dates, flags due/today, and marks the slots the tree holds', () => {
     const today = '2026-11-13'; // the Friday of week 1
     const doneKeys = new Set([sessionKey(7, 0, 0)]);
-    const logById = new Map([
-      [
-        sessionKey(7, 0, 0),
-        {
-          id: 1,
-          date: '2026-11-09',
-          planId: 7,
-          weekIndex: 0,
-          sessionIndex: 0,
-          sessionTitle: 'Push day',
-          exercises: [
-            { name: 'Barbell Bench Press', exerciseId: null, sets: [{ reps: 10, kg: 60, rpe: 8 }] },
-          ],
-          durationMin: 55,
-          notes: null,
-          createdAt: 0,
-        },
-      ],
-    ]);
 
-    const sessions = flattenWeek(plan, 0, today, doneKeys, logById);
+    const sessions = flattenWeek(plan, 0, today, doneKeys);
     expect(sessions).toHaveLength(2);
     expect(sessions[0]).toMatchObject({
       date: '2026-11-09',
@@ -185,7 +166,9 @@ describe('completion math', () => {
       isToday: false,
       due: true,
     });
-    expect(sessions[0]?.log?.exercises[0]?.sets[0]?.kg).toBe(60);
+    // the plan view is a plan fact since W12: a session carries no receipt, and
+    // Read receipts come from the session tree's own read (`workoutSessions.*`)
+    expect(Object.keys(sessions[0] ?? {})).not.toContain('log');
     expect(sessions[1]).toMatchObject({
       date: '2026-11-13',
       title: 'Leg day',
@@ -197,13 +180,13 @@ describe('completion math', () => {
 
   it('a future session is planned but not yet counted as done-eligible', () => {
     // reviewing on the Monday: the Friday session is planned, not yet due
-    const sessions = flattenWeek(plan, 0, '2026-11-09', new Set(), new Map());
+    const sessions = flattenWeek(plan, 0, '2026-11-09', new Set());
     expect(sessions[1]?.due).toBe(false);
     expect(weekCompletion(sessions)).toEqual({ planned: 1, done: 0, pct: 0 });
   });
 
   it('weekCompletion counts only due sessions: the 2-of-4 → 50% hand-check', () => {
-    const sessions = flattenWeek(plan, 0, '2026-11-13', new Set([sessionKey(7, 0, 0)]), new Map());
+    const sessions = flattenWeek(plan, 0, '2026-11-13', new Set([sessionKey(7, 0, 0)]));
     expect(weekCompletion(sessions)).toEqual({ planned: 2, done: 1, pct: 50 });
   });
 });

@@ -14,7 +14,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from './app';
 import { createDb, type Db, migrateDb } from './db/client';
-import { logWorkoutSession } from './features/workouts/service';
 
 const MIGRATIONS = new URL('./db/migrations', import.meta.url).pathname;
 
@@ -263,39 +262,6 @@ describe('band force model v2 — migration and reads', () => {
     expect(unknown).toContain('equipment 9999 not found');
 
     expect(wholeBody.kind).toBe('bodyweight');
-  });
-
-  it('the v2 model does not backfill P18 volume — logged history stays as logged', async () => {
-    // The seeded bands are calibrated for the force model but still carry no
-    // P18 `bandSpec`, so a set logged against one stores no volume: the v2 read
-    // is a separate surface, and no past set is rewritten.
-    const white = bandRow(db, 'White 38 in band');
-    const log = await logWorkoutSession(db, {
-      date: '2026-12-13',
-      sessionTitle: 'Band day',
-      exercises: [
-        {
-          name: 'Band Pushdown',
-          sets: [
-            {
-              reps: 12,
-              kg: 0,
-              equipment: { romMm: 500, stack: [{ equipmentId: white.id, doubled: true }] },
-            },
-          ],
-        },
-      ],
-      durationMin: null,
-      notes: null,
-    });
-    expect(log.exercises[0]?.sets[0]?.volumeJ).toBeNull();
-    expect(log.exercises[0]?.sets[0]?.meanForceN).toBeNull();
-    // and the force read still answers, because the model does not depend on it
-    const read = await trpcQuery<BandForceRead>(app, 'equipment.bandForce', {
-      stack: [{ equipmentId: white.id, doubled: true }],
-      romIn: 20,
-    });
-    expect(read.stackForceTopLbf).toBe(80);
   });
 
   it('is imperial end to end: lbf and in·lbf, never kg, mm or joules', async () => {

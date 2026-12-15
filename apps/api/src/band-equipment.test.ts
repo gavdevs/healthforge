@@ -1,20 +1,21 @@
-// P18 band-equipment integration tests (tRPC tier): the equipment CRUD
-// with picker order, the worked example (doubled 15–35 kg band, 300 mm ROM,
-// 10 reps hand-checked against the linear model + Simpson), the snapshot
-// rule (a spec edit never rewrites logged volume), the honest fences
-// (band sets out of the PR math, their own volume series in), the
-// underspecified refusal (no volume stored), and the one-kind-of-load
-// validation.
+// P18 band-equipment integration tests (tRPC tier): the equipment CRUD with
+// picker order, a logged band set's stored force interval surviving a later
+// equipment edit, and the equipment card's USED BY count.
+//
+// W12 retired the archive's write path (`workouts.log` / `logWorkoutSession`) and
+// the P18 `meanForceN`/`volumeJ` snapshot with it: a band set's load is the v2
+// model's interval on the session tree now (`workouts.sets.upsert` → force_lo_n /
+// force_hi_n / work_j), and `equipment.bandForce` is the live read of the same
+// model. The snapshot rule is unchanged, so it is pinned here on the live path.
 
-import { LoggedSetSchema } from '@healthforge/shared/schemas';
 import { addDays, NEWTONS_PER_KG, todayKey } from '@healthforge/shared/utils';
 import type { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from './app';
+import { insertArchiveLog } from './db/archive-fixture';
 import { createDb, type Db, migrateDb } from './db/client';
-import { workoutLogs } from './db/schema';
-import { logWorkoutSession } from './features/workouts/service';
+import { closeSession, openSession, sessionView, upsertSet } from './features/workouts/sessions';
 
 const MIGRATIONS = new URL('./db/migrations', import.meta.url).pathname;
 
@@ -79,7 +80,7 @@ const LIGHT_BAND = {
   },
 };
 
-/** A minimal active plan whose week-0 session-0 the re-save tests can log against. */
+/** A minimal active plan whose week-0 session-0 a log can fulfil. */
 async function trpcPushPlan(app: Hono): Promise<{ plan: { id: number } }> {
   return trpcMutate<{ plan: { id: number } }>(app, 'workouts.push', {
     name: 'band verify block',
@@ -98,6 +99,37 @@ async function trpcPushPlan(app: Hono): Promise<{ plan: { id: number } }> {
     ],
     rationale: 'band snapshot re-save verify',
   });
+}
+
+/** One calibrated seeded band — the model needs C, λ and a rest length. */
+function seededBand(db: Db): { id: number; label: string } {
+  const rows = db.$client
+    .prepare(
+      `SELECT id, label FROM equipment
+       WHERE kind = 'band' AND stiffness_lbf IS NOT NULL AND lambda_hi IS NOT NULL
+         AND lambda_lo IS NOT NULL AND length_in IS NOT NULL
+       ORDER BY id LIMIT 1`,
+    )
+    .all() as Array<{ id: number; label: string }>;
+  const band = rows[0];
+  if (band === undefined) throw new Error('no calibrated seeded band');
+  return band;
+}
+
+interface StoredInterval {
+  loN: number | null;
+  hiN: number | null;
+  workJ: number | null;
+  method: string | null;
+  basis: string | null;
+}
+
+/** The stored interval of one set, read back through the tree's own view. */
+function storedInterval(db: Db, ref: string): StoredInterval {
+  const view = sessionView(db, ref);
+  const force = view?.exercises[0]?.sets[0]?.force;
+  if (force === undefined || force === null) throw new Error('the set stored no force view');
+  return force;
 }
 
 describe('P18 band equipment (tRPC)', () => {
@@ -155,353 +187,50 @@ describe('P18 band equipment (tRPC)', () => {
     expect(gone.deletedId).toBe(rack.id);
   });
 
-  it('worked example: doubled 15–35 kg band, 300 mm ROM, 10 reps — snapshot hand-check', async () => {
-    const heavy = await trpcMutate<{ id: number }>(app, 'equipment.create', HEAVY_BAND);
-
-    const log = await logWorkoutSession(db, {
+  it('a logged band set keeps its stored interval when the equipment is edited afterwards', async () => {
+    const band = seededBand(db);
+    const ref = 'bandsnapshot0000000000000000000aa';
+    openSession(db, {
+      ref,
       date: TODAY,
-      sessionTitle: 'Band day',
-      exercises: [
-        {
-          name: 'Band Pushdown',
-          sets: [
-            {
-              reps: 10,
-              kg: 0,
-              equipment: {
-                romMm: 300,
-                stack: [{ equipmentId: heavy.id, doubled: true }],
-              },
-            },
-          ],
-        },
-      ],
-      durationMin: null,
-      notes: null,
+      title: 'Band day',
+      exercises: [{ position: 0, name: 'Band Pushdown', targetSets: 1 }],
     });
-
-    // F(e) = 147.09975 + 196.133·e/1500 N over the first 300 mm;
-    // mean F = (F(0)+F(300))/2 = 166.71305 N, doubled = 333.4261 N.
-    // volume/reps = 333.4261 × 0.3 m = 100.02783 J; ×10 reps = 1000.2783 J
-    const set = log.exercises[0]?.sets[0];
-    expect(set?.meanForceN).toBeCloseTo(333.4261, 3);
-    expect(set?.volumeJ).toBeCloseTo(1_000.278_3, 3);
-  });
-
-  it('snapshot rule: editing the band spec leaves logged volume untouched', async () => {
-    const heavy = await trpcMutate<{ id: number }>(app, 'equipment.create', HEAVY_BAND);
-    const first = await logWorkoutSession(db, {
-      date: TODAY,
-      sessionTitle: 'Band day',
-      exercises: [
-        {
-          name: 'Band Pushdown',
-          sets: [
-            {
-              reps: 10,
-              kg: 0,
-              equipment: { romMm: 300, stack: [{ equipmentId: heavy.id, doubled: true }] },
-            },
-          ],
-        },
-      ],
-      durationMin: null,
-      notes: null,
+    const written = upsertSet(db, {
+      ref,
+      exercise: { position: 0, name: 'Band Pushdown' },
+      position: 0,
+      state: 'logged',
+      reps: 10,
+      romMm: 300,
+      setup: { doubled: true },
+      bands: [{ equipmentId: band.id }],
     });
-    const before = first.exercises[0]?.sets[0]?.volumeJ;
-    expect(before).toBeCloseTo(1_000.278_3, 3);
+    const stored = storedInterval(db, ref);
+    // the model ran: a real interval with its basis, and the set's work is the
+    // whole set (reps included), never a per-rep number the caller multiplies
+    expect(stored.basis).toBe('complete');
+    expect(stored.method).toBe('neo_hookean_v1');
+    expect(stored.loN).toBeGreaterThan(0);
+    expect(stored.hiN).toBeGreaterThan(stored.loN as number);
+    expect(stored.workJ).toBeGreaterThan(0);
+    await closeSession(db, { ref, version: written.version, feltRpe: 7 });
 
-    // the owner corrects the spec after logging
+    // the owner corrects the band's spec afterwards — history is a snapshot
     await trpcMutate(app, 'equipment.update', {
-      id: heavy.id,
+      id: band.id,
       bandSpec: { ...HEAVY_BAND.bandSpec, maxForceN: 45 * NEWTONS_PER_KG },
     });
+    expect(storedInterval(db, ref)).toEqual(stored);
 
-    // the stored snapshot is unchanged — only future sets use the new spec
-    const reread = await trpcQuery<
-      Array<{ exercises: Array<{ sets: Array<{ volumeJ: number | null }> }> }>
-    >(app, 'workouts.logs', { limit: 10 });
-    expect(reread[0]?.exercises[0]?.sets[0]?.volumeJ).toBeCloseTo(before as number, 9);
-
-    // and the next log with the same stack uses the corrected spec
-    const second = await logWorkoutSession(db, {
-      date: addDays(TODAY, 1),
-      sessionTitle: 'Band day 2',
-      exercises: [
-        {
-          name: 'Band Pushdown',
-          sets: [
-            {
-              reps: 10,
-              kg: 0,
-              equipment: { romMm: 300, stack: [{ equipmentId: heavy.id, doubled: true }] },
-            },
-          ],
-        },
-      ],
-      durationMin: null,
-      notes: null,
+    // the live model read still answers for the same stack (the spec edit is not
+    // a calibration edit, so the v2 curve is unchanged — and the read is its own
+    // surface, never a rewrite of the set)
+    const read = await trpcQuery<{ stackForceTopLbf: number | null }>(app, 'equipment.bandForce', {
+      stack: [{ equipmentId: band.id, doubled: true }],
+      romIn: 11.8,
     });
-    const after = second.exercises[0]?.sets[0]?.volumeJ;
-    expect(after).toBeGreaterThan(before as number);
-  });
-
-  it('snapshot rule on re-save: posting the identical session after a spec edit never rewrites volume', async () => {
-    const heavy = await trpcMutate<{ id: number }>(app, 'equipment.create', HEAVY_BAND);
-    // a planned session — the replace path the web's re-save always takes
-    const { plan } = await trpcPushPlan(app);
-    const payload = {
-      date: TODAY,
-      planId: plan.id,
-      weekIndex: 0,
-      sessionIndex: 0,
-      sessionTitle: 'Push day',
-      exercises: [
-        {
-          name: 'Band Pushdown',
-          sets: [
-            {
-              reps: 10,
-              kg: 0,
-              equipment: { romMm: 300, stack: [{ equipmentId: heavy.id, doubled: true }] },
-            },
-          ],
-        },
-      ],
-      durationMin: null,
-      notes: null,
-    } as unknown as Parameters<typeof logWorkoutSession>[1];
-
-    const first = await logWorkoutSession(db, payload);
-    const before = first.exercises[0]?.sets[0]?.volumeJ;
-    expect(before).toBeCloseTo(1_000.278_3, 3);
-
-    // the owner corrects the spec, then the web re-posts the same session
-    // (a note fix re-sends the whole payload)
-    await trpcMutate(app, 'equipment.update', {
-      id: heavy.id,
-      bandSpec: { ...HEAVY_BAND.bandSpec, maxForceN: 45 * NEWTONS_PER_KG },
-    });
-    const resaved = await logWorkoutSession(db, { ...payload, notes: 'typo fix' });
-
-    // unchanged stack + ROM + reps → the stored snapshot is byte-identical
-    expect(resaved.exercises[0]?.sets[0]?.volumeJ).toBeCloseTo(before as number, 9);
-    expect(resaved.exercises[0]?.sets[0]?.meanForceN).toBeCloseTo(
-      first.exercises[0]?.sets[0]?.meanForceN as number,
-      9,
-    );
-    expect(db.$client.prepare('SELECT COUNT(*) AS c FROM workout_logs').get()).toMatchObject({
-      c: 1,
-    });
-
-    // but a *changed* set on the same re-save re-snapshots against the new spec
-    const changed = {
-      ...payload,
-      notes: 'rep correction',
-      exercises: [
-        {
-          name: 'Band Pushdown',
-          sets: [
-            {
-              reps: 12,
-              kg: 0,
-              equipment: { romMm: 300, stack: [{ equipmentId: heavy.id, doubled: true }] },
-            },
-          ],
-        },
-      ],
-    } as unknown as Parameters<typeof logWorkoutSession>[1];
-    const corrected = await logWorkoutSession(db, changed);
-    expect(corrected.exercises[0]?.sets[0]?.volumeJ).toBeGreaterThan(before as number);
-  });
-
-  it('honest fences: band sets stay out of the weight leaderboard, get their own series', async () => {
-    const heavy = await trpcMutate<{ id: number }>(app, 'equipment.create', HEAVY_BAND);
-    // push a plan so the log needs a real session — or a free log works too
-    await logWorkoutSession(db, {
-      date: TODAY,
-      sessionTitle: 'Mixed day',
-      exercises: [
-        {
-          name: 'Barbell Bench Press',
-          exerciseId: 1,
-          sets: [{ reps: 10, kg: 60, rpe: 8 }],
-        },
-        {
-          name: 'Band Pushdown',
-          sets: [
-            {
-              reps: 10,
-              kg: 0,
-              equipment: { romMm: 300, stack: [{ equipmentId: heavy.id, doubled: true }] },
-            },
-            {
-              reps: 12,
-              kg: 0,
-              equipment: { romMm: 300, stack: [{ equipmentId: heavy.id, doubled: false }] },
-            },
-          ],
-        },
-      ],
-      durationMin: null,
-      notes: null,
-    });
-
-    const stats = await trpcQuery<{
-      volumeByMuscleGroup: Array<{
-        group: string;
-        family: string;
-        volumeKg: number;
-        setCount: number;
-      }>;
-      volumeByFamily: Array<{ family: string; volumeKg: number; setCount: number }>;
-      repMaxes: Array<{
-        exercise: string;
-        bestE1rm: number | null;
-        bestKg: number | null;
-        points: Array<{ date: string; e1rm: number | null; kg: number; reps: number }>;
-      }>;
-      bandVolume: Array<{
-        exercise: string;
-        points: Array<{ date: string; volumeJ: number | null }>;
-      }>;
-    }>(app, 'workouts.stats', { days: 90 });
-
-    // the bench set is the only weight work: 10×60 = 600 kg chest tonnage
-    const chest = stats.volumeByMuscleGroup.find((v) => v.group === 'chest');
-    expect(chest?.volumeKg).toBe(600);
-    expect(chest?.setCount).toBe(1);
-    expect(chest?.family).toBe('chest');
-    expect(stats.volumeByFamily.find((v) => v.family === 'chest')?.volumeKg).toBe(600);
-
-    // no band exercise in the PR series at all
-    expect(stats.repMaxes.find((s) => s.exercise === 'Band Pushdown')).toBeUndefined();
-
-    // the band series carries both sets' volume, one point per date:
-    // doubled set 10 reps = 1000.2783 J; single-set 12 reps = 600.1669 J;
-    // one date point: Σ = 1600.4452 J
-    const band = stats.bandVolume.find((s) => s.exercise === 'Band Pushdown');
-    expect(band?.points).toHaveLength(1);
-    expect(band?.points[0]?.volumeJ).toBeCloseTo(1_600.445_2, 3);
-  });
-
-  it('underspecified stack: no volume stored (null, not zero)', async () => {
-    await trpcMutate(app, 'equipment.create', {
-      label: 'spec-less band',
-      kind: 'free_weight', // not a band: no force spec by kind
-    });
-    const badRef = 99; // no such row
-    const log = await logWorkoutSession(db, {
-      date: TODAY,
-      sessionTitle: 'Band day',
-      exercises: [
-        {
-          name: 'Band Pushdown',
-          sets: [
-            {
-              reps: 10,
-              kg: 0,
-              equipment: { romMm: 300, stack: [{ equipmentId: badRef, doubled: false }] },
-            },
-            {
-              reps: 10,
-              kg: 0,
-              equipment: { romMm: 300, stack: [{ equipmentId: 1, doubled: false }] },
-            },
-          ],
-        },
-      ],
-      durationMin: null,
-      notes: null,
-    });
-    // both sets stored no volume — the basis is missing, not zero
-    const sets = log.exercises[0]?.sets ?? [];
-    expect(sets[0]?.volumeJ).toBeNull();
-    expect(sets[0]?.meanForceN).toBeNull();
-    expect(sets[1]?.volumeJ).toBeNull();
-
-    // and the stats report the day's band volume as basis-missing (null)
-    const stats = await trpcQuery<{
-      bandVolume: Array<{
-        exercise: string;
-        points: Array<{ date: string; volumeJ: number | null }>;
-      }>;
-    }>(app, 'workouts.stats', { days: 90 });
-    const band = stats.bandVolume.find((s) => s.exercise === 'Band Pushdown');
-    expect(band?.points[0]?.volumeJ).toBeNull();
-  });
-
-  it('a set is one kind of load: weight + band stack refused at the boundary', async () => {
-    const heavy = await trpcMutate<{ id: number }>(app, 'equipment.create', HEAVY_BAND);
-    const err = await expectTrpcError(app, 'workouts.log', {
-      date: TODAY,
-      sessionTitle: 'Ambiguous day',
-      exercises: [
-        {
-          name: 'Band Pushdown',
-          sets: [
-            {
-              reps: 10,
-              kg: 20,
-              equipment: { romMm: 300, stack: [{ equipmentId: heavy.id, doubled: true }] },
-            },
-          ],
-        },
-      ],
-      durationMin: null,
-      notes: null,
-    });
-    expect(err).toContain('one kind of load');
-  });
-
-  it('a 0-rep band set stores honest zero volume and the row re-validates (F4)', async () => {
-    const heavy = await trpcMutate<{ id: number }>(app, 'equipment.create', HEAVY_BAND);
-    const log = await logWorkoutSession(db, {
-      date: TODAY,
-      sessionTitle: 'Missed band day',
-      exercises: [
-        {
-          name: 'Band Pushdown',
-          sets: [
-            {
-              reps: 0,
-              kg: 0,
-              equipment: { romMm: 300, stack: [{ equipmentId: heavy.id, doubled: true }] },
-            },
-          ],
-        },
-      ],
-      durationMin: null,
-      notes: null,
-    });
-    // the basis exists and the set was a miss: zero work, mean force real
-    const set = log.exercises[0]?.sets[0];
-    expect(set?.volumeJ).toBe(0);
-    expect(set?.meanForceN).toBeCloseTo(333.4261, 3);
-    // the stored row parses through the schema the reader uses (F4's point)
-    expect(LoggedSetSchema.safeParse(set).success).toBe(true);
-  });
-
-  it('weight sets strip client-sent snapshot fields (F7)', async () => {
-    const log = await logWorkoutSession(db, {
-      date: TODAY,
-      sessionTitle: 'Sneaky day',
-      exercises: [
-        {
-          name: 'Barbell Bench Press',
-          exerciseId: 1,
-          sets: [
-            // a client cannot smuggle snapshot fields onto a weight set
-            { reps: 10, kg: 60, rpe: 8, volumeJ: 9_999, meanForceN: 123 },
-          ],
-        },
-      ],
-      durationMin: null,
-      notes: null,
-    });
-    const set = log.exercises[0]?.sets[0];
-    expect(set?.volumeJ).toBeUndefined();
-    expect(set?.meanForceN).toBeUndefined();
+    expect(read.stackForceTopLbf).toBeGreaterThan(0);
   });
 
   // ---- the equipment card's USED BY column ----
@@ -510,7 +239,7 @@ describe('P18 band equipment (tRPC)', () => {
   // logs named those bands 10 and 18 times: a count that reads prescription
   // (or a clipped window) is the wrong question. These pin the answer that
   // the page shows: logged set entries carrying the row, once per set, across
-  // every log.
+  // every log — tree and archive, a migrated row counted once.
 
   it('counts a band’s logged sets across logs: two logs read 2, not 3 and not 0', async () => {
     const heavy = await trpcMutate<{ id: number }>(app, 'equipment.create', HEAVY_BAND);
@@ -519,7 +248,7 @@ describe('P18 band equipment (tRPC)', () => {
     // usage is history, so the plan's existence must not move the count
     const { plan } = await trpcPushPlan(app);
 
-    await logWorkoutSession(db, {
+    insertArchiveLog(db, {
       date: TODAY,
       planId: plan.id,
       weekIndex: 0,
@@ -542,7 +271,7 @@ describe('P18 band equipment (tRPC)', () => {
     });
     // a second, free-standing log on the same day (no plan ref, so it appends)
     // with the band DOUBLED — two copies of the band, still one set of history
-    await logWorkoutSession(db, {
+    insertArchiveLog(db, {
       date: TODAY,
       sessionTitle: 'Push day, evening',
       exercises: [
@@ -572,32 +301,32 @@ describe('P18 band equipment (tRPC)', () => {
 
   it('counts a set once even when its stored stack names the same row twice', async () => {
     const heavy = await trpcMutate<{ id: number }>(app, 'equipment.create', HEAVY_BAND);
-    // Write the log row directly: the schema refuses a repeated equipmentId on
-    // one stack, and the count must not lean on that fence to stay right.
-    db.insert(workoutLogs)
-      .values({
-        date: TODAY,
-        sessionTitle: 'Hand-written log',
-        exercises: [
-          {
-            name: 'Band Pushdown',
-            sets: [
-              {
-                reps: 10,
-                kg: 0,
-                equipment: {
-                  romMm: 300,
-                  stack: [
-                    { equipmentId: heavy.id, doubled: false },
-                    { equipmentId: heavy.id, doubled: true },
-                  ],
-                },
+    // Write the row directly: the schema refuses a repeated equipmentId on one
+    // stack, and the count must not lean on that fence to stay right.
+    insertArchiveLog(db, {
+      date: addDays(TODAY, -1),
+      sessionTitle: 'Hand-written log',
+      exercises: [
+        {
+          name: 'Band Pushdown',
+          sets: [
+            {
+              reps: 10,
+              kg: 0,
+              equipment: {
+                romMm: 300,
+                stack: [
+                  { equipmentId: heavy.id, doubled: false },
+                  { equipmentId: heavy.id, doubled: true },
+                ],
               },
-            ],
-          },
-        ],
-      })
-      .run();
+            },
+          ],
+        },
+      ],
+      durationMin: null,
+      notes: null,
+    });
 
     const usage = await trpcQuery<Array<{ equipmentId: number; sets: number }>>(
       app,

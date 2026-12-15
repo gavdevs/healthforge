@@ -205,22 +205,20 @@ export function setsComparable(a: ComparableSetRef, b: ComparableSetRef): boolea
 
 /**
  * The current week's sessions, dated and flagged. `doneKeys` are the
- * "planId:weekIndex:sessionIndex" strings that already have a log; `logById`
- * attaches the fulfilling log when present.
+ * "planId:weekIndex:sessionIndex" strings that hold a session; a receipt is not
+ * part of the plan view since W12 — the History read owns the session tree.
  */
 export function flattenWeek(
   plan: WorkoutPlanView,
   weekIndex: number,
   today: string,
   doneKeys: ReadonlySet<string>,
-  logById: ReadonlyMap<string, WorkoutSessionView['log']> = new Map(),
 ): WorkoutSessionView[] {
   const week = plan.weeks[weekIndex];
   if (week === undefined) return [];
   return week.sessions.map((session, sessionIndex) => {
     const date = planSessionDate(plan.startDate, weekIndex, session.dayOffset);
     const key = sessionKey(plan.id, weekIndex, sessionIndex);
-    const log = logById.get(key) ?? null;
     return {
       weekIndex,
       sessionIndex,
@@ -230,7 +228,6 @@ export function flattenWeek(
       done: doneKeys.has(key),
       isToday: date === today,
       due: date <= today,
-      log,
     };
   });
 }

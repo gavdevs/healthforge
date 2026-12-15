@@ -191,13 +191,6 @@ class HealthForgeHomeScreen(activity: SealedLightActivity) : NativeScreen<Unit>(
         navigateTo({ WorkoutTodayScreen(it, current.workouts) })
     }
 
-    private fun openWorkout(current: Workspace, key: WorkoutKey, session: WorkoutSession) {
-        val state = current.store.state.value
-        navigateTo({
-            WorkoutScreen(it, current.client, current.store, current.url, key, session, state.workoutCached, state.unitsDisplay)
-        })
-    }
-
     private fun openRecipes(current: Workspace) {
         navigateTo({ WorkspaceScreen(it, current, "Recipes") { day -> RecipesSection(current, day) } })
     }
@@ -230,13 +223,11 @@ class HealthForgeHomeScreen(activity: SealedLightActivity) : NativeScreen<Unit>(
                     when (section) {
                         MainSection.Today -> TodaySection(
                             day, { openCarbohydrate(current) }, { openMicronutrients(current) },
-                            { key, session -> openWorkout(current, key, session) },
                         )
                         MainSection.Log -> LogSection(current, day) { openRecipes(current) }
                         MainSection.Body -> BodySection(current, day)
                         MainSection.Plan -> PlanSection(
                             day,
-                            openWorkout = { key, session -> openWorkout(current, key, session) },
                             openWorkoutToday = { openWorkoutToday(current) },
                         )
                     }

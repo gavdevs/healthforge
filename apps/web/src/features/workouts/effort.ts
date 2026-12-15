@@ -27,7 +27,7 @@ import {
   type WorkoutEffortView,
 } from '@healthforge/shared/schemas';
 
-import { shortDateLabel } from '../../lib/workoutToday';
+import { shortDateLabel } from '../../lib/dates';
 import { chartCaption, copy, effortLineNote, UNKNOWN_DURATION } from './copy';
 
 /** §5's window — the schema's own constant, so the block cannot ask for a span

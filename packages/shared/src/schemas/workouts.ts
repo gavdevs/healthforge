@@ -645,8 +645,6 @@ export interface WorkoutSessionView {
   isToday: boolean;
   /** date <= today — the completion denominator */
   due: boolean;
-  /** the fulfilling log, attached when done */
-  log: WorkoutLogView | null;
 }
 
 export interface WorkoutCompletionView {

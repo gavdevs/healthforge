@@ -83,6 +83,12 @@ export const copy = {
   todayWeekToday: 'today',
   todayWeekNothing: 'nothing',
   todayPaused: 'paused',
+  /** the one-set door's movement list (the picker the old logger used to be) */
+  todayPickHeading: 'One set of which movement?',
+  todayPickLabel: 'Movements',
+  todayPickEmpty: 'No movements in the library',
+  todayPickReading: 'Reading the library…',
+  todayPickCancel: 'Cancel',
 
   // ── Session (`/workouts/session/$ref`) ─────────────────────────────────────
   sessionBack: 'Today',
@@ -246,6 +252,11 @@ export const REGISTER = {
   todayWeekToday: { screen: 'today', kind: 'status' },
   todayWeekNothing: { screen: 'today', kind: 'status' },
   todayPaused: { screen: 'today', kind: 'status' },
+  todayPickHeading: { screen: 'today', kind: 'heading' },
+  todayPickLabel: { screen: 'today', kind: 'heading' },
+  todayPickEmpty: { screen: 'today', kind: 'row' },
+  todayPickReading: { screen: 'today', kind: 'row' },
+  todayPickCancel: { screen: 'today', kind: 'action' },
 
   sessionBack: { screen: 'session', kind: 'action' },
   sessionEmpty: { screen: 'session', kind: 'statement', slot: 'statement' },

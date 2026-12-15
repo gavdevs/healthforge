@@ -27,10 +27,9 @@ internal fun TodaySection(
     state: TodayState,
     openCarbohydrate: () -> Unit,
     openMicronutrients: () -> Unit,
-    openWorkout: OpenWorkout,
 ) {
     Heading(prettyDate(state.date), Modifier.padding(bottom = 8.dp))
-    TodayWorkout(state, openWorkout)
+    TodayWorkout(state)
     Rule(Modifier.padding(vertical = 4.dp))
     val day = state.day
     if (day == null) {

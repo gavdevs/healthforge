@@ -12,7 +12,7 @@
 // from here without a movement picker; it keeps the transitional logger until that
 // picker exists (W12 retires the logger, a later card brings the picker).
 
-import type { SessionOpenInput, WorkoutDoorView } from '@healthforge/shared/schemas';
+import type { SessionDoor, SessionOpenInput, WorkoutDoorView } from '@healthforge/shared/schemas';
 
 /** A fresh session key: 32 hex characters, the phone's own shape and alphabet. */
 export function mintSessionRef(): string {
@@ -44,4 +44,19 @@ export function openInputFor(
     title: door.title,
     plan: { planId, weekIndex: door.weekIndex, sessionIndex: door.sessionIndex },
   };
+}
+
+/**
+ * The engagement door a press records (`engagement.record`, kind
+ * `door_chosen`) — the old logger read the same mapping from its search params,
+ * which W12 deleted with the page.
+ */
+const DOOR_PARAM: Record<WorkoutDoorView['kind'], SessionDoor> = {
+  'one-set': 'one_set',
+  planned: 'planned',
+  finisher: 'plan_plus_finisher',
+};
+
+export function doorParamOf(kind: WorkoutDoorView['kind']): SessionDoor {
+  return DOOR_PARAM[kind];
 }

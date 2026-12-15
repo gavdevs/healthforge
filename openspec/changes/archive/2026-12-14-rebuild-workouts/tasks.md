@@ -212,7 +212,26 @@ Node 22: `export PATH="/usr/sbin:/usr/bin:$PATH"`. Every card ends with a commit
       `check-workout-tokens.mjs`, `check-web-corners.mjs`, `openspec validate --all --strict`.
       (W11: vitest 1252 passed / 3 skipped in both TZs, tsc api + web clean, biome 0 errors / 113
       warnings, both scripts pass, design-guard clean, openspec 42 passed / 0 failed, JVM 108 passed.)
-- [ ] 7.3 Owner verdict, then — and only then — W12 deletes the old `/workouts` route and the old phone
+- [x] 7.3 Owner verdict, then — and only then — W12 deletes the old `/workouts` route and the old phone
       guided screens in their own card, after `t_70203bfb` has moved the tonnage/e1RM charts.
+      (W12, `factory/w12-rebuild`, owner GO on card t_4158c2bc after 7.1/7.2 landed at `a4b28b7`.
+      `t_70203bfb` closed **superseded**: tonnage and cross-movement e1RM move off Today by design and
+      `/progress` carries no workout content, so nothing had to be re-homed before the route went.
+      Deleted: `routes/workouts_.log.tsx` + its seven route tests, `components/workouts/{TodayPanel,
+      HistoryRegion,EquipmentPanel,ExerciseDetail,DTable}.tsx`, `components/EffortComparison.tsx`,
+      `lib/{workoutToday,workoutHistory,exerciseDetail}.ts`, `features/workouts/logSearch.ts`,
+      `helios-workouts.css`; on the phone `WorkoutScreen.kt`, `WorkoutDraft.kt` (with `WorkoutKey`,
+      `WorkoutDraft`, `WorkoutDrafts`, `RepsEdit`, `WorkoutLog`) and `HealthForgeClient.saveWorkoutReps`.
+      On the API: `workouts.{log,logs,stats,comparable,lastExercise,exerciseHistory}` and every archive
+      read behind them (`logWorkoutSession`, `logWorkoutReps`, `recentWorkoutLogs`, `workoutStats`,
+      `comparableSets*`, `lastExercisePerformance`, `exerciseHistory`), the `log` receipt on the plan
+      view (`flattenWeek`'s `logById`), and the tests that pinned them (`reads.test.ts`,
+      `per-set-capture.test.ts`, most of `workouts.test.ts`/`band-equipment.test.ts`). The one-set door
+      got the picker it needed (`exercises.list` inside Today; `workouts.sessions.open` with a
+      client-minted ref, title `One set`, no plan slot) so no door links to a dead address.
+      `workout_logs` is untouched: `workout_logs` has no tRPC or MCP caller left, and
+      `apps/api/src/archive-fence.test.ts` pins the eight files allowed to touch it — the archive
+      module + boot backfill, the archive fixture (test-only), the plan view's slot-column union, the
+      equipment ladder/USED BY fallbacks, the Health Connect link column, and the coach note's log id.)
 - [ ] 7.4 W13 archives the superseded change `add-lp3-guided-workouts` and updates
       `docs/design/helios-web/pages.md` to point at the shipped IA rather than the mockups.
