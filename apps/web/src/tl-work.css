@@ -350,6 +350,7 @@
   grid-column: 2 / -1;
   width: 100%;
   max-width: none;
+}
 
 /* ── History, Exercise, Equipment (W7) ───────────────────────────────────────
    The three read screens (§5). Same row, same rule, same scale: a list, a

@@ -186,6 +186,7 @@ export function performance(
     rpe: null,
     kg: null,
     bandSummary: 'White single',
+    romMm: 304,
     force: WHITE_SINGLE_FORCE,
     forceBasis: 'complete',
     ...overrides,

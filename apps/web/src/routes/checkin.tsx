@@ -314,29 +314,11 @@ function CheckInPage(): React.ReactElement {
                   </div>
                   <div className="text-[0.6rem] text-ink-soft">rate</div>
                 </div>
-                <div>
-                  <div className="text-2xl font-semibold tabular-nums">{s.workouts.setsDone}</div>
-                  <div className="text-[0.6rem] text-ink-soft">sets logged</div>
-                </div>
               </div>
               <p className="mt-2 text-xs text-ink-soft">
                 the smoothed line is the canonical weight — the scale number is noise (see Progress
                 for the chart).
               </p>
-              {/* the two load kinds stay separate and each is absent, never 0, when
-                  nothing carried it — one number for two units would be a lie */}
-              {(s.workouts.tonnageKg !== null || s.workouts.bandWorkJ !== null) && (
-                <p className="mt-2 text-xs text-ink-soft">
-                  {s.workouts.tonnageKg !== null && (
-                    <>{formatWeightKg(s.workouts.tonnageKg, display)} lifted</>
-                  )}
-                  {s.workouts.tonnageKg !== null && s.workouts.bandWorkJ !== null && ' · '}
-                  {s.workouts.bandWorkJ !== null && (
-                    <>{formatNumber(s.workouts.bandWorkJ)} J band work</>
-                  )}
-                </p>
-              )}
-              <p className="mt-2 text-xs text-ink-soft">{s.workouts.note}</p>
             </section>
 
             {/* workouts (P3): the same completion Coach reads in the summary */}
@@ -356,7 +338,24 @@ function CheckInPage(): React.ReactElement {
                     </div>
                     <div className="text-[0.6rem] text-ink-soft">sessions done/planned</div>
                   </div>
+                  <div>
+                    <div className="text-2xl font-semibold tabular-nums">{s.workouts.setsDone}</div>
+                    <div className="text-[0.6rem] text-ink-soft">sets logged</div>
+                  </div>
                 </div>
+                {/* the two load kinds stay separate and each is absent, never 0, when
+                    nothing carried it — one number for two units would be a lie */}
+                {(s.workouts.tonnageKg !== null || s.workouts.bandWorkJ !== null) && (
+                  <p className="mt-2 text-xs text-ink-soft">
+                    {s.workouts.tonnageKg !== null && (
+                      <>{formatWeightKg(s.workouts.tonnageKg, display)} lifted</>
+                    )}
+                    {s.workouts.tonnageKg !== null && s.workouts.bandWorkJ !== null && ' · '}
+                    {s.workouts.bandWorkJ !== null && (
+                      <>{formatNumber(s.workouts.bandWorkJ)} J band work</>
+                    )}
+                  </p>
+                )}
                 <p className="mt-2 text-xs text-ink-soft">{s.workouts.note}</p>
               </section>
             )}
