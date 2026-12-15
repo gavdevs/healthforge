@@ -468,6 +468,11 @@ export function strokeDefault(inches: number): string {
   return `per ${inches} in stroke — model default`;
 }
 
+/** `per 11.8 in stroke — as logged` — a saved set, estimated at the sweep it recorded. */
+export function strokeLogged(inches: number): string {
+  return `per ${inches} in stroke — as logged`;
+}
+
 /** `est. 21–35 lbf · 208 J` — the interval and the work, both model outputs. */
 export function setEstimate(loLbf: number, hiLbf: number, workJ: number): string {
   return `est. ${loLbf}–${hiLbf} lbf · ${workJ} J`;
@@ -678,6 +683,7 @@ export const EXAMPLES = {
   timeLeft: timeLeft(18, 'estimated'),
   strokeRemembered: strokeRemembered(11.8),
   strokeDefault: strokeDefault(11.8),
+  strokeLogged: strokeLogged(11.8),
   setEstimate: setEstimate(21, 35, 208),
   romNote: romNote(304, 'last'),
   rangeOfMotion: rangeOfMotion(12),
@@ -718,6 +724,7 @@ export const FORMATTER_SCREENS: Record<FormatterName, CopyScreen> = {
   timeLeft: 'session',
   strokeRemembered: 'set',
   strokeDefault: 'set',
+  strokeLogged: 'set',
   setEstimate: 'set',
   romNote: 'set',
   rangeOfMotion: 'set',

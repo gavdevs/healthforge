@@ -257,6 +257,8 @@ it('keeps a logged set’s own sweep when it is re-opened, and sends it back unc
 
   expect(screen.getByText('10.2 in')).toBeTruthy();
   expect(screen.getByText('260 mm as logged')).toBeTruthy();
+  // and the estimate says where its stroke came from, in the same words
+  expect(screen.getByText('per 10.2 in stroke — as logged')).toBeTruthy();
 
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: /Save set/ }));

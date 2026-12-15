@@ -36,7 +36,7 @@ import type { SetupEquipmentRef } from '@healthforge/shared/utils';
 import { setupSignature } from '@healthforge/shared/utils';
 
 import { inchesToMm, mmToInches } from '../../lib/imperial';
-import { strokeDefault, strokeRemembered } from './copy';
+import { strokeDefault, strokeLogged, strokeRemembered } from './copy';
 
 /** The body-height-derived default the owner corrects once per exercise. */
 export const DEFAULT_ROM_MM = 300;
@@ -207,5 +207,8 @@ export function romMmFromInches(inches: number): number {
 export function strokeLine(rom: RememberedRom): string | null {
   if (rom.mm === null) return null;
   const inches = romInches(rom.mm);
-  return rom.source === 'default' ? strokeDefault(inches) : strokeRemembered(inches);
+  if (rom.source === 'default') return strokeDefault(inches);
+  // a saved set is estimated at the sweep it recorded, not at a memory of one
+  if (rom.source === 'logged') return strokeLogged(inches);
+  return strokeRemembered(inches);
 }

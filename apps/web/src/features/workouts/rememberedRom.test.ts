@@ -123,7 +123,7 @@ describe('the remembered sweep', () => {
     expect(strokeLine({ mm: 300, source: 'from_exercise' })).toBe(
       'per 11.8 in stroke — remembered',
     );
-    expect(strokeLine({ mm: 300, source: 'logged' })).toBe('per 11.8 in stroke — remembered');
+    expect(strokeLine({ mm: 300, source: 'logged' })).toBe('per 11.8 in stroke — as logged');
     expect(strokeLine({ mm: 300, source: 'default' })).toBe('per 11.8 in stroke — model default');
     // a saved set with no sweep has no stroke to name
     expect(strokeLine({ mm: null, source: 'logged' })).toBeNull();
