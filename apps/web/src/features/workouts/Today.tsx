@@ -4,8 +4,8 @@ import type {
   WorkoutTodayView,
   WorkoutWeekCellView,
 } from '@healthforge/shared/schemas';
-import { Link } from '@tanstack/react-router';
-import { useRef } from 'react';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { useRef, useState } from 'react';
 
 import { Icon, type IconName } from '../../components/workouts/Icon';
 import { localToday } from '../../lib/dates';
@@ -26,6 +26,7 @@ import {
   UNKNOWN_DURATION,
 } from './copy';
 import { doorParamOf, type LogSearch } from './logSearch';
+import { openInputFor } from './openSession';
 
 /**
  * Today (`/workouts`) — the chooser (§5.1, §6).
@@ -114,6 +115,10 @@ function doorSearch(door: WorkoutDoorView): LogSearch {
 export function Today(): React.ReactElement {
   const view = trpc.workoutSessions.today.useQuery(undefined);
   const record = trpc.engagement.record.useMutation();
+  const open = trpc.workouts.sessions.open.useMutation();
+  const navigate = useNavigate();
+  /** true while a door's session is being created — a second press is ignored */
+  const [opening, setOpening] = useState(false);
   // the day's recorded door choices — seeded lazily on the first press, so a
   // visit without a press never touches the store (lib/doorLedger)
   const ledger = useRef<{ date: string; keys: Set<string> } | null>(null);
@@ -141,6 +146,28 @@ export function Today(): React.ReactElement {
   const failed = data === undefined && !loading;
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
   const stale = data !== undefined && (view.isError || offline);
+
+  /**
+   * A door with a planned slot opens a real session and goes to it (§5.1 → §5.2).
+   * The ref is minted here — it is the identity the phone resumes by — and the
+   * server copies the plan's own prescription, so no movement is chosen on web.
+   * A door with no slot (the one-set door) needs a picker and keeps the
+   * transitional logger for now; a second press while opening is ignored, so a
+   * double tap cannot mint two sessions on one slot.
+   */
+  const startSession = (door: WorkoutDoorView): void => {
+    const planId = view.data?.plan?.id;
+    if (planId === undefined || opening) return;
+    const input = openInputFor(door, { today: view.data?.date ?? localToday(), planId });
+    if (input === null) return;
+    setOpening(true);
+    open.mutate(input, {
+      onSuccess: (session) => {
+        void navigate({ to: '/workouts/session/$ref', params: { ref: session.ref } });
+      },
+      onError: () => setOpening(false),
+    });
+  };
 
   const resume = data?.resume ?? null;
   const doors = [...(data?.doors ?? [])]
@@ -189,7 +216,12 @@ export function Today(): React.ReactElement {
       {!loading && data !== undefined && (
         <>
           {resume !== null ? (
-            <div className="tl-row">
+            <Link
+              to="/workouts/session/$ref"
+              params={{ ref: resume.ref }}
+              className="tl-row"
+              data-filled="true"
+            >
               <Icon name="session" />
               <span className="tl-label">
                 {resumeRow(
@@ -202,26 +234,49 @@ export function Today(): React.ReactElement {
               {resume.status === 'paused' ? (
                 <span className="tl-meta">{copy.todayPaused}</span>
               ) : null}
-            </div>
+              <Icon name="chevron" className="tl-chevron" />
+            </Link>
           ) : (
-            doors.map((door) => (
-              <Link
-                // the read guarantees at most one door per kind; the session
-                // half keeps the key unique if it ever did not
-                key={`${door.kind}:${sessionKeyOf(door) ?? ''}`}
-                to="/workouts/log"
-                search={doorSearch(door)}
-                className="tl-row tl-door"
-                data-filled={door.kind === 'one-set' ? 'true' : undefined}
-                onClick={() => choose(door)}
-              >
-                <Icon name={DOOR_ICON[door.kind]} />
-                <span className="tl-door-order">{`0${DOOR_RANK[door.kind] + 1}`}</span>
-                <span className="tl-label">{door.title}</span>
-                <span className="tl-meta">{doorValue(door)}</span>
-                <Icon name="chevron" className="tl-chevron" />
-              </Link>
-            ))
+            doors.map((door) => {
+              const key = `${door.kind}:${sessionKeyOf(door) ?? ''}`;
+              const body = (
+                <>
+                  <Icon name={DOOR_ICON[door.kind]} />
+                  <span className="tl-door-order">{`0${DOOR_RANK[door.kind] + 1}`}</span>
+                  <span className="tl-label">{door.title}</span>
+                  <span className="tl-meta">{doorValue(door)}</span>
+                  <Icon name="chevron" className="tl-chevron" />
+                </>
+              );
+              // a door with a planned slot opens the session screen (§5.2); the one
+              // without one still needs a movement, so it keeps the transitional
+              // logger that W12 deletes
+              return sessionKeyOf(door) === null ? (
+                <Link
+                  key={key}
+                  to="/workouts/log"
+                  search={doorSearch(door)}
+                  className="tl-row tl-door"
+                  data-filled={door.kind === 'one-set' ? 'true' : undefined}
+                  onClick={() => choose(door)}
+                >
+                  {body}
+                </Link>
+              ) : (
+                <button
+                  key={key}
+                  type="button"
+                  className="tl-row tl-door"
+                  disabled={opening}
+                  onClick={() => {
+                    choose(door);
+                    startSession(door);
+                  }}
+                >
+                  {body}
+                </button>
+              );
+            })
           )}
 
           <ul className="tl-week" aria-label={copy.todayWeekLabel}>

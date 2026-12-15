@@ -28,6 +28,8 @@ internal class WorkoutHistoryScreen(
 ) : NativeScreen<Unit>(activity) {
 
     private var view by mutableStateOf<WorkoutHistoryView?>(null)
+    /** ref → the server's calibration row; the phone prints, it never derives */
+    private var effort by mutableStateOf<Map<String, WorkoutEffortRow>>(emptyMap())
     private var filter by mutableStateOf("all")
     private var expanded by mutableStateOf<Pair<String, String>?>(null)
     private var loading by mutableStateOf(false)
@@ -52,6 +54,12 @@ internal class WorkoutHistoryScreen(
                 val fresh = env.api.history(filter = filter, limit = HISTORY_LIMIT)
                 env.saveHistory(fresh)
                 view = fresh
+                // the calibration is its own read (W8's block reads the same one); a
+                // failure here leaves the receipts intact and the Δ an em dash
+                effort = runCatching { env.api.effort() }.getOrNull()
+                    ?.rows
+                    ?.associateBy { it.ref }
+                    ?: effort
                 fromCache = false
                 savedAt = null
                 failed = false
@@ -93,7 +101,7 @@ internal class WorkoutHistoryScreen(
                     )
                     // The effort line: the words, then the one calibration number
                     // the open receipt can defend. Missing either half reads an em dash.
-                    StatementRow(effortLine(expandedSession(current)))
+                    StatementRow(effortLine(openEffort(current)))
                 }
             },
         ) {
@@ -148,8 +156,12 @@ internal class WorkoutHistoryScreen(
             }
             // The receipt's own effort facts stay in the open receipt; the footer
             // carries the one line and the calibration Δ.
-            WorkoutRow("Felt", row.feltRpe?.let(::minutesText) ?: "—")
-            WorkoutRow("Measured", meanModelledForceLbf(row)?.let(::poundText) ?: "—")
+            WorkoutRow("Felt", feltText(effortOf(row.ref, effort)?.felt ?: row.feltRpe))
+            WorkoutRow(
+                "Strength",
+                strengthText(effortOf(row.ref, effort)?.strength),
+                meta = "est. 0–100",
+            )
             WorkoutRow("Attachments", row.exercises.flatMap { it.sets }
                 .flatMap { it.attachments }
                 .takeIf { it.isNotEmpty() }
@@ -159,6 +171,12 @@ internal class WorkoutHistoryScreen(
     }
 
     private fun rowTaggedValue(row: WorkoutSessionTreeView): String = sessionWorkValue(row)
+
+    /** The open receipt's calibration row — the footer's subject. */
+    private fun openEffort(view: WorkoutHistoryView?): WorkoutEffortRow? {
+        val session = expandedSession(view) ?: return null
+        return effortOf(session.ref, effort)
+    }
 
     /** The session whose receipt is open, if any — the footer's calibration subject. */
     private fun expandedSession(view: WorkoutHistoryView?): WorkoutSessionTreeView? {

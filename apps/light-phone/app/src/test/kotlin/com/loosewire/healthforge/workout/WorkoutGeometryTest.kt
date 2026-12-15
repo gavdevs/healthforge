@@ -316,11 +316,37 @@ class WorkoutGeometryTest {
     }
 
     @Test
-    fun calibrationDeltaIsFeltMinusStrengthOverTen() {
-        assertEquals("Δ +0.8", calibrationDelta(8.0, 72.0))
-        assertEquals("Δ -0.3", calibrationDelta(6.0, 63.0))
-        assertEquals("Δ —", calibrationDelta(null, 72.0))
-        assertEquals("Δ —", calibrationDelta(8.0, null))
+    fun theCalibrationIsTheServersNumberPrintedNotDerived() {
+        // the read's own signed delta, one decimal — 7 felt against strength 32
+        assertEquals("Δ +3.8", deltaText(3.8))
+        assertEquals("Δ -0.5", deltaText(-0.5))
+        assertEquals("Δ 0.0", deltaText(0.0))
+        // no effort row for the session (or a half missing) is an em dash, never 0
+        assertEquals("Δ —", deltaText(null))
+    }
+
+    @Test
+    fun strengthIsAnIndexOnItsOwnScale() {
+        assertEquals("32", strengthText(32.0))
+        assertEquals("48.5", strengthText(48.5))
+        assertEquals("—", strengthText(null))
+    }
+
+    @Test
+    fun feltKeepsOneDecimalAndTheDeltaComesFromTheRow() {
+        assertEquals("7.0", feltText(7.0))
+        assertEquals("—", feltText(null))
+        val row = WorkoutEffortRow(
+            ref = "r1",
+            date = "2026-12-14",
+            title = "Leg day",
+            felt = 7.0,
+            strength = 32.0,
+            delta = 3.8,
+        )
+        assertEquals("Calibration, not a score · Δ +3.8", effortLine(row))
+        assertEquals("Calibration, not a score", effortLine(null))
+        assertEquals(row, effortOf("r1", mapOf("r1" to row)))
     }
 
     @Test

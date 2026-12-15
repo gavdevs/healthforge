@@ -51,6 +51,12 @@ internal class WorkoutApi(private val client: HealthForgeClient) {
         return decode(client.query("workoutSessions.history", input))
     }
 
+    /** The calibration read: finished sessions in the window, newest first. */
+    suspend fun effort(days: Int? = null): WorkoutEffortView {
+        val input = buildJsonObject { if (days != null) put("days", days) }
+        return decode(client.query("workoutSessions.effort", input))
+    }
+
     suspend fun equipment(): List<EquipmentView> {
         val data = client.query("equipment.list", buildJsonObject {})
         return WorkoutJson.decodeFromJsonElement(ListSerializer(EquipmentView.serializer()), data)

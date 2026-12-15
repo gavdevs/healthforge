@@ -344,37 +344,45 @@ internal fun receiptSetLine(set: WorkoutSetView): String = setRowValue(
     forceHiLbf = set.force?.hiN?.let(::newtonsToLbf),
 )
 
-/**
- * The session's measured half of the calibration: the mean modelled force of its
- * logged band sets, lbf. Null when no set carried a basis — never zero.
- */
-internal fun meanModelledForceLbf(session: WorkoutSessionTreeView): Double? {
-    val forces = session.exercises
-        .flatMap { it.sets }
-        .mapNotNull { it.force }
-        .map { (newtonsToLbf(it.loN) + newtonsToLbf(it.hiN)) / 2.0 }
-    if (forces.isEmpty()) return null
-    return forces.average()
-}
-
-/** `Δ +0.8` — felt minus strength/10; `Δ —` when either half is missing. */
-internal fun calibrationDelta(feltRpe: Double?, meanForceLbf: Double?): String {
-    if (feltRpe == null || meanForceLbf == null) return "Δ —"
-    val delta = feltRpe - meanForceLbf / 10.0
-    val rounded = (Math.round(delta * 10.0) / 10.0)
-    val sign = if (rounded >= 0) "+" else ""
-    return "Δ $sign" + String.format(Locale.ROOT, "%.1f", rounded)
-}
+/** The calibration row for a session, from the server's own effort read. */
+internal fun effortOf(ref: String, effort: Map<String, WorkoutEffortRow>): WorkoutEffortRow? =
+    effort[ref]
 
 /**
- * `Calibration, not a score · Δ +0.8` — the History footer. `Δ —` when either
- * the felt answer or the measured half is missing, and just the words when no
- * receipt is open.
+ * `Δ +0.8` — the server's signed calibration, one decimal; `Δ —` when the read
+ * has no row or either half is missing. The phone does not compute this itself:
+ * felt minus strength/10 is the server's arithmetic, and both surfaces print it.
  */
-internal fun effortLine(session: WorkoutSessionTreeView?): String {
+internal fun deltaText(delta: Double?): String {
+    if (delta == null) return "Δ —"
+    val magnitude = String.format(Locale.ROOT, "%.1f", kotlin.math.abs(delta))
+    return when {
+        delta > 0 -> "Δ +$magnitude"
+        delta < 0 -> "Δ -$magnitude"
+        else -> "Δ $magnitude"
+    }
+}
+
+/** `32` — the modelled half on its own 0–100, one decimal only when it has one. */
+internal fun strengthText(strength: Double?): String {
+    if (strength == null) return "—"
+    val rounded = Math.round(strength * 10.0) / 10.0
+    return if (rounded == Math.floor(rounded)) rounded.toInt().toString()
+    else String.format(Locale.ROOT, "%.1f", rounded)
+}
+
+/** `7.0` — the owner's felt rating, always one decimal (the web's own format). */
+internal fun feltText(felt: Double?): String =
+    if (felt == null) "—" else String.format(Locale.ROOT, "%.1f", felt)
+
+/**
+ * `Calibration, not a score · Δ +0.8` — the History footer. `Δ —` when the read
+ * has no effort row for the open receipt, and just the words when no receipt is open.
+ */
+internal fun effortLine(row: WorkoutEffortRow?): String {
     val words = "Calibration, not a score"
-    if (session == null) return words
-    return "$words · ${calibrationDelta(session.feltRpe, meanModelledForceLbf(session))}"
+    if (row == null) return words
+    return "$words · ${deltaText(row.delta)}"
 }
 
 /** `showing 18:04 · sets stay here` — the offline line names the read's time. */

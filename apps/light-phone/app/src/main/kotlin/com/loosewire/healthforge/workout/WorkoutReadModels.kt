@@ -209,6 +209,32 @@ internal data class WorkoutHistoryView(
     val total: Int,
 )
 
+// ---- the effort read (§5 History, W8's own read) ----
+//
+// The calibration the web block renders is a server read (`workoutSessions.effort`),
+// and the phone states the same numbers: felt is the owner's 0–10, `strength` is the
+// modelled half on its own 0–100, and `delta` is felt minus strength/10, signed. The
+// phone never derives its own Δ from a force mean — two surfaces calibrating one
+// session against different quantities is the class of lie the rebuild forbids.
+
+@Serializable
+internal data class WorkoutEffortRow(
+    val ref: String,
+    val date: String,
+    val title: String,
+    val felt: Double? = null,
+    val strength: Double? = null,
+    val hr: Double? = null,
+    val strain: Double? = null,
+    val delta: Double? = null,
+)
+
+@Serializable
+internal data class WorkoutEffortView(
+    val days: Int,
+    val rows: List<WorkoutEffortRow> = emptyList(),
+)
+
 // ---- the write path's echo ----
 //
 // `workouts.sessions.*` answers with the stored `SessionView`; the phone needs
