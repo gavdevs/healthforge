@@ -1,4 +1,5 @@
 import type {
+  ExerciseView,
   ForceBasis,
   SessionDoor,
   WorkoutDoorView,
@@ -10,8 +11,8 @@ import type {
   WorkoutWeekCellView,
 } from '@healthforge/shared/schemas';
 import { kgToLb } from '@healthforge/shared/utils';
-import { Link } from '@tanstack/react-router';
-import { useRef } from 'react';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { useRef, useState } from 'react';
 
 import { Icon, type IconName } from '../../components/workouts/Icon';
 import { localToday } from '../../lib/dates';
@@ -41,7 +42,7 @@ import {
   UNKNOWN_DURATION,
   workInLbf,
 } from './copy';
-import { doorParamOf, type LogSearch } from './logSearch';
+import { doorParamOf, mintSessionRef, openInputFor } from './openSession';
 
 /**
  * Today (`/workouts`) — the chooser, information first (§5.1, §6).
@@ -280,15 +281,22 @@ function PerformanceLine({ set }: { set: WorkoutTodayRecallView }): React.ReactE
   );
 }
 
-/** The search a door press hands the transitional logger. */
-function doorSearch(door: WorkoutDoorView): LogSearch {
-  const session = sessionKeyOf(door);
-  return { door: doorParamOf(door.kind), ...(session === null ? {} : { session }) };
+/** The movement list's one metadata line: the families it trains. */
+function familyMeta(exercise: ExerciseView): string {
+  return exercise.families.join(' · ');
 }
 
 export function Today(): React.ReactElement {
   const view = trpc.workoutSessions.today.useQuery(undefined);
   const record = trpc.engagement.record.useMutation();
+  const open = trpc.workouts.sessions.open.useMutation();
+  const navigate = useNavigate();
+  /** true while a door's session is being created — a second press is ignored */
+  const [opening, setOpening] = useState(false);
+  /** true while the one-set door is asking which movement */
+  const [picking, setPicking] = useState(false);
+  // the movement list is fetched only when the one-set door asks for it
+  const library = trpc.exercises.list.useQuery({}, { enabled: picking });
   // the day's recorded door choices — seeded lazily on the first press, so a
   // visit without a press never touches the store (lib/doorLedger)
   const ledger = useRef<{ date: string; keys: Set<string> } | null>(null);
@@ -324,6 +332,53 @@ export function Today(): React.ReactElement {
   const work = data?.work ?? null;
   const first = doors.find((door) => door.first !== null)?.first ?? null;
   const delta = work === null ? null : effortDelta(work);
+
+  /**
+   * A door with a planned slot opens a real session and goes to it (§5.1 → §5.2).
+   * The ref is minted here — it is the identity the phone resumes by — and the
+   * server copies the plan's own prescription, so no movement is chosen on web.
+   * A second press while opening is ignored, so a double tap cannot mint two
+   * sessions on one slot.
+   */
+  const startSession = (door: WorkoutDoorView): void => {
+    const planId = view.data?.plan?.id;
+    if (planId === undefined || opening) return;
+    const input = openInputFor(door, { today: view.data?.date ?? localToday(), planId });
+    if (input === null) return;
+    setOpening(true);
+    open.mutate(input, {
+      onSuccess: (session) => {
+        void navigate({ to: '/workouts/session/$ref', params: { ref: session.ref } });
+      },
+      onError: () => setOpening(false),
+    });
+  };
+
+  /**
+   * The one-set door's movement: a free session (§8.2 — `title 'One set'`, no plan
+   * slot) seeded with the chosen library row and its one set, then the session
+   * screen. The ref is minted here for the same reason a planned door mints one:
+   * it is the identity the phone resumes by. The old logger that used to answer
+   * "which movement?" is gone (W12), so the door asks it here instead.
+   */
+  const startOneSet = (exercise: ExerciseView): void => {
+    if (opening) return;
+    setOpening(true);
+    open.mutate(
+      {
+        ref: mintSessionRef(),
+        date: view.data?.date ?? localToday(),
+        title: copy.todayDoorOneSet,
+        exercises: [{ position: 0, name: exercise.name, exerciseId: exercise.id, targetSets: 1 }],
+      },
+      {
+        onSuccess: (session) => {
+          void navigate({ to: '/workouts/session/$ref', params: { ref: session.ref } });
+        },
+        onError: () => setOpening(false),
+      },
+    );
+  };
 
   return (
     <section aria-labelledby="today-title">
@@ -367,7 +422,12 @@ export function Today(): React.ReactElement {
       {!loading && data !== undefined && (
         <>
           {resume !== null ? (
-            <div className="tl-row">
+            <Link
+              to="/workouts/session/$ref"
+              params={{ ref: resume.ref }}
+              className="tl-row"
+              data-filled="true"
+            >
               <Icon name="session" />
               <span className="tl-label">
                 {resumeRow(
@@ -380,27 +440,64 @@ export function Today(): React.ReactElement {
               {resume.status === 'paused' ? (
                 <span className="tl-meta">{copy.todayPaused}</span>
               ) : null}
-            </div>
+              <Icon name="chevron" className="tl-chevron" />
+            </Link>
+          ) : picking ? (
+            <>
+              <p className="tl-heading">{copy.todayPickHeading}</p>
+              <ul className="tl-list" aria-label={copy.todayPickLabel}>
+                {(library.data ?? []).map((exercise) => (
+                  <li key={exercise.id}>
+                    <button
+                      type="button"
+                      className="tl-row tl-door"
+                      disabled={opening}
+                      onClick={() => startOneSet(exercise)}
+                    >
+                      <Icon name="set-one" />
+                      <span className="tl-label">{exercise.name}</span>
+                      <span className="tl-meta">{familyMeta(exercise)}</span>
+                      <Icon name="chevron" className="tl-chevron" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {library.isLoading && <p className="tl-t13">{copy.todayPickReading}</p>}
+              {library.data !== undefined && library.data.length === 0 && (
+                <p className="tl-t13">{copy.todayPickEmpty}</p>
+              )}
+              <button type="button" className="tl-row" onClick={() => setPicking(false)}>
+                <span className="tl-label">{copy.todayPickCancel}</span>
+              </button>
+            </>
           ) : (
             <>
               <h2 className="tl-t11">{copy.todayNextHeading}</h2>
               {doors.map((door) => (
                 <div key={`${door.kind}:${sessionKeyOf(door) ?? ''}`} className="tl-door-block">
-                  <Link
+                  <button
+                    type="button"
                     // the read guarantees at most one door per kind; the session
                     // half keeps the key unique if it ever did not
-                    to="/workouts/log"
-                    search={doorSearch(door)}
                     className="tl-row tl-door"
+                    data-kind={door.kind}
                     data-filled={door.kind === 'one-set' ? 'true' : undefined}
-                    onClick={() => choose(door)}
+                    disabled={opening}
+                    onClick={() => {
+                      choose(door);
+                      // a door with a planned slot opens its session (§5.2); the
+                      // one without one asks which movement first — the logger
+                      // that used to answer that question is gone (W12)
+                      if (sessionKeyOf(door) === null) setPicking(true);
+                      else startSession(door);
+                    }}
                   >
                     <Icon name={DOOR_ICON[door.kind]} />
                     <span className="tl-door-order">{`0${DOOR_RANK[door.kind] + 1}`}</span>
                     <span className="tl-label">{door.title}</span>
                     <span className="tl-meta">{doorValue(door)}</span>
                     <Icon name="chevron" className="tl-chevron" />
-                  </Link>
+                  </button>
                   {/* open or closed, a door carries its own values: a label
                       alone is the failure this surface exists to fix */}
                   {doorLines(door).map((line) => (

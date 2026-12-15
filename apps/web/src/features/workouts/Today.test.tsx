@@ -33,7 +33,9 @@ import { Today } from './Today';
 
 const h = vi.hoisted(() => ({
   view: {} as Record<string, unknown>,
+  library: {} as Record<string, unknown>,
   record: vi.fn(),
+  open: vi.fn(),
 }));
 
 vi.mock('../../lib/trpc', () => ({
@@ -41,16 +43,25 @@ vi.mock('../../lib/trpc', () => ({
     workoutSessions: {
       today: { useQuery: () => h.view },
     },
+    workouts: {
+      sessions: {
+        open: { useMutation: () => ({ mutate: h.open }) },
+      },
+    },
     engagement: {
       record: {
         useMutation: () => ({ mutate: h.record }),
       },
+    },
+    exercises: {
+      list: { useQuery: () => h.library },
     },
   },
 }));
 
 beforeEach(() => {
   h.view = query(todayView());
+  h.library = library([]);
 });
 
 afterEach(() => {
@@ -217,8 +228,15 @@ function todayView(extras: Partial<WorkoutTodayView> = {}): WorkoutTodayView {
   };
 }
 
-function doorLinks(): HTMLElement[] {
-  return screen.queryAllByRole('link').filter((link) => link.classList.contains('tl-door'));
+/** The movement list the one-set door fetches once it is asked (W12's picker). */
+function library(exercises: Array<{ id: number; name: string; families: string[] }>) {
+  return { data: exercises, isLoading: false, isError: false, refetch: vi.fn() };
+}
+
+/** Every door, whichever control opens it: all three are buttons now — the
+ * one-set door asks which movement before it opens a session. */
+function doors(): HTMLElement[] {
+  return [...document.body.querySelectorAll<HTMLElement>('.tl-door')];
 }
 
 function renderToday(): HTMLElement {
@@ -240,24 +258,25 @@ function fold(container: HTMLElement, name: string): HTMLDetailsElement {
   return details;
 }
 
-/** The `.tl-sub` information lines under one door, found by its search param. */
-function doorSubLines(param: 'one_set' | 'planned' | 'finisher'): (string | null)[] {
-  const link = doorLinks().find((candidate) =>
-    candidate.getAttribute('href')?.includes(`door=${param}`),
+/** The `.tl-sub` information lines under one door, found by its kind. */
+function doorSubLines(kind: WorkoutDoorView['kind']): (string | null)[] {
+  const block = [...document.body.querySelectorAll('.tl-door-block')].find(
+    (candidate) => candidate.querySelector(`.tl-door[data-kind="${kind}"]`) !== null,
   );
-  const block = link?.closest('.tl-door-block');
   return [...(block?.querySelectorAll('.tl-sub') ?? [])].map((line) => line.textContent);
 }
 
 it('shows the three doors smallest first, and only the first is filled', () => {
   renderToday();
 
-  const links = doorLinks();
+  const links = doors();
   expect(links.map((link) => link.textContent)).toEqual([
     expect.stringContaining('One set'),
     expect.stringContaining('Upper A'),
     expect.stringContaining('Upper A + finisher'),
   ]);
+  // no door is an address any more: the old logger they linked to is gone (W12)
+  expect(links.map((link) => link.tagName)).toEqual(['BUTTON', 'BUTTON', 'BUTTON']);
   expect(links[0]?.getAttribute('data-filled')).toBe('true');
   expect(links[1]?.getAttribute('data-filled')).toBeNull();
   expect(links[2]?.getAttribute('data-filled')).toBeNull();
@@ -283,7 +302,7 @@ it('renders at most three doors even when the read returns more', () => {
   );
 
   renderToday();
-  const links = doorLinks();
+  const links = doors();
   // sorted by rank, so a reordered read still opens with the smallest action
   expect(links[0]?.textContent).toContain('One set');
   // and capped at three: the surface owns the cap, not the read (§5.1)
@@ -309,7 +328,7 @@ it('states the planned door as a movement, its rig and its last performance', ()
 
 it('states the smallest door as the last set actually logged', () => {
   const container = renderToday();
-  const lines = doorSubLines('one_set');
+  const lines = doorSubLines('one-set');
 
   expect(lines).toHaveLength(1);
   expect(lines[0]).toContain('Floor Press');
@@ -521,15 +540,17 @@ it('replaces the doors with the one resume row while a session is open', () => {
   );
 
   const container = renderToday();
-  expect(doorLinks()).toHaveLength(0);
+  expect(doors()).toHaveLength(0);
 
   const row = container.querySelector('.tl-row');
+  expect(row?.tagName).toBe('A');
+  expect(row?.getAttribute('href')).toBe('/workouts/session/6f1c0b7e');
   expect(row?.textContent).toContain('22 min in');
   // the *next* set is the one that is due, not the last one logged
   expect(row?.textContent).toContain('set 3 of 18');
 });
 
-it('says paused on the resume row without turning it into a control', () => {
+it('states paused on the resume row, and the row opens that session', () => {
   h.view = query(
     todayView({
       doors: [],
@@ -547,7 +568,9 @@ it('says paused on the resume row without turning it into a control', () => {
 
   const container = renderToday();
   const row = container.querySelector('.tl-row');
-  expect(row?.tagName).toBe('DIV');
+  // a paused session is still the session to open; the word is the state
+  expect(row?.tagName).toBe('A');
+  expect(row?.getAttribute('href')).toBe('/workouts/session/6f1c0b7e');
   expect(row?.textContent).toContain(copy.todayPaused);
   // an elapsed clock that was never recorded is omitted, not printed as 0
   expect(row?.textContent).not.toContain('min in');
@@ -604,7 +627,7 @@ it('offers one set when there is no plan yet, and no section to open', () => {
 
   renderToday();
   expect(screen.getByText(copy.todayNoPlan)).toBeTruthy();
-  const links = doorLinks();
+  const links = doors();
   expect(links).toHaveLength(1);
   expect(links[0]?.textContent).toContain('One set');
   // nothing logged yet: no fold may open onto emptiness
@@ -618,7 +641,7 @@ it('keeps every row readable offline and states the read time', () => {
   expect(container.textContent).toContain('sets stay here');
   expect(container.textContent).toContain('18:04');
   // the shape is unchanged: doors, week, values and both footer rows are there
-  expect(doorLinks()).toHaveLength(3);
+  expect(doors()).toHaveLength(3);
   expect(container.querySelectorAll('.tl-week-cell')).toHaveLength(7);
   expect(screen.getByRole('link', { name: /history/i })).toBeTruthy();
   expect(foldSummaries(container)).toHaveLength(4);
@@ -626,12 +649,19 @@ it('keeps every row readable offline and states the read time', () => {
 
 it('records one door_chosen per press, and one per door', () => {
   renderToday();
-  const [oneSet, planned] = doorLinks();
-  if (oneSet === undefined || planned === undefined) throw new Error('three doors expected');
+  const cancel = (): void => {
+    fireEvent.click(screen.getByRole('button', { name: copy.todayPickCancel }));
+  };
 
+  const [oneSet, planned] = doors();
+  if (oneSet === undefined || planned === undefined) throw new Error('three doors expected');
+  // the one-set door records the choice, then asks which movement
   fireEvent.click(oneSet);
-  fireEvent.click(oneSet);
-  fireEvent.click(planned);
+  cancel();
+  // pressed again on the same day: still the one event the ledger already holds
+  fireEvent.click(doors()[0] as HTMLElement);
+  cancel();
+  fireEvent.click(doors()[1] as HTMLElement);
 
   const events = h.record.mock.calls.map(([event]) => event);
   expect(events).toHaveLength(2);
@@ -641,12 +671,63 @@ it('records one door_chosen per press, and one per door', () => {
   ]);
 });
 
-it('hands the pressed door to the transitional log address', () => {
+it('opens a planned door as a session and goes to it', () => {
+  h.open.mockImplementation((input, options) => {
+    options?.onSuccess?.({ ref: input.ref });
+  });
   renderToday();
 
-  const links = doorLinks();
-  expect(links[0]?.getAttribute('href')).toBe('/workouts/log?door=one_set');
-  expect(links[1]?.getAttribute('href')).toBe('/workouts/log?door=planned&session=0%3A1');
+  const [, planned] = doors();
+  if (planned === undefined) throw new Error('planned door expected');
+  fireEvent.click(planned);
+
+  expect(h.open).toHaveBeenCalledOnce();
+  const [input] = h.open.mock.calls[0] as [Record<string, unknown>];
+  // the slot comes from the door, the plan from the read, the ref from this client
+  expect(input).toMatchObject({
+    date: '2026-12-13',
+    title: 'Upper A',
+    plan: { planId: 2, weekIndex: 0, sessionIndex: 1 },
+  });
+  expect(String(input.ref)).toMatch(/^[a-z0-9]{32}$/);
+});
+
+it('asks the one-set door which movement, then opens a free session for it', () => {
+  h.library = library([
+    { id: 7, name: 'Z Press', families: ['shoulders', 'triceps'] },
+    { id: 9, name: 'Band Row', families: ['back'] },
+  ]);
+  const { container } = renderWithRouter(<Today />, { path: '/workouts' });
+  const [oneSet] = doors();
+  if (oneSet === undefined) throw new Error('one-set door expected');
+  // the door is a button, not an address: the old logger it linked to is gone
+  expect(oneSet.tagName).toBe('BUTTON');
+  expect(h.open).not.toHaveBeenCalled();
+
+  fireEvent.click(oneSet);
+  // the picker reads the library, in the door's place
+  const rows = [...container.querySelectorAll('.tl-door')];
+  expect(rows.map((row) => row.textContent)).toEqual([
+    expect.stringContaining('Z Press'),
+    expect.stringContaining('Band Row'),
+  ]);
+  expect(container.textContent).toContain(copy.todayPickHeading);
+
+  h.open.mockImplementation((input, options) => {
+    options?.onSuccess?.({ ref: input.ref });
+  });
+  fireEvent.click(rows[1] as HTMLElement);
+
+  expect(h.open).toHaveBeenCalledOnce();
+  const [input] = h.open.mock.calls[0] as [Record<string, unknown>];
+  // a free session: no plan slot, one exercise, one set, the title §8.2 names
+  expect(input).toMatchObject({
+    date: '2026-12-13',
+    title: 'One set',
+    exercises: [{ position: 0, name: 'Band Row', exerciseId: 9, targetSets: 1 }],
+  });
+  expect(input.plan).toBeUndefined();
+  expect(String(input.ref)).toMatch(/^[a-z0-9]{32}$/);
 });
 
 it('names each week cell in words, not only in colour', () => {
