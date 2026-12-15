@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.loosewire.healthforge.HealthForgeHttpException
 import com.loosewire.healthforge.NativeScreen
 import com.loosewire.healthforge.Rule as AppRule
 import com.thelightphone.sdk.SealedLightActivity
@@ -55,23 +56,40 @@ internal class WorkoutSetScreen(
     private var rememberedRomMm by mutableStateOf<Double?>(null)
     private var romRemembered by mutableStateOf(false)
     private var estimate by mutableStateOf<Estimate?>(null)
+    /** the write is queued and the server has not answered yet */
     private var unsent by mutableStateOf(false)
+    /** the server answered and refused this write */
+    private var refused by mutableStateOf(false)
     private var saved by mutableStateOf(false)
-    private var saveError by mutableStateOf(false)
     private var initialised by mutableStateOf(false)
 
     override fun willShow() = load()
 
+    /**
+     * Cache first, then the wire. A cached tree seeds the form, so the set can be
+     * entered and queued with the server down (§6, task 5.3); only an empty cache
+     * leaves the `Couldn't load this set` retry row.
+     */
     private fun load() {
         if (loading) return
         loading = true
         scope.launch {
             try {
+                if (session == null) {
+                    env.cachedSession(ref)?.let {
+                        session = it.value
+                        if (!initialised) {
+                            seed(it.value)
+                            initialised = true
+                        }
+                    }
+                }
                 val tree = env.api.session(ref)
                 if (tree == null) {
-                    failed = true
+                    failed = session == null
                     return@launch
                 }
+                env.saveSession(ref, tree)
                 session = tree
                 failed = false
                 bands = runCatching { env.api.equipment() }.getOrDefault(emptyList())
@@ -273,8 +291,10 @@ internal class WorkoutSetScreen(
     }
 
     /**
-     * Persist to the phone first, then the wire. Only a 2xx moves the words on;
-     * a refusal leaves the write queued and the row reads `kept here`.
+     * Persist to the phone first, then the wire. An answer of 2xx clears the
+     * queue and the row reads `saved`; a refusal marks it `not saved · retry`;
+     * silence leaves it queued and `kept here · unsent`, because the phone did
+     * not lose the set and the server has not said no.
      */
     private fun save() {
         if (busy || !loadComplete()) return
@@ -291,7 +311,7 @@ internal class WorkoutSetScreen(
                 )
                 var current = drafts.enqueue(stored, write)
                 unsent = true
-                saveError = false
+                refused = false
                 saved = false
                 val queued = current.writes.first { it.key == write.key }
                 try {
@@ -304,14 +324,17 @@ internal class WorkoutSetScreen(
                     goBack(true)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (_: Exception) {
+                } catch (failure: Exception) {
                     unsent = true
-                    saveError = true
+                    refused = failure is HealthForgeHttpException
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                saveError = true
+                // the phone's own store failed: nothing was queued, so nothing
+                // can be claimed as kept
+                unsent = false
+                refused = true
             } finally {
                 busy = false
             }
@@ -327,15 +350,12 @@ internal class WorkoutSetScreen(
             exerciseName(tree),
             backLabel = tree?.title ?: "Session",
             footer = {
+                // one footer lambda is one Box; the commit row carries its own
+                // status, so a Column is not needed to keep the two apart
                 CommitRow(
                     "SAVE SET",
                     enabled = !busy && tree != null && loadComplete(),
-                    status = when {
-                        saveError -> "not saved · retry"
-                        unsent -> "kept here · unsent"
-                        saved -> "saved"
-                        else -> null
-                    },
+                    status = setSaveStatus(refused = refused, unsent = unsent, saved = saved),
                     action = ::save,
                 )
             },
@@ -504,4 +524,15 @@ internal fun stepKg(kg: Double?, direction: Int): Double {
     val lb = kg?.let(::lbFromKg) ?: 0.0
     val stepped = (lb + direction * 5.0).coerceAtLeast(0.0)
     return Math.round(stepped * 0.45359237 * 10.0) / 10.0
+}
+
+/**
+ * The commit row's status word, and the distinction the acceptance line turns
+ * on: a refusal is `not saved · retry`, silence is `kept here · unsent`.
+ */
+internal fun setSaveStatus(refused: Boolean, unsent: Boolean, saved: Boolean): String? = when {
+    refused -> "not saved · retry"
+    unsent -> "kept here · unsent"
+    saved -> "saved"
+    else -> null
 }

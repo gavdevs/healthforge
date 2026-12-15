@@ -3,6 +3,7 @@ package com.loosewire.healthforge.workout
 import com.loosewire.healthforge.TrpcProtocol
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * The ROW-SPEC, as arithmetic (docs/plans/workouts-rebuild.md §7).
@@ -107,15 +108,15 @@ internal fun clockSpan(seconds: Long): String {
 /** `1:12` — the rest block's remaining span. */
 internal fun restSpan(seconds: Int): String = clockSpan(seconds.toLong().coerceAtLeast(0))
 
-/** `Resume · Upper A · 22 min in · set 3 of 18` — the only row a resume day shows. */
-internal fun resumeValue(resume: WorkoutResumeView): String {
-    val parts = mutableListOf("Resume", resume.title)
-    resume.elapsedMin?.let { parts += "${minutesText(it)} min in" }
-    val total = resume.setsTotal
-    val next = resume.next?.setPosition?.plus(1) ?: (resume.setsLogged + 1)
-    val shown = if (total > 0) next.coerceAtMost(total) else next
-    parts += "set $shown of $total"
-    return parts.joinToString(" · ")
+/**
+ * §6's offline line: what the phone is holding. Queued writes are named first —
+ * they are the work that has not left; with none, the age of the read that is on
+ * screen. Null when there is no cached tree to describe.
+ */
+internal fun offlineLine(queued: Int, savedAtMs: Long?, nowMs: Long): String? = when {
+    queued > 0 -> "offline · $queued ${if (queued == 1) "set" else "sets"} kept here"
+    savedAtMs != null -> "offline · ${TrpcProtocol.ago(savedAtMs, nowMs)} read"
+    else -> null
 }
 
 /** `Rest 1:12 · next: set 3, 8 reps` — the next set, named rather than counted abstractly. */
@@ -224,6 +225,21 @@ internal fun bandSummary(labels: List<String>, doubled: Boolean): String {
     return labels.joinToString(" + ") + if (doubled) " doubled" else " single"
 }
 
+/**
+ * The server's `bandSummary` is the equipment label, size and all — `White 38
+ * in band single`. The row has no room for the length, and the length is not
+ * what the set was: drop the `<n> in band` segment and keep the colour and the
+ * doubling. A summary that carries no size is already short and passes through.
+ */
+internal fun shortBandSummary(summary: String): String {
+    if (summary.isEmpty()) return summary
+    val short = summary.replace(BAND_SIZE, " ").trim().replace(Regex(" {2,}"), " ")
+    return short.ifEmpty { summary }
+}
+
+/** `<n> in band` — the equipment label's size phrase, and nothing else. */
+private val BAND_SIZE = Regex("""\b\d+(?:\.\d+)?\s*(?:in|inch|inches)\b\.?(?:\s+band\b)?""")
+
 /** `door_anchor` → `door anchor`: the reading form, never the token. */
 internal fun attachmentWord(attachment: String, label: String?): String = when (attachment) {
     "other" -> label?.takeIf { it.isNotBlank() } ?: "other"
@@ -241,20 +257,30 @@ internal const val LB_PER_KG = 2.2046226218487757
 
 internal fun lbFromKg(kg: Double): Double = kg * LB_PER_KG
 
-/** `45 lb` (no trailing `.0`). */
+/**
+ * `45 lb`, `99.9 lb`, `13,514 lb`: at or above 100 lb the total is a whole
+ * pound and carries its thousands separator, because a five-digit tonnage never
+ * needed a tenth; below it a decimal still says something.
+ */
 internal fun poundText(lb: Double): String {
-    val whole = lb.roundToInt()
-    val text = if (Math.abs(lb - whole) < 0.0001) {
-        whole.toString()
-    } else {
-        String.format(Locale.ROOT, "%.1f", lb)
+    val tenths = Math.round(lb * 10) / 10.0
+    if (Math.abs(tenths) >= WHOLE_POUNDS_ABOVE) {
+        return String.format(Locale.ROOT, "%,d lb", tenths.roundToLong())
     }
+    val whole = tenths.roundToInt()
+    val text = if (Math.abs(tenths - whole) < 0.0001) whole.toString()
+    else String.format(Locale.ROOT, "%.1f", tenths)
     return "$text lb"
 }
 
+/** At and above this many pounds a decimal is noise: the total is a whole number. */
+private const val WHOLE_POUNDS_ABOVE = 100.0
+
 /**
- * One logged set's row: `8 reps · White single · 2 RIR · est. 21–35 lbf`. Only
- * what the set carries is printed; a null contributes nothing rather than a zero.
+ * One logged set's row on a single line: `8 reps · White single · 2 RIR · est.
+ * 21–35 lbf`. Only what the set carries is printed; a null contributes nothing
+ * rather than a zero. The history receipt uses this; the session row splits the
+ * same two facts across two lines at 411 dp.
  */
 internal fun setRowValue(
     reps: Int,
@@ -264,17 +290,38 @@ internal fun setRowValue(
     forceLoLbf: Double? = null,
     forceHiLbf: Double? = null,
 ): String {
-    val parts = mutableListOf("$reps reps")
-    when {
-        bandSummary != null -> parts += bandSummary
-        kg != null && kg > 0 -> parts += poundText(lbFromKg(kg))
-        kg != null -> parts += "bodyweight"
+    val label = setRowLabel(reps, bandSummary, kg)
+    val meta = setRowMeta(rir, forceLoLbf, forceHiLbf)
+    return if (meta == null) label else "$label · $meta"
+}
+
+/** `8 reps · White single` — the load in the row's own words, size dropped. */
+internal fun setRowLabel(reps: Int, bandSummary: String?, kg: Double?): String {
+    val load = when {
+        bandSummary != null -> shortBandSummary(bandSummary)
+        kg != null && kg > 0 -> poundText(lbFromKg(kg))
+        kg != null -> "bodyweight"
+        else -> null
     }
+    return if (load == null) "$reps reps" else "$reps reps · $load"
+}
+
+/** `2 RIR · est. 21–35 lbf` — the second line; null when the set carries neither. */
+internal fun setRowMeta(rir: Double?, forceLoLbf: Double?, forceHiLbf: Double?): String? {
+    val parts = mutableListOf<String>()
     if (rir != null) parts += "${minutesText(rir)} RIR"
     if (forceLoLbf != null && forceHiLbf != null) {
         parts += "est. ${forceLoLbf.roundToInt()}–${forceHiLbf.roundToInt()} lbf"
     }
-    return parts.joinToString(" · ")
+    return parts.joinToString(" · ").ifEmpty { null }
+}
+
+/** `target 8–12 · White single` — what the plan asked for the NEXT set. */
+internal fun targetLine(exercise: WorkoutExerciseView): String? {
+    val parts = mutableListOf<String>()
+    exercise.targetReps?.let { parts += "target $it" }
+    exercise.targetLoad?.let { parts += it }
+    return parts.joinToString(" · ").ifEmpty { null }
 }
 
 /** The interval in lbf from the stored newtons, rounded to whole pounds. */

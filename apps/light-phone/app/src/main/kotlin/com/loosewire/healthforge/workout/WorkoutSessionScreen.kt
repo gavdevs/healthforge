@@ -1,5 +1,6 @@
 package com.loosewire.healthforge.workout
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,9 +25,9 @@ import kotlinx.coroutines.launch
  * exercise is a two-line row and every set is a row carrying its own save state.
  * The footer holds the one-line status plus the three ways out.
  *
- * Nothing on this screen reads `saved` on the phone's own word: a queued row
- * reads `kept here`, a failed one `not saved · retry`, and only a server
- * response moves a row to the set's logged value.
+ * Nothing on this screen reads `saved` on the phone's own word: a write the
+ * server never answered reads `kept here`, one it refused `not saved · retry`,
+ * and only a server response moves a row to the set's logged value.
  */
 internal class WorkoutSessionScreen(
     activity: SealedLightActivity,
@@ -40,7 +41,12 @@ internal class WorkoutSessionScreen(
     private var now by mutableStateOf(System.currentTimeMillis())
     private var loading by mutableStateOf(false)
     private var failed by mutableStateOf(false)
-    private var unsent by mutableStateOf(false)
+    /** when the cached tree on screen was saved; null once a read is fresh */
+    private var savedAt by mutableStateOf<Long?>(null)
+    /** the server could not be reached: the cached tree is what is readable */
+    private var offline by mutableStateOf(false)
+    /** the row the server answered and refused — a different fact from silence */
+    private var refused by mutableStateOf<Pair<Int, Int>?>(null)
     private var discardArmed by mutableStateOf(false)
     private var finishOpen by mutableStateOf(false)
     /** When the current rest ends (epoch ms); null when not resting. */
@@ -58,6 +64,11 @@ internal class WorkoutSessionScreen(
         }
     }
 
+    /**
+     * Cache first, then the wire. The cached tree is what keeps every row
+     * readable — and a set enterable — with the server unreachable (§6, task
+     * 5.3); only an empty cache leaves the `Couldn't load` retry row.
+     */
     private fun load() {
         if (loading) return
         loading = true
@@ -66,32 +77,47 @@ internal class WorkoutSessionScreen(
                 val drafts = env.drafts(ref)
                 val stored = draft ?: drafts.read()
                 draft = stored
+                if (session == null) {
+                    env.cachedSession(ref)?.let {
+                        session = it.value
+                        savedAt = it.savedAt
+                        offline = true
+                    }
+                }
                 if (stored != null && stored.writes.isNotEmpty()) flushQueue(drafts, stored)
                 val fresh = env.api.session(ref)
                 if (fresh == null) {
-                    failed = true
+                    failed = session == null
                 } else {
+                    env.saveSession(ref, fresh)
                     session = fresh
+                    savedAt = null
+                    offline = false
                     failed = false
                 }
                 history = runCatching { env.api.history(limit = 10) }.getOrNull()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                if (session == null) failed = true
+                // no answer: the cached tree stays, and the footer says offline
+                if (session == null) failed = true else offline = true
             } finally {
                 loading = false
             }
         }
     }
 
-    /** Drain in order; the first refusal stops the drain and its row stays unsent. */
+    /**
+     * Drain in order; the first failure stops the drain. A refusal names its
+     * row, and only that row reads `not saved · retry`; silence leaves every
+     * unconfirmed write `kept here`, because the server has not said no.
+     */
     private suspend fun flushQueue(drafts: WorkoutDrafts, stored: WorkoutSessionDraft) {
         val (after, result) = drafts.flush(stored) { set ->
             env.api.upsertSet(set.toWrite(ref))
         }
         draft = after
-        unsent = !result.clean
+        refused = result.refused
     }
 
     // ---- actions ----
@@ -121,13 +147,12 @@ internal class WorkoutSessionScreen(
         scope.launch {
             try {
                 // a receipt must not claim sets that never landed: drain first, and
-                // if a write is still refused, say so instead of closing over it
+                // if a write is still unconfirmed, say so instead of closing over it
                 val drafts = env.drafts(ref)
                 val queued = draft ?: drafts.read()
                 if (queued != null && queued.writes.isNotEmpty()) {
                     flushQueue(drafts, queued)
                     if (draft?.writes?.isNotEmpty() == true) {
-                        unsent = true
                         finishOpen = false
                         return@launch
                     }
@@ -168,7 +193,11 @@ internal class WorkoutSessionScreen(
 
     /** A stale CAS: render what is really stored rather than retrying blind. */
     private suspend fun reread() {
-        session = runCatching { env.api.session(ref) }.getOrNull() ?: session
+        val stored = runCatching { env.api.session(ref) }.getOrNull() ?: return
+        env.saveSession(ref, stored)
+        session = stored
+        savedAt = null
+        offline = false
     }
 
     private fun openSet(exercisePosition: Int, setPosition: Int) {
@@ -241,17 +270,24 @@ internal class WorkoutSessionScreen(
                 exercise.name,
                 exerciseMeta(exercise),
                 meta = exercise.sets.firstNotNullOfOrNull { it.bandSummary }
+                    ?.let(::shortBandSummary)
                     ?: exercise.targetLoad,
             )
             exercise.sets.forEach { set ->
-                val queuedWrite = queued[exercise.position to set.position]
                 val isNext = current.next?.let {
                     it.exercisePosition == exercise.position && it.setPosition == set.position
                 } == true
+                val row = setRowFacts(
+                    set = set,
+                    queued = queued[exercise.position to set.position],
+                    next = isNext,
+                    refused = refused == (exercise.position to set.position),
+                    target = targetLine(exercise),
+                )
                 WorkoutRow(
-                    "${set.position + 1}",
-                    setValue(set, queuedWrite, isNext, unsent && queuedWrite != null),
-                    meta = if (isNext) "next set" else null,
+                    row.label,
+                    row.value,
+                    meta = row.meta,
                     navigates = true,
                     emphasis = isNext,
                     action = { openSet(exercise.position, set.position) },
@@ -262,25 +298,31 @@ internal class WorkoutSessionScreen(
 
     @Composable
     private fun Footer(current: WorkoutSessionTreeView?) {
-        StatusLine(
+        // one footer lambda is one Box: children stack unless a Column holds them,
+        // and here the status line would be drawn over the action cells
+        Column(Modifier.fillMaxWidth()) {
+            StatusLine(
+                sessionStatusLine(
+                    refused = refused != null,
+                    offline = offline,
+                    queued = draft?.writes?.size ?: 0,
+                    savedAt = savedAt,
+                    loading = loading,
+                    nowMs = now,
+                ),
+            )
+            if (current == null) return@Column
             when {
-                unsent -> "not saved · retry"
-                draft?.writes?.isNotEmpty() == true -> "kept here · unsent"
-                loading -> "reading session"
-                else -> null
-            },
-        )
-        if (current == null) return
-        when {
-            finishOpen -> FinishCells()
-            discardArmed -> Row(Modifier.fillMaxWidth().height(ROW_UNITS.toFloat().gridUnitsAsDp())) {
-                ActionCell("Discard · tap again", modifier = Modifier.weight(1f)) { abandon() }
-                ActionCell("keep", modifier = Modifier.weight(1f)) { discardArmed = false }
-            }
-            else -> Row(Modifier.fillMaxWidth().height(ROW_UNITS.toFloat().gridUnitsAsDp())) {
-                ActionCell("Not today", modifier = Modifier.weight(1f)) { pause() }
-                ActionCell("Finish", modifier = Modifier.weight(1f)) { finishOpen = true }
-                ActionCell("Discard", modifier = Modifier.weight(1f)) { discardArmed = true }
+                finishOpen -> FinishCells()
+                discardArmed -> Row(Modifier.fillMaxWidth().height(ROW_UNITS.toFloat().gridUnitsAsDp())) {
+                    ActionCell("Discard · tap again", modifier = Modifier.weight(1f)) { abandon() }
+                    ActionCell("keep", modifier = Modifier.weight(1f)) { discardArmed = false }
+                }
+                else -> Row(Modifier.fillMaxWidth().height(ROW_UNITS.toFloat().gridUnitsAsDp())) {
+                    ActionCell("Not today", modifier = Modifier.weight(1f)) { pause() }
+                    ActionCell("Finish", modifier = Modifier.weight(1f)) { finishOpen = true }
+                    ActionCell("Discard", modifier = Modifier.weight(1f)) { discardArmed = true }
+                }
             }
         }
     }
@@ -303,25 +345,67 @@ internal class WorkoutSessionScreen(
     }
 }
 
-/** A set row's value: logged, queued, failed or still pending. */
-internal fun setValue(
+/** One set row, already split: label, value, and the metadata line beneath. */
+internal data class SetRowFacts(val label: String, val value: String, val meta: String?)
+
+/**
+ * A set row at 411 dp. A logged set carries two facts — the load in words and
+ * the reserve with its estimate — so it is a two-line row whose label is
+ * `1 · 8 reps · White single` and whose metadata line is `2 RIR · est. 35–40
+ * lbf`; the empty value column leaves the chevron its room. A queued write or a
+ * refusal is the row's state and keeps the position against its two short
+ * words, which always fit on one line. A NEXT row is `3 · NEXT` with the plan's
+ * target beneath it.
+ */
+internal fun setRowFacts(
     set: WorkoutSetView,
     queued: DraftSet?,
     next: Boolean,
-    failed: Boolean,
-): String = when {
-    failed -> "not saved · retry"
-    queued != null -> "kept here"
-    set.state == "logged" -> setRowValue(
-        reps = set.reps ?: 0,
-        bandSummary = set.bandSummary,
-        kg = set.kg,
-        rir = set.rir,
-        forceLoLbf = set.force?.loN?.let(::newtonsToLbf),
-        forceHiLbf = set.force?.hiN?.let(::newtonsToLbf),
-    )
-    next -> "NEXT"
-    else -> "—"
+    refused: Boolean,
+    target: String?,
+): SetRowFacts {
+    val position = "${set.position + 1}"
+    return when {
+        refused -> SetRowFacts(position, "not saved · retry", null)
+        queued != null -> SetRowFacts(position, "kept here", null)
+        set.state == "logged" -> SetRowFacts(
+            label = "$position · " + setRowLabel(
+                reps = set.reps ?: 0,
+                bandSummary = set.bandSummary,
+                kg = set.kg,
+            ),
+            value = "",
+            meta = setRowMeta(
+                rir = set.rir,
+                forceLoLbf = set.force?.loN?.let(::newtonsToLbf),
+                forceHiLbf = set.force?.hiN?.let(::newtonsToLbf),
+            ),
+        )
+        next -> SetRowFacts("$position · NEXT", "", target)
+        else -> SetRowFacts(position, "—", null)
+    }
+}
+
+/**
+ * The Session footer's one line, in the order its facts take: a refusal is the
+ * server's answer and wins; then the offline state with what the phone is
+ * holding (§6 — queued writes, else the read's age); then a queued write on a
+ * reachable server; then the read.
+ */
+internal fun sessionStatusLine(
+    refused: Boolean,
+    offline: Boolean,
+    queued: Int,
+    savedAt: Long?,
+    loading: Boolean,
+    nowMs: Long,
+): String? = when {
+    refused -> "not saved · retry"
+    offline && queued > 0 -> offlineLine(queued, savedAt, nowMs)
+    queued > 0 -> "kept here · unsent"
+    offline -> offlineLine(0, savedAt, nowMs) ?: "offline"
+    loading -> "reading session"
+    else -> null
 }
 
 /** `<sets> × <targetReps>` — the exercise's metadata line; only what the plan said. */

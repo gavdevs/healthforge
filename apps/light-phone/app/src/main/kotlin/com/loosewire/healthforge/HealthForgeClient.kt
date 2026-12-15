@@ -21,6 +21,14 @@ import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 
 /**
+ * The server answered and refused: any HTTP status outside 2xx. Distinct from a
+ * transport failure on purpose — a refusal is a fact about the write, silence is
+ * only the absence of an answer.
+ */
+class HealthForgeHttpException(val status: Int, message: String?) :
+    IllegalStateException(message ?: "HealthForge HTTP $status")
+
+/**
  * A server origin, validated to be nothing more than http(s)://host[:port].
  *
  * It is deliberately strict: the origin is persisted and every request is built
@@ -229,10 +237,7 @@ class HealthForgeClient(baseUrl: String) : AutoCloseable {
 
     internal suspend fun query(procedure: String, input: JsonObject? = null): JsonElement {
         val response = http.get(base + TrpcProtocol.queryPath(procedure, input?.toString()))
-        val body = response.bodyAsText()
-        val data = TrpcProtocol.resultData(body)
-        check(response.status.value in 200..299) { "HealthForge HTTP ${response.status.value}" }
-        return data
+        return answered(response.status.value, response.bodyAsText())
     }
 
     internal suspend fun mutate(procedure: String, input: JsonObject): JsonElement {
@@ -240,10 +245,21 @@ class HealthForgeClient(baseUrl: String) : AutoCloseable {
             contentType(ContentType.Application.Json)
             setBody(input.toString())
         }
-        val body = response.bodyAsText()
-        val data = TrpcProtocol.resultData(body)
-        check(response.status.value in 200..299) { "HealthForge HTTP ${response.status.value}" }
-        return data
+        return answered(response.status.value, response.bodyAsText())
+    }
+
+    /**
+     * A refusal is an answer: any status outside 2xx raises
+     * [HealthForgeHttpException], carrying the server's own message when the
+     * body has one. Silence — a refused connection, a timeout, a DNS failure —
+     * stays whatever the transport threw, because the two facts differ: the
+     * phone did not lose the write, but the server has not said no.
+     */
+    private fun answered(status: Int, body: String): JsonElement {
+        if (status !in 200..299) {
+            throw HealthForgeHttpException(status, TrpcProtocol.failureMessage(body))
+        }
+        return TrpcProtocol.resultData(body)
     }
 
     private inline fun <reified T> decode(element: JsonElement): T {

@@ -1,9 +1,12 @@
 package com.loosewire.healthforge.workout
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import com.loosewire.healthforge.NativeScreen
 import com.loosewire.healthforge.prettyDate
 import com.thelightphone.sdk.SealedLightActivity
@@ -77,16 +80,21 @@ internal class WorkoutHistoryScreen(
             "History",
             right = if (loading) null else LightBarButton.Text("Refresh", onClick = ::load),
             footer = {
-                StatusLine(
-                    when {
-                        failed && current == null -> "Couldn't load history · Retry"
-                        fromCache && savedAt != null -> readAgeLine(savedAt!!, System.currentTimeMillis())
-                        else -> null
-                    },
-                )
-                // The effort line: the words, then the one calibration number the
-                // open receipt can defend. Missing either half reads an em dash.
-                StatementRow(effortLine(expandedSession(current)))
+                // one footer lambda is one Box: two children would be drawn on
+                // top of each other, so the status line and the effort line sit
+                // in a Column at their own heights
+                Column(Modifier.fillMaxWidth()) {
+                    StatusLine(
+                        when {
+                            failed && current == null -> "Couldn't load history · Retry"
+                            fromCache && savedAt != null -> readAgeLine(savedAt!!, System.currentTimeMillis())
+                            else -> null
+                        },
+                    )
+                    // The effort line: the words, then the one calibration number
+                    // the open receipt can defend. Missing either half reads an em dash.
+                    StatementRow(effortLine(expandedSession(current)))
+                }
             },
         ) {
             OptionCells(

@@ -141,6 +141,68 @@ class WorkoutRowSpecTest {
     }
 
     @Test
+    fun footersThatEmitTwoChildrenWrapThemInAColumn() {
+        // `Frame(footer = …)` draws its lambda inside a Box, so two top-level
+        // composables in one footer land on top of each other. A footer with more
+        // than one child must therefore open with a Column, which is what the old
+        // WorkoutScreen does. This parses the footer lambda's own brace depth, so
+        // it can tell a second top-level call from a nested one.
+        val hits = mutableListOf<String>()
+        for (screen in sources().filter { it.name.endsWith("Screen.kt") }) {
+            val body = code(screen)
+            var from = 0
+            while (true) {
+                val start = body.indexOf("footer = {", from)
+                if (start < 0) break
+                val open = start + "footer =".length
+                val end = matchingBrace(body, open)
+                from = end + 1
+                val lambda = body.substring(open + 1, end)
+                val topLevel = topLevelComposables(lambda)
+                if (topLevel.size > 1 && !lambda.trimStart().startsWith("Column(")) {
+                    hits += "${screen.name}: footer emits ${topLevel.size} children — $topLevel"
+                }
+            }
+        }
+        assertEquals(emptyList(), hits, "a footer stacked its children instead of wrapping them in a Column")
+    }
+
+    /** The index of the `}` that closes the `{` at [open], or the last index. */
+    private fun matchingBrace(body: String, open: Int): Int {
+        var depth = 0
+        for (index in open until body.length) {
+            when (body[index]) {
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) return index
+                }
+            }
+        }
+        return body.lastIndex
+    }
+
+    /**
+     * The composable calls at the lambda's own nesting level. Nesting is counted
+     * from the lambda body, so a call inside a `Column`, a `Row` or an `if` is
+     * not a second sibling; a call only counts when it opens a block at depth 0.
+     */
+    private fun topLevelComposables(lambda: String): List<String> {
+        val calls = mutableListOf<String>()
+        var depth = 0
+        for (line in lambda.lines()) {
+            val text = line.trim()
+            if (depth == 0) {
+                val call = Regex("^([A-Z][A-Za-z0-9]*)\\(").find(text)?.groupValues?.get(1)
+                // assignments, `when`, `if` and `return` are not composable calls
+                if (call != null && call !in setOf("Modifier")) calls += call
+            }
+            depth += line.count { it == '{' } - line.count { it == '}' }
+        }
+        return calls
+    }
+
+    @Test
     fun theGuardItselfCatchesAPlantedToken() {
         // prove the forbidden-token scan is not vacuous, without touching the
         // package: the same predicate over a scratch string must fail
@@ -149,5 +211,11 @@ class WorkoutRowSpecTest {
         assertTrue(Regex("\\b16\\.dp\\b").containsMatchIn(scratch))
         assertTrue("Toast" in scratch)
         assertTrue(Regex("\\bmissed\\b").containsMatchIn("you missed it"), "the word scan catches a banned word")
+
+        // the footer guard is not vacuous either: a two-child footer has two
+        // top-level calls at the lambda's own depth, a Column-wrapped one has one
+        assertEquals(2, topLevelComposables("\n            StatusLine(a)\n            Row(Modifier) { }").size)
+        assertEquals(1, topLevelComposables("\n            Column(Modifier) { StatusLine(a); Row(Modifier) { } }").size)
+        assertEquals(9, matchingBrace("abc{x{y}z}", 3))
     }
 }

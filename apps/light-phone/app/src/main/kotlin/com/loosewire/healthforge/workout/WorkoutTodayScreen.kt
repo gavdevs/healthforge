@@ -1,6 +1,6 @@
 package com.loosewire.healthforge.workout
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -188,12 +188,13 @@ internal class WorkoutTodayScreen(
     @Composable
     private fun TodayBody(current: WorkoutTodayView) {
         current.lapse?.let { lapse -> StatementRow(lapseLine(lapse)) }
-
         val resume = current.resume
         if (resume != null) {
+            // two facts, two lines: the session, then where in it you are
             WorkoutRow(
-                resumeValue(resume),
+                resumeLabel(resume),
                 "",
+                meta = resumeMeta(resume),
                 navigates = true,
                 emphasis = true,
                 action = { openSession(resume.ref) },
@@ -230,23 +231,52 @@ internal class WorkoutTodayScreen(
         )
     }
 
+    /**
+     * §5.1's strip: the weekday letters above the seven marks, then the marks
+     * themselves — the letters say which day a mark is, the marks say what it
+     * recorded, and neither carries a verdict.
+     */
     @Composable
     private fun WeekStrip(week: List<WorkoutWeekCell>) {
+        // Both rows use equal-weight cells, so a letter sits over its own mark.
         Row(
-            Modifier.fillMaxWidth().height(ROW_UNITS.toFloat().gridUnitsAsDp()),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            Modifier.fillMaxWidth().height(WEEKDAY_UNITS.toFloat().gridUnitsAsDp()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             week.forEach { cell ->
-                LightText(
-                    weekMark(cell.state),
-                    LightTextVariant.ParagraphWide,
-                    lighten = cell.state == "nothing",
-                    align = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Clip,
-                )
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    LightText(
+                        cell.weekday,
+                        LightTextVariant.Superfine,
+                        lighten = true,
+                        align = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip,
+                    )
+                }
             }
         }
+        Row(
+            Modifier.fillMaxWidth().height(ROW_UNITS.toFloat().gridUnitsAsDp()),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            week.forEach { cell ->
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    LightText(
+                        weekMark(cell.state),
+                        LightTextVariant.ParagraphWide,
+                        lighten = cell.state == "nothing",
+                        align = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip,
+                    )
+                }
+            }
+        }
+    }
+
+    private companion object {
+        /** the letters sit in a 2 u band above the 2 u mark row */
+        const val WEEKDAY_UNITS = 2
     }
 }

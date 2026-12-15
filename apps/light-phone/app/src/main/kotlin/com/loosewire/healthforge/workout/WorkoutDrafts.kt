@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.loosewire.healthforge.HealthForgeClient
+import com.loosewire.healthforge.HealthForgeHttpException
 import com.loosewire.healthforge.ReadCache
 import com.loosewire.healthforge.normalizeServerUrl
 import kotlinx.coroutines.flow.first
@@ -78,8 +79,16 @@ internal data class WorkoutSessionDraft(
         writes.any { it.exercisePosition == exercisePosition && it.setPosition == setPosition }
 }
 
-/** What a drain confirmed, and what it could not send. */
-internal data class FlushResult(val confirmed: Int, val remaining: Int) {
+/**
+ * What a drain confirmed, and what it could not send. [refused] is the row the
+ * server answered and refused (an HTTP status); null means silence — the
+ * write is still only queued, and the server has not said no.
+ */
+internal data class FlushResult(
+    val confirmed: Int,
+    val remaining: Int,
+    val refused: Pair<Int, Int>? = null,
+) {
     internal val clean: Boolean get() = remaining == 0
 }
 
@@ -161,8 +170,10 @@ internal class WorkoutDrafts(
                 send(latest)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                break
+            } catch (failure: Exception) {
+                // A refusal is the server's answer; silence leaves `refused` null.
+                val refused = latest.key.takeIf { failure is HealthForgeHttpException }
+                return draft to FlushResult(confirmed, draft.writes.size, refused)
             }
             draft = removeConfirmed(draft, latest)
             confirmed++
@@ -201,12 +212,29 @@ internal class WorkoutEnv(
         cache?.save(HISTORY_ROUTE, WorkoutHistoryView.serializer(), view)
     }
 
+    /**
+     * One entry per session, keyed by its ref: the tree is what lets a set be
+     * entered and queued while the server is unreachable (§6, task 5.3).
+     */
+    suspend fun cachedSession(
+        ref: String,
+    ): com.loosewire.healthforge.CachedRead<WorkoutSessionTreeView>? =
+        cache?.read(sessionRoute(ref), WorkoutSessionTreeView.serializer())
+
+    suspend fun saveSession(ref: String, tree: WorkoutSessionTreeView) {
+        cache?.save(sessionRoute(ref), WorkoutSessionTreeView.serializer(), tree)
+    }
+
     companion object {
         const val TODAY_ROUTE = "workout.today"
         const val HISTORY_ROUTE = "workout.history"
+        const val SESSION_ROUTE = "workout.session"
 
         /** One cache entry per anchor day, so yesterday's strip never poses as today's. */
         fun todayRoute(date: String): String = "$TODAY_ROUTE:$date"
+
+        /** One cache entry per session, per origin — the cache is server-scoped. */
+        fun sessionRoute(ref: String): String = "$SESSION_ROUTE:$ref"
     }
 }
 

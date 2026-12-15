@@ -3,6 +3,7 @@ package com.loosewire.healthforge.workout
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
+import com.loosewire.healthforge.HealthForgeHttpException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -178,5 +179,61 @@ class WorkoutDraftsTest {
         assertEquals("longways", write.setup?.orientation)
         assertEquals(304.0, write.romMm)
         assertEquals("bar", write.attachments.single().attachment)
+    }
+
+    @Test
+    fun aFlushNamesTheRowTheServerRefusedAndOnlyThatOne() = runBlocking {
+        val store = WorkoutDrafts(MemoryPreferences(), origin, ref)
+        var current = draft()
+        current = store.enqueue(current, set(0))
+        current = store.enqueue(current, set(1))
+
+        // an HTTP answer that refuses: the row it named is the only refused one
+        val (after, refused) = store.flush(current) { queued ->
+            if (queued.setPosition == 0) throw HealthForgeHttpException(404, "no route")
+        }
+        assertEquals(0 to 0, refused.refused)
+        assertEquals(2, refused.remaining)
+        assertEquals(listOf(0, 1), after.writes.map { it.setPosition })
+
+        // silence has no row to name: nothing was refused, the queue is intact
+        val (kept, silent) = store.flush(current) { throw java.io.IOException("refused") }
+        assertNull(silent.refused, "a transport failure is silence, not a refusal")
+        assertEquals(2, silent.remaining)
+        assertEquals(current, kept)
+    }
+
+    @Test
+    fun aSessionTreeRoundTripsThroughTheCacheAndStaysPerRef() = runBlocking {
+        val preferences = MemoryPreferences()
+        val origin = "http://local.invalid:8091"
+        val env = WorkoutEnv(
+            client = com.loosewire.healthforge.HealthForgeClient(origin),
+            cache = com.loosewire.healthforge.ReadCache(preferences, origin) { 42L },
+            dataStore = preferences,
+            origin = origin,
+        )
+        try {
+            val tree = WorkoutSessionTreeView(
+                ref = ref,
+                date = "2026-12-14",
+                title = "Upper A",
+                status = "active",
+                version = 2,
+                legacy = false,
+                setsLogged = 1,
+                setsTotal = 3,
+            )
+            assertNull(env.cachedSession(ref), "nothing cached yet")
+            env.saveSession(ref, tree)
+
+            val cached = assertNotNull(env.cachedSession(ref))
+            assertEquals(tree, cached.value)
+            assertEquals(42L, cached.savedAt)
+            // one entry per session: another ref is another entry, not this one
+            assertNull(env.cachedSession("ffffffffffffffffffffffffffffffff"))
+        } finally {
+            env.client.close()
+        }
     }
 }

@@ -110,6 +110,37 @@ class WorkoutGeometryTest {
     }
 
     @Test
+    fun aBandSummaryDropsItsLengthForTheRow() {
+        // the server ships the equipment label; the row only has room for the colour
+        assertEquals("White single", shortBandSummary("White 38 in band single"))
+        assertEquals("White doubled", shortBandSummary("White 38 in band doubled"))
+        assertEquals(
+            "White + Yellow doubled",
+            shortBandSummary("White 38 in band + Yellow 38 in band doubled"),
+        )
+        // already short: nothing to drop, so nothing changes
+        assertEquals("White single", shortBandSummary("White single"))
+        assertEquals("", shortBandSummary(""))
+    }
+
+    @Test
+    fun aPoundTotalDropsItsDecimalAtFiveDigits() {
+        assertEquals("13,514 lb", poundText(13514.3))
+        assertEquals("100 lb", poundText(99.96), "a rounded total is whole")
+        assertEquals("45 lb", poundText(45.0))
+        assertEquals("99.9 lb", poundText(99.9), "below 100 lb the decimal still carries")
+    }
+
+    @Test
+    fun anOfflineLineNamesTheQueuedSetsElseTheReadsAge() {
+        val now = 1_700_000_000_000L
+        assertEquals("offline · 2 sets kept here", offlineLine(2, now - 3_600_000, now))
+        assertEquals("offline · 1 set kept here", offlineLine(1, null, now))
+        assertEquals("offline · 3 h ago read", offlineLine(0, now - 3 * 3_600_000, now))
+        assertNull(offlineLine(0, null, now), "no queue and no read: nothing to describe")
+    }
+
+    @Test
     fun elapsedFormattingNeverShowsANegativeOrABareNumber() {
         val start = 1_700_000_000_000L
         assertEquals("22:41", elapsedLine(start, start + 22 * 60_000 + 41_000))
@@ -126,6 +157,46 @@ class WorkoutGeometryTest {
         )
         assertEquals("8 reps · bodyweight", setRowValue(reps = 8, bandSummary = null, kg = 0.0, rir = null))
         assertEquals("5 reps · 45 lb", setRowValue(reps = 5, bandSummary = null, kg = 20.41165665, rir = null))
+        // the two lines the Session row splits the same facts into
+        assertEquals("8 reps · White single", setRowLabel(8, "White 38 in band single", null))
+        assertEquals("2 RIR · est. 35–40 lbf", setRowMeta(2.0, 35.4, 40.2))
+        assertNull(setRowMeta(null, null, null), "a set with neither fact has no second line")
+    }
+
+    private fun loggedSet() = WorkoutSetView(
+        position = 0,
+        state = "logged",
+        reps = 8,
+        rir = 2.0,
+        setup = WorkoutSetSetupView(doubled = false),
+        bandSummary = "White 38 in band single",
+        force = WorkoutSetForceView(157.5, 169.4, 208.0, method = "linear"),
+        setupVariance = false,
+    )
+
+    @Test
+    fun aLoggedSetIsATwoLineRowAndAStateStaysOnOneLine() {
+        val row = setRowFacts(loggedSet(), queued = null, next = false, refused = false, target = null)
+        assertEquals("1 · 8 reps · White single", row.label)
+        assertEquals("2 RIR · est. 35–38 lbf", row.meta)
+        assertEquals("", row.value, "an empty value column is what leaves the chevron its room")
+
+        assertEquals(
+            SetRowFacts("1", "kept here", null),
+            setRowFacts(loggedSet(), queued = DraftSet(exercisePosition = 0, setPosition = 0, exerciseName = "Z Press", reps = 8), next = false, refused = false, target = null),
+        )
+        assertEquals(
+            SetRowFacts("1", "not saved · retry", null),
+            setRowFacts(loggedSet(), queued = null, next = false, refused = true, target = null),
+        )
+        assertEquals(
+            SetRowFacts("1 · NEXT", "", "target 8–12"),
+            setRowFacts(loggedSet().copy(state = "pending"), null, next = true, refused = false, target = "target 8–12"),
+        )
+        assertEquals(
+            SetRowFacts("1", "—", null),
+            setRowFacts(loggedSet().copy(state = "pending"), null, next = false, refused = false, target = null),
+        )
     }
 
     @Test
@@ -139,7 +210,12 @@ class WorkoutGeometryTest {
             setsTotal = 18,
             next = WorkoutNextSet(0, 2),
         )
-        assertEquals("Resume · Upper A · 22 min in · set 3 of 18", resumeValue(resume))
+        assertEquals("Resume · Upper A", resumeLabel(resume))
+        assertEquals("22 min in · set 3 of 18", resumeMeta(resume))
+        // a stored next set names its own row; without one the place is the
+        // first row that has not been logged
+        assertEquals("22 min in · set 5 of 18", resumeMeta(resume.copy(next = WorkoutNextSet(0, 4))))
+        assertEquals("22 min in · set 3 of 18", resumeMeta(resume.copy(next = null, setsLogged = 2)))
     }
 
     @Test
