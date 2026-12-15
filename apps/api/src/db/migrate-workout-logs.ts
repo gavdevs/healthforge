@@ -35,31 +35,46 @@
 // below is that rule, and migration 0018's SQL hoist implements the same rule for
 // sets that were already migrated when it ran; the two are cross-checked in
 // `migrations.test.ts`.
+//
+// The force interval itself is NOT computed here: `features/workouts/force.ts`
+// holds the one implementation, because the live write path must produce the same
+// snapshot from the same stack (§8.5's `force_method`/`force_basis` mean the same
+// thing on a migrated row and on a row logged today).
 
 import {
-  BAND_FORCE_MODEL,
-  type BandForceBand,
-  bandForceAt,
-  type ForceStackBand,
-  NEWTONS_PER_LBF,
-  setWork,
-  strokeLambdas,
-} from '@healthforge/shared/utils';
-
+  type BandModelColumns,
+  type ForceBasis,
+  type ForceStackEntry,
+  forceSnapshot,
+  modelledBand,
+} from '../features/workouts/force';
 import type { Db } from './client';
 
-/** Canonical-unit conversions. mm is the stored length, N the stored force, J the stored work. */
-const MM_PER_IN = 25.4;
-const JOULES_PER_IN_LBF = 0.0254 * NEWTONS_PER_LBF;
+/** An equipment row as this module's raw SELECT hands it back (snake_case columns). */
+interface BandRow {
+  id: number;
+  kind: string;
+  stiffness_lbf: number | null;
+  lambda_hi: number | null;
+  lambda_lo: number | null;
+  length_in: number | null;
+}
+
+/** The model's own shape, from the raw row. */
+function modelColumns(row: BandRow): BandModelColumns {
+  return {
+    kind: row.kind,
+    stiffnessLbf: row.stiffness_lbf,
+    lambdaHi: row.lambda_hi,
+    lambdaLo: row.lambda_lo,
+    restLengthIn: row.length_in,
+  };
+}
 
 /** The prefix that marks a session as migrated rather than opened on a device. */
 export const LEGACY_REF_PREFIX = 'legacy:';
 
-/**
- * Why a set has — or has not — a force interval. `complete` means the model ran;
- * the others name the missing piece, so "no estimate" is never silent.
- */
-export type ForceBasis = 'complete' | 'rom_missing' | 'spec_missing' | 'model_missing';
+export type { ForceBasis };
 
 /** What one backfill run did. A second run reports zero inserts and every log skipped. */
 export interface MigrateWorkoutLogsResult {
@@ -215,39 +230,12 @@ interface LegacyLogRow {
   updated_at: number | Date;
 }
 
-/** The equipment columns the force model needs, as stored by 0016. */
-interface BandRow {
-  id: number;
-  kind: string;
-  stiffness_lbf: number | null;
-  lambda_hi: number | null;
-  lambda_lo: number | null;
-  length_in: number | null;
-}
-
 /** A stack entry resolved against the equipment table, ready to be stored. */
-interface ResolvedBand {
-  equipmentId: number;
-  /** feeds the force interval (a doubled band counts twice) and the §13 hoist */
-  doubled: boolean;
+interface ResolvedBand extends ForceStackEntry {
   /** per-band setup from the legacy JSON: the hoist's input, not a stored column */
   orientation: string | null;
   attachment: string | null;
   spacers: number | null;
-  /** the calibrated curve, or null when the row exists but carries no model */
-  band: BandForceBand | null;
-}
-
-/** The force snapshot one band set stores. */
-interface ForceSnapshot {
-  forceLoN: number | null;
-  forceHiN: number | null;
-  workJ: number | null;
-  lambdaLo: number | null;
-  lambdaHi: number | null;
-  forceMethod: string | null;
-  forceBasis: ForceBasis;
-  computedAt: number | null;
 }
 
 function asMs(value: number | Date): number {
@@ -265,17 +253,6 @@ function parseExercises(raw: unknown, logId: number): LegacyExercise[] {
     throw new Error(`workout_logs ${logId}: exercises is not an array — refusing to guess`);
   }
   return value as LegacyExercise[];
-}
-
-/** A band the model can run on: calibrated C, the ceiling ratio and a rest length. */
-function modelledBand(row: BandRow): BandForceBand | null {
-  if (row.kind !== 'band') return null;
-  const { stiffness_lbf: stiffnessLbf, lambda_hi: lambdaHi, lambda_lo: lambdaLo } = row;
-  const { length_in: restLengthIn } = row;
-  if (stiffnessLbf == null || lambdaHi == null || lambdaLo == null || restLengthIn == null) {
-    return null;
-  }
-  return { stiffnessLbf, lambdaHi, lambdaLo, restLengthIn };
 }
 
 /**
@@ -304,81 +281,10 @@ function resolveStack(
       orientation: item.orientation ?? null,
       attachment: item.attachment ?? null,
       spacers: item.spacers ?? null,
-      band: modelledBand(row),
+      band: modelledBand(modelColumns(row)),
     });
   }
   return { entries, dropped };
-}
-
-/**
- * The interval a stack sweeps at `romMm`, recomputed from the current model.
- *
- * The interval is taken the way the equipment read takes it: each band's stroke
- * top is its own calibrated ceiling (λ_hi) and its bottom sits `romIn / L0` of λ
- * earlier, so a short ROM reads a higher bottom force than the published range's
- * minimum. Doubled bands count twice. `lambdaLo`/`lambdaHi` store the bracket of
- * that window across the stack (identical bands give identical ratios).
- *
- * Basis precedence, most fundamental gap first: a stack entry that is not in the
- * equipment table (`spec_missing`) or carries no calibrated curve
- * (`model_missing`) means the model cannot even be attempted; only then does a
- * missing ROM (`rom_missing`) explain the null. A missing basis is a null, never
- * a zero.
- */
-function computeForce(
-  entries: ReadonlyArray<ResolvedBand>,
-  romMm: number | null | undefined,
-  now: number,
-): ForceSnapshot {
-  const empty: ForceSnapshot = {
-    forceLoN: null,
-    forceHiN: null,
-    workJ: null,
-    lambdaLo: null,
-    lambdaHi: null,
-    forceMethod: null,
-    forceBasis: 'complete',
-    computedAt: null,
-  };
-
-  const modelled: ResolvedBand[] = [];
-  let missingModel = false;
-  for (const entry of entries) {
-    if (entry.band === null) missingModel = true;
-    else modelled.push(entry);
-  }
-  if (entries.length === 0) return { ...empty, forceBasis: 'spec_missing' };
-  if (missingModel) return { ...empty, forceBasis: 'model_missing' };
-  if (romMm == null || !(romMm > 0)) return { ...empty, forceBasis: 'rom_missing' };
-
-  const romIn = romMm / MM_PER_IN;
-  let forceLoLbf = 0;
-  let forceHiLbf = 0;
-  let lambdaLo = Number.POSITIVE_INFINITY;
-  let lambdaHi = Number.NEGATIVE_INFINITY;
-  const workStack: ForceStackBand[] = [];
-  for (const entry of modelled) {
-    // `modelled` holds only entries with a curve; the null case returned above
-    const band = entry.band as BandForceBand;
-    const { bottom, top } = strokeLambdas(band, romIn);
-    const copies = entry.doubled ? 2 : 1;
-    forceLoLbf += bandForceAt(band, bottom) * copies;
-    forceHiLbf += bandForceAt(band, top) * copies;
-    lambdaLo = Math.min(lambdaLo, bottom);
-    lambdaHi = Math.max(lambdaHi, top);
-    workStack.push({ band, doubled: entry.doubled });
-  }
-
-  return {
-    forceLoN: forceLoLbf * NEWTONS_PER_LBF,
-    forceHiN: forceHiLbf * NEWTONS_PER_LBF,
-    workJ: setWork(workStack, romIn, 1) * JOULES_PER_IN_LBF,
-    lambdaLo,
-    lambdaHi,
-    forceMethod: BAND_FORCE_MODEL,
-    forceBasis: 'complete',
-    computedAt: now,
-  };
 }
 
 /**
@@ -496,13 +402,16 @@ export function migrateWorkoutLogs(db: Db, now: number = Date.now()): MigrateWor
         const isBandSet = stack.length > 0;
         const resolved = isBandSet ? resolveStack(stack, bandsById) : null;
         const force =
-          resolved === null ? null : computeForce(resolved.entries, set.equipment?.romMm, now);
+          resolved === null
+            ? null
+            : forceSnapshot(resolved.entries, set.equipment?.romMm, set.reps, now);
         if (resolved !== null && resolved.dropped > 0) {
           result.droppedBandEntries += resolved.dropped;
         }
         const hoist = resolved === null ? null : hoistSetup(resolved.entries);
         if (hoist !== null && hoist.setupVariance === 1) result.varianceSets += 1;
-        const workJ = force === null || force.workJ === null ? null : force.workJ * set.reps;
+        // `force.workJ` already includes the reps (force.ts owns that rule)
+        const workJ = force === null ? null : force.workJ;
 
         const setId = Number(
           insertSet.run({
