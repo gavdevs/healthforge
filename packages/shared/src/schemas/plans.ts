@@ -65,6 +65,17 @@ export const CompleteNutritionPlanSchema = z.object({
 
 export type PlanPushSource = 'coach' | 'manual' | 'auto';
 
+/**
+ * Why a plan stopped being the active one. Every write that flips a row to
+ * `completed` records its own reason, so "no active plan" is always traceable:
+ * `push` (the next week archived it), `manual` (the web's complete button),
+ * `mcp` (Coach over MCP) and `rollover` (reserved for a time-based rollover —
+ * no writer exists yet). Rows completed before this trail existed read `null`,
+ * which is honest: the reason was never recorded.
+ */
+export const PLAN_COMPLETION_REASONS = ['rollover', 'push', 'manual', 'mcp'] as const;
+export type PlanCompletionReason = (typeof PLAN_COMPLETION_REASONS)[number];
+
 /** A plan row as the web UI and MCP history views consume it. */
 export interface NutritionPlanView {
   id: number;
@@ -81,4 +92,6 @@ export interface NutritionPlanView {
   createdAt: number;
   /** epoch ms, set when archived */
   completedAt: number | null;
+  /** why it was archived; null when completed before the trail existed */
+  completedReason: PlanCompletionReason | null;
 }

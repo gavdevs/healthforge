@@ -1,0 +1,17 @@
+-- Why a plan stopped being active (2026-12-14). The owner reported "the latest HealthForge UI is not
+-- showing me the graph bars on the diary section"; the cause was every row in `nutrition_plans`
+-- reading `status = 'completed'`, so the target line had no denominator at all. Nothing in the
+-- database, and nothing in the server log, said who completed the plan or why — `completed_at` and
+-- `updated_at` are timestamps without an author.
+--
+-- So every write that flips a row to `completed` now records its own reason in `completed_reason`:
+--   push    — the next week's push archived it inside the same transaction
+--   manual  — the web's "complete this plan week" button (tRPC `plans.complete`)
+--   mcp     — Coach over MCP (`complete_nutrition_plan`, confirm-gated)
+--   rollover — reserved for a time-based rollover; no writer exists yet
+-- Rows completed before this file ran keep NULL. That is the honest value: the reason was never
+-- recorded, and a migration that invented one would be worse than the gap it closes.
+--
+-- Additive and non-destructive: no row is rewritten, no status changes, nothing the phone syncs
+-- (0013/0015/0017 precedent — no `PRAGMA user_version` bump here either).
+ALTER TABLE `nutrition_plans` ADD COLUMN `completed_reason` text;

@@ -216,6 +216,11 @@ export const nutritionPlans = sqliteTable(
     // 'coach' (MCP) | 'manual' (web/tRPC) | 'auto' (future engine mode)
     pushedBy: text('pushed_by').notNull().default('coach'),
     completedAt: integer('completed_at', { mode: 'timestamp_ms' }),
+    // why it stopped being active: 'rollover' | 'push' | 'manual' | 'mcp'.
+    // Every write that sets status = 'completed' records its own reason, so a
+    // diary that falls back to settings goals can always say what happened.
+    // NULL on rows archived before the trail existed (0019) — never guessed.
+    completedReason: text('completed_reason'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .notNull()
       .$defaultFn(() => new Date()),
