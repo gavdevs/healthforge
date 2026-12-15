@@ -612,6 +612,11 @@ export function strokeDefault(inches: number): string {
   return `per ${inches} in stroke — model default`;
 }
 
+/** `per 11.8 in stroke — as logged` — a saved set, estimated at the sweep it recorded. */
+export function strokeLogged(inches: number): string {
+  return `per ${inches} in stroke — as logged`;
+}
+
 /** `est. 21–35 lbf · 208 J` — the interval and the work, both model outputs. */
 export function setEstimate(loLbf: number, hiLbf: number, workJ: number): string {
   return `est. ${loLbf}–${hiLbf} lbf · ${workJ} J`;
@@ -622,10 +627,15 @@ export function setEstimate(loLbf: number, hiLbf: number, workJ: number): string
  *
  * The words follow the source rather than assuming one: a sweep the model had to
  * default is *not* remembered, and saying it was would be the one thing the
- * estimate line exists to prevent (§12).
+ * estimate line exists to prevent (§12). A saved set's own sweep is `as logged`,
+ * because that is where the number came from — not from a memory of it.
  */
-export function romNote(mm: number, source: 'last' | 'device' | 'default'): string | null {
-  return source === 'default' ? null : `${mm} mm remembered`;
+export function romNote(
+  mm: number,
+  source: 'logged' | 'remembered' | 'last' | 'from_exercise' | 'default',
+): string | null {
+  if (source === 'default') return null;
+  return source === 'logged' ? `${mm} mm as logged` : `${mm} mm remembered`;
 }
 
 /** `12 in` — the range of motion as the owner reads it. */
@@ -833,6 +843,7 @@ export const EXAMPLES = {
   timeLeft: timeLeft(18, 'estimated'),
   strokeRemembered: strokeRemembered(11.8),
   strokeDefault: strokeDefault(11.8),
+  strokeLogged: strokeLogged(11.8),
   setEstimate: setEstimate(21, 35, 208),
   romNote: romNote(304, 'last'),
   rangeOfMotion: rangeOfMotion(12),
@@ -884,6 +895,7 @@ export const FORMATTER_SCREENS: Record<FormatterName, CopyScreen> = {
   timeLeft: 'session',
   strokeRemembered: 'set',
   strokeDefault: 'set',
+  strokeLogged: 'set',
   setEstimate: 'set',
   romNote: 'set',
   rangeOfMotion: 'set',

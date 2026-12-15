@@ -42,7 +42,15 @@ import { Icon } from '../../components/workouts/Icon';
 import { trpc } from '../../lib/trpc';
 import { copy, rangeOfMotion, romNote } from './copy';
 import { estimateSet, estimateText } from './estimate';
-import { chooseRom, readDeviceRom, romInches, strokeLine, writeDeviceRom } from './rememberedRom';
+import {
+  chooseRom,
+  readDeviceRom,
+  readRigRom,
+  romInches,
+  savedRom,
+  strokeLine,
+  writeDeviceRom,
+} from './rememberedRom';
 import { beginRest } from './restTimer';
 import { previousLoggedSet, setAtFlat } from './sessionAddress';
 import { keepSet } from './sessionDrafts';
@@ -221,14 +229,42 @@ function SetForm({
   const [fieldError, setFieldError] = useState<string | null>(null);
 
   /**
-   * The sweep this set will be estimated at, and where it came from (§12). Read
-   * once per mount: the reminder is a memory, so it does not move while the form
-   * is open, and `readDeviceRom` is guarded for a browser with no storage.
+   * The sweep this set will be estimated at, and where it came from (§12).
+   *
+   * A set that is already logged shows its own row and is never rewritten by a
+   * later memory — re-opening a log is not an occasion to change history. A set
+   * that is not goes through the chain of `rememberedRom`: the rig the form
+   * currently describes (the previous logged set of this slot *is* that rig, and
+   * this browser's rig memory covers earlier sessions), then the server's last set
+   * for the movement, then this browser's movement-level memory, then the model
+   * default. The rig is in the dependencies because changing the bands changes
+   * which remembered stroke applies.
    */
+  const exerciseName = exercise?.name ?? '';
+  const editing = stored !== undefined && stored.state === 'logged';
   const rom = useMemo(
-    () => chooseRom(lastPerformance.data?.romMm, readDeviceRom(exercise?.name ?? '')),
-    [lastPerformance.data?.romMm, exercise?.name],
+    () =>
+      editing
+        ? savedRom(stored?.romMm)
+        : chooseRom(
+            previousLoggedSet(data, position)?.romMm ?? readRigRom(exerciseName, stack, doubled),
+            lastPerformance.data?.romMm,
+            readDeviceRom(exerciseName),
+          ),
+    [
+      editing,
+      stored?.romMm,
+      data,
+      position,
+      exerciseName,
+      stack,
+      doubled,
+      lastPerformance.data?.romMm,
+    ],
   );
+  const romMm = rom.mm;
+  const romBasis = romMm === null ? null : romNote(romMm, rom.source);
+  const stroke = strokeLine(rom);
 
   const bands = equipmentRows.filter((row) => row.kind === 'band');
   const platforms = equipmentRows.filter((row) => row.kind === 'platform');
@@ -236,10 +272,10 @@ function SetForm({
 
   const estimate = useMemo(
     () =>
-      kind === 'bands'
-        ? estimateSet({ equipment: equipmentRows, stack, romMm: rom.mm, reps, doubled })
+      kind === 'bands' && romMm !== null
+        ? estimateSet({ equipment: equipmentRows, stack, romMm, reps, doubled })
         : null,
-    [kind, equipmentRows, stack, rom.mm, reps, doubled],
+    [kind, equipmentRows, stack, romMm, reps, doubled],
   );
   const estimateLine = estimate === null ? null : estimateText(estimate);
   const blocked = kind === 'bands' && stack.length === 0;
@@ -302,7 +338,7 @@ function SetForm({
       rpe,
       // the remembered sweep is sent explicitly, so the stored snapshot is the one
       // the line above it printed and a later model change cannot rewrite history
-      romMm: kind === 'bands' ? rom.mm : null,
+      romMm: kind === 'bands' ? romMm : null,
       setup: {
         doubled,
         orientation: kind === 'bands' ? orientation : null,
@@ -321,8 +357,12 @@ function SetForm({
     try {
       await sendSet.mutateAsync({ ref: sessionRef, ...payload });
       // only now does the browser remember the sweep, and only now does the rest
-      // begin: neither is a fact until the server has the set
-      if (kind === 'bands') writeDeviceRom(slot.exercise.name, rom.mm);
+      // begin: neither is a fact until the server has the set. The sweep is
+      // remembered under this rig as well as this movement (§12), so the next set
+      // of another setup does not inherit it.
+      if (kind === 'bands' && romMm !== null) {
+        writeDeviceRom(slot.exercise.name, romMm, { stack, doubled });
+      }
       // the rest names the set after this one; if there is none, the session
       // screen finds no row for it and simply does not draw the block
       beginRest(sessionRef, flat + 1);
@@ -631,8 +671,8 @@ function SetForm({
         <div className="tl-row">
           <Icon name="timer" />
           <span className="tl-label">{copy.setRangeHeading}</span>
-          <span className="tl-value">{rangeOfMotion(romInches(rom.mm))}</span>
-          <span className="tl-meta">{romNote(rom.mm, rom.source) ?? ''}</span>
+          <span className="tl-value">{romMm === null ? '—' : rangeOfMotion(romInches(romMm))}</span>
+          {romBasis === null ? null : <span className="tl-meta">{romBasis}</span>}
         </div>
       ) : null}
 
@@ -711,7 +751,9 @@ function SetForm({
           <span className="tl-value">{estimateLine}</span>
         </div>
       )}
-      {estimate?.basis === 'complete' ? <p className="tl-t13">{strokeLine(rom)}</p> : null}
+      {estimate?.basis === 'complete' && stroke !== null ? (
+        <p className="tl-t13">{stroke}</p>
+      ) : null}
       {blockedCopy === null ? null : <p className="tl-t13">{blockedCopy}</p>}
       {fieldError === null ? null : <p className="tl-t13">{fieldError}</p>}
       {unsent ? <p className="tl-t13">{copy.setUnsent}</p> : null}

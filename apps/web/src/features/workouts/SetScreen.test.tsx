@@ -17,7 +17,7 @@ import {
   YELLOW_BAND,
 } from './__fixtures__/session';
 import { copy } from './copy';
-import { deviceRomKey, readDeviceRom } from './rememberedRom';
+import { deviceRomKey, readDeviceRom, readRigRom, writeRigRom } from './rememberedRom';
 import { readRest, restKey } from './restTimer';
 import { SetScreen } from './SetScreen';
 import { readKept } from './sessionDrafts';
@@ -146,22 +146,155 @@ it('opens with the last-used values and one Stack setup block above the band row
   expect(screen.getByText(copy.setReserveNote)).toBeTruthy();
 });
 
-it('asks for neither ROM nor cadence — ROM is a remembered fact, not an input', () => {
-  // nothing recorded for this movement yet, so the sweep is the model's default
-  h.last.mockReturnValue(null);
+it('asks for neither ROM nor cadence — the sweep is a remembered fact, not an input', () => {
   const { container } = render();
 
+  // no number field on a band set: the only number input in this screen belongs to
+  // the mass branch, and neither a stroke nor a tempo is ever typed (§12)
   expect(container.querySelector('input[type="number"]')).toBeNull();
+  expect(container.querySelector('[aria-label*="stroke" i]')).toBeNull();
   expect(screen.queryByText(/tempo/i)).toBeNull();
   expect(screen.queryByText(/cadence/i)).toBeNull();
-  // the sweep is shown in inches; with nothing remembered there is no secondary
-  // note, and the estimate line below names the default instead
+  // the previous logged set of this slot recorded 300 mm, so the sweep is shown as
+  // text, in inches, with the stored millimetres named as its basis
+  expect(screen.getByText('11.8 in')).toBeTruthy();
+  expect(screen.getByText('300 mm remembered')).toBeTruthy();
+});
+
+it('falls to the model default, and says so, when nothing is remembered anywhere', () => {
+  h.last.mockReturnValue(null);
+  h.session.mockReturnValue(
+    upperA({
+      exercises: [
+        exerciseView({
+          position: 0,
+          name: 'Z Press',
+          sets: [
+            setView({
+              position: 0,
+              state: 'pending',
+              reps: null,
+              rir: null,
+              romMm: null,
+            }),
+          ],
+        }),
+      ],
+      next: { exercisePosition: 0, setPosition: 0 },
+    }),
+  );
+
+  render(0);
+
   expect(screen.getByText('11.8 in')).toBeTruthy();
   expect(screen.queryByText(/mm remembered/)).toBeNull();
+  // the estimate line names the default rather than printing a bare number
+  expect(screen.getByText('per 11.8 in stroke — model default')).toBeTruthy();
+});
+
+it('remembers the sweep per rig, so a second setup does not inherit the first', () => {
+  h.last.mockReturnValue(null);
+  // the two sets before this one record no sweep, so the rig's memory is what answers
+  h.session.mockReturnValue(
+    upperA({
+      exercises: [
+        exerciseView({
+          position: 0,
+          name: 'Z Press',
+          sets: [
+            setView({ position: 0, romMm: null }),
+            setView({ position: 1, romMm: null }),
+            setView({
+              position: 2,
+              state: 'pending',
+              reps: null,
+              rir: null,
+              romMm: null,
+              bands: [],
+              bandSummary: null,
+            }),
+          ],
+        }),
+      ],
+    }),
+  );
+  // 260 mm single, 340 mm doubled — the same movement, two rigs
+  writeRigRom('Z Press', [WHITE_BAND.id], false, 260);
+  writeRigRom('Z Press', [WHITE_BAND.id], true, 340);
+
+  render();
+
+  expect(screen.getByText('10.2 in')).toBeTruthy();
+  expect(screen.getByText('260 mm remembered')).toBeTruthy();
+
+  // doubling the band is a different rig, so it reads its own remembered stroke
+  fireEvent.click(screen.getByRole('button', { name: copy.setDoubled }));
+
+  expect(screen.getByText('13.4 in')).toBeTruthy();
+  expect(screen.getByText('340 mm remembered')).toBeTruthy();
+});
+
+it('keeps a logged set’s own sweep when it is re-opened, and sends it back unchanged', async () => {
+  // the movement's last set was at 300 mm, but *this* log recorded 260: re-opening
+  // a log is not an occasion to rewrite it with a later memory (§12)
+  h.session.mockReturnValue(
+    upperA({
+      exercises: [
+        exerciseView({
+          position: 0,
+          name: 'Z Press',
+          sets: [
+            setView({ position: 0 }),
+            setView({ position: 1 }),
+            setView({ position: 2, romMm: 260 }),
+          ],
+        }),
+      ],
+    }),
+  );
+
+  render(2);
+
+  expect(screen.getByText('10.2 in')).toBeTruthy();
+  expect(screen.getByText('260 mm as logged')).toBeTruthy();
+  // and the estimate says where its stroke came from, in the same words
+  expect(screen.getByText('per 10.2 in stroke — as logged')).toBeTruthy();
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /Save set/ }));
+  });
+
+  expect(h.upsert.mock.calls[0]?.[0]).toMatchObject({ romMm: 260 });
+});
+
+it('carries a saved set that never recorded a sweep as none, and estimates nothing', () => {
+  h.session.mockReturnValue(
+    upperA({
+      exercises: [
+        exerciseView({
+          position: 0,
+          name: 'Z Press',
+          sets: [
+            setView({ position: 0 }),
+            setView({ position: 1 }),
+            setView({ position: 2, romMm: null }),
+          ],
+        }),
+      ],
+    }),
+  );
+
+  render(2);
+
+  // a gap is stated, not filled in with the movement's last sweep
+  const rangeRow = screen.getByText(copy.setRangeHeading).closest('.tl-row');
+  expect(rangeRow?.textContent).toContain('—');
+  expect(rangeRow?.textContent).not.toMatch(/remembered|as logged/);
+  expect(screen.queryByText(/mm remembered/)).toBeNull();
+  expect(screen.queryByText(copy.setEstimateHeading)).toBeNull();
 });
 
 it('says "remembered" only when a sweep was remembered', () => {
-  cleanup();
   render();
   // the last performance for this movement recorded 300 mm, so the chain's first
   // link answers and the note says so beside the inches
@@ -266,9 +399,12 @@ it('sends the whole row — the stack once over, the remembered sweep, and the r
     exercise: { position: 0, name: 'Z Press', exerciseId: 7, targetReps: '8' },
   });
 
-  // the browser remembers the sweep only after the server has the set, and the
-  // rest runs from the row after this one
+  // the browser remembers the sweep only after the server has the set — under the
+  // rig it was recorded in as well as the movement (§12) — and the rest runs from
+  // the row after this one
   expect(readDeviceRom('Z Press')).toBe(300);
+  expect(readRigRom('Z Press', [WHITE_BAND.id], false)).toBe(300);
+  expect(readRigRom('Z Press', [WHITE_BAND.id], true)).toBeNull();
   expect(readRest('ref-upper-a')?.next).toBe(3);
   await vi.waitFor(() => expect(currentPath()).toBe('/workouts/session/ref-upper-a'));
 });
