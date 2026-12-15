@@ -2,6 +2,8 @@ package com.loosewire.healthforge.workout
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -261,6 +263,56 @@ class WorkoutGeometryTest {
         assertEquals("read is just now", readAgeLine(now - 1_000, now))
         assertTrue(showingLine(now).startsWith("showing "))
         assertTrue(showingLine(now).endsWith("sets stay here"))
+    }
+
+    @Test
+    fun theBandsSectionNeverCallsAnUnknownListEmpty() {
+        val now = 1_700_000_000_000L
+        fun band(id: Int, label: String, lbf: Double) = EquipmentView(
+            id = id,
+            label = label,
+            kind = "band",
+            ratedLbfMin = lbf,
+            createdAt = 0,
+            updatedAt = 0,
+        )
+        val white = band(3, "White single", 21.0)
+        val red = band(4, "Red single", 35.0)
+
+        // the read answered with nothing: the owner holds no bands, and that is a fact
+        val empty = bandsSection(rows = emptyList(), failed = false, savedAtMs = null, nowMs = now)
+        assertEquals("Bands", empty.label)
+        assertEquals("No bands owned", empty.statement)
+        assertFalse(empty.retry, "nothing failed, so there is nothing to ask again")
+        assertTrue(empty.rows.isEmpty())
+
+        // the read failed with no cache: the phone does not know, and says so
+        val unknown = bandsSection(rows = emptyList(), failed = true, savedAtMs = null, nowMs = now)
+        assertEquals("Bands unknown · offline", unknown.statement)
+        assertTrue(unknown.retry, "the touch path must re-run the read")
+        assertTrue(unknown.rows.isEmpty())
+        assertNotEquals(NO_BANDS_LINE, unknown.statement, "a failed read is not an empty owner")
+
+        // the read failed with a cache: the last read shows, named with its age
+        val stale = bandsSection(
+            rows = listOf(white, red),
+            failed = true,
+            savedAtMs = now - 3 * 3_600_000,
+            nowMs = now,
+        )
+        assertEquals("Bands · last read 3 h ago", stale.label)
+        assertNull(stale.statement, "the rows are the section, not a statement")
+        assertEquals(listOf(white, red), stale.rows)
+
+        // a successful read shows its rows under the plain label
+        val fresh = bandsSection(listOf(white, red), failed = false, savedAtMs = null, nowMs = now)
+        assertEquals("Bands", fresh.label)
+        assertNull(fresh.statement)
+        assertEquals(listOf(white, red), fresh.rows)
+
+        // the order is lightest first, for a fresh read and a cached one alike
+        assertEquals(listOf(white, red), bandRows(listOf(red, white)))
+        assertEquals(emptyList(), bandRows(listOf(white.copy(kind = "plate"))), "only bands are band rows")
     }
 
     @Test

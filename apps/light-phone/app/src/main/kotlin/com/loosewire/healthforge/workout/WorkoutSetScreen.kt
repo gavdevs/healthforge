@@ -36,6 +36,10 @@ internal class WorkoutSetScreen(
 
     private var session by mutableStateOf<WorkoutSessionTreeView?>(null)
     private var bands by mutableStateOf<List<EquipmentView>>(emptyList())
+    /** the band rows came from the cache: the last read is the one on screen */
+    private var bandsSavedAt by mutableStateOf<Long?>(null)
+    /** the equipment read did not answer; the cached rows, if any, still show */
+    private var bandsStale by mutableStateOf(false)
     private var history by mutableStateOf<WorkoutHistoryView?>(null)
     private var loading by mutableStateOf(false)
     private var failed by mutableStateOf(false)
@@ -84,6 +88,7 @@ internal class WorkoutSetScreen(
                         }
                     }
                 }
+                loadEquipment()
                 val tree = env.api.session(ref)
                 if (tree == null) {
                     failed = session == null
@@ -92,12 +97,6 @@ internal class WorkoutSetScreen(
                 env.saveSession(ref, tree)
                 session = tree
                 failed = false
-                bands = runCatching { env.api.equipment() }.getOrDefault(emptyList())
-                    .filter { it.kind == "band" }
-                    .sortedWith(
-                        compareBy<EquipmentView> { it.ratedLbfMin ?: Double.MAX_VALUE }
-                            .thenBy { it.label.lowercase(Locale.ROOT) },
-                    )
                 history = runCatching { env.api.history(limit = 5) }.getOrNull()
                 if (!initialised) {
                     seed(tree)
@@ -108,6 +107,47 @@ internal class WorkoutSetScreen(
                 throw cancelled
             } catch (_: Exception) {
                 if (session == null) failed = true
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    /**
+     * Cache first, then the wire. The band rows are the whole touch path for a
+     * band set, so a failed read never empties them: the cached list stays and
+     * the section says so. Only a read that answers with nothing is an empty
+     * owner.
+     */
+    private suspend fun loadEquipment() {
+        if (bands.isEmpty()) {
+            env.cachedEquipment()?.let {
+                bands = bandRows(it.value)
+                bandsSavedAt = it.savedAt
+            }
+        }
+        try {
+            val list = env.api.equipment()
+            env.saveEquipment(list)
+            bands = bandRows(list)
+            // stamped, not cleared: if a later Retry fails, these rows are still
+            // a read, and the section names when it happened
+            bandsSavedAt = System.currentTimeMillis()
+            bandsStale = false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            bandsStale = true
+        }
+    }
+
+    /** Retry re-runs the library read alone: the tree is not what was unknown. */
+    private fun retryBands() {
+        if (loading) return
+        loading = true
+        scope.launch {
+            try {
+                loadEquipment()
             } finally {
                 loading = false
             }
@@ -448,9 +488,21 @@ internal class WorkoutSetScreen(
         )
         WorkoutRow("Platform", "— not set")
 
-        WorkoutSectionLabel("Bands")
-        if (bands.isEmpty()) WorkoutRow("No bands owned", "—")
-        bands.forEach { band ->
+        val section = bandsSection(
+            rows = bands,
+            failed = bandsStale,
+            savedAtMs = bandsSavedAt,
+            nowMs = System.currentTimeMillis(),
+        )
+        WorkoutSectionLabel(section.label)
+        section.statement?.let { line ->
+            if (section.retry) {
+                WorkoutRow(line, "Retry", navigates = true, action = ::retryBands)
+            } else {
+                WorkoutRow(line, "—")
+            }
+        }
+        section.rows.forEach { band ->
             MarkRow(
                 band.label,
                 band.ratedLbfMin?.let { "from ${poundText(it)}" } ?: "—",

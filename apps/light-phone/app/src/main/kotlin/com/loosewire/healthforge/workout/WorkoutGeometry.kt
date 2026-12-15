@@ -429,6 +429,64 @@ internal fun todayStatusLine(fromCache: Boolean, savedAt: Long?, failed: Boolean
     else -> null
 }
 
+/** `No bands owned` — the read succeeded and the owner holds none. */
+internal const val NO_BANDS_LINE = "No bands owned"
+
+/** `Bands unknown · offline` — the read failed and the phone holds nothing to show. */
+internal const val BANDS_UNKNOWN_LINE = "Bands unknown · offline"
+
+/** The band rows, lightest first — one order for a fresh read and for a cached one. */
+internal fun bandRows(list: List<EquipmentView>): List<EquipmentView> = list
+    .filter { it.kind == "band" }
+    .sortedWith(
+        compareBy<EquipmentView> { it.ratedLbfMin ?: Double.MAX_VALUE }
+            .thenBy { it.label.lowercase(Locale.ROOT) },
+    )
+
+/**
+ * What the BANDS section knows. A failed read is never an empty list: the rows
+ * from the last read are shown with the age of that read, and with nothing
+ * cached the section says the phone does not know rather than that the owner
+ * owns none — a fact the phone cannot establish with the wire down.
+ */
+internal data class BandsSection(
+    /** the section label; a stale list names the age of the read under it */
+    val label: String,
+    val rows: List<EquipmentView> = emptyList(),
+    /** the one row rendered instead of mark rows; null when [rows] is what shows */
+    val statement: String? = null,
+    /** the statement reports a failed read, so its touch path re-runs the read */
+    val retry: Boolean = false,
+)
+
+/**
+ * [rows] are what the screen holds (fresh or cached), [failed] says the last read
+ * did not answer, and [savedAtMs] is the cached read's age when there was one.
+ */
+internal fun bandsSection(
+    rows: List<EquipmentView>,
+    failed: Boolean,
+    savedAtMs: Long?,
+    nowMs: Long,
+): BandsSection = when {
+    !failed -> BandsSection(
+        label = "Bands",
+        rows = rows,
+        statement = NO_BANDS_LINE.takeIf { rows.isEmpty() },
+    )
+    // nothing to show: say the phone does not know, and offer the read again
+    rows.isEmpty() -> BandsSection(
+        label = "Bands",
+        statement = BANDS_UNKNOWN_LINE,
+        retry = true,
+    )
+    savedAtMs != null -> BandsSection(
+        label = "Bands · last read ${TrpcProtocol.ago(savedAtMs, nowMs)}",
+        rows = rows,
+    )
+    else -> BandsSection(label = "Bands", rows = rows)
+}
+
 /** `read is 3 h old` — the age words the History footer uses. */
 internal fun readAgeLine(savedAtMs: Long, nowMs: Long): String {
     val ago = TrpcProtocol.ago(savedAtMs, nowMs)

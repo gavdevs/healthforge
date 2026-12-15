@@ -27,22 +27,35 @@ internal class WorkoutPickerScreen(
 
     override fun willShow() = load()
 
+    /**
+     * Cache first, then the wire: the last read is what makes `change movement`
+     * work with the server unreachable. The retry row belongs to a phone with
+     * nothing cached, never to a library the phone already holds.
+     */
     private fun load() {
         if (loading) return
         loading = true
         scope.launch {
             try {
-                exercises = env.api.exercises().sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
+                if (exercises == null) {
+                    env.cachedExercises()?.let { exercises = library(it.value) }
+                }
+                val fresh = env.api.exercises()
+                env.saveExercises(fresh)
+                exercises = library(fresh)
                 failed = false
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                failed = true
+                failed = exercises == null
             } finally {
                 loading = false
             }
         }
     }
+
+    private fun library(list: List<ExerciseView>): List<ExerciseView> =
+        list.sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
 
     @Composable
     override fun Content() {

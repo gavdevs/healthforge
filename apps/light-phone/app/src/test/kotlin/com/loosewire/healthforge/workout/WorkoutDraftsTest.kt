@@ -236,4 +236,37 @@ class WorkoutDraftsTest {
             env.client.close()
         }
     }
+
+    @Test
+    fun theEquipmentLibraryRoundTripsThroughTheCache() = runBlocking {
+        val preferences = MemoryPreferences()
+        val origin = "http://local.invalid:8091"
+        val env = WorkoutEnv(
+            client = com.loosewire.healthforge.HealthForgeClient(origin),
+            cache = com.loosewire.healthforge.ReadCache(preferences, origin) { 42L },
+            dataStore = preferences,
+            origin = origin,
+        )
+        try {
+            val bands = listOf(
+                EquipmentView(3, "White single", "band", ratedLbfMin = 21.0, createdAt = 1, updatedAt = 2),
+                EquipmentView(4, "Red single", "band", ratedLbfMin = 35.0, createdAt = 1, updatedAt = 2),
+            )
+            assertNull(env.cachedEquipment(), "nothing cached yet")
+            env.saveEquipment(bands)
+
+            val cached = assertNotNull(env.cachedEquipment())
+            assertEquals(bands, cached.value, "field for field: the rows are the read")
+            assertEquals(42L, cached.savedAt)
+            // the two libraries are separate entries, not one shared list
+            assertNull(env.cachedExercises())
+
+            val exercises = listOf(ExerciseView(id = 9, name = "Z Press"))
+            env.saveExercises(exercises)
+            assertEquals(exercises, assertNotNull(env.cachedExercises()).value)
+            assertEquals(bands, assertNotNull(env.cachedEquipment()).value, "equipment survives an exercise write")
+        } finally {
+            env.client.close()
+        }
+    }
 }

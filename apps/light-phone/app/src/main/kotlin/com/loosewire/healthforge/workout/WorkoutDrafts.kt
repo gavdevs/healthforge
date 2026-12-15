@@ -10,6 +10,7 @@ import com.loosewire.healthforge.ReadCache
 import com.loosewire.healthforge.normalizeServerUrl
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 
 /**
  * The offline half of the write path (plan §8.4, ROW-SPEC rule 4).
@@ -225,10 +226,33 @@ internal class WorkoutEnv(
         cache?.save(sessionRoute(ref), WorkoutSessionTreeView.serializer(), tree)
     }
 
+    /**
+     * The equipment library, cached on the session tree's terms: with the wire
+     * down the rows are the last read. A cached empty list is the server's own
+     * answer from that read; a failed read is never turned into one.
+     */
+    suspend fun cachedEquipment(): com.loosewire.healthforge.CachedRead<List<EquipmentView>>? =
+        cache?.read(EQUIPMENT_ROUTE, ListSerializer(EquipmentView.serializer()))
+
+    suspend fun saveEquipment(list: List<EquipmentView>) {
+        cache?.save(EQUIPMENT_ROUTE, ListSerializer(EquipmentView.serializer()), list)
+    }
+
+    /** The movement library: what keeps `change movement` usable with the wire down. */
+    suspend fun cachedExercises(): com.loosewire.healthforge.CachedRead<List<ExerciseView>>? =
+        cache?.read(EXERCISES_ROUTE, ListSerializer(ExerciseView.serializer()))
+
+    suspend fun saveExercises(list: List<ExerciseView>) {
+        cache?.save(EXERCISES_ROUTE, ListSerializer(ExerciseView.serializer()), list)
+    }
+
     companion object {
         const val TODAY_ROUTE = "workout.today"
         const val HISTORY_ROUTE = "workout.history"
         const val SESSION_ROUTE = "workout.session"
+
+        const val EQUIPMENT_ROUTE = "workout.equipment"
+        const val EXERCISES_ROUTE = "workout.exercises"
 
         /** One cache entry per anchor day, so yesterday's strip never poses as today's. */
         fun todayRoute(date: String): String = "$TODAY_ROUTE:$date"
