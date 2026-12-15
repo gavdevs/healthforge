@@ -18,6 +18,12 @@ export function addDaysKey(key: string, days: number): string {
   ).padStart(2, '0')}`;
 }
 
+/** "2 Dec" — a table date (the diary's own short form, en-GB like the rest). */
+export function shortDateLabel(key: string): string {
+  const [y, m, d] = key.split('-').map(Number) as [number, number, number];
+  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
 export function formatDateLabel(key: string): string {
   const today = localToday();
   if (key === today) return 'Today';

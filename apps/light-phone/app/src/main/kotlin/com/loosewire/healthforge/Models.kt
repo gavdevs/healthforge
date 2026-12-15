@@ -172,7 +172,6 @@ data class WorkoutSession(
     val done: Boolean = false,
     val isToday: Boolean = false,
     val due: Boolean = false,
-    val log: WorkoutLog? = null,
 )
 
 @Serializable

@@ -13,7 +13,7 @@ import { EXPORT_VERSION_1 } from '@healthforge/shared/schemas';
 import { addDays, dateKeyToLocalMs, NEWTONS_PER_KG, todayKey } from '@healthforge/shared/utils';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-
+import { insertArchiveLog } from './db/archive-fixture';
 import { createDb, type Db, migrateDb } from './db/client';
 import { recipeIngredientMap, recipes } from './db/schema';
 import { exportAll, importAll } from './features/data/service';
@@ -26,11 +26,7 @@ import { setWaterConfig, setWeightUnit } from './features/settings/service';
 import { createTimeOffWindow } from './features/timeoff/service';
 import { endFast, listFasts, logWater, startFast, waterDay } from './features/trackers/service';
 import { logWeight, weightSeries } from './features/weight/service';
-import {
-  logWorkoutSession,
-  pushWorkoutPlan,
-  workoutsSummaryBlock,
-} from './features/workouts/service';
+import { pushWorkoutPlan, workoutsSummaryBlock } from './features/workouts/service';
 
 const MIGRATIONS = new URL('./db/migrations', import.meta.url).pathname;
 const TODAY = todayKey();
@@ -217,7 +213,7 @@ async function seedScratchDb(db: Db, photosDir: string): Promise<void> {
     },
     'coach',
   );
-  logWorkoutSession(db, {
+  insertArchiveLog(db, {
     date: addDays(TODAY, -6),
     planId: block.plan.id,
     weekIndex: 0,

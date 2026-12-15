@@ -176,7 +176,6 @@ internal fun RecipesSection(ws: Workspace, state: TodayState) {
 @Composable
 internal fun PlanSection(
     state: TodayState,
-    openWorkout: OpenWorkout,
     openWorkoutToday: (() -> Unit)? = null,
 ) {
     val plan = state.plan
@@ -201,22 +200,20 @@ internal fun PlanSection(
     }
 
     Rule()
-    WorkoutBlock(state, openWorkout, openWorkoutToday)
+    WorkoutBlock(state, openWorkoutToday)
 
     Rule()
     BodyText("Coach's chat stays in BrightHermes.", secondary = true)
 }
 
-@Suppress("UNUSED_PARAMETER")
 @Composable
 private fun WorkoutBlock(
     state: TodayState,
-    openWorkout: OpenWorkout? = null,
     openWorkoutToday: (() -> Unit)? = null,
 ) {
     val workouts = state.workouts
     val plan = workouts?.plan
-    Heading(if (openWorkout != null) "Workout block" else "Workout")
+    Heading("Workout block")
     if (state.workoutCached) BodyText("Cached workout plan · may be out of date", secondary = true)
     if (workouts == null) {
         BodyText(workoutUnavailable(state.loading), secondary = true)

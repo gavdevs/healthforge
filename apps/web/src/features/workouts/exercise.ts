@@ -26,9 +26,8 @@ import type {
   WorkoutRecentPerformancesView,
 } from '@healthforge/shared/schemas';
 import { formatNumber, kgToLb } from '@healthforge/shared/utils';
-
+import { shortDateLabel } from '../../lib/dates';
 import { newtonsToLbf } from '../../lib/imperial';
-import { shortDateLabel } from '../../lib/workoutToday';
 import { chartCaption, copy, intervalLbf, massLoad, performanceLabel } from './copy';
 import { basisLine } from './history';
 

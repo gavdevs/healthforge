@@ -25,6 +25,7 @@ import { Today } from './Today';
 
 const h = vi.hoisted(() => ({
   view: {} as Record<string, unknown>,
+  library: {} as Record<string, unknown>,
   record: vi.fn(),
   open: vi.fn(),
 }));
@@ -44,11 +45,15 @@ vi.mock('../../lib/trpc', () => ({
         useMutation: () => ({ mutate: h.record }),
       },
     },
+    exercises: {
+      list: { useQuery: () => h.library },
+    },
   },
 }));
 
 beforeEach(() => {
   h.view = query(todayView());
+  h.library = library([]);
 });
 
 afterEach(() => {
@@ -126,12 +131,13 @@ function todayView(extras: Partial<WorkoutTodayView> = {}): WorkoutTodayView {
   };
 }
 
-function doorLinks(): HTMLElement[] {
-  return screen.queryAllByRole('link').filter((link) => link.classList.contains('tl-door'));
+/** The movement list the one-set door fetches once it is asked (W12's picker). */
+function library(exercises: Array<{ id: number; name: string; families: string[] }>) {
+  return { data: exercises, isLoading: false, isError: false, refetch: vi.fn() };
 }
 
-/** Every door, whichever control opens it: the one-set door is a link to the
- * transition logger, a planned door is a button that opens a session. */
+/** Every door, whichever control opens it: all three are buttons now — the
+ * one-set door asks which movement before it opens a session. */
 function doors(): HTMLElement[] {
   return [...document.body.querySelectorAll<HTMLElement>('.tl-door')];
 }
@@ -340,12 +346,22 @@ it('keeps every row readable offline and states the read time', () => {
 
 it('records one door_chosen per press, and one per door', () => {
   renderToday();
+  const press = (door: HTMLElement): void => {
+    fireEvent.click(door);
+  };
+  const cancel = (): void => {
+    fireEvent.click(screen.getByRole('button', { name: copy.todayPickCancel }));
+  };
+
   const [oneSet, planned] = doors();
   if (oneSet === undefined || planned === undefined) throw new Error('three doors expected');
-
-  fireEvent.click(oneSet);
-  fireEvent.click(oneSet);
-  fireEvent.click(planned);
+  // the one-set door records the choice, then asks which movement
+  press(oneSet);
+  cancel();
+  // pressed again on the same day: still the one event the ledger already holds
+  press(doors()[0] as HTMLElement);
+  cancel();
+  press(doors()[1] as HTMLElement);
 
   const events = h.record.mock.calls.map(([event]) => event);
   expect(events).toHaveLength(2);
@@ -376,16 +392,42 @@ it('opens a planned door as a session and goes to it', () => {
   expect(String(input.ref)).toMatch(/^[a-z0-9]{32}$/);
 });
 
-it('leaves the one-set door on the transitional log address', () => {
-  renderToday();
-
-  // it has no slot and no prescription, so it cannot open a session without a
-  // movement picker; W12 deletes this address once that picker exists
-  const links = doorLinks();
-  expect(links).toHaveLength(1);
-  expect(links[0]?.getAttribute('href')).toBe('/workouts/log?door=one_set');
-  // and it never mints a session of its own
+it('asks the one-set door which movement, then opens a free session for it', () => {
+  h.library = library([
+    { id: 7, name: 'Z Press', families: ['shoulders', 'triceps'] },
+    { id: 9, name: 'Band Row', families: ['back'] },
+  ]);
+  const { container } = renderWithRouter(<Today />, { path: '/workouts' });
+  const [oneSet] = doors();
+  if (oneSet === undefined) throw new Error('one-set door expected');
+  // the door is a button, not an address: the old logger it linked to is gone
+  expect(oneSet.tagName).toBe('BUTTON');
   expect(h.open).not.toHaveBeenCalled();
+
+  fireEvent.click(oneSet);
+  // the picker reads the library, in the door's place
+  const rows = [...container.querySelectorAll('.tl-door')];
+  expect(rows.map((row) => row.textContent)).toEqual([
+    expect.stringContaining('Z Press'),
+    expect.stringContaining('Band Row'),
+  ]);
+  expect(container.textContent).toContain(copy.todayPickHeading);
+
+  h.open.mockImplementation((input, options) => {
+    options?.onSuccess?.({ ref: input.ref });
+  });
+  fireEvent.click(rows[1] as HTMLElement);
+
+  expect(h.open).toHaveBeenCalledOnce();
+  const [input] = h.open.mock.calls[0] as [Record<string, unknown>];
+  // a free session: no plan slot, one exercise, one set, the title §8.2 names
+  expect(input).toMatchObject({
+    date: '2026-12-13',
+    title: 'One set',
+    exercises: [{ position: 0, name: 'Band Row', exerciseId: 9, targetSets: 1 }],
+  });
+  expect(input.plan).toBeUndefined();
+  expect(String(input.ref)).toMatch(/^[a-z0-9]{32}$/);
 });
 
 it('names each week cell in words, not only in colour', () => {

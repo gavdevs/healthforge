@@ -24,7 +24,7 @@
 
 import { bandIdForLabel, type LadderBandId } from '@healthforge/shared/utils';
 import { beforeEach, describe, expect, it } from 'vitest';
-
+import { insertArchiveLog } from './db/archive-fixture';
 import { createDb, type Db, migrateDb } from './db/client';
 import { migrateWorkoutLogs } from './db/migrate-workout-logs';
 import {
@@ -35,7 +35,6 @@ import {
 } from './db/schema';
 import { bandLadder, newestBandStack } from './features/equipment/ladder';
 import { listEquipment, listEquipmentUsage } from './features/equipment/service';
-import { logWorkoutSession } from './features/workouts/service';
 import { abandonSession, openSession, upsertSet } from './features/workouts/sessions';
 
 const MIGRATIONS = new URL('./db/migrations', import.meta.url).pathname;
@@ -316,7 +315,7 @@ describe('the ladder current rung reads the session tree', () => {
   it('keeps the archive as the fallback for a stack that exists only there', () => {
     const white = idOf(bands, 'white');
     const orange = idOf(bands, 'orange');
-    logWorkoutSession(db, {
+    insertArchiveLog(db, {
       date: TODAY,
       sessionTitle: 'Legacy band day',
       exercises: [
@@ -348,7 +347,7 @@ describe('the ladder current rung reads the session tree', () => {
   it('prefers the tree when both hold a stack, and reads no rung rather than the older one', () => {
     const white = idOf(bands, 'white');
     // the archive says White; the newer tree session says White + Yellow
-    logWorkoutSession(db, {
+    insertArchiveLog(db, {
       date: TODAY,
       sessionTitle: 'Legacy band day',
       exercises: [
@@ -473,7 +472,7 @@ describe('the equipment USED BY column reads both tables', () => {
 
   it('keeps the archive’s pre-rebuild counts and does not re-count a migrated row', () => {
     // archive-only history: one log, one set carrying Orange
-    logWorkoutSession(db, {
+    insertArchiveLog(db, {
       date: OLDER,
       sessionTitle: 'Legacy only',
       exercises: [
@@ -490,7 +489,7 @@ describe('the equipment USED BY column reads both tables', () => {
       ],
     });
     // a migrated log: its session exists, and says the set carried White
-    logWorkoutSession(db, {
+    insertArchiveLog(db, {
       date: TODAY,
       sessionTitle: 'Migrated',
       exercises: [
@@ -549,7 +548,7 @@ describe('the equipment USED BY column reads both tables', () => {
   });
 
   it('counts a band a live session added after the rebuild alongside the archive', () => {
-    logWorkoutSession(db, {
+    insertArchiveLog(db, {
       date: OLDER,
       sessionTitle: 'Legacy only',
       exercises: [
@@ -596,7 +595,7 @@ describe('the real backfill leaves both answers where they were', () => {
     white = idOf(bands, 'white');
     yellow = idOf(bands, 'yellow');
     const orange = idOf(bands, 'orange');
-    logWorkoutSession(db, {
+    insertArchiveLog(db, {
       date: '2026-11-02',
       sessionTitle: 'Old band day',
       exercises: [
@@ -623,7 +622,7 @@ describe('the real backfill leaves both answers where they were', () => {
         },
       ],
     });
-    logWorkoutSession(db, {
+    insertArchiveLog(db, {
       date: '2026-11-09',
       sessionTitle: 'Newer band day',
       exercises: [

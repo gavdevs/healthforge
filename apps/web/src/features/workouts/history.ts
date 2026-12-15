@@ -27,9 +27,8 @@ import type {
   WorkoutSessionTreeView,
   WorkoutSetView,
 } from '@healthforge/shared/schemas';
-
+import { shortDateLabel } from '../../lib/dates';
 import { newtonsToLbf } from '../../lib/imperial';
-import { shortDateLabel } from '../../lib/workoutToday';
 import {
   copy,
   loggedSetRow,

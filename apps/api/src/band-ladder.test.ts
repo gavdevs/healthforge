@@ -24,6 +24,7 @@ import {
 import type { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from './app';
+import { insertArchiveLog } from './db/archive-fixture';
 import { createDb, type Db, migrateDb } from './db/client';
 import { bandLadder } from './features/equipment/ladder';
 import {
@@ -32,7 +33,6 @@ import {
   listEquipment,
   updateEquipment,
 } from './features/equipment/service';
-import { logWorkoutSession } from './features/workouts/service';
 
 const MIGRATIONS = new URL('./db/migrations', import.meta.url).pathname;
 const TODAY = todayKey();
@@ -248,7 +248,7 @@ describe('the band ladder (API)', () => {
     const white = equipment.get('white');
     const yellow = equipment.get('yellow');
     if (white === undefined || yellow === undefined) throw new Error('missing seed');
-    await logWorkoutSession(db, {
+    await insertArchiveLog(db, {
       date: TODAY,
       sessionTitle: 'Band day',
       exercises: [

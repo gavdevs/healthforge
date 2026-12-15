@@ -11,6 +11,7 @@ import type { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../app';
+import { insertArchiveLog } from '../db/archive-fixture';
 import { createDb, type Db, migrateDb } from '../db/client';
 import { workoutLogs } from '../db/schema';
 import { applyExerciseGuides } from '../db/seeds/exercise-guides';
@@ -26,7 +27,7 @@ import {
   updateCustomFood,
 } from '../features/foods/service';
 import { logWeight } from '../features/weight/service';
-import { logWorkoutSession, pushWorkoutPlan } from '../features/workouts/service';
+import { pushWorkoutPlan } from '../features/workouts/service';
 import { sessionByRef } from '../features/workouts/session-reads';
 import { closeSession, openSession, upsertSet } from '../features/workouts/sessions';
 import { COACH_INSTRUCTIONS } from './server';
@@ -246,7 +247,7 @@ describe('MCP v1 surface', () => {
     const white = byLabel.get('White band');
     const yellow = byLabel.get('Yellow band');
     if (white === undefined || yellow === undefined) throw new Error('missing band seed');
-    await logWorkoutSession(db, {
+    await insertArchiveLog(db, {
       date: TODAY,
       sessionTitle: 'MCP band day',
       exercises: [
@@ -1263,24 +1264,21 @@ describe('MCP v1 surface', () => {
     const pushed = await callOk<{ plan: { id: number } }>(app, 'push_workout_plan', plan);
     const planId = pushed.plan.id;
 
-    // log two of the four planned sessions through the same service the web calls
-    const { logWorkoutSession } = await import('../features/workouts/service');
+    // finish two of the four planned sessions through the same write path the
+    // surfaces use — completion is a plan fact on the session tree (W12 retired
+    // the archive's own logging path, and the archive no longer counts)
+    const { openSession, closeSession } = await import('../features/workouts/sessions');
     for (const [weekIndex, sessionIndex] of [
       [0, 0],
       [0, 1],
     ] as const) {
-      logWorkoutSession(db, {
+      const opened = openSession(db, {
+        ref: `mcp-summary-${weekIndex}${sessionIndex}`.padEnd(32, 'b'),
         date: addDays(monday, weekIndex * 7 + [0, 2, 4, 5][sessionIndex]!),
-        planId,
-        weekIndex,
-        sessionIndex,
-        sessionTitle: plan.weeks[0]!.sessions[sessionIndex]!.title,
-        exercises: [
-          { name: 'Barbell Bench Press', exerciseId: 1, sets: [{ reps: 10, kg: 60, rpe: 8 }] },
-        ],
-        durationMin: null,
-        notes: null,
+        title: plan.weeks[0]!.sessions[sessionIndex]!.title,
+        plan: { planId, weekIndex, sessionIndex },
       });
+      closeSession(db, { ref: opened.ref, version: opened.version, feltRpe: 7 });
     }
 
     const summary = await callOk<{
@@ -1303,7 +1301,7 @@ describe('MCP v1 surface', () => {
     expect(summary.workouts.sessionsDone).toBe(2);
     expect(summary.workouts.completionPct).toBe(50);
     expect(summary.workouts.note).toContain('2 of 4');
-    // the two archived logs carry no set rows this block can total, so no work
+    // the two finished sessions recorded no sets this block can total, so no work
     // is invented for them — null, never 0 (card t_3b88d2d8)
     expect(summary.workouts.setsDone).toBe(0);
     expect(summary.workouts.tonnageKg).toBeNull();
@@ -1332,7 +1330,7 @@ describe('MCP v1 surface', () => {
     });
     expect(
       (db.$client.prepare('SELECT COUNT(*) AS n FROM workout_logs').get() as { n: number }).n,
-    ).toBe(2); // the archive is untouched by log_workout
+    ).toBe(0); // nothing writes the archive any more — all three sessions are tree rows
 
     const after = await callOk<typeof summary>(app, 'get_weekly_summary', {});
     expect(after.workouts.sessionsDone).toBe(3);

@@ -10,7 +10,6 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import java.net.URI
-import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -190,15 +189,6 @@ class HealthForgeClient(baseUrl: String) : AutoCloseable {
         decode(mutate("weight.log", buildJsonObject {
             put("date", date)
             put("kg", kg)
-        }))
-
-    internal suspend fun saveWorkoutReps(key: WorkoutKey, draft: WorkoutDraft): WorkoutLog =
-        decode(mutate("workouts.log", buildJsonObject {
-            put("planId", key.planId)
-            put("weekIndex", key.weekIndex)
-            put("sessionIndex", key.sessionIndex)
-            put("date", draft.date)
-            put("repsEdits", json.encodeToJsonElement(ListSerializer(RepsEdit.serializer()), draft.edits))
         }))
 
     /**
