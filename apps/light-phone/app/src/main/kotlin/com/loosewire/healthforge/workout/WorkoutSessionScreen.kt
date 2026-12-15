@@ -75,7 +75,9 @@ internal class WorkoutSessionScreen(
         scope.launch {
             try {
                 val drafts = env.drafts(ref)
-                val stored = draft ?: drafts.read()
+                // the store is the truth on every load: the Set screen queues
+                // out-of-band, so an in-memory draft would hide its write
+                val stored = drafts.read()
                 draft = stored
                 if (session == null) {
                     env.cachedSession(ref)?.let {
@@ -149,7 +151,7 @@ internal class WorkoutSessionScreen(
                 // a receipt must not claim sets that never landed: drain first, and
                 // if a write is still unconfirmed, say so instead of closing over it
                 val drafts = env.drafts(ref)
-                val queued = draft ?: drafts.read()
+                val queued = drafts.read()
                 if (queued != null && queued.writes.isNotEmpty()) {
                     flushQueue(drafts, queued)
                     if (draft?.writes?.isNotEmpty() == true) {
@@ -212,10 +214,19 @@ internal class WorkoutSessionScreen(
     @Composable
     override fun Content() {
         val current = session
+        val page = sessionView(
+            tree = current,
+            stored = draft,
+            refused = refused,
+            offline = offline,
+            savedAt = savedAt,
+            loading = loading,
+            nowMs = now,
+        )
         Frame(
             current?.title ?: "Session",
             backLabel = "Today",
-            footer = { Footer(current) },
+            footer = { Footer(current, page) },
         ) {
             when {
                 current == null && failed -> WorkoutRow(
@@ -229,13 +240,13 @@ internal class WorkoutSessionScreen(
                     SkeletonRow()
                     SkeletonRow()
                 }
-                else -> SessionBody(current)
+                else -> SessionBody(current, page)
             }
         }
     }
 
     @Composable
-    private fun SessionBody(current: WorkoutSessionTreeView) {
+    private fun SessionBody(current: WorkoutSessionTreeView, page: SessionView) {
         val left = timeLeftLine(history?.rows.orEmpty(), current.title, current.setsTotal)
         val clock = elapsedLine(current.startedAt, now)
         StatementRow(if (left != null) "$clock · $left" else clock)
@@ -261,56 +272,30 @@ internal class WorkoutSessionScreen(
             }
         }
 
-        if (current.exercises.isEmpty()) StatementRow("Nothing logged yet")
+        if (page.groups.isEmpty()) StatementRow("Nothing logged yet")
 
-        val queued = draft?.writes.orEmpty().associateBy { it.key }
-        current.exercises.forEach { exercise ->
+        page.groups.forEach { group ->
             AppRule()
-            WorkoutRow(
-                exercise.name,
-                exerciseMeta(exercise),
-                meta = exercise.sets.firstNotNullOfOrNull { it.bandSummary }
-                    ?.let(::shortBandSummary)
-                    ?: exercise.targetLoad,
-            )
-            exercise.sets.forEach { set ->
-                val isNext = current.next?.let {
-                    it.exercisePosition == exercise.position && it.setPosition == set.position
-                } == true
-                val row = setRowFacts(
-                    set = set,
-                    queued = queued[exercise.position to set.position],
-                    next = isNext,
-                    refused = refused == (exercise.position to set.position),
-                    target = targetLine(exercise),
-                )
+            WorkoutRow(group.name, group.meta, meta = group.bandMeta)
+            group.rows.forEach { row ->
                 WorkoutRow(
                     row.label,
                     row.value,
                     meta = row.meta,
                     navigates = true,
-                    emphasis = isNext,
-                    action = { openSet(exercise.position, set.position) },
+                    emphasis = row.next,
+                    action = { openSet(row.exercisePosition, row.setPosition) },
                 )
             }
         }
     }
 
     @Composable
-    private fun Footer(current: WorkoutSessionTreeView?) {
+    private fun Footer(current: WorkoutSessionTreeView?, page: SessionView) {
         // one footer lambda is one Box: children stack unless a Column holds them,
         // and here the status line would be drawn over the action cells
         Column(Modifier.fillMaxWidth()) {
-            StatusLine(
-                sessionStatusLine(
-                    refused = refused != null,
-                    offline = offline,
-                    queued = draft?.writes?.size ?: 0,
-                    savedAt = savedAt,
-                    loading = loading,
-                    nowMs = now,
-                ),
-            )
+            StatusLine(page.statusLine)
             if (current == null) return@Column
             when {
                 finishOpen -> FinishCells()
@@ -343,6 +328,95 @@ internal class WorkoutSessionScreen(
     private companion object {
         const val DEFAULT_REST_SECONDS = 60
     }
+}
+
+/** One rendered set row: the facts [setRowFacts] split, plus where it lives. */
+internal data class SessionRow(
+    val exercisePosition: Int,
+    val setPosition: Int,
+    val label: String,
+    val value: String,
+    val meta: String?,
+    val next: Boolean,
+)
+
+/** One exercise: its two header lines and its set rows, in read order. */
+internal data class SessionGroup(
+    val name: String,
+    val meta: String,
+    val bandMeta: String?,
+    val rows: List<SessionRow>,
+)
+
+/** Everything the Session draws, derived once from the tree and the store. */
+internal data class SessionView(
+    val groups: List<SessionGroup>,
+    val statusLine: String?,
+)
+
+/**
+ * The Session's rows and footer as one pure function, so the decision is not
+ * buried in a composable.
+ *
+ * [stored] is the draft **as the store holds it**, not the screen's first read:
+ * a set saved on the Set screen lands in the store while this screen is away,
+ * and a row can only read `kept here` if that write is seen.
+ *
+ * [refused] is the row the server answered and refused, exactly as the drain
+ * reported it: the row reads `not saved · retry` on the key's equality and the
+ * footer on its presence, because silence is a different fact from a no.
+ */
+internal fun sessionView(
+    tree: WorkoutSessionTreeView?,
+    stored: WorkoutSessionDraft?,
+    refused: Pair<Int, Int>?,
+    offline: Boolean,
+    savedAt: Long?,
+    loading: Boolean,
+    nowMs: Long,
+): SessionView {
+    val writes = stored?.writes.orEmpty()
+    val queued = writes.associateBy { it.key }
+    val next = tree?.next
+    val groups = tree?.exercises.orEmpty().map { exercise ->
+        SessionGroup(
+            name = exercise.name,
+            meta = exerciseMeta(exercise),
+            bandMeta = exercise.sets.firstNotNullOfOrNull { it.bandSummary }
+                ?.let(::shortBandSummary)
+                ?: exercise.targetLoad,
+            rows = exercise.sets.map { set ->
+                val isNext = next != null &&
+                    next.exercisePosition == exercise.position && next.setPosition == set.position
+                val row = setRowFacts(
+                    set = set,
+                    queued = queued[exercise.position to set.position],
+                    next = isNext,
+                    refused = refused == (exercise.position to set.position),
+                    target = targetLine(exercise),
+                )
+                SessionRow(
+                    exercisePosition = exercise.position,
+                    setPosition = set.position,
+                    label = row.label,
+                    value = row.value,
+                    meta = row.meta,
+                    next = isNext,
+                )
+            },
+        )
+    }
+    return SessionView(
+        groups = groups,
+        statusLine = sessionStatusLine(
+            refused = refused != null,
+            offline = offline,
+            queued = writes.size,
+            savedAt = savedAt,
+            loading = loading,
+            nowMs = nowMs,
+        ),
+    )
 }
 
 /** One set row, already split: label, value, and the metadata line beneath. */
