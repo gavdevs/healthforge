@@ -30,6 +30,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../../app';
 import { createDb, type Db, migrateDb } from '../../db/client';
 import {
+  equipment,
   workoutSessionExercises,
   workoutSessions,
   workoutSetAttachments,
@@ -229,6 +230,11 @@ async function trpcQuery<T>(app: Hono, path: string, input?: unknown): Promise<T
 const WEEK_MONDAY = '2026-12-14';
 const ANCHOR = '2026-12-16';
 
+/** The plan's title on one day of the strip, or null where it has none. */
+function plannedCell(today: WorkoutTodayView, date: string): string | null {
+  return today.week.find((cell) => cell.date === date)?.planned ?? null;
+}
+
 describe('workoutSessions.today', () => {
   let db: Db;
 
@@ -243,7 +249,7 @@ describe('workoutSessions.today', () => {
     expect(today.plan).toBeNull();
     expect(today.resume).toBeNull();
     expect(today.lapse).toBeNull();
-    expect(today.ifThen).toBeNull();
+    expect(today.work).toBeNull();
     expect(today.empty).toBe(true);
     // the only door is the smallest one; its prescription is one set, so the
     // duration is the plan's own estimate and says so — never a bare number
@@ -319,7 +325,9 @@ describe('workoutSessions.today', () => {
       durationBasis: 'estimated',
       durationMin: 15,
     });
-    expect(today.ifThen).toEqual({ date: ANCHOR, weekday: 'Wednesday', title: 'Upper A' });
+    // the week strip names the planned session on the day it falls on, and the
+    // gate the if–then row used to carry is gone from the read as well
+    expect(plannedCell(today, ANCHOR)).toBe('Upper A');
     expect(today.empty).toBe(false);
   });
 
@@ -398,7 +406,7 @@ describe('workoutSessions.today', () => {
     const today = todayView(db, ANCHOR);
     expect(today.doors.map((door) => door.kind)).toEqual(['one-set', 'planned']);
     expect(today.doors[1]).toMatchObject({ title: 'Upper B', sessionIndex: 1, sets: 4 });
-    expect(today.ifThen).toMatchObject({ title: 'Upper B' });
+    expect(plannedCell(today, ANCHOR)).toBe('Upper B');
   });
 
   it('offers no planned door once every due slot of the week is logged', () => {
@@ -432,9 +440,12 @@ describe('workoutSessions.today', () => {
     });
 
     const today = todayView(db, ANCHOR);
-    // a logged day is not re-offered: one slot, one live session
+    // a logged day is not re-offered as a door: one slot, one live session
     expect(today.doors.map((door) => door.kind)).toEqual(['one-set']);
-    expect(today.ifThen).toBeNull();
+    // ...but the strip still names what the plan had for that day, next to what
+    // is on record for it — the plan is the plan, the record is the record
+    expect(plannedCell(today, ANCHOR)).toBe('Upper A');
+    expect(today.week.find((cell) => cell.date === ANCHOR)?.recorded).toBe('Upper A');
   });
 
   it('prints a measured median once three sessions of that kind are recorded', () => {
@@ -553,6 +564,192 @@ describe('workoutSessions.today', () => {
     const after = todayView(db, ANCHOR).equipment;
     expect(after).toEqual({ ...before, bands: before.bands + 1 });
     expect(after.plates).toBe(before.plates);
+    // owned is not used: a band on the wall that no logged set has pulled is not
+    // "in the stack", so the count stays where it was
+    expect(after.used).toBe(before.used);
+  });
+
+  // ── information first: the values a first paint has to carry ──────────────
+  //
+  // The owner's ruling (2026-12-14) is that a collapsed or unopened section is
+  // still information: the door states the movement it opens with, that
+  // movement's setup and its last performance; the day's band work and effort
+  // are totals with their `est.` intact. These tests are the fence on that:
+  // every number below is a real column, and every missing one is null.
+
+  /** A finished band session on `date`: two Z Press sets, one with a basis. */
+  function loggedBandSession(date: string): { sessionId: number; withBasis: number } {
+    const bandId = createEquipment(db, HEAVY_BAND).id;
+    const sessionId = session(db, { date, title: 'Upper A', durationMin: 30, feltRpe: 7 });
+    const press = exercise(db, sessionId, 0, {
+      exerciseId: OVERHEAD_PRESS,
+      name: 'Z Press',
+      targetSets: 2,
+      targetReps: '10',
+    });
+    const withBasis = set(db, press, 0, {
+      state: 'logged',
+      reps: 10,
+      rir: 2,
+      orientation: 'longways',
+      spacers: 2,
+      ...COMPLETE_FORCE,
+    });
+    band(db, withBasis, 0, bandId);
+    attachment(db, withBasis, 0, 'bar');
+    const withoutBasis = set(db, press, 1, { state: 'skipped' });
+    band(db, withoutBasis, 0, bandId);
+    return { sessionId, withBasis };
+  }
+
+  it('gives the planned door its first movement, that setup, and its last performance', () => {
+    loggedBandSession('2026-12-09');
+    pushWorkoutPlan(
+      db,
+      {
+        startDate: WEEK_MONDAY,
+        rationale: 'test block',
+        weeks: [
+          {
+            sessions: [
+              {
+                title: 'Upper A',
+                dayOffset: 2,
+                exercises: [
+                  { name: 'Z Press', exerciseId: OVERHEAD_PRESS, sets: 3, repTarget: '8' },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      'manual',
+    );
+
+    const today = todayView(db, ANCHOR);
+    const planned = today.doors.find((door) => door.kind === 'planned');
+    expect(planned?.first).toMatchObject({
+      name: 'Z Press',
+      exerciseId: OVERHEAD_PRESS,
+      sets: 3,
+      repTarget: '8',
+      sessions: 1,
+      bestReps: 10,
+    });
+    // the setup is the one that produced the estimate, not a guess
+    expect(planned?.first?.last).toMatchObject({
+      date: '2026-12-09',
+      reps: 10,
+      rir: 2,
+      romMm: 300,
+      bands: ['heavy band'],
+      orientation: 'longways',
+      spacers: 2,
+      attachmentSummary: 'bar',
+      force: { loN: 93, hiN: 156, workJ: 208 },
+      forceBasis: 'complete',
+    });
+    // one recalled set per session, newest first
+    expect(planned?.first?.recent).toHaveLength(1);
+  });
+
+  it('gives door 01 the last set actually logged, and no first movement', () => {
+    loggedBandSession('2026-12-09');
+
+    const today = todayView(db, ANCHOR);
+    const oneSet = today.doors[0];
+    expect(oneSet?.kind).toBe('one-set');
+    expect(oneSet?.first).toBeNull();
+    // the skipped set is not a performance: the recall takes the logged one
+    expect(oneSet?.last).toMatchObject({ reps: 10, bands: ['heavy band'], date: '2026-12-09' });
+  });
+
+  it('states the day work as totals with their basis, and null without one', () => {
+    loggedBandSession('2026-12-09');
+
+    const work = todayView(db, ANCHOR).work;
+    expect(work).toMatchObject({
+      date: '2026-12-09',
+      title: 'Upper A',
+      setsLogged: 1,
+      setsTotal: 2,
+      setsSkipped: 1,
+      setsWithBands: 1,
+      workJ: 208,
+      forceLoN: 93,
+      forceHiN: 156,
+      meanForceN: 124.5,
+      feltRpe: 7,
+    });
+    // 10 × 124.5 N ÷ the band's 343.2 N ceiling → the modelled load on felt's scale
+    expect(work?.loadIndex).toBeCloseTo(3.6, 1);
+    expect(work?.sets).toHaveLength(2);
+  });
+
+  it('says why there is no work total rather than printing a zero', () => {
+    const bandId = createEquipment(db, HEAVY_BAND).id;
+    const sessionId = session(db, { date: '2026-12-09', title: 'Upper A' });
+    const press = exercise(db, sessionId, 0, { exerciseId: OVERHEAD_PRESS, name: 'Z Press' });
+    const noRom = set(db, press, 0, {
+      state: 'logged',
+      reps: 10,
+      forceBasis: 'rom_missing',
+    });
+    band(db, noRom, 0, bandId);
+
+    const work = todayView(db, ANCHOR).work;
+    expect(work?.workJ).toBeNull();
+    expect(work?.meanForceN).toBeNull();
+    expect(work?.loadIndex).toBeNull();
+    expect(work?.sets[0]?.forceBasis).toBe('rom_missing');
+  });
+
+  it('falls back to the most recent session so the rows still carry values', () => {
+    loggedBandSession('2026-12-09');
+    // nothing is logged on the anchor day itself
+    const today = todayView(db, ANCHOR);
+    expect(today.work?.date).toBe('2026-12-09');
+    expect(today.lastSessionDate).toBe('2026-12-09');
+    expect(today.sessionCount).toBe(1);
+  });
+
+  it('divides the load index by the published rating a ladder band carries', () => {
+    // the seeded ladder rows publish lbf, not a two-point spec: F(λ_hi) is the
+    // rating, so that is the ceiling the modelled mean force is a share of
+    const ladder = must(
+      db
+        .insert(equipment)
+        .values({
+          label: 'White 38 in band',
+          kind: 'band',
+          ratedLbfMin: 20,
+          ratedLbfMax: 40,
+          stiffnessLbf: 40 / (3 - 1 / 9),
+          lambdaHi: 3,
+          lambdaLo: 1.7653,
+          lengthIn: 38,
+        })
+        .returning({ id: equipment.id })
+        .all()[0],
+      'ladder band',
+    ).id;
+    const sessionId = session(db, { date: '2026-12-09', title: 'Upper A' });
+    const press = exercise(db, sessionId, 0, { exerciseId: OVERHEAD_PRESS, name: 'Z Press' });
+    const banded = set(db, press, 0, { state: 'logged', reps: 10, ...COMPLETE_FORCE });
+    band(db, banded, 0, ladder);
+
+    const work = todayView(db, ANCHOR).work;
+    // 10 × 124.5 N ÷ the band's 40 lbf (177.9 N) ceiling
+    expect(work?.loadIndex).toBeCloseTo(7, 1);
+  });
+
+  it('counts a band as used once a logged set has actually pulled it', () => {
+    const before = todayView(db, ANCHOR).equipment;
+    loggedBandSession('2026-12-09');
+    const after = todayView(db, ANCHOR).equipment;
+    // one more band owned, and exactly one of them in a stack that was pulled
+    expect(after.bands).toBe(before.bands + 1);
+    expect(after.used).toBe(before.used + 1);
   });
 });
 

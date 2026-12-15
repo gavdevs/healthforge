@@ -26,10 +26,10 @@
 
 import type { EquipmentKind } from '@healthforge/shared/schemas';
 import { formatNumber, kgToLb } from '@healthforge/shared/utils';
+import { inchesLabel, lbfLabel, lbfNumber, N_PER_LBF } from '../../lib/imperial';
 
 /** The six addresses of §5. The phone renders four of them (W9). */
 export type CopyScreen = 'today' | 'session' | 'set' | 'history' | 'exercise' | 'equipment';
-
 /**
  * What a string is, which is what decides its budget.
  *
@@ -73,7 +73,6 @@ export const copy = {
   todayResumeLabel: 'Resume',
   todayDiscard: 'Discard',
   todayWeekLegend: 'today ○ · a gap is a gap, not a debt',
-  todayIfThenChange: 'Change',
   todayHistoryRow: 'History',
   todayEquipmentRow: 'Equipment',
   todayError: "Couldn't load today · Retry",
@@ -89,6 +88,24 @@ export const copy = {
   todayPickEmpty: 'No movements in the library',
   todayPickReading: 'Reading the library…',
   todayPickCancel: 'Cancel',
+  todayNextHeading: 'Next up',
+  /** the day the visible rows describe — the anchor, or the session they fall back to */
+  todayWorkToday: 'today',
+  todayBandWorkRow: 'Band work',
+  todayEffortRow: 'Effort',
+  todayPerSetHeading: 'Per-set detail',
+  todayForceHeading: 'Force breakdown',
+  todayExerciseHistoryHeading: 'Exercise history',
+  todayNoteHeading: 'Session note',
+  todayNoSets: 'no sets logged yet',
+  todayNoBands: 'no band sets',
+  todayNoNote: 'no note',
+  todayNoMovement: 'no planned movement',
+  todayNeverDone: 'never logged — no last performance',
+  todayNoFelt: 'no felt number',
+  todayNoEstimateRom: 'no estimate — stroke not recorded',
+  todayNoEstimateSpec: 'no estimate — band spec missing',
+  todayNoEstimateModel: 'no estimate — model missing',
 
   // ── Session (`/workouts/session/$ref`) ─────────────────────────────────────
   sessionBack: 'Today',
@@ -242,7 +259,6 @@ export const REGISTER = {
   todayResumeLabel: { screen: 'today', kind: 'row' },
   todayDiscard: { screen: 'today', kind: 'action' },
   todayWeekLegend: { screen: 'today', kind: 'row' },
-  todayIfThenChange: { screen: 'today', kind: 'action' },
   todayHistoryRow: { screen: 'today', kind: 'row' },
   todayEquipmentRow: { screen: 'today', kind: 'row' },
   todayError: { screen: 'today', kind: 'error' },
@@ -257,6 +273,23 @@ export const REGISTER = {
   todayPickEmpty: { screen: 'today', kind: 'row' },
   todayPickReading: { screen: 'today', kind: 'row' },
   todayPickCancel: { screen: 'today', kind: 'action' },
+  todayNextHeading: { screen: 'today', kind: 'heading' },
+  todayWorkToday: { screen: 'today', kind: 'status' },
+  todayBandWorkRow: { screen: 'today', kind: 'row' },
+  todayEffortRow: { screen: 'today', kind: 'row' },
+  todayPerSetHeading: { screen: 'today', kind: 'heading' },
+  todayForceHeading: { screen: 'today', kind: 'heading' },
+  todayExerciseHistoryHeading: { screen: 'today', kind: 'heading' },
+  todayNoteHeading: { screen: 'today', kind: 'heading' },
+  todayNoSets: { screen: 'today', kind: 'row' },
+  todayNoBands: { screen: 'today', kind: 'row' },
+  todayNoNote: { screen: 'today', kind: 'row' },
+  todayNoMovement: { screen: 'today', kind: 'row' },
+  todayNeverDone: { screen: 'today', kind: 'row' },
+  todayNoFelt: { screen: 'today', kind: 'row' },
+  todayNoEstimateRom: { screen: 'today', kind: 'row' },
+  todayNoEstimateSpec: { screen: 'today', kind: 'row' },
+  todayNoEstimateModel: { screen: 'today', kind: 'row' },
 
   sessionBack: { screen: 'session', kind: 'action' },
   sessionEmpty: { screen: 'session', kind: 'statement', slot: 'statement' },
@@ -428,9 +461,120 @@ export function resumeRow(
   return `${copy.todayResumeLabel} · ${title}${elapsed} · set ${set} of ${setCount}`;
 }
 
-/** `If Sunday morning → Upper A` — a hint, not a plan. */
-export function ifThenRow(condition: string, title: string): string {
-  return `If ${condition} → ${title}`;
+/**
+ * `White single, longways, bar, 2 spacers` — a band set's setup as the owner
+ * rigged it: the stack and its doubling, the orientation, the attachments and the
+ * spacer count. Null for a set with no stack, because a mass set has no setup to
+ * describe and an invented one would be worse than the absence.
+ */
+export function setupLine(
+  bands: ReadonlyArray<string>,
+  doubled: boolean,
+  orientation: string | null,
+  attachmentSummary: string | null,
+  spacers: number | null,
+): string | null {
+  if (bands.length === 0) return null;
+  const parts = [`${bands.join(' + ')} ${doubled ? 'doubled' : 'single'}`];
+  // 'unknown' and 'not_applicable' are stored states, not descriptions
+  if (orientation !== null && orientation !== 'unknown' && orientation !== 'not_applicable') {
+    parts.push(orientation);
+  }
+  if (attachmentSummary !== null) parts.push(attachmentSummary);
+  if (spacers !== null) parts.push(`${spacers} ${spacers === 1 ? 'spacer' : 'spacers'}`);
+  return parts.join(', ');
+}
+
+/**
+ * `last: 10 reps · est. 41 lbf mean · 24 in stroke` — the last performance of a
+ * movement, with whatever the estimate was taken at. The caller supplies the
+ * tail, so a mass set and a band set each say their own load and neither invents
+ * the other's.
+ */
+export function lastSetLine(reps: number, parts: ReadonlyArray<string>): string {
+  const tail = parts.length === 0 ? '' : ` · ${parts.join(' · ')}`;
+  return `last: ${reps} reps${tail}`;
+}
+
+/** `est. 41 lbf mean` — the model's mean force, prefixed as the estimate it is. */
+export function meanForceLine(newtons: number): string {
+  return `est. ${lbfLabel(newtons)} mean`;
+}
+
+/** `24 in stroke` — the sweep the estimate was taken at; null when none was recorded. */
+export function strokeLine(mm: number | null): string | null {
+  return mm === null ? null : `${inchesLabel(mm)} stroke`;
+}
+
+/** Joules as inch-pounds-force: 1 in·lbf = 0.0254 m × 4.448 221 6 N. */
+export const IN_LBF_PER_J = 1 / (0.0254 * N_PER_LBF);
+
+/** `8,452 in·lbf` — modelled work in the unit the owner reads it in. */
+export function workInLbf(joules: number): string {
+  return `${new Intl.NumberFormat('en-US').format(Math.round(joules * IN_LBF_PER_J))} in·lbf`;
+}
+
+/**
+ * `8 sets · est. 8,452 in·lbf · mean 30.3 lbf` — the band-work row's value: the
+ * sets that used bands, the modelled work they did and the mean force of them.
+ * A total is only printed when a stored interval produced it.
+ */
+export function bandWorkLine(
+  sets: number,
+  workJ: number | null,
+  meanForceN: number | null,
+): string {
+  const parts = [`${sets} ${sets === 1 ? 'set' : 'sets'}`];
+  if (workJ !== null) parts.push(`est. ${workInLbf(workJ)}`);
+  if (meanForceN !== null) parts.push(`mean ${lbfLabel(meanForceN)}`);
+  return parts.join(' · ');
+}
+
+/** `8 sets · 3 with bands · 2 skipped` — the per-set accordion's summary line. */
+export function setCountsLine(logged: number, withBands: number, skipped: number): string {
+  const parts = [`${logged} ${logged === 1 ? 'set' : 'sets'}`];
+  parts.push(withBands === 0 ? 'no bands' : `${withBands} with bands`);
+  if (skipped > 0) parts.push(`${skipped} skipped`);
+  return parts.join(' · ');
+}
+
+/** `est. 30.3→40 lbf · 8,452 in·lbf` — the force accordion's summary line. */
+export function forceIntervalLine(loN: number, hiN: number, workJ: number | null): string {
+  const range = `est. ${lbfNumber(loN)}→${lbfNumber(hiN)} lbf`;
+  return workJ === null ? range : `${range} · ${workInLbf(workJ)}`;
+}
+
+/**
+ * `felt 7/10 · Δ +1.5 · calibration` — the effort row's own words. The delta is
+ * felt effort minus the modelled load on the same 0–10 scale, and the block says
+ * what it is: calibration, not a grade.
+ */
+export function feltCalibrationLine(felt: number, delta: number | null): string {
+  const signed = delta === null ? '' : ` · Δ ${delta > 0 ? '+' : ''}${delta.toFixed(1)}`;
+  return `felt ${felt}/10${signed} · calibration`;
+}
+
+/** `Z Press · 7 sessions · best 12 reps` — the exercise-history summary line. */
+export function exerciseHistoryLine(
+  name: string,
+  sessions: number,
+  bestReps: number | null,
+): string {
+  const parts = [name, `${sessions} ${sessions === 1 ? 'session' : 'sessions'}`];
+  if (bestReps !== null) parts.push(`best ${bestReps} reps`);
+  return parts.join(' · ');
+}
+
+/** `6 sessions · last Tue 9 Dec` — History's count and the one fact that matters. */
+export function historyMeta(count: number, last: string | null): string {
+  const head = sessionsMeta(count);
+  return last === null ? head : `${head} · last ${dayStamp(last)}`;
+}
+
+/** `"left shoulder tight, kept it light"` — a note, quoted, shortened to a line. */
+export function quotedNote(note: string): string {
+  const text = note.length > 48 ? `${note.slice(0, 47).trimEnd()}…` : note;
+  return `"${text}"`;
 }
 
 /** `Rest 1:12 · next: set 3, 8 reps` — the rest block's single line. */
@@ -499,11 +643,16 @@ export function sessionsMeta(count: number): string {
   return `${count} ${count === 1 ? 'session' : 'sessions'}`;
 }
 
-/** `5 bands · 3 plates` — the Equipment row's value; `—` when there is nothing to count. */
-export function equipmentMeta(bands: number, plates: number): string {
+/**
+ * `5 bands · 3 plates · 3 used` — the Equipment row's value: what is on the wall,
+ * and how much of it a logged set has actually pulled. `—` when there is nothing
+ * to count.
+ */
+export function equipmentMeta(bands: number, plates: number, used: number): string {
   const parts: string[] = [];
   if (bands > 0) parts.push(`${bands} ${bands === 1 ? 'band' : 'bands'}`);
   if (plates > 0) parts.push(`${plates} ${plates === 1 ? 'plate' : 'plates'}`);
+  if (bands > 0) parts.push(`${used} used`);
   return parts.length === 0 ? UNKNOWN_DURATION : parts.join(' · ');
 }
 
@@ -666,7 +815,18 @@ export const EXAMPLES = {
   doorMeta: doorMeta(measuredMinutes(42), 6),
   doorMetaFinisher: doorMetaFinisher(measuredMinutes(52), 2, 'core'),
   resumeRow: resumeRow('Upper A', 22, 3, 18),
-  ifThenRow: ifThenRow('Sunday morning', 'Upper A'),
+  setupLine: setupLine(['White'], false, 'longways', 'bar', 2) ?? '',
+  lastSetLine: lastSetLine(10, ['est. 41 lbf mean', '24 in stroke']),
+  meanForceLine: meanForceLine(124.5),
+  strokeLine: strokeLine(300) ?? '',
+  workInLbf: workInLbf(208),
+  bandWorkLine: bandWorkLine(8, 208, 124.5),
+  setCountsLine: setCountsLine(8, 3, 2),
+  forceIntervalLine: forceIntervalLine(93, 156, 208),
+  feltCalibrationLine: feltCalibrationLine(7, 1.5),
+  exerciseHistoryLine: exerciseHistoryLine('Z Press', 7, 12),
+  historyMeta: historyMeta(6, '2026-12-09'),
+  quotedNote: quotedNote('left shoulder tight, kept it light'),
   restBlock: restBlock('1:12', 3, 8),
   restBlockNoReps: restBlockNoReps('1:12', 3),
   elapsedClock: elapsedClock(1361),
@@ -680,7 +840,7 @@ export const EXAMPLES = {
   offlineLine: offlineLine(2),
   staleRead: staleRead('3 h'),
   sessionsMeta: sessionsMeta(12),
-  equipmentMeta: equipmentMeta(5, 3),
+  equipmentMeta: equipmentMeta(5, 3, 3),
   showingLine: showingLine('18:04'),
   dayStamp: dayStamp('2026-12-13'),
   sessionMeta: sessionMeta('Wed 2 Dec', 42),
@@ -706,7 +866,18 @@ export const FORMATTER_SCREENS: Record<FormatterName, CopyScreen> = {
   doorMeta: 'today',
   doorMetaFinisher: 'today',
   resumeRow: 'today',
-  ifThenRow: 'today',
+  setupLine: 'today',
+  lastSetLine: 'today',
+  meanForceLine: 'today',
+  strokeLine: 'today',
+  workInLbf: 'today',
+  bandWorkLine: 'today',
+  setCountsLine: 'today',
+  forceIntervalLine: 'today',
+  feltCalibrationLine: 'today',
+  exerciseHistoryLine: 'today',
+  historyMeta: 'today',
+  quotedNote: 'today',
   restBlock: 'session',
   restBlockNoReps: 'session',
   elapsedClock: 'session',
