@@ -138,6 +138,15 @@ const KNOWN_CLASSES = new Set([
   'tl-note',
   'tl-line',
   'tl-line-head',
+  'tl-week-title',
+  'tl-door-block',
+  'tl-sub',
+  'tl-fold',
+  'tl-fold-head',
+  'tl-fold-mark',
+  'tl-fold-facts',
+  'tl-fold-body',
+  'tl-figures',
 ]);
 
 /** Tailwind's font-size utilities — none of them is on the scale. */

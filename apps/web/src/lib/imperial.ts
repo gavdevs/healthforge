@@ -49,9 +49,19 @@ export function lbfLabel(newtons: number, dp = 1): string {
   return `${trimmed(newtonsToLbf(newtons), dp)} lbf`;
 }
 
+/** The number alone, for a formatter that composes it: `21.6`. */
+export function lbfNumber(newtons: number, dp = 1): number {
+  return round(newtonsToLbf(newtons), dp);
+}
+
 /** A length in millimetres as inches: `38 in`. */
 export function inchesLabel(mm: number, dp = 1): string {
   return `${trimmed(mmToInches(mm), dp)} in`;
+}
+
+/** The number alone, for a formatter that composes it: `38`. */
+export function inchesNumber(mm: number, dp = 1): number {
+  return round(mmToInches(mm), dp);
 }
 
 /** A band's stored force spec as the lbf range a person reads: `20–40 lbf, est.` */
